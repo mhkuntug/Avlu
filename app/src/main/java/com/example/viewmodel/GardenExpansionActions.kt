@@ -295,7 +295,8 @@ fun GardenViewModel.chopForestTree(
         repository?.updateRoomExpansionFields(
             chat.id,
             mapOf(
-                "forestCutData" to nextCut,
+                "forestCutData.$treeId" to nextCut.getValue(treeId),
+                "forestCutData.$logKey" to nextCut.getValue(logKey),
                 "gardenLastAction" to "$actorName ormandan ağaç kesti ($logsGained odun yerde)"
             )
         )?.onSuccess {
@@ -341,7 +342,7 @@ fun GardenViewModel.pickupForestLogs(
         repository?.updateRoomExpansionFields(
             chat.id,
             mapOf(
-                "forestCutData" to nextCut,
+                "forestCutData.$logKey" to remaining.toLong(),
                 "gardenLastAction" to "$actorName $loaded odunu el arabasına yükledi"
             )
         )?.onSuccess {
@@ -399,7 +400,7 @@ fun GardenViewModel.setParkedWheelbarrowLogs(chat: ChatRoom, count: Int) {
     viewModelScope.launch {
         repository?.updateRoomExpansionFields(
             chat.id,
-            mapOf("forestCutData" to nextCut)
+            mapOf("forestCutData.${com.example.data.model.WHEELBARROW_LOGS_KEY}" to clamped.toLong())
         )
     }
 }

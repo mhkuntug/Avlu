@@ -436,10 +436,7 @@ object Farm3DWorldModels {
                 buildThickWall(b, minX, maxZ, -4.15f, maxZ, frontWallH, wt, livingWall, EXTERIOR_PLASTER, fy, hasWindow = true, winColor = winColor, isSelected = isSelected)
                 buildThickWall(b, -2.25f, maxZ, maxX, maxZ, frontWallH, wt, kitchenWall, EXTERIOR_PLASTER, fy, hasWindow = true, winColor = winColor, isSelected = isSelected)
                 b.addBoxFromBase(-3.20f, fy, maxZ, 2.0f, 0.24f, wt + 0.08f, WOOD_DARK, snowMask = 0f)
-                b.addBoxFromBase(-3.20f, fy, maxZ, 1.45f, 2.25f, 0.14f, WOOD_WARM.shade(0.88f), snowMask = 0f)
                 b.addBoxFromBase(-3.20f, fy+2.25f, maxZ, 1.90f, (frontWallH-2.25f).coerceAtLeast(0.01f), wt, EXTERIOR_PLASTER, snowMask = 0f)
-                b.addBoxFromBase(-3.20f, fy + 1.48f, maxZ + 0.06f, 0.68f, 0.56f, 0.06f, winColor, snowMask = 0f)
-                b.addEllipsoid(-2.70f, fy + 1.05f, maxZ + 0.12f, 0.07f, 0.07f, 0.07f, GOLD, stacks = 3, slices = 5)
                 b.addBoxFromBase(-3.20f, fy + 2.55f, maxZ + 0.85f, 3.6f, 0.14f, 1.5f, ROOF_TERRA.shade(0.95f), snowMask = 1.0f)
                 b.addBoxFromBase(-4.75f, 0.16f, maxZ + 1.38f, 0.14f, 2.65f, 0.14f, WOOD_DARK, snowMask = 0f)
                 b.addBoxFromBase(-1.65f, 0.16f, maxZ + 1.38f, 0.14f, 2.65f, 0.14f, WOOD_DARK, snowMask = 0f)
@@ -609,6 +606,21 @@ object Farm3DWorldModels {
         }
     }
 
+    fun buildAnimatedDoor(b: Farm3DMeshBuilder, cx: Float, cz: Float, base: Float,
+        horizontal: Boolean, width: Float, height: Float, progress: Float) {
+        b.push()
+        b.translate(cx, base, cz)
+        if (!horizontal) b.rotateY(-90f)
+        b.translate(-width/2f, 0f, 0f)
+        b.rotateY(progress * 100f)
+        b.addBoxFromBase(width/2f, 0.04f, 0f, width, height-0.07f, 0.12f, WOOD_WARM.shade(0.88f), snowMask=0f, matId=Farm3DMaterial.WOOD)
+        for (side in listOf(-1f, 1f)) {
+            b.addBoxFromBase(width/2f, 1.45f, side*0.067f, width*0.58f, 0.47f, 0.018f, Rgba.fromHex(0xB8D5DF), snowMask=0f, matId=Farm3DMaterial.PLAIN)
+            b.addEllipsoid(width*0.83f, 1.02f, side*0.10f, 0.045f,0.045f,0.045f,GOLD,4,8)
+        }
+        b.pop()
+    }
+
     private fun buildThickWall(
         b: Farm3DMeshBuilder,
         x0: Float, z0: Float, x1: Float, z1: Float,
@@ -640,14 +652,40 @@ object Farm3DWorldModels {
         val wallTint = if (isSelected) Rgba.lerp(innerColor, GOLD, 0.35f) else innerColor.shade(0.98f)
 
         // Base wall slab (textured wallpaper or stucco plaster!)
-        b.addBoxFromBase(cx, baseY, cz, sx, height, sz, wallTint, snowMask = 0f, matId = upperMatId)
+        val cutWindows = windowOffsets.isNotEmpty() && height > 2.35f && len >= 1.25f
+        val openingWidth = when {
+            windowOffsets.size >= 3 || len < 1.9f -> 1.02f
+            len < 2.6f -> 1.18f
+            else -> 1.48f
+        }
+        if (!cutWindows) {
+            b.addBoxFromBase(cx, baseY, cz, sx, height, sz, wallTint, snowMask = 0f, matId = upperMatId)
+        } else {
+            val lo = if (isHorizontal) minOf(x0,x1) else minOf(z0,z1)
+            val hi = lo + len
+            fun slab(a: Float, end: Float, y: Float, h: Float) {
+                if (end-a <= 0.001f || h <= 0.001f) return
+                b.addBoxFromBase(if(isHorizontal) (a+end)/2f else cx,baseY+y,
+                    if(isHorizontal) cz else (a+end)/2f,if(isHorizontal) end-a else thickness,h,
+                    if(isHorizontal) thickness else end-a,wallTint,snowMask=0f,matId=upperMatId)
+            }
+            slab(lo-thickness/2f,hi+thickness/2f,0f,1.15f)
+            slab(lo-thickness/2f,hi+thickness/2f,2.33f,height-2.33f)
+            var cursor = lo-thickness/2f
+            for (offset in windowOffsets.sorted()) {
+                val c = (lo+len*offset.coerceIn(0.08f,0.92f)).coerceIn(lo+openingWidth*0.52f,hi-openingWidth*0.52f)
+                slab(cursor,c-openingWidth/2f,1.15f,1.18f)
+                cursor = maxOf(cursor,c+openingWidth/2f)
+            }
+            slab(cursor,hi+thickness/2f,1.15f,1.18f)
+        }
         // Lower wainscoting / lambri wood panel or ceramic bathroom tile band on full walls
         if (height > 1.8f && hasWainscot) {
             b.addBoxFromBase(cx, baseY + 0.14f, cz, sx + 0.03f, 0.78f, sz + 0.03f, innerColor.shade(0.84f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
             b.addBoxFromBase(cx, baseY + 0.91f, cz, sx + 0.06f, 0.07f, sz + 0.06f, CREAM.shade(0.96f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
         } else if (height > 1.8f && hasTileWainscot) {
-            b.addBoxFromBase(cx, baseY + 0.14f, cz, sx + 0.035f, 1.18f, sz + 0.035f, Rgba.fromHex(0xE8F1F4), snowMask = 0f, gloss = 0.45f, matId = Farm3DMaterial.TILE)
-            b.addBoxFromBase(cx, baseY + 1.32f, cz, sx + 0.055f, 0.06f, sz + 0.055f, STONE_TRIM, snowMask = 0f, gloss = 0.35f, matId = Farm3DMaterial.TILE)
+            b.addBoxFromBase(cx, baseY + 0.14f, cz, sx + 0.035f, if (cutWindows) 1.01f else 1.18f, sz + 0.035f, Rgba.fromHex(0xE8F1F4), snowMask = 0f, gloss = 0.45f, matId = Farm3DMaterial.TILE)
+            b.addBoxFromBase(cx, baseY + (if (cutWindows) 1.09f else 1.32f), cz, sx + 0.055f, 0.06f, sz + 0.055f, STONE_TRIM, snowMask = 0f, gloss = 0.35f, matId = Farm3DMaterial.TILE)
         }
         // Continuous baseboard wood trim (süpürgelik)
         if (height > 0.45f) {
@@ -1295,10 +1333,6 @@ object Farm3DWorldModels {
                     }
                     if (effectiveH >= 2.1f) {
                         // Draw closed wooden door leaf + glass pane + lintel header + porch awning on main front door!
-                        val leafSx = if (isHoriz) (len - 0.24f).coerceAtLeast(0.8f) else 0.14f
-                        val leafSz = if (isHoriz) 0.14f else (len - 0.24f).coerceAtLeast(0.8f)
-                        b.addBoxFromBase(cx, baseY + 0.16f, cz, leafSx, jambH, leafSz, WOOD_WARM.shade(0.88f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                        b.addBoxFromBase(cx, baseY + 1.48f, cz + if (isHoriz) 0.06f else 0f, if (isHoriz) 0.64f else 0.18f, 0.52f, if (isHoriz) 0.06f else 0.64f, winColor, snowMask = 0f)
                         val lintelH = (effectiveH - jambH - 0.16f).coerceAtLeast(0f)
                         if (lintelH > 0.08f) {
                             b.addBoxFromBase(cx, baseY + jambH + 0.16f, cz, if (isHoriz) len else thickness, lintelH, if (isHoriz) thickness else len, wallC, snowMask = 0f, matId = Farm3DMaterial.PLASTER)
@@ -1309,7 +1343,6 @@ object Farm3DWorldModels {
                             b.addBoxFromBase(cx + 1.55f, 0.16f, cz + 1.38f, 0.14f, 2.65f, 0.14f, WOOD_DARK, snowMask = 0f)
                         }
                     }
-                    b.addEllipsoid(cx + dx * 0.86f, baseY + 1.00f, cz + dz * 0.86f + 0.04f, 0.042f, 0.042f, 0.05f, GOLD, 4, 8, gloss = 0.80f, matId = Farm3DMaterial.METAL)
                 }
             } else if (doorOpenings.isNotEmpty() && len >= 1.95f) {
                 val doorHalf = 0.58f
@@ -1332,8 +1365,6 @@ object Farm3DWorldModels {
                             b.addBoxFromBase(g1, baseY, cz, 0.12f, effectiveH.coerceAtMost(2.1f), thickness + 0.08f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f)
                         }
                         if (effectiveH >= 2.1f) {
-                            b.addBoxFromBase(doorCx, baseY, cz, (g1 - g0).coerceAtLeast(0.9f), effectiveH.coerceAtMost(2.1f), 0.12f, WOOD_WARM.shade(0.88f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                            b.addEllipsoid(doorCx + 0.36f, baseY + 1.0f, cz + 0.08f, 0.04f, 0.04f, 0.04f, GOLD, 4, 8)
                             val lintelH = (effectiveH - 2.1f).coerceAtLeast(0f)
                             if (lintelH > 0.08f) b.addBoxFromBase(doorCx, baseY + 2.1f, cz, g1 - g0 + 0.12f, lintelH, thickness, wallC, snowMask = 0f)
                         }
@@ -1362,7 +1393,6 @@ object Farm3DWorldModels {
                             b.addBoxFromBase(cx, baseY, g1, thickness + 0.08f, effectiveH.coerceAtMost(2.1f), 0.12f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f)
                         }
                         if (effectiveH >= 2.1f) {
-                            b.addBoxFromBase(cx, baseY, doorCz, 0.12f, effectiveH.coerceAtMost(2.1f), (g1 - g0).coerceAtLeast(0.9f), WOOD_WARM.shade(0.88f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
                             val lintelH = (effectiveH - 2.1f).coerceAtLeast(0f)
                             if (lintelH > 0.08f) b.addBoxFromBase(cx, baseY + 2.1f, doorCz, thickness, lintelH, g1 - g0 + 0.12f, wallC, snowMask = 0f)
                         }

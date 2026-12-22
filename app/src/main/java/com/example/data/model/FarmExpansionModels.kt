@@ -57,6 +57,28 @@ const val REMOVED_FLOOR_STYLE = "ground"
 const val BASE_WALLS_INIT_MARKER = "__base_v1__"
 const val FOREST_LOG_KEY_PREFIX = "logs_"
 const val WHEELBARROW_LOGS_KEY = "__wb_logs__"
+private const val WB_X = "__wb_x__"
+private const val WB_Z = "__wb_z__"
+private const val WB_YAW = "__wb_yaw__"
+private const val WB_SCALE = "__wb_scale__"
+
+/** Signed coordinates retained even outside the fenced garden. */
+fun wheelbarrowParkingData(cart: GardenDecor, logs: Int): Map<String, Long> = mapOf(
+    WB_X to kotlin.math.round(cart.posX * 1000000).toLong(),
+    WB_Z to kotlin.math.round(cart.posY * 1000000).toLong(),
+    WB_YAW to kotlin.math.round(cart.rotationDeg * 1000).toLong(),
+    WB_SCALE to kotlin.math.round(cart.scale * 1000).toLong(),
+    WHEELBARROW_LOGS_KEY to logs.coerceIn(0, 8).toLong()
+)
+
+fun GardenDecor.withWheelbarrowParking(data: Map<String, Long>): GardenDecor {
+    if (accessoryId != "wheelbarrow") return this
+    val x = data[WB_X] ?: return this
+    val z = data[WB_Z] ?: return this
+    val yaw = data[WB_YAW] ?: return this
+    return copy(posX = x / 1000000.0, posY = z / 1000000.0, rotationDeg = yaw / 1000.0, scale = data[WB_SCALE]?.let { it / 1000.0 } ?: scale, zone = "garden")
+}
+
 
 data class WallOpening(
     val kind: String, // "door" | "window"
