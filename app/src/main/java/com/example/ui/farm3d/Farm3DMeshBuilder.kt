@@ -86,6 +86,18 @@ class Farm3DMeshBuilder(initialCapacityVertices: Int = 8192) {
         Matrix.setIdentityM(matrixStack[0], 0)
     }
 
+    /** Immutable triangle positions, independent of the GL batch and safe for UI-thread picking. */
+    fun pickMesh(fromVertex: Int, toVertex: Int = vertexCount): FarmPickMesh? {
+        if (toVertex - fromVertex < 3) return null
+        val positions = FloatArray((toVertex - fromVertex) * 3)
+        for (i in fromVertex until toVertex) {
+            val src = i * FLOATS_PER_VERTEX
+            val dst = (i - fromVertex) * 3
+            positions[dst] = data[src]; positions[dst + 1] = data[src + 1]; positions[dst + 2] = data[src + 2]
+        }
+        return FarmPickMesh(positions)
+    }
+
     fun reset() {
         vertexCount = 0
         stackTop = 0

@@ -308,6 +308,22 @@ object Farm3DWorld {
         }
     }
 
+    fun cutawayWallHeight(id: String, mode: String, yaw: Float): Float {
+        if (mode == "open") return 0.42f
+        if (mode != "cutaway") return WALL_HEIGHT
+        val rad = Math.toRadians(yaw.toDouble())
+        val x = kotlin.math.sin(rad); val z = kotlin.math.cos(rad)
+        return when {
+            id.startsWith("hw_south") && z > 0.25 -> 0.18f
+            id.startsWith("hw_north") && z < -0.25 -> 0.18f
+            id.startsWith("hw_east") && x > 0.25 -> 0.18f
+            id.startsWith("hw_west") && x < -0.25 -> 0.18f
+            id.startsWith("hw_mid_h") -> 0.52f
+            id.startsWith("hw_mid_v") -> 0.85f
+            else -> WALL_HEIGHT
+        }
+    }
+
     fun defaultHouseRoof(hox: Float, hoz: Float) = com.example.data.model.CustomRoofSpec(
         id = com.example.data.model.BASE_HOUSE_ROOF_ID,
         minX = HOUSE_MIN_X + hox, maxX = HOUSE_MAX_X + hox,

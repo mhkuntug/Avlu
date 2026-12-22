@@ -730,7 +730,7 @@ fun GardenViewModel.commitCustomWall(
         "Duvar inşa edildi (-$costSparkles Parıltı)."
     }
     if (isTesterMode) {
-        mutateLocalChat {
+        mutateTrackedStructure {
             it.copy(
                 houseWallsData = nextWalls,
                 houseFloorsData = nextFloors,
@@ -741,8 +741,8 @@ fun GardenViewModel.commitCustomWall(
         return
     }
     viewModelScope.launch {
-        repository?.updateRoomExpansionFields(
-            chat.id,
+        updateTrackedStructure(
+            chat,
             mapOf(
                 "houseWallsData" to nextWalls,
                 "houseFloorsData" to nextFloors,
@@ -792,7 +792,7 @@ fun GardenViewModel.demolishCustomWallById(chat: ChatRoom, wallId: String) {
     val refund = if (isCustom) 3L else 0L
     val msg = if (isCustom) "Seçilen duvar kaldırıldı (+3 Parıltı iade)." else "Ana ev duvarı kaldırıldı."
     if (isTesterMode) {
-        mutateLocalChat {
+        mutateTrackedStructure {
             it.copy(
                 houseWallsData = list,
                 gardenSparkles = it.gardenSparkles + refund
@@ -802,8 +802,8 @@ fun GardenViewModel.demolishCustomWallById(chat: ChatRoom, wallId: String) {
         return
     }
     viewModelScope.launch {
-        repository?.updateRoomExpansionFields(
-            chat.id,
+        updateTrackedStructure(
+            chat,
             mapOf(
                 "houseWallsData" to list,
                 "gardenSparkles" to (chat.gardenSparkles + refund)
@@ -849,16 +849,30 @@ fun GardenViewModel.addOpeningToWall(
     val label = if (kind == "door") "Kapı" else "Pencere"
     val msg = "$label duvara eklendi! (Bu duvarda toplam ${updated.effectiveOpenings.size})"
     if (isTesterMode) {
-        mutateLocalChat { it.copy(houseWallsData = list) }
+        mutateTrackedStructure { it.copy(houseWallsData = list) }
         _gardenMessage.value = msg
         return
     }
     viewModelScope.launch {
-        repository?.updateRoomExpansionFields(
-            chat.id,
+        updateTrackedStructure(
+            chat,
             mapOf("houseWallsData" to list)
         )?.onSuccess { _gardenMessage.value = msg }
     }
+}
+
+fun GardenViewModel.removeWallOpeningAt(chat: ChatRoom, wallId: String, offset: Float) {
+    val list = editableWallList(chat)
+    val index = list.indexOfFirst { HouseWallSegment.decode(it)?.id == wallId }
+    if(index < 0) return
+    val seg = HouseWallSegment.decode(list[index]) ?: return
+    val openings = seg.effectiveOpenings
+    val chosen = openings.indices.minByOrNull { kotlin.math.abs(openings[it].offset - offset) } ?: return
+    if (kotlin.math.abs(openings[chosen].offset-offset)>0.08f) return
+    list[index] = seg.withOpenings(openings.filterIndexed { idx,_ -> idx!=chosen }).encode()
+    if(isTesterMode) { mutateTrackedStructure { it.copy(houseWallsData=list) }; return }
+    viewModelScope.launch { updateTrackedStructure(chat,mapOf("houseWallsData" to list))
+        ?.onSuccess { _gardenMessage.value = "Seçilen kapı/pencere kaldırıldı." } }
 }
 
 fun GardenViewModel.cycleWallOpeningById(chat: ChatRoom, wallId: String) {
@@ -891,13 +905,13 @@ fun GardenViewModel.cycleWallOpeningById(chat: ChatRoom, wallId: String) {
     list[idx] = seg.withOpenings(nextList).encode()
     val msg = "Duvar güncellendi: $label."
     if (isTesterMode) {
-        mutateLocalChat { it.copy(houseWallsData = list) }
+        mutateTrackedStructure { it.copy(houseWallsData = list) }
         _gardenMessage.value = msg
         return
     }
     viewModelScope.launch {
-        repository?.updateRoomExpansionFields(
-            chat.id,
+        updateTrackedStructure(
+            chat,
             mapOf("houseWallsData" to list)
         )?.onSuccess { _gardenMessage.value = msg }
     }
@@ -923,12 +937,12 @@ fun GardenViewModel.slideWallOpening(chat: ChatRoom, wallId: String, deltaOffset
     list[idx] = seg.withOpenings(existing.dropLast(1) + target.copy(offset = nextOffset)).encode()
     val label = if (target.kind == "door") "Kapı" else "Pencere"
     if (isTesterMode) {
-        mutateLocalChat { it.copy(houseWallsData = list) }
+        mutateTrackedStructure { it.copy(houseWallsData = list) }
         _gardenMessage.value = "$label duvar boyunca kaydırıldı."
         return
     }
     viewModelScope.launch {
-        repository?.updateRoomExpansionFields(chat.id, mapOf("houseWallsData" to list))
+        updateTrackedStructure(chat, mapOf("houseWallsData" to list))
             ?.onSuccess { _gardenMessage.value = "$label duvar boyunca kaydırıldı." }
     }
 }
@@ -973,12 +987,12 @@ fun GardenViewModel.transferWallOpeningToWall(
     list[srcIdx] = src.withOpenings(srcOpenings.dropLast(1)).encode()
     list[dstIdx] = dst.withOpenings(dst.effectiveOpenings + moved.copy(offset = nextOffset)).encode()
     if (isTesterMode) {
-        mutateLocalChat { it.copy(houseWallsData = list) }
+        mutateTrackedStructure { it.copy(houseWallsData = list) }
         _gardenMessage.value = "$label seçilen yeni duvara taşındı!"
         return
     }
     viewModelScope.launch {
-        repository?.updateRoomExpansionFields(chat.id, mapOf("houseWallsData" to list))
+        updateTrackedStructure(chat, mapOf("houseWallsData" to list))
             ?.onSuccess { _gardenMessage.value = "$label seçilen yeni duvara taşındı!" }
     }
 }
@@ -995,11 +1009,11 @@ private fun GardenViewModel.setWallOpeningOffset(chat: ChatRoom, wallId: String,
     val last = existing.last()
     list[idx] = seg.withOpenings(existing.dropLast(1) + last.copy(offset = newOffset.coerceIn(0.12f, 0.88f))).encode()
     if (isTesterMode) {
-        mutateLocalChat { it.copy(houseWallsData = list) }
+        mutateTrackedStructure { it.copy(houseWallsData = list) }
         return
     }
     viewModelScope.launch {
-        repository?.updateRoomExpansionFields(chat.id, mapOf("houseWallsData" to list))
+        updateTrackedStructure(chat, mapOf("houseWallsData" to list))
     }
 }
 
@@ -1040,13 +1054,13 @@ fun GardenViewModel.moveCustomWallBy(
         if (key !in nextFloors) nextFloors[key] = "concrete"
     }
     if (isTesterMode) {
-        mutateLocalChat { it.copy(houseWallsData = list, houseFloorsData = nextFloors) }
+        mutateTrackedStructure { it.copy(houseWallsData = list, houseFloorsData = nextFloors) }
         _gardenMessage.value = "Duvar taşındı."
         return
     }
     viewModelScope.launch {
-        repository?.updateRoomExpansionFields(
-            chat.id,
+        updateTrackedStructure(
+            chat,
             mapOf("houseWallsData" to list, "houseFloorsData" to nextFloors)
         )?.onSuccess { _gardenMessage.value = "Duvar taşındı." }
     }
@@ -1059,12 +1073,12 @@ fun GardenViewModel.paintFloorTile(chat: ChatRoom, cellX: Float, cellZ: Float, s
     val nextFloors = chat.houseFloorsData.toMutableMap().apply { this[key] = styleId }
     val label = FarmLifeCatalog.floorStyleById(styleId).label
     if (isTesterMode) {
-        mutateLocalChat { it.copy(houseFloorsData = nextFloors) }
+        mutateTrackedStructure { it.copy(houseFloorsData = nextFloors) }
         _gardenMessage.value = "Zemin $label olarak döşendi."
         return
     }
     viewModelScope.launch {
-        repository?.updateRoomExpansionFields(chat.id, mapOf("houseFloorsData" to nextFloors))
+        updateTrackedStructure(chat, mapOf("houseFloorsData" to nextFloors))
             ?.onSuccess { _gardenMessage.value = "Zemin $label olarak döşendi." }
     }
 }
@@ -1084,12 +1098,12 @@ fun GardenViewModel.moveFloorTileTo(chat: ChatRoom, fromGx: Int, fromGz: Int, to
         this[dstKey] = style
     }
     if (isTesterMode) {
-        mutateLocalChat { it.copy(houseFloorsData = nextFloors) }
+        mutateTrackedStructure { it.copy(houseFloorsData = nextFloors) }
         _gardenMessage.value = "Zemin karosu taşındı."
         return
     }
     viewModelScope.launch {
-        repository?.updateRoomExpansionFields(chat.id, mapOf("houseFloorsData" to nextFloors))
+        updateTrackedStructure(chat, mapOf("houseFloorsData" to nextFloors))
             ?.onSuccess { _gardenMessage.value = "Zemin karosu taşındı." }
     }
 }
@@ -1102,12 +1116,12 @@ fun GardenViewModel.removeFloorTile(chat: ChatRoom, cellX: Float, cellZ: Float) 
         this[key] = com.example.data.model.REMOVED_FLOOR_STYLE
     }
     if (isTesterMode) {
-        mutateLocalChat { it.copy(houseFloorsData = nextFloors) }
+        mutateTrackedStructure { it.copy(houseFloorsData = nextFloors) }
         _gardenMessage.value = "Zemin karosu kaldırıldı."
         return
     }
     viewModelScope.launch {
-        repository?.updateRoomExpansionFields(chat.id, mapOf("houseFloorsData" to nextFloors))
+        updateTrackedStructure(chat, mapOf("houseFloorsData" to nextFloors))
             ?.onSuccess { _gardenMessage.value = "Zemin karosu kaldırıldı." }
     }
 }
@@ -1135,9 +1149,9 @@ fun GardenViewModel.addCustomRoofAt(
     if (existingRoof != null) {
         val revised = existingRoof.copy(style = style, colorId = colorId)
         val next = stored.filterNot { it.id == revised.id }.map { it.encode() } + revised.encode()
-        if (isTesterMode) mutateLocalChat { it.copy(houseRoofsData = next) }
+        if (isTesterMode) mutateTrackedStructure { it.copy(houseRoofsData = next) }
         else viewModelScope.launch {
-            repository?.updateRoomExpansionFields(chat.id, mapOf("houseRoofsData" to next))
+            updateTrackedStructure(chat, mapOf("houseRoofsData" to next))
                 ?.onSuccess { _gardenMessage.value = "Çatı değiştirildi." }
                 ?.onFailure { _gardenMessage.value = "Çatı kaydedilemedi." }
         }
@@ -1161,7 +1175,7 @@ fun GardenViewModel.addCustomRoofAt(
     val isAlongWalls = decodedWalls.isNotEmpty()
     val successMsg = if (isAlongWalls) "Çatı duvarlara göre eklendi (-$cost Parıltı)!" else "Serbest çatı eklendi (-$cost Parıltı)!"
     if (isTesterMode) {
-        mutateLocalChat {
+        mutateTrackedStructure {
             it.copy(
                 houseRoofsData = nextRoofs,
                 gardenSparkles = (it.gardenSparkles - cost).coerceAtLeast(0L)
@@ -1171,8 +1185,8 @@ fun GardenViewModel.addCustomRoofAt(
         return spec
     }
     viewModelScope.launch {
-        repository?.updateRoomExpansionFields(
-            chat.id,
+        updateTrackedStructure(
+            chat,
             mapOf(
                 "houseRoofsData" to nextRoofs,
                 "gardenSparkles" to (chat.gardenSparkles - cost).coerceAtLeast(0L),
@@ -1203,12 +1217,12 @@ fun GardenViewModel.moveCustomRoofBy(chat: ChatRoom, roofId: String, dx: Float, 
     decoded[idx] = r.copy(minX = nx0, maxX = nx1, minZ = nz0, maxZ = nz1)
     val nextRaw = decoded.map { it.encode() }
     if (isTesterMode) {
-        mutateLocalChat { it.copy(houseRoofsData = nextRaw) }
+        mutateTrackedStructure { it.copy(houseRoofsData = nextRaw) }
         _gardenMessage.value = "Çatı taşındı."
         return
     }
     viewModelScope.launch {
-        repository?.updateRoomExpansionFields(chat.id, mapOf("houseRoofsData" to nextRaw))
+        updateTrackedStructure(chat, mapOf("houseRoofsData" to nextRaw))
             ?.onSuccess { _gardenMessage.value = "Çatı taşındı." }
     }
 }
@@ -1226,13 +1240,13 @@ fun GardenViewModel.removeCustomRoofById(chat: ChatRoom, roofId: String) {
     }
     val refund = if (baseRoof) 0L else 4L
     if (isTesterMode) {
-        mutateLocalChat { it.copy(houseRoofsData = next, gardenSparkles = it.gardenSparkles + refund) }
+        mutateTrackedStructure { it.copy(houseRoofsData = next, gardenSparkles = it.gardenSparkles + refund) }
         _gardenMessage.value = "Çatı kaldırıldı."
         return
     }
     viewModelScope.launch {
-        repository?.updateRoomExpansionFields(
-            chat.id,
+        updateTrackedStructure(
+            chat,
             mapOf(
                 "houseRoofsData" to next,
                 "gardenSparkles" to (chat.gardenSparkles + refund)

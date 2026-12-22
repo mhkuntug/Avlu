@@ -184,6 +184,86 @@ class GardenViewModel(
         flow.value = transform(current).copy(updatedAt = nowTs())
     }
 
+    private val editUndo = ArrayDeque<suspend () -> Boolean>()
+    private var undoRunning = false
+
+    private fun pushEditUndo(action: suspend () -> Boolean) {
+        if (editUndo.size >= 24) editUndo.removeFirst()
+        editUndo.addLast(action)
+    }
+
+    private fun structureFields(chat: ChatRoom): Map<String, Any> = mapOf(
+        "houseWallsData" to chat.houseWallsData, "houseFloorsData" to chat.houseFloorsData,
+        "houseRoofsData" to chat.houseRoofsData, "gardenSparkles" to chat.gardenSparkles
+    )
+
+    @Suppress("UNCHECKED_CAST")
+    private fun applyStructureFields(chat: ChatRoom, values: Map<String, Any>) = chat.copy(
+        houseWallsData = values["houseWallsData"] as? List<String> ?: chat.houseWallsData,
+        houseFloorsData = values["houseFloorsData"] as? Map<String, String> ?: chat.houseFloorsData,
+        houseRoofsData = values["houseRoofsData"] as? List<String> ?: chat.houseRoofsData,
+        gardenSparkles = values["gardenSparkles"] as? Long ?: chat.gardenSparkles
+    )
+
+    private fun rememberStructureUndo(before: Map<String, Any>, after: Map<String, Any>) {
+        val changed = before.keys.filter { it in after && before[it] != after[it] }
+        if (changed.isEmpty()) return
+        val restore = before.filterKeys { it in changed }
+        val expected = after.filterKeys { it in changed }
+        pushEditUndo {
+            if (isTesterMode) {
+                val current = localChat?.value
+                if (current == null || expected.any { (key,value) -> structureFields(current)[key] != value }) false
+                else { mutateLocalChat { applyStructureFields(it, restore) }; true }
+            } else repository?.restoreExpansionIfUnchanged(chatId, expected, restore)?.isSuccess == true
+        }
+    }
+
+    internal fun mutateTrackedStructure(transform: (ChatRoom) -> ChatRoom) {
+        val before = localChat?.value ?: return
+        mutateLocalChat(transform)
+        val after = localChat?.value ?: return
+        rememberStructureUndo(structureFields(before), structureFields(after))
+    }
+
+    internal suspend fun updateTrackedStructure(chat: ChatRoom, fields: Map<String, Any>): Result<Unit>? {
+        val result = repository?.updateRoomExpansionFields(chat.id, fields)
+        if (result?.isSuccess == true) rememberStructureUndo(structureFields(chat), fields)
+        return result
+    }
+
+    fun rememberDecorUndo(before: GardenDecor, after: GardenDecor) {
+        if (sameDecorTransform(before, after)) return
+        pushEditUndo {
+            if (isTesterMode && localDecor != null) {
+                val current = localDecor.value.firstOrNull { it.id == after.id }
+                if (current == null || !sameDecorTransform(current, after)) false
+                else { localDecor.value = localDecor.value.map { if(it.id == after.id) before.copy(id=after.id) else it }; true }
+            } else repository?.restoreDecorIfUnchanged(chatId, after, before)?.isSuccess == true
+        }
+    }
+
+    private fun sameDecorTransform(a: GardenDecor, b: GardenDecor) =
+        a.posX == b.posX && a.posY == b.posY && a.rotationDeg == b.rotationDeg &&
+            a.scale == b.scale && a.zone == b.zone && a.flipX == b.flipX && a.layerOrder == b.layerOrder
+
+    fun undoLastEdit() {
+        if (undoRunning) return
+        val action = editUndo.lastOrNull()
+        if (action == null) { _gardenMessage.value = "Geri alınacak düzenleme yok."; return }
+        undoRunning = true
+        viewModelScope.launch {
+            try {
+                if (action()) {
+                    if (editUndo.lastOrNull() === action) editUndo.removeLast()
+                    _gardenMessage.value = "Son düzenleme geri alındı."
+                } else {
+                    _gardenMessage.value = "Eşya veya yapı başka bir işlemle değişmiş; güvenlik için geri alınmadı."
+                }
+            } finally { undoRunning = false }
+        }
+    }
+
     internal fun bumpLocalReward(sparkleDelta: Long, xpDelta: Long, label: String, questId: String? = null) {
         mutateLocalChat { chat ->
             val newXp = (chat.gardenXp + xpDelta).coerceAtLeast(0L)
@@ -503,7 +583,7 @@ class GardenViewModel(
                     flipX = decor.flipX,
                     layerOrder = decor.layerOrder,
                     zone = decor.zone
-                )?.onFailure {
+                )?.onSuccess { onPersisted(decor) }?.onFailure {
                     _gardenMessage.value = "Konum kaydedilemedi"
                 }
             }

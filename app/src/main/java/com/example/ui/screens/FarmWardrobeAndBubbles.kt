@@ -779,7 +779,7 @@ fun BuildToolsOverlayBar(
                     BuildCategory.MANAGE -> {
                         item { BuildChip("Bina Taşı", Icons.Rounded.OpenWith, activeMode == BuildToolMode.MOVE_BUILDING) { onSelectMode(BuildToolMode.MOVE_BUILDING) } }
                         item { BuildChip("Kaldır", Icons.Rounded.DeleteOutline, activeMode == BuildToolMode.DEMOLISH) { onSelectMode(BuildToolMode.DEMOLISH) } }
-                        item { BuildChip("Sonunu Sil", Icons.Rounded.Undo, false, onClick = onDemolishLast) }
+                        item { BuildChip("Geri Al", Icons.Rounded.Undo, false, onClick = onDemolishLast) }
                     }
                 }
             }
