@@ -508,6 +508,7 @@ fun GardenScreen(
     var exitingJob by remember { mutableStateOf<Job?>(null) }
     var pendingExitCallback by remember { mutableStateOf<(() -> Unit)?>(null) }
     var isPushingWheelbarrow by remember { mutableStateOf(false) }
+    var isHandlingCartCargo by remember { mutableStateOf(false) }
     var carriedLogsCount by remember { mutableIntStateOf(0) }
     var isParkingWheelbarrow by remember { mutableStateOf(false) }
     val liveWheelbarrowPose = remember { java.util.concurrent.atomic.AtomicReference<Triple<Float, Float, Float>?>(null) }
@@ -1083,7 +1084,10 @@ fun GardenScreen(
 
     fun dropWheelbarrowInFront(): Boolean {
         val activeChat = chat ?: return false
-        if (isParkingWheelbarrow) return false
+        if (isParkingWheelbarrow || isHandlingCartCargo) {
+            viewModel.showHint("El arabasının işlemi tamamlanıyor.")
+            return false
+        }
         val cart = mergedDecorItems.firstOrNull { it.accessoryId == "wheelbarrow" } ?: return false
         val pose = liveWheelbarrowPose.get() ?: Triple(selfTargetX, selfTargetZ, selfFacingYawDeg ?: 0f)
         val yaw = pose.third
@@ -1452,10 +1456,14 @@ fun GardenScreen(
                         dropWheelbarrowInFront()
                     }
                     "woodshed_unload" -> {
+                        if (isHandlingCartCargo) return
                         val a = Farm3DWorld.interactionAnchor(d, 0f, 0.95f, yawOffsetDeg = 180f)
                         walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg) {
                             val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+                            if (isHandlingCartCargo || !isPushingWheelbarrow) return@walkAndRunAtArrival
+                            isHandlingCartCargo = true
                             viewModel.depositLogsToWoodshed(liveChat, carriedLogsCount, currentUserName) { stored ->
+                                isHandlingCartCargo = false
                                 carriedLogsCount = (carriedLogsCount - stored).coerceAtLeast(0)
                                 audioManager.play(FarmSfx.INTERACT, view, FarmHaptic.CONFIRM)
                             }
@@ -1495,11 +1503,15 @@ fun GardenScreen(
                     viewModel.showHint("Önce el arabasını almalısın!")
                 } else {
                     val stand = Farm3DWorld.toolActionStandAnchor(target.worldX, target.worldZ, "sweep", selfTargetX, selfTargetZ)
+                    if (isHandlingCartCargo) return
                     walkAndRunAtArrival(stand.wx, stand.wz, "load_logs", false, "garden", stand.yawDeg) {
+                        if (isHandlingCartCargo || !isPushingWheelbarrow) return@walkAndRunAtArrival
+                        isHandlingCartCargo = true
                         scope.launch {
                             delay(650L)
                             val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
                             viewModel.pickupForestLogs(liveChat, target.tree.id, 8 - carriedLogsCount, currentUserName) { loaded ->
+                                isHandlingCartCargo = false
                                 carriedLogsCount = (carriedLogsCount + loaded).coerceAtMost(8)
                                 audioManager.play(FarmSfx.INTERACT, view, FarmHaptic.CONFIRM)
                             }
@@ -1540,7 +1552,10 @@ fun GardenScreen(
                 if (actionKey == "woodshed_unload") {
                     walkAndRunAtArrival(stand.wx, stand.wz, "idle", true, "garden", stand.yawDeg) {
                         val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+                        if (isHandlingCartCargo || !isPushingWheelbarrow) return@walkAndRunAtArrival
+                        isHandlingCartCargo = true
                         viewModel.depositLogsToWoodshed(liveChat, carriedLogsCount, currentUserName) { stored ->
+                            isHandlingCartCargo = false
                             carriedLogsCount = (carriedLogsCount - stored).coerceAtLeast(0)
                             audioManager.play(FarmSfx.INTERACT, view, FarmHaptic.CONFIRM)
                         }
@@ -3148,7 +3163,7 @@ fun GardenScreen(
                             )
                             TextButton(
                                 onClick = { dropWheelbarrowInFront() },
-                                enabled = !isParkingWheelbarrow,
+                                enabled = !isParkingWheelbarrow && !isHandlingCartCargo,
                                 modifier = Modifier
                                     .sizeIn(minHeight = 48.dp)
                                     .testTag("drop_wheelbarrow_btn")
@@ -3327,6 +3342,11 @@ fun GardenScreen(
                             val (dx,dz) = cameraRelativeStep(right,back,cameraYaw)
                             val wx = Farm3DWorld.normToWorldX(selectedDecor.posX)+dx*0.5f
                             val wz = Farm3DWorld.normToWorldZ(selectedDecor.posY)+dz*0.5f
+                            val slot = Farm3DWorld.plotIndexAt(wx,wz)
+                            if (selectedDecor.accessoryId != "sprinkler" && plots.any { it.slotIndex.toInt() == slot && it.soilState != "grass" }) {
+                                viewModel.showHint("Ekili tarla üzerine taşınamaz.")
+                                return@SimsDecorTransformBar
+                            }
                             commitDecorTransform(selectedDecor.copy(posX = if(selectedDecor.accessoryId=="wheelbarrow") Farm3DWorld.wheelbarrowWorldToNormX(wx) else Farm3DWorld.worldToNormX(wx),
                                 posY=Farm3DWorld.worldToNormY(wz)),showMovedHint=true)
                         },

@@ -1450,6 +1450,7 @@ class Farm3DRenderer(
                 outfitHat = other.outfitHat,
                 outfitShoes = other.outfitShoes,
                 isRidingHorse = other.ridingHorse,
+                hasWaterBucket = other.waterBucketCharges > 0L,
                 hasTvRemote = snap.tvRemoteHolderUid == other.userId && other.userId.isNotBlank()
             )
             blobShadowBatch.addBlobShadow(ox, oy, oz, 0.42f, 0.42f, 0.22f, segments = 10)

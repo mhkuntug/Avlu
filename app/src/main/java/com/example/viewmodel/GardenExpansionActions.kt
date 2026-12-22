@@ -319,12 +319,14 @@ fun GardenViewModel.pickupForestLogs(
 ) {
     if (maxToLoad <= 0) {
         _gardenMessage.value = "El arabası dolu! Önce odunluğa boşalt."
+        onLoaded(0)
         return
     }
     val logKey = "$FOREST_LOG_KEY_PREFIX$treeId"
     val onGround = (chat.forestCutData[logKey] ?: 0L).toInt()
     if (onGround <= 0) {
         _gardenMessage.value = "Burada yüklenecek odun kalmadı."
+        onLoaded(0)
         return
     }
     val loaded = minOf(onGround, maxToLoad)
@@ -339,16 +341,17 @@ fun GardenViewModel.pickupForestLogs(
         return
     }
     viewModelScope.launch {
-        repository?.updateRoomExpansionFields(
+        val result = repository?.updateRoomExpansionFields(
             chat.id,
             mapOf(
                 "forestCutData.$logKey" to remaining.toLong(),
                 "gardenLastAction" to "$actorName $loaded odunu el arabasına yükledi"
             )
-        )?.onSuccess {
+        )
+        if (result?.isSuccess == true) {
             onLoaded(loaded)
             _gardenMessage.value = "$loaded odun el arabasına yüklendi!"
-        }
+        } else { onLoaded(0); _gardenMessage.value = "Odun yüklenemedi." }
     }
 }
 
@@ -358,10 +361,11 @@ fun GardenViewModel.depositLogsToWoodshed(
     actorName: String,
     onDeposited: (Int) -> Unit
 ) {
-    if (count <= 0) return
+    if (count <= 0) { onDeposited(0); return }
     val space = (WOODSHED_CAPACITY - chat.woodshedLogCount).toInt().coerceAtLeast(0)
     if (space <= 0) {
         _gardenMessage.value = "Odunluk zaten tamamen dolu ($WOODSHED_CAPACITY/$WOODSHED_CAPACITY)."
+        onDeposited(0)
         return
     }
     val stored = minOf(count, space)
@@ -374,16 +378,17 @@ fun GardenViewModel.depositLogsToWoodshed(
         return
     }
     viewModelScope.launch {
-        repository?.updateRoomExpansionFields(
+        val result = repository?.updateRoomExpansionFields(
             chat.id,
             mapOf(
                 "woodshedLogCount" to nextLogs,
                 "gardenLastAction" to "$actorName $stored odun odunluğa boşalttı"
             )
-        )?.onSuccess {
+        )
+        if (result?.isSuccess == true) {
             onDeposited(stored)
             _gardenMessage.value = "$stored odun odunluğa boşaltıldı! ($nextLogs/$WOODSHED_CAPACITY)"
-        }
+        } else { onDeposited(0); _gardenMessage.value = "Odunlar boşaltılamadı." }
     }
 }
 
