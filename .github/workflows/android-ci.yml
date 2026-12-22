@@ -1,0 +1,86 @@
+name: Avlu Android CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: avlu-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Debug build and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 17 and Gradle cache
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install Android SDK
+        shell: bash
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          (yes || true) | "$sdkmanager" --licenses > /dev/null
+          "$sdkmanager" --channel=3 "platforms;android-37" "build-tools;36.0.0" "platform-tools"
+
+      - name: Prepare isolated debug configuration
+        shell: bash
+        run: |
+          # These are deliberately fake Firebase identifiers for compilation only.
+          # Never connect CI tests to the live Avlu Firebase project.
+          cat > app/google-services.json <<'JSON'
+          {
+            "project_info": {
+              "project_number": "123456789012",
+              "project_id": "demo-avlu-ci",
+              "storage_bucket": "demo-avlu-ci.appspot.com"
+            },
+            "client": [{
+              "client_info": {
+                "mobilesdk_app_id": "1:123456789012:android:0000000000000000",
+                "android_client_info": {"package_name": "com.aistudio.avlu.krmxzt"}
+              },
+              "oauth_client": [{
+                "client_id": "123456789012-ci-placeholder.apps.googleusercontent.com",
+                "client_type": 3
+              }],
+              "api_key": [{"current_key": "CI_PLACEHOLDER_NOT_A_REAL_API_KEY"}]
+            }],
+            "configuration_version": "1"
+          }
+          JSON
+          if [[ ! -f debug.keystore ]]; then
+            keytool -genkeypair -keystore debug.keystore -storepass android \
+              -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+              -validity 365 -dname "CN=Avlu CI,O=Avlu,C=US"
+          fi
+
+      - name: Build debug APK and run JVM unit tests
+        run: bash gradlew --no-daemon --no-configuration-cache --stacktrace :app:assembleDebug :app:testDebugUnitTest
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: avlu-unit-test-results
+          path: |
+            app/build/test-results/testDebugUnitTest/
+            app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 7
