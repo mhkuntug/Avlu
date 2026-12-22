@@ -22,7 +22,8 @@ enum class GraphicsQuality(val id: String, val label: String, val shortHint: Str
 }
 
 enum class BuildCategory(val id: String, val label: String) {
-    STRUCTURE("structure", "Yapı"),
+    STRUCTURE("structure", "Duvar"),
+    FLOOR("floor", "Zemin"),
     OPENINGS("openings", "Kapı/Pencere"),
     ROOF("roof", "Çatı"),
     MANAGE("manage", "Taşı/Sil")
@@ -35,6 +36,9 @@ enum class BuildToolMode(val id: String, val label: String) {
     WINDOW_WALL("window", "Pencereli Duvar"),
     FLOOR("floor", "Zemin Döşe"),
     ROOF("roof", "Çatı Ekle"),
+    FLAT_ROOF("flat_roof", "Düz Dam"),
+    REMOVE_ROOF("remove_roof", "Çatı Sil"),
+    REMOVE_FLOOR("remove_floor", "Zemin Sil"),
     ADD_DOOR("add_door", "Kapı Ekle"),
     ADD_WINDOW("add_window", "Pencere Ekle"),
     EDIT_OPENING("edit_opening", "Düzenle"),
@@ -48,6 +52,8 @@ enum class BuildToolMode(val id: String, val label: String) {
         get() = this == ADD_DOOR || this == ADD_WINDOW || this == EDIT_OPENING
 }
 
+const val BASE_HOUSE_ROOF_ID = "base_house_roof"
+const val REMOVED_FLOOR_STYLE = "ground"
 const val BASE_WALLS_INIT_MARKER = "__base_v1__"
 const val FOREST_LOG_KEY_PREFIX = "logs_"
 const val WHEELBARROW_LOGS_KEY = "__wb_logs__"
@@ -170,7 +176,7 @@ data class CustomRoofSpec(
                 maxX = maxOf(x0, x1),
                 minZ = minOf(z0, z1),
                 maxZ = maxOf(z0, z1),
-                style = p.getOrNull(5)?.takeIf { it in listOf("gable_x", "gable_z", "flat") } ?: "gable_x",
+                style = p.getOrNull(5)?.takeIf { it in listOf("gable_x", "gable_z", "flat", "none") } ?: "gable_x",
                 colorId = p.getOrNull(6)?.ifBlank { "brick" } ?: "brick"
             )
         }

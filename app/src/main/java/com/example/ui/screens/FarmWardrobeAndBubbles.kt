@@ -659,7 +659,8 @@ fun BuildToolsOverlayBar(
         mutableStateOf(
             when {
                 activeMode.isOpeningTool -> BuildCategory.OPENINGS
-                activeMode == BuildToolMode.ROOF -> BuildCategory.ROOF
+                activeMode in listOf(BuildToolMode.FLOOR, BuildToolMode.REMOVE_FLOOR) -> BuildCategory.FLOOR
+                activeMode in listOf(BuildToolMode.ROOF, BuildToolMode.FLAT_ROOF, BuildToolMode.REMOVE_ROOF) -> BuildCategory.ROOF
                 activeMode == BuildToolMode.MOVE_BUILDING || activeMode == BuildToolMode.DEMOLISH -> BuildCategory.MANAGE
                 else -> BuildCategory.STRUCTURE
             }
@@ -667,9 +668,10 @@ fun BuildToolsOverlayBar(
     }
     androidx.compose.runtime.LaunchedEffect(activeMode) {
         when {
-            activeMode.isWallTool || activeMode == BuildToolMode.FLOOR -> activeCategory = BuildCategory.STRUCTURE
+            activeMode.isWallTool -> activeCategory = BuildCategory.STRUCTURE
+            activeMode in listOf(BuildToolMode.FLOOR, BuildToolMode.REMOVE_FLOOR) -> activeCategory = BuildCategory.FLOOR
             activeMode.isOpeningTool -> activeCategory = BuildCategory.OPENINGS
-            activeMode == BuildToolMode.ROOF -> activeCategory = BuildCategory.ROOF
+            activeMode in listOf(BuildToolMode.ROOF, BuildToolMode.FLAT_ROOF, BuildToolMode.REMOVE_ROOF) -> activeCategory = BuildCategory.ROOF
             activeMode == BuildToolMode.MOVE_BUILDING -> activeCategory = BuildCategory.MANAGE
         }
     }
@@ -729,6 +731,7 @@ fun BuildToolsOverlayBar(
                                 activeCategory = cat
                                 val defaultTool = when (cat) {
                                     BuildCategory.STRUCTURE -> BuildToolMode.WALL
+                                    BuildCategory.FLOOR -> BuildToolMode.FLOOR
                                     BuildCategory.OPENINGS -> BuildToolMode.EDIT_OPENING
                                     BuildCategory.ROOF -> BuildToolMode.ROOF
                                     BuildCategory.MANAGE -> BuildToolMode.MOVE_BUILDING
@@ -758,7 +761,10 @@ fun BuildToolsOverlayBar(
                         item { BuildChip("Düz Duvar", Icons.Rounded.Wallpaper, activeMode == BuildToolMode.WALL) { onSelectMode(BuildToolMode.WALL) } }
                         item { BuildChip("Kapılı", Icons.Rounded.DoorFront, activeMode == BuildToolMode.DOOR_WALL) { onSelectMode(BuildToolMode.DOOR_WALL) } }
                         item { BuildChip("Pencereli", Icons.Rounded.Window, activeMode == BuildToolMode.WINDOW_WALL) { onSelectMode(BuildToolMode.WINDOW_WALL) } }
+                    }
+                    BuildCategory.FLOOR -> {
                         item { BuildChip("Zemin", Icons.Rounded.GridOn, activeMode == BuildToolMode.FLOOR) { onSelectMode(BuildToolMode.FLOOR) } }
+                        item { BuildChip("Zemin Sil", Icons.Rounded.DeleteOutline, activeMode == BuildToolMode.REMOVE_FLOOR) { onSelectMode(BuildToolMode.REMOVE_FLOOR) } }
                     }
                     BuildCategory.OPENINGS -> {
                         item { BuildChip("Düzenle", Icons.Rounded.OpenWith, activeMode == BuildToolMode.EDIT_OPENING) { onSelectMode(BuildToolMode.EDIT_OPENING) } }
@@ -767,7 +773,8 @@ fun BuildToolsOverlayBar(
                     }
                     BuildCategory.ROOF -> {
                         item { BuildChip("Çatı Ekle", Icons.Rounded.Roofing, activeMode == BuildToolMode.ROOF) { onSelectMode(BuildToolMode.ROOF) } }
-                        item { BuildChip("Çatı Sil", Icons.Rounded.DeleteOutline, activeMode == BuildToolMode.DEMOLISH) { onSelectMode(BuildToolMode.DEMOLISH) } }
+                        item { BuildChip("Düz Dam", Icons.Rounded.Roofing, activeMode == BuildToolMode.FLAT_ROOF) { onSelectMode(BuildToolMode.FLAT_ROOF) } }
+                        item { BuildChip("Çatı Sil", Icons.Rounded.DeleteOutline, activeMode == BuildToolMode.REMOVE_ROOF) { onSelectMode(BuildToolMode.REMOVE_ROOF) } }
                     }
                     BuildCategory.MANAGE -> {
                         item { BuildChip("Bina Taşı", Icons.Rounded.OpenWith, activeMode == BuildToolMode.MOVE_BUILDING) { onSelectMode(BuildToolMode.MOVE_BUILDING) } }
@@ -777,7 +784,7 @@ fun BuildToolsOverlayBar(
                 }
             }
 
-            if (activeCategory == BuildCategory.STRUCTURE && activeMode == BuildToolMode.FLOOR) {
+            if (activeCategory == BuildCategory.FLOOR && activeMode == BuildToolMode.FLOOR) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 2.dp)) {
                     items(FarmLifeCatalog.floorStyles, key = { it.id }) { style ->
                         FilterChip(
@@ -791,7 +798,9 @@ fun BuildToolsOverlayBar(
 
             val hintText = when (activeMode) {
                 BuildToolMode.FLOOR -> "Zemin desenini seçip döşemek istediğin hücreye dokun."
-                BuildToolMode.ROOF -> "Bir alana dokunarak bina duvarları boyunca şekil alan serbest çatı ekle (8 Parıltı)."
+                BuildToolMode.ROOF, BuildToolMode.FLAT_ROOF -> "Çatıya dokunarak türünü değiştir veya boş alana yeni çatı ekle."
+                BuildToolMode.REMOVE_ROOF -> "Kaldırmak istediğin çatının üzerine dokun."
+                BuildToolMode.REMOVE_FLOOR -> "Kaldırmak istediğin zemine dokun."
                 BuildToolMode.ADD_DOOR -> "Kapı eklemek istediğin duvarın tam o noktasına dokun (aynı duvarda birden fazla olabilir)."
                 BuildToolMode.ADD_WINDOW -> "Pencere eklemek istediğin duvarın tam o noktasına dokun (aynı duvarda birden fazla olabilir)."
                 BuildToolMode.EDIT_OPENING -> "Yalnızca işaretli kapı/pencereler seçilir — düz duvar yanlışlıkla seçilmez."

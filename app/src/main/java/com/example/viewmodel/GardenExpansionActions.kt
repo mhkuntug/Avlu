@@ -1072,13 +1072,15 @@ fun GardenViewModel.paintFloorTile(chat: ChatRoom, cellX: Float, cellZ: Float, s
 fun GardenViewModel.moveFloorTileTo(chat: ChatRoom, fromGx: Int, fromGz: Int, toGx: Int, toGz: Int) {
     val srcKey = "${fromGx}_$fromGz"
     val dstKey = "${toGx}_$toGz"
-    val style = chat.houseFloorsData[srcKey] ?: return
+    val style = chat.houseFloorsData[srcKey] ?: Farm3DWorld.defaultFloorStyle(fromGx, fromGz,
+        chat.houseOffsetX.toFloat(), chat.houseOffsetZ.toFloat(), chat.roomFloorStyles) ?: "concrete"
+    if (style == com.example.data.model.REMOVED_FLOOR_STYLE) return
     if (toGx !in -14..13 || toGz !in -13..12) {
         _gardenMessage.value = "Zemin bahçe sınırları içinde kalmalı."
         return
     }
     val nextFloors = chat.houseFloorsData.toMutableMap().apply {
-        remove(srcKey)
+        this[srcKey] = com.example.data.model.REMOVED_FLOOR_STYLE
         this[dstKey] = style
     }
     if (isTesterMode) {
@@ -1096,11 +1098,9 @@ fun GardenViewModel.removeFloorTile(chat: ChatRoom, cellX: Float, cellZ: Float) 
     val gx = kotlin.math.floor(cellX).toInt()
     val gz = kotlin.math.floor(cellZ).toInt()
     val key = "${gx}_$gz"
-    if (key !in chat.houseFloorsData) {
-        _gardenMessage.value = "Bu karede kaldırılacak özel zemin yok."
-        return
+    val nextFloors = chat.houseFloorsData.toMutableMap().apply {
+        this[key] = com.example.data.model.REMOVED_FLOOR_STYLE
     }
-    val nextFloors = chat.houseFloorsData.toMutableMap().apply { remove(key) }
     if (isTesterMode) {
         mutateLocalChat { it.copy(houseFloorsData = nextFloors) }
         _gardenMessage.value = "Zemin karosu kaldırıldı."
@@ -1126,14 +1126,22 @@ fun GardenViewModel.addCustomRoofAt(
         .filterNot { it == BASE_WALLS_INIT_MARKER }
         .mapNotNull { HouseWallSegment.decode(it) }
     val bounds = Farm3DWorld.findRoofBoundsAlongWallsAt(worldX, worldZ, decodedWalls, hox, hoz, box, boz)
-    val existing = chat.houseRoofsData.mapNotNull { CustomRoofSpec.decode(it) }
-    val alreadyHasRoof = existing.any { r ->
+    val stored = chat.houseRoofsData.mapNotNull { CustomRoofSpec.decode(it) }
+    val existing = Farm3DWorld.effectiveRoofs(chat.houseRoofsData, hox, hoz)
+    val existingRoof = (existing + stored.filter { it.style == "none" }).firstOrNull { r ->
         kotlin.math.abs((r.minX + r.maxX) * 0.5f - (bounds.minX + bounds.maxX) * 0.5f) < 0.8f &&
-            kotlin.math.abs((r.minZ + r.maxZ) * 0.5f - (bounds.minZ + bounds.maxZ) * 0.5f) < 0.8f
+        kotlin.math.abs((r.minZ + r.maxZ) * 0.5f - (bounds.minZ + bounds.maxZ) * 0.5f) < 0.8f
     }
-    if (alreadyHasRoof) {
-        _gardenMessage.value = "Bu alanın üzerinde zaten bir çatı var."
-        return null
+    if (existingRoof != null) {
+        val revised = existingRoof.copy(style = style, colorId = colorId)
+        val next = stored.filterNot { it.id == revised.id }.map { it.encode() } + revised.encode()
+        if (isTesterMode) mutateLocalChat { it.copy(houseRoofsData = next) }
+        else viewModelScope.launch {
+            repository?.updateRoomExpansionFields(chat.id, mapOf("houseRoofsData" to next))
+                ?.onSuccess { _gardenMessage.value = "Çatı değiştirildi." }
+                ?.onFailure { _gardenMessage.value = "Çatı kaydedilemedi." }
+        }
+        return revised
     }
     val cost = 8L
     if (chat.gardenSparkles < cost) {
@@ -1177,6 +1185,9 @@ fun GardenViewModel.addCustomRoofAt(
 
 fun GardenViewModel.moveCustomRoofBy(chat: ChatRoom, roofId: String, dx: Float, dz: Float) {
     val decoded = chat.houseRoofsData.mapNotNull { CustomRoofSpec.decode(it) }.toMutableList()
+    if (roofId == com.example.data.model.BASE_HOUSE_ROOF_ID && decoded.none { it.id == roofId }) {
+        decoded.add(Farm3DWorld.defaultHouseRoof(chat.houseOffsetX.toFloat(), chat.houseOffsetZ.toFloat()))
+    }
     val idx = decoded.indexOfFirst { it.id == roofId }
     if (idx < 0) {
         _gardenMessage.value = "Seçilen çatı bulunamadı."
@@ -1204,14 +1215,19 @@ fun GardenViewModel.moveCustomRoofBy(chat: ChatRoom, roofId: String, dx: Float, 
 
 fun GardenViewModel.removeCustomRoofById(chat: ChatRoom, roofId: String) {
     val decoded = chat.houseRoofsData.mapNotNull { CustomRoofSpec.decode(it) }
-    val next = decoded.filterNot { it.id == roofId }.map { it.encode() }
-    if (next.size == decoded.size) {
+    val baseRoof = roofId == com.example.data.model.BASE_HOUSE_ROOF_ID
+    val current = if (baseRoof) decoded.firstOrNull { it.id == roofId }
+        ?: Farm3DWorld.defaultHouseRoof(chat.houseOffsetX.toFloat(), chat.houseOffsetZ.toFloat()) else decoded.firstOrNull { it.id == roofId }
+    val next = decoded.filterNot { it.id == roofId }.map { it.encode() } +
+        if (baseRoof && current != null) listOf(current.copy(style = "none").encode()) else emptyList()
+    if (current == null || current.style == "none") {
         _gardenMessage.value = "Çatı bulunamadı."
         return
     }
+    val refund = if (baseRoof) 0L else 4L
     if (isTesterMode) {
-        mutateLocalChat { it.copy(houseRoofsData = next, gardenSparkles = it.gardenSparkles + 4L) }
-        _gardenMessage.value = "Çatı kaldırıldı (+4 Parıltı iade)."
+        mutateLocalChat { it.copy(houseRoofsData = next, gardenSparkles = it.gardenSparkles + refund) }
+        _gardenMessage.value = "Çatı kaldırıldı."
         return
     }
     viewModelScope.launch {
@@ -1219,9 +1235,9 @@ fun GardenViewModel.removeCustomRoofById(chat: ChatRoom, roofId: String) {
             chat.id,
             mapOf(
                 "houseRoofsData" to next,
-                "gardenSparkles" to (chat.gardenSparkles + 4L)
+                "gardenSparkles" to (chat.gardenSparkles + refund)
             )
-        )?.onSuccess { _gardenMessage.value = "Çatı kaldırıldı (+4 Parıltı iade)." }
+        )?.onSuccess { _gardenMessage.value = "Çatı kaldırıldı." }
     }
 }
 
@@ -1261,10 +1277,11 @@ fun GardenViewModel.moveHouseBy(
         return false
     }
     for (p in plots) {
-        if (p.species.isNotBlank() || p.soilState != "grass") {
+        if (p.species.isNotBlank()) {
             val c = Farm3DWorld.plotWorldCenter(p.slotIndex.toInt())
-            if (c.x in (newMinX - 0.2f)..(newMaxX + 0.2f) && c.z in (newMinZ - 0.2f)..(newMaxZ + 1.55f)) {
-                _gardenMessage.value = "Ekili/kazılı tarla karesinin üzerine ev taşınamaz."
+            if (c.x + Farm3DWorld.PLOT_SIZE / 2 > newMinX && c.x - Farm3DWorld.PLOT_SIZE / 2 < newMaxX &&
+                c.z + Farm3DWorld.PLOT_SIZE / 2 > newMinZ && c.z - Farm3DWorld.PLOT_SIZE / 2 < newMaxZ + 1.55f) {
+                _gardenMessage.value = "Ekili tarla karesinin üzerine ev taşınamaz."
                 return false
             }
         }
@@ -1279,6 +1296,27 @@ fun GardenViewModel.moveHouseBy(
             } else encoded
         }
     }
+    val nextRoofs = chat.houseRoofsData.map { raw ->
+        val roof = CustomRoofSpec.decode(raw)
+        if (roof?.id == com.example.data.model.BASE_HOUSE_ROOF_ID)
+            roof.copy(minX = roof.minX + actDx, maxX = roof.maxX + actDx,
+                minZ = roof.minZ + actDz, maxZ = roof.maxZ + actDz).encode()
+        else raw
+    }
+    val nextFloors = chat.houseFloorsData.toMutableMap()
+    val shiftX = nextHox.roundToInt() - oldHox.roundToInt()
+    val shiftZ = nextHoz.roundToInt() - oldHoz.roundToInt()
+    val movedFloors = mutableListOf<Pair<String, String>>()
+    for ((key, style) in chat.houseFloorsData) {
+        val parts = key.split("_")
+        val gx = parts.getOrNull(0)?.toIntOrNull() ?: continue
+        val gz = parts.getOrNull(1)?.toIntOrNull() ?: continue
+        if (Farm3DWorld.defaultFloorStyle(gx, gz, oldHox, oldHoz, chat.roomFloorStyles) != null) {
+            nextFloors.remove(key)
+            movedFloors.add("${gx + shiftX}_${gz + shiftZ}" to style)
+        }
+    }
+    for ((key, style) in movedFloors) nextFloors[key] = style
     // Shift decor belonging to the house
     val houseDecorToShift = decorItems.filter { d ->
         d.zone == "house" || Farm3DWorld.isInsideHouse(Farm3DWorld.normToWorldX(d.posX), Farm3DWorld.normToWorldZ(d.posY), oldHox, oldHoz)
@@ -1302,6 +1340,7 @@ fun GardenViewModel.moveHouseBy(
             it.copy(
                 houseOffsetX = nextHox.toDouble(),
                 houseOffsetZ = nextHoz.toDouble(),
+                houseFloorsData = nextFloors, houseRoofsData = nextRoofs,
                 houseWallsData = nextWalls
             )
         }
@@ -1314,6 +1353,7 @@ fun GardenViewModel.moveHouseBy(
             mapOf(
                 "houseOffsetX" to nextHox.toDouble(),
                 "houseOffsetZ" to nextHoz.toDouble(),
+                "houseFloorsData" to nextFloors, "houseRoofsData" to nextRoofs,
                 "houseWallsData" to nextWalls,
                 "gardenLastAction" to "$actorName evi yeni konumuna taşıdı"
             )
@@ -1358,10 +1398,11 @@ fun GardenViewModel.moveBarnBy(
         return false
     }
     for (p in plots) {
-        if (p.species.isNotBlank() || p.soilState != "grass") {
+        if (p.species.isNotBlank()) {
             val c = Farm3DWorld.plotWorldCenter(p.slotIndex.toInt())
-            if (c.x in (newMinX - 0.2f)..(newMaxX + 0.2f) && c.z in (newMinZ - 0.2f)..(newMaxZ + 0.2f)) {
-                _gardenMessage.value = "Ekili/kazılı tarla karesinin üzerine ahır taşınamaz."
+            if (c.x + Farm3DWorld.PLOT_SIZE / 2 > newMinX && c.x - Farm3DWorld.PLOT_SIZE / 2 < newMaxX &&
+                c.z + Farm3DWorld.PLOT_SIZE / 2 > newMinZ && c.z - Farm3DWorld.PLOT_SIZE / 2 < newMaxZ) {
+                _gardenMessage.value = "Ekili tarla karesinin üzerine ahır taşınamaz."
                 return false
             }
         }
@@ -1419,10 +1460,19 @@ fun GardenViewModel.moveCustomBuildingBy(
     val clusterWalls = decodedAll.filter { it.id in clusterIds }
     if (clusterWalls.isEmpty()) return false
     val bounds = Farm3DWorld.connectedComponentBounds(decodedAll, clusterIds)
+    if (bounds != null && plots.any { p ->
+            val c = Farm3DWorld.plotWorldCenter(p.slotIndex.toInt())
+            val half = Farm3DWorld.PLOT_SIZE / 2
+            p.species.isNotBlank() && c.x + half > bounds.minX + dx && c.x - half < bounds.maxX + dx &&
+                c.z + half > bounds.minZ + dz && c.z - half < bounds.maxZ + dz
+        }) {
+        _gardenMessage.value = "Ekili tarla karesinin üzerine yapı taşınamaz."
+        return false
+    }
     // Validate each shifted wall segment
     for (seg in clusterWalls) {
         val v = Farm3DWorld.validateWallPlacement(
-            seg.x0 + dx, seg.z0 + dz, seg.x1 + dx, seg.z1 + dz, decorItems, plots
+            seg.x0 + dx, seg.z0 + dz, seg.x1 + dx, seg.z1 + dz, decorItems, plots.filter { it.species.isNotBlank() }
         )
         if (!v.valid) {
             _gardenMessage.value = v.reason

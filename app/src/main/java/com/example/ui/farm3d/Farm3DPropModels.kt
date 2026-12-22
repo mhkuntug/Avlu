@@ -1143,7 +1143,7 @@ object Farm3DPropModels {
         }
     }
 
-    fun buildWheelbarrowStatic(b: Farm3DMeshBuilder, carriedLogs: Int = 0) {
+    fun buildWheelbarrowStatic(b: Farm3DMeshBuilder, carriedLogs: Int = 0, pushing: Boolean = false) {
         // Wooden angled tray + corner iron brackets + top rim slats
         b.setMaterial(Farm3DMaterial.WOOD)
         b.addRoundedBoxFromBase(0f, 0.32f, 0f, 1.00f, 0.14f, 0.64f, WOOD, bevel = 0.03f, snowMask = 0.4f)
@@ -1178,7 +1178,7 @@ object Farm3DPropModels {
         // Twin angled shaft arms + leather handle grips raised cleanly to avatar grip height (~0.56m)!
         b.push()
         b.translate(0.55f, 0.30f, 0f)
-        b.rotateZ(-11f)
+        b.rotateZ(if (pushing) -29f else -11f)
         b.addRoundedBoxFromBase(-0.72f, 0f, -0.24f, 1.56f, 0.07f, 0.07f, WOOD_DARK, bevel = 0.02f)
         b.addRoundedBoxFromBase(-0.72f, 0f, 0.24f, 1.56f, 0.07f, 0.07f, WOOD_DARK, bevel = 0.02f)
         b.addRoundedBoxFromBase(-1.46f, 0f, -0.24f, 0.20f, 0.09f, 0.09f, Rgba.fromHex(0x70422C), bevel = 0.02f, matId = Farm3DMaterial.LEATHER)

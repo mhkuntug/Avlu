@@ -140,6 +140,15 @@ data class GardenPlot(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+const val EMPTY_SOIL_RESET_MS = 6L * 60L * 60L * 1000L
+
+/** Only empty cultivated soil expires; timestamps are server-backed in shared gardens. */
+fun GardenPlot.shouldResetSoil(nowMs: Long): Boolean {
+    if (species.isNotBlank() || soilState !in setOf("tilled", "fertile")) return false
+    val changed = (updatedAt ?: createdAt)?.toDate()?.time ?: return false
+    return nowMs >= changed && nowMs - changed >= EMPTY_SOIL_RESET_MS
+}
+
 @Keep
 @IgnoreExtraProperties
 data class GardenDecor(

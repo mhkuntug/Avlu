@@ -182,7 +182,7 @@ service cloud.firestore {
     function isValidGardenDecor(data) {
       return isValidMemberList(data.memberUids) &&
              data.accessoryId is string && data.accessoryId.size() >= 1 && data.accessoryId.size() <= 40 &&
-             data.posX is number && data.posX >= 0.0 && data.posX <= 1.0 &&
+             data.posX is number && data.posX >= (data.accessoryId == "wheelbarrow" ? -0.36 : 0.0) && data.posX <= 1.0 &&
              data.posY is number && data.posY >= 0.0 && data.posY <= 1.0 &&
              (!('placedBy' in data) || (data.placedBy is string && data.placedBy.size() <= 80)) &&
              (!('zone' in data) || data.zone in ['garden', 'house', 'barn']) &&
@@ -399,7 +399,10 @@ service cloud.firestore {
 
       // 7. Collaborative Garden Decorative Accessories
       match /gardenDecor/{decorId} {
-        allow get: if isSignedIn() && isValidId(chatId) && isValidId(decorId) && request.auth.uid in existing().memberUids;
+        allow get: if isSignedIn() && isValidId(chatId) && isValidId(decorId) && (
+          (resource != null && request.auth.uid in existing().memberUids) ||
+          (resource == null && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.memberUids)
+        );
         allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
 
         allow create: if isSignedIn() &&
