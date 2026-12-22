@@ -1,5 +1,7 @@
 package com.example.data.model
 
+// GitHub - AI Studio synchronization test (2026-12-22). No gameplay changes.
+
 import androidx.compose.ui.graphics.Color
 import kotlin.math.PI
 import kotlin.math.sin
