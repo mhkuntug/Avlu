@@ -1004,10 +1004,10 @@ class Farm3DRenderer(
         val camY = (sin(pitchRad) * distCam).toFloat() + 1.4f
         val camZOffset = (cos(pitchRad) * distCam).toFloat()
         val yaw = cameraYaw
-        val yawRad = Math.toRadians(yaw.toDouble())
-        val eyeX = camTargetX + sin(yawRad).toFloat()*camZOffset
+        val cameraYawRad = Math.toRadians(yaw.toDouble())
+        val eyeX = camTargetX + sin(cameraYawRad).toFloat()*camZOffset
         val eyeY = camY
-        val eyeZ = camTargetZ + cos(yawRad).toFloat()*camZOffset
+        val eyeZ = camTargetZ + cos(cameraYawRad).toFloat()*camZOffset
 
         Matrix.setLookAtM(viewMatrix, 0, eyeX, eyeY, eyeZ, camTargetX, 0.7f, camTargetZ, 0f, 1f, 0f)
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
