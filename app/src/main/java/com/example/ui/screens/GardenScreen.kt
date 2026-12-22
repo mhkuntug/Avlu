@@ -109,6 +109,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.withWheelbarrowParking
 import com.example.data.model.AvatarEmote
 import com.example.data.model.ChatRoom
 import com.example.data.model.CropHealthState
@@ -542,20 +543,21 @@ fun GardenScreen(
 
     // Combine persisted decor + missing starter furniture so rooms always look furnished.
     // In Test Bahçesi mode, render only the exact tester seed items (1 tree, 1 of each prop).
-    val mergedDecorItems = remember(serverDecorItems, localDecorEdits.toMap(), viewModel.isTesterMode) {
-        val serverMap = serverDecorItems.map { localDecorEdits[it.id] ?: it }
+    val mergedDecorItems = remember(serverDecorItems, localDecorEdits.toMap(), viewModel.isTesterMode, chat?.forestCutData) {
+        val serverMap = serverDecorItems.map { localDecorEdits[it.id] ?: it.withWheelbarrowParking(chat?.forestCutData.orEmpty()) }
         if (viewModel.isTesterMode) {
             serverMap
         } else {
             val existingTypes = serverMap.map { it.accessoryId }.toSet()
             val missingStarters = defaultRoomStarterDecor().filter { starter ->
                 starter.accessoryId !in existingTypes
-            }.map { localDecorEdits[it.id] ?: it }
+            }.map { localDecorEdits[it.id] ?: it.withWheelbarrowParking(chat?.forestCutData.orEmpty()) }
             serverMap + missingStarters
         }
     }
-    LaunchedEffect(serverDecorItems) {
-        for (server in serverDecorItems) {
+    LaunchedEffect(serverDecorItems, chat?.forestCutData, localDecorEdits.toMap(), draggingDecorId) {
+        for (raw in (serverDecorItems + defaultRoomStarterDecor().filter { it.accessoryId == "wheelbarrow" && serverDecorItems.none { d -> d.accessoryId == "wheelbarrow" } })) {
+            val server = raw.withWheelbarrowParking(chat?.forestCutData.orEmpty())
             val local = localDecorEdits[server.id] ?: continue
             if (server.posX == local.posX && server.posY == local.posY &&
                 server.rotationDeg == local.rotationDeg && server.scale == local.scale &&
@@ -743,6 +745,11 @@ fun GardenScreen(
         cancelTasks: Boolean = true,
         pendingDecorId: String? = null
     ) {
+        if (isParkingWheelbarrow) return
+        if (isPushingWheelbarrow && (zone == "house" || action in furnitureSeatedActions)) {
+            viewModel.showHint("Önce el arabasını avluya bırak.")
+            return
+        }
         oneShotJob?.cancel()
         if (cancelTasks) {
             choppingJob?.cancel(); choppingJob = null
@@ -944,6 +951,11 @@ fun GardenScreen(
         targetDecorIdOverride: String? = null,
         onArrive: () -> Unit
     ) {
+        if (isParkingWheelbarrow) return
+        if (isPushingWheelbarrow && (zone == "house" || action in furnitureSeatedActions)) {
+            viewModel.showHint("Önce el arabasını avluya bırak.")
+            return
+        }
         val runWalk: () -> Unit = {
             val alreadyNear = kotlin.math.hypot(tx - selfTargetX, tz - selfTargetZ) < 0.48f
             if (alreadyNear) {
@@ -970,7 +982,7 @@ fun GardenScreen(
         }
     }
 
-    fun commitDecorTransform(updated: GardenDecor, showMovedHint: Boolean = false) {
+    fun commitDecorTransform(updated: GardenDecor, showMovedHint: Boolean = false, beforeDrag: GardenDecor? = null) {
         val activeChat = chat ?: return
         val prop = FarmLifeCatalog.propById(updated.accessoryId)
         val wx = Farm3DWorld.normToWorldX(updated.posX)
@@ -986,20 +998,39 @@ fun GardenScreen(
         }
         val safeUpdated = updated.copy(zone = targetZone)
         val oldId = safeUpdated.id
-        val previous = serverDecorItems.firstOrNull { it.id == oldId }
+        val previous = beforeDrag ?: mergedDecorItems.firstOrNull { it.id == oldId }
             ?: defaultRoomStarterDecor().firstOrNull { it.id == oldId }
         localDecorEdits[oldId] = safeUpdated
+        val sequence = viewModel.beginTrackedEdit()
+        if (safeUpdated.accessoryId == "wheelbarrow") {
+            val logs = (activeChat.forestCutData[com.example.data.model.WHEELBARROW_LOGS_KEY] ?: 0L).toInt()
+            viewModel.parkWheelbarrow(activeChat, safeUpdated, logs) { saved ->
+                if (saved != null) {
+                    localDecorEdits[oldId] = saved
+                    if (previous != null) viewModel.rememberWheelbarrowUndo(activeChat, previous, saved, logs, sequence) { restored -> localDecorEdits[oldId] = restored }
+                } else if (previous != null) localDecorEdits[oldId] = previous
+                viewModel.finishTrackedEdit(sequence)
+            }
+            return
+        }
         viewModel.saveOrPromoteDecorTransform(
             chat = activeChat,
             decor = safeUpdated,
             actorName = currentUserName,
             onPersisted = { saved ->
-                if (previous != null) viewModel.rememberDecorUndo(previous,saved)
+                if (previous != null) viewModel.rememberDecorUndo(previous,saved,sequence) { restored -> localDecorEdits[restored.id] = restored }
                 if (saved.id != oldId) {
                     localDecorEdits.remove(oldId)
                     if (selectedDecorId == oldId) selectedDecorId = saved.id
                     if (draggingDecorId == oldId) draggingDecorId = saved.id
                 }
+                viewModel.finishTrackedEdit(sequence)
+            },
+            onFailed = {
+                if (localDecorEdits[oldId] == safeUpdated) {
+                    if (previous == null) localDecorEdits.remove(oldId) else localDecorEdits[oldId] = previous
+                }
+                viewModel.finishTrackedEdit(sequence)
             }
         )
         if (showMovedHint) {
@@ -1011,7 +1042,7 @@ fun GardenScreen(
         val activeChat = chat ?: return false
         if (isParkingWheelbarrow) return false
         val cart = mergedDecorItems.firstOrNull { it.accessoryId == "wheelbarrow" } ?: return false
-        val pose = liveWheelbarrowPose.get() ?: return false
+        val pose = liveWheelbarrowPose.get() ?: Triple(selfTargetX, selfTargetZ, selfFacingYawDeg ?: 0f)
         val yaw = pose.third
         val rad = Math.toRadians(yaw.toDouble())
         val wx = pose.first + kotlin.math.sin(rad).toFloat() * Farm3DWorld.WHEELBARROW_PUSH_OFFSET
@@ -1041,6 +1072,7 @@ fun GardenScreen(
     }
 
     fun playCoverPullAnimation(pullAction: String, settleAction: String, onCoverFlip: () -> Unit) {
+        if (isPushingWheelbarrow) { viewModel.showHint("Önce el arabasını avluya bırak."); return }
         pullCoverJob?.cancel()
         pullCoverJob = scope.launch {
             selfAction = pullAction
@@ -1068,6 +1100,7 @@ fun GardenScreen(
     }
 
     fun enterBedWithPajamas(d: GardenDecor, activeChat: ChatRoom, coverAfterArrival: Boolean = false) {
+        if (isPushingWheelbarrow) { viewModel.showHint("Önce el arabasını avluya bırak."); return }
         val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
         val sideOffset = if (partnerAction?.activeAction == "sleep") 0.46f else -0.46f
         val a = Farm3DWorld.interactionAnchor(d, sideOffset, 0.0f, yawOffsetDeg = 0f)
@@ -2730,7 +2763,7 @@ fun GardenScreen(
                                         viewModel.showHint("${prop.name} ekili tarla üzerine taşınamaz.")
                                     }
                                     else -> {
-                                        commitDecorTransform(edited.copy(zone = targetZone), showMovedHint = true)
+                                        commitDecorTransform(edited.copy(zone = targetZone), showMovedHint = true, beforeDrag = orig)
                                     }
                                 }
                             }
@@ -2878,7 +2911,7 @@ fun GardenScreen(
                                     selectedDecorId = null; clearStructureSelections()
                                 }
                             }
-                            if (isEditMode || isBuildMode) DockToolBtn(Icons.Rounded.Undo, "Geri Al", false) { viewModel.undoLastEdit(); localDecorEdits.clear(); clearStructureSelections() }
+                            if (isEditMode || isBuildMode) DockToolBtn(Icons.Rounded.Undo, "Geri Al", false) { viewModel.undoLastEdit(); clearStructureSelections() }
                             } // Düzenleme alt menüsü
                             DockToolBtn(Icons.Rounded.Construction, "Kazma", selectedTool == FarmTool.PICKAXE) {
                                 audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)

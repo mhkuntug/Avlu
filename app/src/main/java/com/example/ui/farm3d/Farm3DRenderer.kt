@@ -196,6 +196,7 @@ class Farm3DRenderer(
     private val petAtTarget = HashMap<String, Boolean>()
 
     private var wardrobeOpenAmount = 0f
+    private val doorProgress = mutableMapOf<String, Float>()
     private var sofaBlanketProgress = 0f
     private var bedQuiltProgress = 0f
     private var fpsBoostUntilNs = 0L
@@ -1162,7 +1163,21 @@ class Farm3DRenderer(
         }
 
         // Rebuild static decor/tree/furniture batch ONLY when decor transforms/state/selection/season/trough change
-        val sofaSittingCount = snap.avatars.count { it.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo") } +
+        val coverOccupancy = snap.decorItems.filter { it.accessoryId == "cozy_sofa" || it.accessoryId == "double_bed" }.associate { decor ->
+            val sofa = decor.accessoryId == "cozy_sofa"
+            val actions = if (sofa) setOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo", "pull_blanket")
+                else setOf("sleep", "pull_quilt")
+            val cx = Farm3DWorld.normToWorldX(decor.posX)
+            val cz = Farm3DWorld.normToWorldZ(decor.posY)
+            var mask = 0
+            fun add(wx: Float, wz: Float, action: String) {
+                if (action in actions) mask = mask or coverSeatMask(wx-cx, wz-cz, decor.rotationDeg, decor.scale, decor.flipX)
+            }
+            add(selfCurX, selfCurZ, snap.selfAction)
+            snap.avatars.filter { it.userId != snap.selfUid }.forEach { add(Farm3DWorld.normToWorldX(it.posX), Farm3DWorld.normToWorldZ(it.posY), it.activeAction) }
+            decor.id to mask
+        }
+        val sofaSittingCount = snap.avatars.filter { it.userId != snap.selfUid }.count { it.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo") } +
             (if (snap.selfAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) 1 else 0)
         val sofaOccupiedByTwo = sofaSittingCount >= 2
         val bathOccupied = snap.avatars.any { it.activeAction == "bath" } || snap.selfAction == "bath"
@@ -1208,6 +1223,7 @@ class Farm3DRenderer(
             snap.selectedDecorId,
             snap.isMoveMode,
             sofaOccupiedByTwo,
+            coverOccupancy,
             sofaBlanketStep,
             bedQuiltStep,
             bathOccupied,
@@ -1279,6 +1295,7 @@ class Farm3DRenderer(
                     gardenBarrelWater = snap.gardenBarrelWater,
                     sofaBlanketProgress = sofaBlanketProgress,
                     bedQuiltProgress = bedQuiltProgress,
+                    coverOccupancy = coverOccupancy[decor.id] ?: 0,
                     parkedWheelbarrowLogs = parkedWheelbarrowLogs,
                     treeGrowth01 = treeGrowth01,
                     onPickGeometryStart = { pickStart = staticPropsBatch.vertexCount }
@@ -1293,6 +1310,34 @@ class Farm3DRenderer(
         dynamicActorsBatch.reset()
         dynamicWaterBatch.reset()
         blobShadowBatch.reset()
+        val doorWalls = (if (snap.useDynamicBaseWalls) emptyList() else Farm3DWorld.shiftedDefaultHouseWalls(snap.houseOffsetX, snap.houseOffsetZ)) + snap.customWalls
+        val liveDoors = mutableSetOf<String>()
+        for (wall in doorWalls) {
+            if (Farm3DWorld.cutawayWallHeight(wall.id, snap.roofMode, yaw) < 2.1f) continue
+            val horizontal = kotlin.math.abs(wall.x1-wall.x0) >= kotlin.math.abs(wall.z1-wall.z0)
+            val len = if (horizontal) kotlin.math.abs(wall.x1-wall.x0) else kotlin.math.abs(wall.z1-wall.z0)
+            if (len < 0.35f) continue
+            for ((index, opening) in wall.effectiveOpenings.filter { it.kind == "door" }.sortedBy { it.offset }.withIndex()) {
+                val key = "${wall.id}:$index"
+                liveDoors.add(key)
+                val short = len < 1.95f
+                val lo = if (horizontal) minOf(wall.x0,wall.x1) else minOf(wall.z0,wall.z1)
+                val center = if (short) lo + len/2f else (lo + len*opening.offset.coerceIn(0.08f,0.92f)).coerceIn(lo+0.64f,lo+len-0.64f)
+                val cx = if (horizontal) center else (wall.x0+wall.x1)/2f
+                val cz = if (horizontal) (wall.z0+wall.z1)/2f else center
+                val near = hypot(selfCurX-cx,selfCurZ-cz) < 1.9f || snap.avatars.any {
+                    it.userId != snap.selfUid && hypot(Farm3DWorld.normToWorldX(it.posX)-cx,Farm3DWorld.normToWorldZ(it.posY)-cz) < 1.9f
+                }
+                val prev = doorProgress[key] ?: 0f
+                val next = advanceDoorProgress(prev, near, dt)
+                doorProgress[key] = next
+                if (next != prev) boostFps(0.4f)
+                val base = if (wall.id.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f
+                val width = if (short) (len-0.24f).coerceAtLeast(0.15f) else 1.04f
+                Farm3DWorldModels.buildAnimatedDoor(dynamicActorsBatch,cx,cz,base,horizontal,width,if(short) 2.25f else 2.1f,next)
+            }
+        }
+        doorProgress.keys.retainAll(liveDoors)
 
         bathFxTimer += dt
         val emitBathFoam = bathOccupied && bathFxTimer > 0.42f

@@ -54,6 +54,7 @@ object Farm3DPropModels {
         gardenBarrelWater: Int = 0,
         sofaBlanketProgress: Float = if (sofaBlanket) 1f else 0f,
         bedQuiltProgress: Float = if (bedQuiltClosed) 1f else 0f,
+        coverOccupancy: Int = 0,
         parkedWheelbarrowLogs: Int = 0,
         treeGrowth01: Float? = null,
         onPickGeometryStart: (() -> Unit)? = null
@@ -94,9 +95,9 @@ object Farm3DPropModels {
         when (decor.accessoryId) {
             "fireplace" -> buildFireplace(b, lvl, animTime, roofMode, includeDynamicFx)
             "tv_stand" -> buildTvStand(b, lvl, isNight, animTime)
-            "cozy_sofa" -> buildSofa(b, lvl, sofaBlanketProgress)
+            "cozy_sofa" -> buildSofa(b, lvl, sofaBlanketProgress, coverOccupancy)
             "coffee_table" -> buildCoffeeTable(b, lvl, coffeeTableItems)
-            "double_bed" -> buildDoubleBed(b, lvl, bedQuiltProgress)
+            "double_bed" -> buildDoubleBed(b, lvl, bedQuiltProgress, coverOccupancy)
             "wardrobe" -> buildWardrobe(b, wardrobeOpenAmount)
             "kitchen_counter" -> buildKitchenCounter(b, lvl, animTime, waterB ?: b)
             "kitchen_water_barrel" -> buildKitchenWaterBarrel(b, waterB ?: b, kitchenBarrelWater)
@@ -370,7 +371,7 @@ object Farm3DPropModels {
         }
     }
 
-    private fun buildSofa(b: Farm3DMeshBuilder, lvl: Int, blanketProgress: Float) {
+    private fun buildSofa(b: Farm3DMeshBuilder, lvl: Int, blanketProgress: Float, occupancy: Int) {
         val w = 2.08f + (lvl - 1) * 0.22f
         val fabric = when (lvl) {
             2 -> Rgba.fromHex(0x6D947E)
@@ -408,11 +409,10 @@ object Farm3DPropModels {
         val bd = 0.48f + 0.42f * e
         val throwC = Rgba.fromHex(0xE89B8B)
         buildDrapedCloth(b, bx, bw, bz, bz+bd, throwC) { x, v ->
-            val bulge = (kotlin.math.exp(-((x-0.44f)*(x-0.44f))/0.09f) +
-                kotlin.math.exp(-((x+0.44f)*(x+0.44f))/0.09f)).coerceAtMost(1f)
+            val bulge = coverBodyLift(x, 0.44f, 0.09f, occupancy)
             val hang = ((v-0.53f)/0.47f).coerceIn(0f,1f)
             val folded = 0.74f + 0.025f * sin(v*PI.toFloat()*3f)
-            val draped = 0.68f + 0.18f*bulge - 0.42f*hang*hang + 0.022f*sin(x*21f+v*5f)
+            val draped = 0.615f + 0.245f*bulge - (0.25f + 0.17f*bulge)*hang*hang + 0.022f*sin(x*21f+v*5f)
             folded*(1f-e) + draped*e
         }
     }
@@ -477,7 +477,7 @@ object Farm3DPropModels {
         }
     }
 
-    private fun buildDoubleBed(b: Farm3DMeshBuilder, lvl: Int, quiltProgress: Float = 0f) {
+    private fun buildDoubleBed(b: Farm3DMeshBuilder, lvl: Int, quiltProgress: Float = 0f, occupancy: Int = 0) {
         val w = 2.08f + (lvl - 1) * 0.12f
         val d = 2.34f
         val blanket = when (lvl) {
@@ -501,11 +501,10 @@ object Farm3DPropModels {
         val e = p*p*(3f-2f*p)
         val front = 0.37f - 0.72f*e
         buildDrapedCloth(b, 0f, w-0.02f, front, 1.10f, blanket) { x, v ->
-            val body = (kotlin.math.exp(-((x-0.46f)*(x-0.46f))/0.095f) +
-                kotlin.math.exp(-((x+0.46f)*(x+0.46f))/0.095f)).coerceAtMost(1f)
+            val body = coverBodyLift(x, 0.46f, 0.095f, occupancy)
             val lift = 0.16f*body*(1f-0.48f*v)
             val edge = (kotlin.math.abs(x)/(w/2f)).coerceIn(0f,1f)
-            0.66f + 0.06f*(1f-e) + e*lift - 0.19f*edge*edge*edge*edge +
+            0.635f + 0.085f*(1f-e) + e*lift - 0.19f*edge*edge*edge*edge +
                 0.016f*sin(x*23f+v*9f)
         }
         b.addEllipsoid(-0.48f, 0.68f, -0.72f, 0.37f, 0.12f, 0.24f, PORCELAIN, 6, 12)

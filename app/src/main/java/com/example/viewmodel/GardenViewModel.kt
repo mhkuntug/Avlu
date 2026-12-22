@@ -184,12 +184,16 @@ class GardenViewModel(
         flow.value = transform(current).copy(updatedAt = nowTs())
     }
 
-    private val editUndo = ArrayDeque<suspend () -> Boolean>()
+    private val editUndo = sortedMapOf<Long, suspend () -> Boolean>()
+    private var editSequence = 0L
+    private val pendingEdits = mutableSetOf<Long>()
+    fun beginTrackedEdit(): Long = (++editSequence).also { pendingEdits.add(it) }
+    fun finishTrackedEdit(sequence: Long) { pendingEdits.remove(sequence) }
     private var undoRunning = false
 
-    private fun pushEditUndo(action: suspend () -> Boolean) {
-        if (editUndo.size >= 24) editUndo.removeFirst()
-        editUndo.addLast(action)
+    private fun pushEditUndo(sequence: Long = ++editSequence, action: suspend () -> Boolean) {
+        editUndo[sequence] = action
+        if (editUndo.size > 24) editUndo.remove(editUndo.firstKey())
     }
 
     private fun structureFields(chat: ChatRoom): Map<String, Any> = mapOf(
@@ -205,12 +209,12 @@ class GardenViewModel(
         gardenSparkles = values["gardenSparkles"] as? Long ?: chat.gardenSparkles
     )
 
-    private fun rememberStructureUndo(before: Map<String, Any>, after: Map<String, Any>) {
+    private fun rememberStructureUndo(before: Map<String, Any>, after: Map<String, Any>, sequence: Long = ++editSequence) {
         val changed = before.keys.filter { it in after && before[it] != after[it] }
         if (changed.isEmpty()) return
         val restore = before.filterKeys { it in changed }
         val expected = after.filterKeys { it in changed }
-        pushEditUndo {
+        pushEditUndo(sequence) {
             if (isTesterMode) {
                 val current = localChat?.value
                 if (current == null || expected.any { (key,value) -> structureFields(current)[key] != value }) false
@@ -227,35 +231,59 @@ class GardenViewModel(
     }
 
     internal suspend fun updateTrackedStructure(chat: ChatRoom, fields: Map<String, Any>): Result<Unit>? {
-        val result = repository?.updateRoomExpansionFields(chat.id, fields)
-        if (result?.isSuccess == true) rememberStructureUndo(structureFields(chat), fields)
-        return result
+        val sequence = beginTrackedEdit()
+        try {
+            val result = repository?.updateRoomExpansionFields(chat.id, fields)
+            if (result?.isSuccess == true) rememberStructureUndo(structureFields(chat), fields, sequence)
+            return result
+        } finally { finishTrackedEdit(sequence) }
     }
 
-    fun rememberDecorUndo(before: GardenDecor, after: GardenDecor) {
+    fun rememberDecorUndo(before: GardenDecor, after: GardenDecor, sequence: Long = ++editSequence, onRestored: (GardenDecor) -> Unit = {}) {
         if (sameDecorTransform(before, after)) return
-        pushEditUndo {
-            if (isTesterMode && localDecor != null) {
+        pushEditUndo(sequence) {
+            val success = if (isTesterMode && localDecor != null) {
                 val current = localDecor.value.firstOrNull { it.id == after.id }
                 if (current == null || !sameDecorTransform(current, after)) false
                 else { localDecor.value = localDecor.value.map { if(it.id == after.id) before.copy(id=after.id) else it }; true }
             } else repository?.restoreDecorIfUnchanged(chatId, after, before)?.isSuccess == true
+            if (success) onRestored(before.copy(id = after.id))
+            success
+        }
+    }
+
+    fun rememberWheelbarrowUndo(chat: ChatRoom, before: GardenDecor, after: GardenDecor, logs: Int, sequence: Long = ++editSequence, onRestored: (GardenDecor) -> Unit) {
+        if (sameDecorTransform(before, after)) return
+        pushEditUndo(sequence) {
+            val cargoKey = com.example.data.model.WHEELBARROW_LOGS_KEY
+            val data = com.example.data.model.wheelbarrowParkingData(before, logs).filterKeys { it != cargoKey }
+            val expected = com.example.data.model.wheelbarrowParkingData(after, logs).filterKeys { it != cargoKey }
+            val success = if (isTesterMode) {
+                val current = localChat?.value?.forestCutData.orEmpty()
+                if (expected.any { (key, value) -> current[key] != value }) false
+                else { mutateLocalChat { it.copy(forestCutData = it.forestCutData + data) }; true }
+            } else repository?.restoreExpansionIfUnchanged(chat.id,
+                expected.mapKeys { "forestCutData.${it.key}" }, data.mapKeys { "forestCutData.${it.key}" })?.isSuccess == true
+            if (success) onRestored(before)
+            success
         }
     }
 
     private fun sameDecorTransform(a: GardenDecor, b: GardenDecor) =
         a.posX == b.posX && a.posY == b.posY && a.rotationDeg == b.rotationDeg &&
-            a.scale == b.scale && a.zone == b.zone && a.flipX == b.flipX && a.layerOrder == b.layerOrder
+            a.scale == b.scale && a.level == b.level && a.zone == b.zone && a.flipX == b.flipX && a.layerOrder == b.layerOrder
 
     fun undoLastEdit() {
         if (undoRunning) return
-        val action = editUndo.lastOrNull()
-        if (action == null) { _gardenMessage.value = "Geri alınacak düzenleme yok."; return }
+        if (pendingEdits.isNotEmpty()) { _gardenMessage.value = "Düzenleme kaydediliyor; biraz bekle."; return }
+        val sequence = editUndo.keys.lastOrNull()
+        if (sequence == null) { _gardenMessage.value = "Geri alınacak düzenleme yok."; return }
+        val action = editUndo.getValue(sequence)
         undoRunning = true
         viewModelScope.launch {
             try {
                 if (action()) {
-                    if (editUndo.lastOrNull() === action) editUndo.removeLast()
+                    editUndo.remove(sequence)
                     _gardenMessage.value = "Son düzenleme geri alındı."
                 } else {
                     _gardenMessage.value = "Eşya veya yapı başka bir işlemle değişmiş; güvenlik için geri alınmadı."
@@ -554,7 +582,8 @@ class GardenViewModel(
         chat: ChatRoom,
         decor: GardenDecor,
         actorName: String,
-        onPersisted: (GardenDecor) -> Unit = {}
+        onPersisted: (GardenDecor) -> Unit = {},
+        onFailed: () -> Unit = {}
     ) {
         if (isTesterMode && localDecor != null) {
             val saved = decor.copy(updatedAt = nowTs())
@@ -571,7 +600,7 @@ class GardenViewModel(
             if (decor.id.startsWith("std_")) {
                 repository?.persistStarterDecor(chat, decor, actorName)
                     ?.onSuccess { saved -> onPersisted(saved) }
-                    ?.onFailure { _gardenMessage.value = "Eşya kaydedilemedi" }
+                    ?.onFailure { _gardenMessage.value = "Eşya kaydedilemedi"; onFailed() }
             } else {
                 repository?.updateDecorTransform(
                     chatId = chatId,
@@ -585,8 +614,10 @@ class GardenViewModel(
                     zone = decor.zone
                 )?.onSuccess { onPersisted(decor) }?.onFailure {
                     _gardenMessage.value = "Konum kaydedilemedi"
+                    onFailed()
                 }
             }
+            if (repository == null) onFailed()
         }
     }
 
@@ -595,7 +626,7 @@ class GardenViewModel(
             val saved = decor.copy(updatedAt = nowTs())
             localDecor.value = localDecor.value.filterNot { it.id == decor.id } + saved
             mutateLocalChat { it.copy(forestCutData = it.forestCutData +
-                (com.example.data.model.WHEELBARROW_LOGS_KEY to logs.coerceIn(0, 8).toLong())) }
+                com.example.data.model.wheelbarrowParkingData(saved, logs)) }
             onComplete(saved)
             return
         }
