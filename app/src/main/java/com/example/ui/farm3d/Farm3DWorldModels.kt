@@ -300,7 +300,9 @@ object Farm3DWorldModels {
         season: FarmSeason = FarmSeason.SPRING,
         offsetX: Float = 0f,
         offsetZ: Float = 0f,
-        isSelected: Boolean = false
+        isSelected: Boolean = false,
+        floorOverrides: List<com.example.data.model.HouseFloorOverride> = emptyList(),
+        renderBaseRoof: Boolean = true
     ) {
         val minX = Farm3DWorld.HOUSE_MIN_X
         val midX = Farm3DWorld.HOUSE_MID_X
@@ -365,16 +367,39 @@ object Farm3DWorldModels {
         buildFlowerBed(b, -8.3f, maxZ + 0.85f, 2.3f, 0.85f, season)
         buildFlowerBed(b, 2.0f, maxZ + 0.85f, 2.3f, 0.85f, season)
 
-        // Stone foundation slab (zero snow mask inside!)
+        // Floor cells and their foundation are individually editable; a removed cell exposes soil.
+        val overrides = floorOverrides.associateBy { it.key() }
+        val hasHouseEdits = floorOverrides.any {
+            Farm3DWorld.defaultFloorStyle(it.gx, it.gz, offsetX, offsetZ, floorStyles) != null
+        }
         b.setMaterial(Farm3DMaterial.STONE)
         val slabColor = if (isSelected) Rgba.fromHex(0xE9C46A) else STONE_BASE
-        b.addBoxFromBase((minX + maxX) * 0.5f, 0f, (minZ + maxZ) * 0.5f, (maxX - minX) + 0.38f, fy, (maxZ - minZ) + 0.38f, slabColor, snowMask = 0f)
-
-        // Room floor tiles (4 separate rooms!)
-        buildRoomFloor(b, minX, midX, midZ, maxZ, fy, floorStyles["living"] ?: FarmLifeCatalog.defaultRoomFloors["living"]!!)
-        buildRoomFloor(b, minX, midX, minZ, midZ, fy, floorStyles["bedroom"] ?: FarmLifeCatalog.defaultRoomFloors["bedroom"]!!)
-        buildRoomFloor(b, midX, maxX, midZ, maxZ, fy, floorStyles["kitchen"] ?: FarmLifeCatalog.defaultRoomFloors["kitchen"]!!)
-        buildRoomFloor(b, midX, maxX, minZ, midZ, fy, floorStyles["bathroom"] ?: FarmLifeCatalog.defaultRoomFloors["bathroom"]!!)
+        if (!hasHouseEdits) {
+            b.addBoxFromBase((minX + maxX) * 0.5f, 0f, (minZ + maxZ) * 0.5f, (maxX - minX) + 0.38f, fy, (maxZ - minZ) + 0.38f, slabColor, snowMask = 0f)
+            buildRoomFloor(b, minX, midX, midZ, maxZ, fy, floorStyles["living"] ?: FarmLifeCatalog.defaultRoomFloors["living"]!!)
+            buildRoomFloor(b, minX, midX, minZ, midZ, fy, floorStyles["bedroom"] ?: FarmLifeCatalog.defaultRoomFloors["bedroom"]!!)
+            buildRoomFloor(b, midX, maxX, midZ, maxZ, fy, floorStyles["kitchen"] ?: FarmLifeCatalog.defaultRoomFloors["kitchen"]!!)
+            buildRoomFloor(b, midX, maxX, minZ, midZ, fy, floorStyles["bathroom"] ?: FarmLifeCatalog.defaultRoomFloors["bathroom"]!!)
+        } else {
+            for (gx in kotlin.math.floor(minX + offsetX).toInt() until kotlin.math.ceil(maxX + offsetX).toInt()) {
+                for (gz in kotlin.math.floor(minZ + offsetZ).toInt() until kotlin.math.ceil(maxZ + offsetZ).toInt()) {
+                    val styleId = overrides["${gx}_$gz"]?.styleId
+                        ?: Farm3DWorld.defaultFloorStyle(gx, gz, offsetX, offsetZ, floorStyles) ?: continue
+                    if (styleId == com.example.data.model.REMOVED_FLOOR_STYLE) continue
+                    val x0 = maxOf(minX, gx - offsetX); val x1 = minOf(maxX, gx + 1f - offsetX)
+                    val z0 = maxOf(minZ, gz - offsetZ); val z1 = minOf(maxZ, gz + 1f - offsetZ)
+                    if (x1 <= x0 || z1 <= z0) continue
+                    b.addBoxFromBase((x0+x1)/2f, 0f, (z0+z1)/2f, x1-x0, fy, z1-z0,
+                        slabColor, snowMask = 0f, matId = Farm3DMaterial.STONE)
+                    val style = FarmLifeCatalog.floorStyleById(styleId)
+                    val mat = if (styleId in listOf("oak","walnut_floor","terrace")) Farm3DMaterial.WOOD
+                        else if (styleId == "concrete") Farm3DMaterial.CONCRETE else Farm3DMaterial.TILE
+                    val color = Rgba.fromCompose(if ((gx+gz)%2 == 0) style.baseColor else style.altColor)
+                    b.addBoxFromBase((x0+x1)/2f, fy-0.02f, (z0+z1)/2f, x1-x0, 0.04f, z1-z0,
+                        color, snowMask = 0f, matId = mat)
+                }
+            }
+        }
 
         // Area rugs are now independent movable GardenDecor items (rug_living, rug_bedroom, rug_bathroom).
 
@@ -445,7 +470,7 @@ object Farm3DWorldModels {
             }
         }
 
-        if (roofMode == "closed") {
+        if (roofMode == "closed" && renderBaseRoof) {
             val houseCX = (minX + maxX) * 0.5f
             val houseCZ = (minZ + maxZ) * 0.5f
             b.addGabledRoof(
@@ -459,7 +484,7 @@ object Farm3DWorldModels {
                 gableColor = EXTERIOR_PLASTER,
                 snowMask = 1.0f
             )
-        } else if (!useDynamicBaseWalls) {
+        } else if (roofMode != "closed" && !useDynamicBaseWalls) {
             val capY = fy + fullWallH
             val capColor = if (isSelected) GOLD else WOOD_DARK
             b.addBoxFromBase((minX + maxX) * 0.5f, capY, minZ, maxX - minX + wt, 0.14f, wt + 0.05f, capColor, snowMask = 0.5f)
@@ -1211,6 +1236,7 @@ object Farm3DWorldModels {
             val key = "${kotlin.math.floor(ex).toInt()}_${kotlin.math.floor(ez).toInt()}"
             drawnKeys.add(key)
             val ov = overrideMap[key]
+            if (ov?.styleId == com.example.data.model.REMOVED_FLOOR_STYLE) continue
             val style = FarmLifeCatalog.floorStyleById(ov?.styleId ?: "concrete")
             val c1 = Rgba.fromCompose(style.baseColor)
             val mat = when (style.id) {
@@ -1222,7 +1248,8 @@ object Farm3DWorldModels {
         }
 
         for (ov in floorOverrides) {
-            if (ov.key() in drawnKeys) continue
+            if (ov.key() in drawnKeys || ov.styleId == com.example.data.model.REMOVED_FLOOR_STYLE ||
+                Farm3DWorld.defaultFloorStyle(ov.gx, ov.gz, hox, hoz, emptyMap()) != null) continue
             val wx = ov.gx + 0.5f
             val wz = ov.gz + 0.5f
             val style = FarmLifeCatalog.floorStyleById(ov.styleId)
@@ -1380,6 +1407,11 @@ object Farm3DWorldModels {
         if (customRoofs.isEmpty() || roofMode == "open") return
         val baseY = Farm3DWorld.WALL_HEIGHT - 0.04f
         for (roof in customRoofs) {
+            if (roof.style == "none") continue
+            val isBase = roof.id == com.example.data.model.BASE_HOUSE_ROOF_ID
+            val y = if (isBase) Farm3DWorld.HOUSE_FLOOR_Y + Farm3DWorld.WALL_HEIGHT - 0.05f else baseY
+            val overhang = if (isBase) 1.05f else 0.7f
+            val ridge = if (isBase) 2.65f else 1.75f
             val isSel = roof.id == selectedRoofId
             if (roofMode == "cutaway" && !isSel) continue
             val cx = (roof.minX + roof.maxX) * 0.5f
@@ -1396,17 +1428,17 @@ object Farm3DWorldModels {
             when (roof.style) {
                 "flat" -> {
                     b.setMaterial(Farm3DMaterial.STONE)
-                    b.addBoxFromBase(cx, baseY, cz, w + 0.5f, 0.24f, d + 0.5f, finalColor, snowMask = 1.0f)
+                    b.addBoxFromBase(cx, y, cz, w + 0.5f, 0.24f, d + 0.5f, finalColor, snowMask = 1.0f)
                 }
                 "gable_z" -> {
                     b.push()
-                    b.translate(cx, baseY, cz)
+                    b.translate(cx, y, cz)
                     b.rotateY(90f)
-                    b.addGabledRoof(0f, 0f, 0f, d + 0.7f, w + 0.7f, ridgeH = 1.75f, roofColor = finalColor, gableColor = EXTERIOR_PLASTER, snowMask = 1.0f)
+                    b.addGabledRoof(0f, 0f, 0f, d + overhang, w + overhang, ridgeH = ridge, roofColor = finalColor, gableColor = EXTERIOR_PLASTER, snowMask = 1.0f)
                     b.pop()
                 }
                 else -> {
-                    b.addGabledRoof(cx, baseY, cz, w + 0.7f, d + 0.7f, ridgeH = 1.75f, roofColor = finalColor, gableColor = EXTERIOR_PLASTER, snowMask = 1.0f)
+                    b.addGabledRoof(cx, y, cz, w + overhang, d + overhang, ridgeH = ridge, roofColor = finalColor, gableColor = EXTERIOR_PLASTER, snowMask = 1.0f)
                 }
             }
         }

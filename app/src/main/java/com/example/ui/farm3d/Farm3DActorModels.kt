@@ -621,6 +621,13 @@ object Farm3DActorModels {
             }
         }
 
+        if (isPushingWheelbarrow) {
+            // Fixed symmetric grip; walking animation affects the legs, not the cart handles.
+            bodyBob = 0f; bodyTwist = 0f; bodyPitch = 8f
+            lArmPitch = -54f; rArmPitch = -54f
+            lElbowBend = -22f; rElbowBend = -22f
+            lArmRoll = 0f; rArmRoll = 0f
+        }
         val hipY = 0.86f
         val hipSpacing = if (isFemale) 0.112f else 0.106f
         val shoulderX = if (isFemale) 0.205f else 0.228f
@@ -948,9 +955,9 @@ object Farm3DActorModels {
         b.pop() // upper body
         if (isPushingWheelbarrow) {
             b.push()
-            b.translate(0f, 0f, 1.38f)
+            b.translate(0f, 0f, Farm3DWorld.WHEELBARROW_PUSH_OFFSET)
             b.rotateY(-90f)
-            Farm3DPropModels.buildWheelbarrowStatic(b, carriedLogsCount)
+            Farm3DPropModels.buildWheelbarrowStatic(b, carriedLogsCount, pushing = true)
             b.pop()
         }
         b.pop() // root

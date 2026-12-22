@@ -50,6 +50,7 @@ object Farm3DWorld {
     const val BARN_MAX_Z = -3.2f
 
     // Live movable offsets (kept in sync with active ChatRoom on render & action frames)
+    @Volatile var removedFloorCells: Set<String> = emptySet()
     @Volatile var activeHouseOffsetX: Float = 0f
     @Volatile var activeHouseOffsetZ: Float = 0f
     @Volatile var activeBarnOffsetX: Float = 0f
@@ -137,6 +138,10 @@ object Farm3DWorld {
     fun normToWorldZ(ny: Double): Float = ((ny - 0.5) * 28.0).toFloat()
     fun worldToNormX(wx: Float): Double = (wx / 30.0f + 0.5f).toDouble().coerceIn(0.01, 0.99)
     fun worldToNormY(wz: Float): Double = (wz / 28.0f + 0.5f).toDouble().coerceIn(0.01, 0.99)
+
+    const val WHEELBARROW_PUSH_OFFSET = 1.25f
+    // Unlike ordinary decor, the wheelbarrow can enter the west forest beyond x=-15.
+    fun wheelbarrowWorldToNormX(wx: Float): Double = (wx / 30.0 + 0.5).coerceIn(-0.36, 0.96)
 
     fun plotWorldCenter(slotIndex: Int): Vec3 {
         val col = slotIndex % GARDEN_GRID_COLS
@@ -279,6 +284,7 @@ object Farm3DWorld {
         box: Float = activeBarnOffsetX,
         boz: Float = activeBarnOffsetZ
     ): Float = when {
+        "${kotlin.math.floor(wx).toInt()}_${kotlin.math.floor(wz).toInt()}" in removedFloorCells -> 0f
         isInsideHouse(wx, wz, hox, hoz) -> HOUSE_FLOOR_Y + (if (isOnRug(wx, wz, hox, hoz)) RUG_TOP_OFFSET else 0.0f)
         hasConcreteFloor -> HOUSE_FLOOR_Y
         isInsideBarn(wx, wz, box, boz) -> 0.10f
@@ -300,6 +306,29 @@ object Farm3DWorld {
             lx >= HOUSE_MID_X && lz >= HOUSE_MID_Z -> "kitchen"
             else -> "bathroom"
         }
+    }
+
+    fun defaultHouseRoof(hox: Float, hoz: Float) = com.example.data.model.CustomRoofSpec(
+        id = com.example.data.model.BASE_HOUSE_ROOF_ID,
+        minX = HOUSE_MIN_X + hox, maxX = HOUSE_MAX_X + hox,
+        minZ = HOUSE_MIN_Z + hoz, maxZ = HOUSE_MAX_Z + hoz
+    )
+
+    fun effectiveRoofs(raw: List<String>, hox: Float, hoz: Float): List<com.example.data.model.CustomRoofSpec> {
+        val stored = raw.mapNotNull { com.example.data.model.CustomRoofSpec.decode(it) }
+        return (if (stored.any { it.id == com.example.data.model.BASE_HOUSE_ROOF_ID }) stored
+            else listOf(defaultHouseRoof(hox, hoz)) + stored).filter { it.style != "none" }
+    }
+
+    fun defaultFloorStyle(gx: Int, gz: Int, hox: Float, hoz: Float,
+        floorStyles: Map<String, String>): String? {
+        val x0 = maxOf(gx.toFloat(), HOUSE_MIN_X + hox)
+        val x1 = minOf(gx + 1f, HOUSE_MAX_X + hox)
+        val z0 = maxOf(gz.toFloat(), HOUSE_MIN_Z + hoz)
+        val z1 = minOf(gz + 1f, HOUSE_MAX_Z + hoz)
+        if (x1 <= x0 || z1 <= z0) return null
+        val room = roomAt((x0 + x1) / 2f, (z0 + z1) / 2f, hox, hoz) ?: return null
+        return floorStyles[room] ?: com.example.data.model.FarmLifeCatalog.defaultRoomFloors[room]
     }
 
     fun screenToRay(

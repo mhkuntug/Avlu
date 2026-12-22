@@ -15,6 +15,7 @@ import com.example.data.model.GardenCatalog
 import com.example.data.model.GardenDecor
 import com.example.data.model.GardenPet
 import com.example.data.model.GardenPlot
+import com.example.data.model.shouldResetSoil
 import com.example.data.model.KitchenRecipe
 import com.example.data.model.OfflineRoutine
 import com.example.data.model.SocialActivity
@@ -264,6 +265,27 @@ class GardenViewModel(
         }
     }
 
+    private val soilResetPending = mutableSetOf<String>()
+
+    fun resetExpiredSoil(plots: List<GardenPlot>, nowMs: Long) {
+        val expired = plots.filter { it.shouldResetSoil(nowMs) }
+        if (expired.isEmpty()) return
+        if (isTesterMode && localPlots != null) {
+            localPlots.value = localPlots.value.map {
+                if (it.shouldResetSoil(nowMs)) it.copy(soilState = "grass", hydration = 0L,
+                    stage = 0L, waterCount = 0L, updatedAt = nowTs()) else it
+            }
+            return
+        }
+        for (plot in expired) {
+            if (plot.id.isBlank() || !soilResetPending.add(plot.id)) continue
+            viewModelScope.launch {
+                try { repository?.resetExpiredSoil(chatId, plot.id, nowMs) }
+                finally { soilResetPending.remove(plot.id) }
+            }
+        }
+    }
+
     fun rake(chat: ChatRoom, plot: GardenPlot, actorName: String) {
         if (isTesterMode && localPlots != null) {
             val updated = plot.copy(soilState = "fertile", hydration = plot.hydration.coerceAtLeast(50L), updatedAt = nowTs())
@@ -485,6 +507,22 @@ class GardenViewModel(
                     _gardenMessage.value = "Konum kaydedilemedi"
                 }
             }
+        }
+    }
+
+    fun parkWheelbarrow(chat: ChatRoom, decor: GardenDecor, logs: Int, onComplete: (GardenDecor?) -> Unit) {
+        if (isTesterMode && localDecor != null) {
+            val saved = decor.copy(updatedAt = nowTs())
+            localDecor.value = localDecor.value.filterNot { it.id == decor.id } + saved
+            mutateLocalChat { it.copy(forestCutData = it.forestCutData +
+                (com.example.data.model.WHEELBARROW_LOGS_KEY to logs.coerceIn(0, 8).toLong())) }
+            onComplete(saved)
+            return
+        }
+        viewModelScope.launch {
+            val result = repository?.parkWheelbarrow(chat, decor, logs)
+            onComplete(result?.getOrNull())
+            if (result?.isSuccess != true) _gardenMessage.value = "El arabası kaydedilemedi; odunlar hâlâ arabada."
         }
     }
 

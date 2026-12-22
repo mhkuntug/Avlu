@@ -16,6 +16,7 @@ import com.example.data.model.GardenClockEngine
 import com.example.data.model.GardenDecor
 import com.example.data.model.GardenPet
 import com.example.data.model.GardenPlot
+import com.example.data.model.shouldResetSoil
 import com.example.data.model.KitchenRecipe
 import com.example.data.model.PhoneIndexEntry
 import com.example.data.model.UserPrivateInfo
@@ -1529,6 +1530,23 @@ class AvluRepository(private val db: FirebaseFirestore) {
         db.collection("chats").document(chat.id).update(updates).await()
     }
 
+    /** Recheck the latest document inside a transaction so a newly planted crop is never reset. */
+    suspend fun resetExpiredSoil(chatId: String, plotId: String, nowMs: Long): Result<Unit> {
+        return try {
+            requireUserId()
+            val ref = db.collection("chats").document(chatId).collection("gardenPlots").document(plotId)
+            db.runTransaction { tx ->
+                val latest = tx.get(ref).toObject(GardenPlot::class.java)
+                if (latest?.shouldResetSoil(nowMs) == true) {
+                    tx.update(ref, mapOf("soilState" to "grass", "hydration" to 0L,
+                        "waterCount" to 0L, "stage" to 0L, "updatedAt" to FieldValue.serverTimestamp()))
+                }
+            }.await()
+            Result.success(Unit)
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { Result.failure(e) }
+    }
+
     suspend fun tillPlot(
         chat: ChatRoom,
         slotIndex: Int,
@@ -1912,6 +1930,46 @@ class AvluRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    /** Store the cart and its cargo together, preserving an existing document's creation timestamp. */
+    suspend fun parkWheelbarrow(chat: ChatRoom, decor: GardenDecor, count: Int): Result<GardenDecor> {
+        return try {
+            val uid = requireUserId()
+            val roomRef = db.collection("chats").document(chat.id)
+            val cartId = decor.id.ifBlank { "std_wheelbarrow" }
+            val cartRef = roomRef.collection("gardenDecor").document(cartId)
+            val saved = decor.copy(id = cartId, posX = decor.posX.coerceIn(-0.36, 0.96),
+                posY = decor.posY.coerceIn(0.01, 0.99), zone = "garden")
+            db.runTransaction { tx ->
+                val room = tx.get(roomRef)
+                val oldCart = tx.get(cartRef)
+                val payload = mutableMapOf<String, Any>(
+                    "posX" to saved.posX, "posY" to saved.posY, "rotationDeg" to saved.rotationDeg,
+                    "zone" to "garden", "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (oldCart.exists()) {
+                    tx.update(cartRef, payload)
+                } else {
+                    payload["memberUids"] = (chat.memberUids + uid).distinct().take(50)
+                    payload["accessoryId"] = "wheelbarrow"
+                    payload["placedBy"] = saved.placedBy.take(80)
+                    payload["scale"] = saved.scale
+                    payload["createdAt"] = FieldValue.serverTimestamp()
+                    tx.set(cartRef, payload)
+                }
+                check(room.exists()) { "Bahçe bulunamadı." }
+                tx.update(roomRef, mapOf(
+                    "forestCutData.${com.example.data.model.WHEELBARROW_LOGS_KEY}" to count.coerceIn(0, 8).toLong(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ))
+            }.await()
+            Result.success(saved)
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "chats/${chat.id}/gardenDecor/${decor.id}")
+            Result.failure(e)
+        }
+    }
+
     suspend fun persistStarterDecor(
         chat: ChatRoom,
         decor: GardenDecor,
@@ -1941,9 +1999,15 @@ class AvluRepository(private val db: FirebaseFirestore) {
             if (prop.isTree) {
                 createMap["plantedAt"] = FieldValue.serverTimestamp()
             }
-            db.collection("chats").document(chat.id)
-                .collection("gardenDecor").document(docId)
-                .set(createMap).await()
+            val ref = db.collection("chats").document(chat.id).collection("gardenDecor").document(docId)
+            db.runTransaction { tx ->
+                if (tx.get(ref).exists()) {
+                    val changes = createMap.toMutableMap().apply {
+                        remove("createdAt"); remove("memberUids"); remove("plantedAt")
+                    }
+                    tx.update(ref, changes)
+                } else tx.set(ref, createMap)
+            }.await()
             Result.success(decor.copy(id = docId, zone = safeZone))
         } catch (e: CancellationException) {
             throw e

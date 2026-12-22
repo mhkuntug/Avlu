@@ -119,7 +119,8 @@ sealed interface Farm3DHitResult {
  */
 class Farm3DRenderer(
     private val onWorldPositionChanged: (wx: Float, wz: Float, facingLeft: Boolean) -> Unit = { _, _, _ -> },
-    private val onAnchorProjected: (xNorm: Float, yNorm: Float, visible: Boolean) -> Unit = { _, _, _ -> }
+    private val onAnchorProjected: (xNorm: Float, yNorm: Float, visible: Boolean) -> Unit = { _, _, _ -> },
+    private val onWheelbarrowPose: (Float, Float, Float) -> Unit = { _, _, _ -> }
 ) : GLSurfaceView.Renderer {
 
     private data class QuadTarget(
@@ -447,10 +448,12 @@ class Farm3DRenderer(
         var best: com.example.data.model.CustomRoofSpec? = null
         var bestT = Float.MAX_VALUE
         for (roof in snap.houseRoofs) {
+            val base = if (roof.id == com.example.data.model.BASE_HOUSE_ROOF_ID) Farm3DWorld.HOUSE_FLOOR_Y + Farm3DWorld.WALL_HEIGHT else Farm3DWorld.WALL_HEIGHT
+            val top = base + if (roof.style == "flat") 0.24f else if (roof.id == com.example.data.model.BASE_HOUSE_ROOF_ID) 2.65f else 1.75f
             val t = Farm3DWorld.intersectRayAABB(
                 ray,
-                roof.minX - 0.35f, Farm3DWorld.WALL_HEIGHT - 0.3f, roof.minZ - 0.35f,
-                roof.maxX + 0.35f, Farm3DWorld.WALL_HEIGHT + 2.0f, roof.maxZ + 0.35f
+                roof.minX - 0.35f, base - 0.12f, roof.minZ - 0.35f,
+                roof.maxX + 0.35f, top, roof.maxZ + 0.35f
             )
             if (t != null && t < bestT) {
                 bestT = t
@@ -461,11 +464,17 @@ class Farm3DRenderer(
     }
 
     fun rayCastFloorCell(sx: Float, sy: Float): Pair<Int, Int>? {
-        val hit = rayCastGroundOnly(sx, sy) ?: return null
-        val gx = kotlin.math.floor(hit.worldX).toInt()
-        val gz = kotlin.math.floor(hit.worldZ).toInt()
+        val ray = Farm3DWorld.screenToRay(sx, sy, viewportW, viewportH, currentRayInvVP()) ?: return null
+        val hit = Farm3DWorld.intersectRayPlaneY(ray, Farm3DWorld.HOUSE_FLOOR_Y) ?: return null
+        val gx = kotlin.math.floor(hit.x).toInt()
+        val gz = kotlin.math.floor(hit.z).toInt()
         val key = "${gx}_${gz}"
-        return if (state.floorOverrides.any { "${it.gx}_${it.gz}" == key }) gx to gz else null
+        val override = state.floorOverrides.firstOrNull { it.key() == key }
+        val exists = override?.let { it.styleId != com.example.data.model.REMOVED_FLOOR_STYLE }
+            ?: (Farm3DWorld.defaultFloorStyle(gx, gz, state.houseOffsetX, state.houseOffsetZ, state.floorStyles) != null ||
+                Farm3DWorld.computeEnclosedConcreteCells(state.customWalls, state.houseOffsetX, state.houseOffsetZ, state.barnOffsetX, state.barnOffsetZ)
+                    .any { kotlin.math.floor(it.first).toInt() == gx && kotlin.math.floor(it.second).toInt() == gz })
+        return if (exists) gx to gz else null
     }
 
     fun rayCastBuildingStructure(sx: Float, sy: Float): String? {
@@ -681,6 +690,7 @@ class Farm3DRenderer(
         lastFrameNs = nowNs
         val snap = state
         Farm3DWorld.activeHouseOffsetX = snap.houseOffsetX
+        Farm3DWorld.removedFloorCells = snap.floorOverrides.filter { it.styleId == com.example.data.model.REMOVED_FLOOR_STYLE }.map { it.key() }.toSet()
         Farm3DWorld.activeHouseOffsetZ = snap.houseOffsetZ
         Farm3DWorld.activeBarnOffsetX = snap.barnOffsetX
         Farm3DWorld.activeBarnOffsetZ = snap.barnOffsetZ
@@ -878,6 +888,7 @@ class Farm3DRenderer(
             selfYawDeg = Farm3DWorld.normalizeYawDeg(selfYawDeg + Farm3DWorld.shortestYawDelta(selfYawDeg, desiredYaw) * turnLerp)
         }
 
+        if (snap.isPushingWheelbarrow) onWheelbarrowPose(selfCurX, selfCurZ, selfYawDeg)
         val fySelf = Farm3DWorld.floorYAt(selfCurX, selfCurZ)
         // Compute world-space spout / hand tip so watering can water pours straight from the rose nozzle!
         val yawRad = selfYawDeg * (PI / 180.0)
@@ -1124,7 +1135,9 @@ class Farm3DRenderer(
                 season = snap.season,
                 offsetX = snap.houseOffsetX,
                 offsetZ = snap.houseOffsetZ,
-                isSelected = snap.selectedBuildingKind == "house"
+                isSelected = snap.selectedBuildingKind == "house",
+                floorOverrides = snap.floorOverrides,
+                renderBaseRoof = false
             )
             Farm3DWorldModels.buildCustomWallsAndFloors(
                 staticWorldBatch, snap.customWalls, snap.floorOverrides, snap.roofMode, isNight,

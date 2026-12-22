@@ -120,6 +120,7 @@ import com.example.data.model.GardenCatalog
 import com.example.data.model.GardenClockEngine
 import com.example.data.model.GardenDecor
 import com.example.data.model.GardenPlot
+import com.example.data.model.shouldResetSoil
 import com.example.data.model.OfflineRoutine
 import com.example.data.model.SocialActivity
 import com.example.data.model.UiState
@@ -292,6 +293,10 @@ fun GardenScreen(
         }
     }
 
+    LaunchedEffect(chat?.id, plots, nowMs) {
+        if (chat != null) viewModel.resetExpiredSoil(plots, nowMs)
+    }
+
     LaunchedEffect(chat?.id, pets.size) {
         if (chat == null || pets.isEmpty()) return@LaunchedEffect
         while (true) {
@@ -443,6 +448,7 @@ fun GardenScreen(
 
     // Tool & overlay states
     var isToolbarOpen by remember { mutableStateOf(false) }
+    var isEditMenuOpen by remember { mutableStateOf(false) }
     var isBuildMode by remember { mutableStateOf(false) }
     var isEditMode by remember { mutableStateOf(false) }
     var showBuildAddBar by remember { mutableStateOf(false) }
@@ -494,6 +500,8 @@ fun GardenScreen(
     var pendingExitCallback by remember { mutableStateOf<(() -> Unit)?>(null) }
     var isPushingWheelbarrow by remember { mutableStateOf(false) }
     var carriedLogsCount by remember { mutableIntStateOf(0) }
+    var isParkingWheelbarrow by remember { mutableStateOf(false) }
+    val liveWheelbarrowPose = remember { java.util.concurrent.atomic.AtomicReference<Triple<Float, Float, Float>?>(null) }
     var choppingJob by remember { mutableStateOf<Job?>(null) }
     var activePrepLabel by remember { mutableStateOf<String?>(null) }
     var prepJob by remember { mutableStateOf<Job?>(null) }
@@ -540,6 +548,17 @@ fun GardenScreen(
                 starter.accessoryId !in existingTypes
             }.map { localDecorEdits[it.id] ?: it }
             serverMap + missingStarters
+        }
+    }
+    LaunchedEffect(serverDecorItems) {
+        for (server in serverDecorItems) {
+            val local = localDecorEdits[server.id] ?: continue
+            if (server.posX == local.posX && server.posY == local.posY &&
+                server.rotationDeg == local.rotationDeg && server.scale == local.scale &&
+                server.zone == local.zone && server.flipX == local.flipX && server.layerOrder == local.layerOrder &&
+                server.level == local.level && draggingDecorId != server.id) {
+                localDecorEdits.remove(server.id)
+            }
         }
     }
     val selectedDecor = mergedDecorItems.firstOrNull { it.id == selectedDecorId }
@@ -869,8 +888,9 @@ fun GardenScreen(
             .filterNot { it == BASE_WALLS_INIT_MARKER }
             .mapNotNull { HouseWallSegment.decode(it) }
     }
-    val houseRoofs = remember(chat?.houseRoofsData) {
-        chat?.houseRoofsData.orEmpty().mapNotNull { CustomRoofSpec.decode(it) }
+    val houseRoofs = remember(chat?.houseRoofsData, chat?.houseOffsetX, chat?.houseOffsetZ) {
+        Farm3DWorld.effectiveRoofs(chat?.houseRoofsData.orEmpty(), chat?.houseOffsetX?.toFloat() ?: 0f,
+            chat?.houseOffsetZ?.toFloat() ?: 0f)
     }
     val floorOverrides = remember(chat?.houseFloorsData) {
         chat?.houseFloorsData.orEmpty().mapNotNull { (k, style) ->
@@ -982,51 +1002,34 @@ fun GardenScreen(
 
     fun dropWheelbarrowInFront(): Boolean {
         val activeChat = chat ?: return false
-        val wb = mergedDecorItems.firstOrNull { it.accessoryId == "wheelbarrow" }
-        if (wb != null) {
-            val yawDeg = selfFacingYawDeg ?: if (selfFacingLeft) -90f else 90f
-            val rad = Math.toRadians(yawDeg.toDouble())
-            val rawX = selfTargetX + kotlin.math.sin(rad).toFloat() * 0.92f
-            val rawZ = selfTargetZ + kotlin.math.cos(rad).toFloat() * 0.92f
-            val clamped = Farm3DWorld.clampOutsideWalls(
-                rawX,
-                rawZ,
-                pad = 0.45f,
-                baseWallsOverride = if (BASE_WALLS_INIT_MARKER in activeChat.houseWallsData) Farm3DWorld.staticNonHouseWalls else null
-            )
-            val dropX = clamped.x.coerceIn(-25.2f, 13.4f)
-            val dropZ = clamped.z.coerceIn(-12.0f, 12.2f)
-            val dropZone = Farm3DWorld.zoneAt(
-                dropX,
-                dropZ,
-                activeChat.houseOffsetX.toFloat(),
-                activeChat.houseOffsetZ.toFloat(),
-                activeChat.barnOffsetX.toFloat(),
-                activeChat.barnOffsetZ.toFloat()
-            )
-            if (!Farm3DWorld.isZoneAllowedForProp("wheelbarrow", dropZone)) {
-                audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
-                viewModel.showHint("El arabası yalnızca avluda veya ormanda bırakılabilir.")
-                return false
+        if (isParkingWheelbarrow) return false
+        val cart = mergedDecorItems.firstOrNull { it.accessoryId == "wheelbarrow" } ?: return false
+        val pose = liveWheelbarrowPose.get() ?: return false
+        val yaw = pose.third
+        val rad = Math.toRadians(yaw.toDouble())
+        val wx = pose.first + kotlin.math.sin(rad).toFloat() * Farm3DWorld.WHEELBARROW_PUSH_OFFSET
+        val wz = pose.second + kotlin.math.cos(rad).toFloat() * Farm3DWorld.WHEELBARROW_PUSH_OFFSET
+        val zone = Farm3DWorld.zoneAt(wx, wz, activeChat.houseOffsetX.toFloat(), activeChat.houseOffsetZ.toFloat(),
+            activeChat.barnOffsetX.toFloat(), activeChat.barnOffsetZ.toFloat())
+        if (!Farm3DWorld.isZoneAllowedForProp("wheelbarrow", zone) || wx !in -25.6f..13.8f || wz !in -12.4f..12.6f) {
+            viewModel.showHint("El arabası yalnızca avluda veya ormanda bırakılabilir.")
+            return false
+        }
+        val logs = carriedLogsCount
+        val parked = cart.copy(posX = Farm3DWorld.wheelbarrowWorldToNormX(wx),
+            posY = Farm3DWorld.worldToNormY(wz), rotationDeg = Farm3DWorld.normalizeYawDeg(yaw - 90f).toDouble(), zone = zone)
+        isParkingWheelbarrow = true
+        selfTargetX = pose.first; selfTargetZ = pose.second; selfFacingYawDeg = yaw
+        viewModel.parkWheelbarrow(activeChat, parked, logs) { saved ->
+            isParkingWheelbarrow = false
+            if (saved != null) {
+                localDecorEdits[cart.id] = saved
+                isPushingWheelbarrow = false
+                carriedLogsCount = 0
+                liveWheelbarrowPose.set(null)
+                viewModel.showHint("El arabası $logs odunla buraya bırakıldı.")
             }
-            commitDecorTransform(
-                wb.copy(
-                    posX = Farm3DWorld.worldToNormX(dropX),
-                    posY = Farm3DWorld.worldToNormY(dropZ),
-                    rotationDeg = (yawDeg - 90f).toDouble(),
-                    zone = dropZone
-                ),
-                showMovedHint = false
-            )
         }
-        viewModel.setParkedWheelbarrowLogs(activeChat, carriedLogsCount)
-        isPushingWheelbarrow = false
-        val note = if (carriedLogsCount > 0) {
-            "El arabası $carriedLogsCount odun yüklü olarak buraya bırakıldı."
-        } else {
-            "El arabası buraya bırakıldı."
-        }
-        viewModel.showHint(note)
         return true
     }
 
@@ -1340,10 +1343,10 @@ fun GardenScreen(
                         val a = Farm3DWorld.interactionAnchor(d, -0.82f, 0.0f, yawOffsetDeg = 90f)
                         walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg) {
                             val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+                            liveWheelbarrowPose.set(null)
                             val parkedLogs = (liveChat.forestCutData[com.example.data.model.WHEELBARROW_LOGS_KEY] ?: 0L).toInt().coerceIn(0, 8)
                             carriedLogsCount = parkedLogs
                             isPushingWheelbarrow = true
-                            viewModel.setParkedWheelbarrowLogs(liveChat, 0)
                             audioManager.play(FarmSfx.INTERACT, view, FarmHaptic.CONFIRM)
                             val msg = if (parkedLogs > 0) {
                                 "El arabası alındı ($parkedLogs odun yüklü)!"
@@ -1620,6 +1623,9 @@ fun GardenScreen(
                     dropWheelbarrowInFront()
                 } else {
                     walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg) {
+                        val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+                        carriedLogsCount = (liveChat.forestCutData[com.example.data.model.WHEELBARROW_LOGS_KEY] ?: 0L).toInt().coerceIn(0, 8)
+                        liveWheelbarrowPose.set(null)
                         isPushingWheelbarrow = true
                         viewModel.showHint("El arabası alındı! Ormandaki odunları yükleyip odunluğa götür.")
                     }
@@ -1915,6 +1921,7 @@ fun GardenScreen(
     }
 
     fun handleSingleTap(hit: Farm3DHitResult) {
+        if (isParkingWheelbarrow) return
         val activeChat = chat ?: return
         if (isBuildMode && (hit is Farm3DHitResult.GroundHit || hit is Farm3DHitResult.PlotHit)) {
             val tx = when (hit) {
@@ -2014,7 +2021,6 @@ fun GardenScreen(
                     zone = moveTarget.third
                 )
                 commitDecorTransform(moved, showMovedHint = true)
-                isMoveMode = false
                 return
             }
         }
@@ -2029,7 +2035,6 @@ fun GardenScreen(
                     activeBubble = null
                     clearStructureSelections()
                     selectedDecorId = hit.decor.id
-                    isMoveMode = false
                 } else {
                     val primaryDirectProps = setOf("double_bed", "cozy_sofa", "fireplace", "bathtub", "tv_stand")
                     val isPrimaryActive = when (hit.decor.accessoryId) {
@@ -2140,7 +2145,6 @@ fun GardenScreen(
         if (hit is Farm3DHitResult.DecorHit) {
             clearStructureSelections()
             selectedDecorId = hit.decor.id
-            isMoveMode = false
             showPaintBar = false
             viewModel.showHint("${FarmLifeCatalog.propById(hit.decor.accessoryId).name} seçildi · Sürükle veya Taşı'ya dokun")
         }
@@ -2550,6 +2554,7 @@ fun GardenScreen(
                     cameraFocusTick = cameraFocusTick,
                     onSingleTap = ::handleSingleTap,
                     onLongPress = ::handleLongPress,
+                    onWheelbarrowPose = { x, z, yaw -> liveWheelbarrowPose.set(Triple(x, z, yaw)) },
                     onAvatarWalked = { wx, wz, _ ->
                         pendingArrivalAction?.let { (tx, tz, callback) ->
                             if (kotlin.math.hypot(wx - tx, wz - tz) < 0.42f) {
@@ -2603,7 +2608,7 @@ fun GardenScreen(
                     },
                     onRoofTap = { wx, wz ->
                         val activeChat = chat ?: return@Farm3DWorldView
-                        viewModel.addCustomRoofAt(activeChat, wx, wz, actorName = currentUserName)
+                        viewModel.addCustomRoofAt(activeChat, wx, wz, style = if (buildToolMode == BuildToolMode.FLAT_ROOF) "flat" else "gable_x", actorName = currentUserName)
                     },
                     onDemolishWallTap = { wallId ->
                         val activeChat = chat ?: return@Farm3DWorldView
@@ -2645,11 +2650,11 @@ fun GardenScreen(
                                         selectedWallId = wallHit.wall.id
                                         viewModel.showHint("Duvar seçildi · Taşı, kapı/pencere kaydır, sil veya 'Tüm Bina' seç.")
                                     }
-                                    bKey != null -> selectBuildingByKey(bKey)
                                     floorCell != null -> {
                                         selectedFloorCell = floorCell
                                         viewModel.showHint("Zemin karosu seçildi · Taşımak istediğin yere dokun veya sil.")
                                     }
+                                    bKey != null -> selectBuildingByKey(bKey)
                                 }
                             }
                         } else if (isEditMode && wallHit != null && wallHit.wall.effectiveOpenings.isNotEmpty()) {
@@ -2782,10 +2787,21 @@ fun GardenScreen(
                         ) {
                             DockToolBtn(Icons.Rounded.PanTool, "Gezin", selectedTool == FarmTool.HAND && !showPaintBar && !isBuildMode && !isEditMode) {
                                 audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
-                                isBuildMode = false; isEditMode = false; showBuildAddBar = false; showEditAddCatalog = false
+                                isEditMenuOpen = false; isBuildMode = false; isEditMode = false; isMoveMode = false; showBuildAddBar = false; showEditAddCatalog = false
                                 buildToolMode = BuildToolMode.NONE; selectedTool = FarmTool.HAND
                                 showPaintBar = false; selectedDecorId = null; clearStructureSelections()
                             }
+                            DockToolBtn(Icons.Rounded.Edit, "Düzenleme", isEditMenuOpen) {
+                                isEditMenuOpen = !isEditMenuOpen
+                                if (!isEditMenuOpen) {
+                                    isBuildMode = false; isEditMode = false; isMoveMode = false
+                                    showBuildAddBar = false; showEditAddCatalog = false; buildToolMode = BuildToolMode.NONE
+                                    selectedTool = FarmTool.HAND; selectedDecorId = null; clearStructureSelections()
+                                } else {
+                                    selectedTool = FarmTool.HAND; showPaintBar = false
+                                }
+                            }
+                            if (isEditMenuOpen) {
                             DockToolBtn(Icons.Rounded.Architecture, "İnşa", isBuildMode) {
                                 audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
                                 isBuildMode = !isBuildMode
@@ -2825,46 +2841,55 @@ fun GardenScreen(
                                     clearStructureSelections()
                                 }
                             }
-                            DockToolBtn(Icons.Rounded.Edit, "Düzenle", isEditMode) {
+                            DockToolBtn(Icons.Rounded.Edit, "Dekor", isEditMode) {
                                 audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
                                 isEditMode = !isEditMode
                                 isBuildMode = false; showBuildAddBar = false; buildToolMode = BuildToolMode.NONE
                                 clearStructureSelections(); showPaintBar = false; activeBubble = null
+                                isMoveMode = false; selectedDecorId = null; selectedTool = FarmTool.HAND
                                 if (isEditMode) {
-                                    viewModel.showHint("Düzenleme modu: Eşya, kapı/pencereye uzun bas veya Ekle'ye dokun.")
+                                    viewModel.showHint("Dekor modu: Eşyaya dokun veya Taşı modunda uzun bas.")
                                 } else {
                                     showEditAddCatalog = false; selectedDecorId = null; isMoveMode = false; selectedTool = FarmTool.HAND
                                 }
                             }
                             if (isEditMode) {
+                                DockToolBtn(Icons.Rounded.OpenWith, "Taşı", isMoveMode) {
+                                    isMoveMode = !isMoveMode
+                                    showEditAddCatalog = false; selectedTool = FarmTool.HAND
+                                    selectedDecorId = null; clearStructureSelections()
+                                    if (isMoveMode) viewModel.showHint("Taşımak istediğin eşyaya uzun bas ve sürükle.")
+                                }
                                 DockToolBtn(Icons.Rounded.Add, "Eşya Ekle", showEditAddCatalog) {
                                     audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
                                     showEditAddCatalog = !showEditAddCatalog
+                                    isMoveMode = false
                                     selectedTool = if (showEditAddCatalog) FarmTool.DECOR else FarmTool.HAND
                                     selectedDecorId = null; clearStructureSelections()
                                 }
                             }
+                            } // Düzenleme alt menüsü
                             DockToolBtn(Icons.Rounded.Construction, "Kazma", selectedTool == FarmTool.PICKAXE) {
                                 audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
-                                isBuildMode = false; isEditMode = false; showBuildAddBar = false; showEditAddCatalog = false
+                                isEditMenuOpen = false; isBuildMode = false; isEditMode = false; isMoveMode = false; showBuildAddBar = false; showEditAddCatalog = false
                                 buildToolMode = BuildToolMode.NONE; clearStructureSelections()
                                 selectedTool = if (selectedTool == FarmTool.PICKAXE) FarmTool.HAND else FarmTool.PICKAXE; showPaintBar = false
                             }
                             DockToolBtn(Icons.Rounded.Grass, "Tırmık", selectedTool == FarmTool.RAKE) {
                                 audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
-                                isBuildMode = false; isEditMode = false; showBuildAddBar = false; showEditAddCatalog = false
+                                isEditMenuOpen = false; isBuildMode = false; isEditMode = false; isMoveMode = false; showBuildAddBar = false; showEditAddCatalog = false
                                 buildToolMode = BuildToolMode.NONE; clearStructureSelections()
                                 selectedTool = if (selectedTool == FarmTool.RAKE) FarmTool.HAND else FarmTool.RAKE; showPaintBar = false
                             }
                             DockToolBtn(Icons.Rounded.WaterDrop, "İbrik ${effectiveWateringCanCharges}/10", selectedTool == FarmTool.WATERING_CAN) {
                                 audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
-                                isBuildMode = false; isEditMode = false; showBuildAddBar = false; showEditAddCatalog = false
+                                isEditMenuOpen = false; isBuildMode = false; isEditMode = false; isMoveMode = false; showBuildAddBar = false; showEditAddCatalog = false
                                 buildToolMode = BuildToolMode.NONE; clearStructureSelections()
                                 selectedTool = if (selectedTool == FarmTool.WATERING_CAN) FarmTool.HAND else FarmTool.WATERING_CAN; showPaintBar = false
                             }
                             DockToolBtn(Icons.Rounded.FormatPaint, "Boya", showPaintBar) {
                                 audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
-                                isBuildMode = false; isEditMode = false; showBuildAddBar = false; showEditAddCatalog = false
+                                isEditMenuOpen = false; isBuildMode = false; isEditMode = false; isMoveMode = false; showBuildAddBar = false; showEditAddCatalog = false
                                 buildToolMode = BuildToolMode.NONE; clearStructureSelections()
                                 showPaintBar = !showPaintBar; selectedDecorId = null
                                 if (showPaintBar && activeRoomId == "garden") focusRoom("living")
@@ -3000,6 +3025,7 @@ fun GardenScreen(
                             )
                             TextButton(
                                 onClick = { dropWheelbarrowInFront() },
+                                enabled = !isParkingWheelbarrow,
                                 modifier = Modifier
                                     .sizeIn(minHeight = 48.dp)
                                     .testTag("drop_wheelbarrow_btn")
@@ -3141,7 +3167,15 @@ fun GardenScreen(
                         activeMode = buildToolMode,
                         selectedFloorStyle = selectedFloorStyleId,
                         warningText = buildWarningText,
-                        onSelectMode = { buildToolMode = it; buildWarningText = null },
+                        onSelectMode = {
+                            clearStructureSelections()
+                            buildToolMode = it; buildWarningText = null
+                            if (it in listOf(BuildToolMode.ROOF, BuildToolMode.FLAT_ROOF, BuildToolMode.REMOVE_ROOF)) {
+                                roofMode = "closed"
+                            } else if (it in listOf(BuildToolMode.FLOOR, BuildToolMode.REMOVE_FLOOR)) {
+                                roofMode = "cutaway"
+                            }
+                        },
                         onSelectFloorStyle = { selectedFloorStyleId = it },
                         onDemolishLast = { viewModel.demolishLastCustomWall(chat) },
                         onClose = {

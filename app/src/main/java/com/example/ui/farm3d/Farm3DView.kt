@@ -68,7 +68,8 @@ fun Farm3DWorldView(
         floorCell: Pair<Int, Int>?
     ) -> Unit = { _, _, _, _ -> },
     onTransferOpeningToWallTap: (sourceWallId: String, targetWallId: String, targetOffset: Float) -> Unit = { _, _, _ -> },
-    onAnchorProjected: (xNorm: Float, yNorm: Float, visible: Boolean) -> Unit = { _, _, _ -> }
+    onAnchorProjected: (xNorm: Float, yNorm: Float, visible: Boolean) -> Unit = { _, _, _ -> },
+    onWheelbarrowPose: (Float, Float, Float) -> Unit = { _, _, _ -> }
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -97,11 +98,13 @@ fun Farm3DWorldView(
     val currentOnLongPressStructure by rememberUpdatedState(onLongPressStructure)
     val currentOnTransferOpeningToWallTap by rememberUpdatedState(onTransferOpeningToWallTap)
     val currentOnAnchorProjected by rememberUpdatedState(onAnchorProjected)
+    val currentOnWheelbarrowPose by rememberUpdatedState(onWheelbarrowPose)
 
     val renderer = remember {
         Farm3DRenderer(
             onWorldPositionChanged = { wx, wz, left -> currentOnAvatarWalked(wx, wz, left) },
-            onAnchorProjected = { xn, yn, vis -> currentOnAnchorProjected(xn, yn, vis) }
+            onAnchorProjected = { xn, yn, vis -> currentOnAnchorProjected(xn, yn, vis) },
+            onWheelbarrowPose = { x, z, yaw -> currentOnWheelbarrowPose(x, z, yaw) }
         )
     }
 
@@ -237,11 +240,26 @@ fun Farm3DWorldView(
                             }
                             return true
                         }
-                        if (tool == BuildToolMode.ROOF) {
+                        if (tool == BuildToolMode.ROOF || tool == BuildToolMode.FLAT_ROOF) {
+                            val roof = renderer.rayCastCustomRoof(e.x, e.y)
                             val gHit = renderer.rayCastGroundOnly(e.x, e.y)
-                            if (gHit != null) {
+                            if (roof != null) {
+                                post { currentOnRoofTap((roof.minX+roof.maxX)/2f, (roof.minZ+roof.maxZ)/2f) }
+                            } else if (gHit != null) {
                                 performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                                 post { currentOnRoofTap(gHit.worldX, gHit.worldZ) }
+                            }
+                            return true
+                        }
+                        if (tool == BuildToolMode.REMOVE_ROOF) {
+                            renderer.rayCastCustomRoof(e.x, e.y)?.let { roof ->
+                                post { currentOnDemolishFloorOrRoofTap(null, roof.id) }
+                            }
+                            return true
+                        }
+                        if (tool == BuildToolMode.REMOVE_FLOOR) {
+                            renderer.rayCastFloorCell(e.x, e.y)?.let { cell ->
+                                post { currentOnDemolishFloorOrRoofTap(cell, null) }
                             }
                             return true
                         }
@@ -323,10 +341,10 @@ fun Farm3DWorldView(
                                 }
                                 return
                             }
-                            val roof = renderer.rayCastCustomRoof(e.x, e.y)
-                            val wallHit = renderer.rayCastWallHit(e.x, e.y)
-                            val bKey = renderer.rayCastBuildingStructure(e.x, e.y)
-                            val floorCell = renderer.rayCastFloorCell(e.x, e.y)
+                            val roof = if (tool in listOf(BuildToolMode.ROOF, BuildToolMode.FLAT_ROOF, BuildToolMode.REMOVE_ROOF)) renderer.rayCastCustomRoof(e.x, e.y) else null
+                            val wallHit = if (tool == BuildToolMode.DEMOLISH) renderer.rayCastWallHit(e.x, e.y) else null
+                            val bKey = if (tool == BuildToolMode.MOVE_BUILDING) renderer.rayCastBuildingStructure(e.x, e.y) else null
+                            val floorCell = if (tool in listOf(BuildToolMode.FLOOR, BuildToolMode.REMOVE_FLOOR)) renderer.rayCastFloorCell(e.x, e.y) else null
                             if (roof != null || wallHit != null || bKey != null || floorCell != null) {
                                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                                 post { currentOnLongPressStructure(bKey, wallHit, roof, floorCell) }
@@ -337,14 +355,16 @@ fun Farm3DWorldView(
                             val decorHit = renderer.rayCastDecorOnly(e.x, e.y)
                             if (decorHit != null) {
                                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                isDraggingDecor = true
-                                lastDragScreenX = e.x
-                                lastDragScreenY = e.y
-                                startEdgeAutoPan()
-                                post {
-                                    currentOnLongPress(decorHit)
-                                    currentOnDragStart(decorHit.decor)
-                                }
+                                if (currentIsMoveMode) {
+                                    isDraggingDecor = true
+                                    lastDragScreenX = e.x
+                                    lastDragScreenY = e.y
+                                    startEdgeAutoPan()
+                                    post {
+                                        currentOnLongPress(decorHit)
+                                        currentOnDragStart(decorHit.decor)
+                                    }
+                                } else post { currentOnLongPress(decorHit) }
                                 return
                             }
                             val opHit = renderer.rayCastOpeningHit(e.x, e.y)
