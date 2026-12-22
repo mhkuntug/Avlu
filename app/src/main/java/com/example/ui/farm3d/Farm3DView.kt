@@ -1,0 +1,546 @@
+package com.example.ui.farm3d
+
+import android.opengl.GLSurfaceView
+import android.view.Choreographer
+import android.view.GestureDetector
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.data.model.BuildToolMode
+import com.example.data.model.GardenDecor
+import javax.microedition.khronos.egl.EGL10
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.egl.EGLDisplay
+import kotlin.math.round
+
+/**
+ * Jetpack Compose wrapper around our native OpenGL ES 2.0 3D world surface.
+ * Features:
+ * - Safe EGLConfigChooser with fallback for broad Android GPU compatibility
+ * - Smart 30/60 FPS pacing (60 FPS on interaction/walk/camera glide, 30 FPS idle)
+ * - Drag-to-build wall/door/window preview with red-warning obstacle validation
+ * - Drag-and-drop decor move mode, pinch zoom, smooth parallel pan
+ * - Live 3D->screen anchor projection for floating contextual bubbles
+ */
+@Composable
+fun Farm3DWorldView(
+    sceneState: Farm3DSceneState,
+    cameraFocus: Triple<Float, Float, Float>?,
+    cameraFocusTick: Int,
+    onSingleTap: (Farm3DHitResult) -> Unit,
+    onLongPress: (Farm3DHitResult) -> Unit,
+    onAvatarWalked: (wx: Float, wz: Float, facingLeft: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    isMoveMode: Boolean = false,
+    isEditMode: Boolean = false,
+    isBuildMode: Boolean = false,
+    selectedDecorId: String? = null,
+    selectedOpeningWallId: String? = null,
+    buildToolMode: BuildToolMode = BuildToolMode.NONE,
+    onDragDecorStart: (GardenDecor) -> Unit = {},
+    onDragDecorMove: (wx: Float, wz: Float, zone: String) -> Unit = { _, _, _ -> },
+    onDragDecorEnd: () -> Unit = {},
+    onWallDragUpdate: (x0: Float, z0: Float, x1: Float, z1: Float, active: Boolean) -> Unit = { _, _, _, _, _ -> },
+    onWallDragCommit: (x0: Float, z0: Float, x1: Float, z1: Float) -> Unit = { _, _, _, _ -> },
+    onFloorPaintTap: (cellX: Float, cellZ: Float) -> Unit = { _, _ -> },
+    onRoofTap: (wx: Float, wz: Float) -> Unit = { _, _ -> },
+    onDemolishWallTap: (wallId: String) -> Unit = {},
+    onDemolishFloorOrRoofTap: (floorCell: Pair<Int, Int>?, roofId: String?) -> Unit = { _, _ -> },
+    onEditWallOpeningTap: (wallId: String) -> Unit = {},
+    onAddWallOpeningAtTap: (wallId: String, tNorm: Float, kind: String) -> Unit = { _, _, _ -> },
+    onBuildingStructureTap: (buildingKey: String) -> Unit = {},
+    onLongPressStructure: (
+        buildingKey: String?,
+        wallHit: Farm3DRenderer.WallHitInfo?,
+        roof: com.example.data.model.CustomRoofSpec?,
+        floorCell: Pair<Int, Int>?
+    ) -> Unit = { _, _, _, _ -> },
+    onTransferOpeningToWallTap: (sourceWallId: String, targetWallId: String, targetOffset: Float) -> Unit = { _, _, _ -> },
+    onAnchorProjected: (xNorm: Float, yNorm: Float, visible: Boolean) -> Unit = { _, _, _ -> }
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    val currentOnSingleTap by rememberUpdatedState(onSingleTap)
+    val currentOnLongPress by rememberUpdatedState(onLongPress)
+    val currentOnAvatarWalked by rememberUpdatedState(onAvatarWalked)
+    val currentIsMoveMode by rememberUpdatedState(isMoveMode)
+    val currentIsEditMode by rememberUpdatedState(isEditMode)
+    val currentIsBuildMode by rememberUpdatedState(isBuildMode)
+    val currentSelectedDecorId by rememberUpdatedState(selectedDecorId)
+    val currentSelectedOpeningWallId by rememberUpdatedState(selectedOpeningWallId)
+    val currentBuildToolMode by rememberUpdatedState(buildToolMode)
+    val currentOnDragStart by rememberUpdatedState(onDragDecorStart)
+    val currentOnDragMove by rememberUpdatedState(onDragDecorMove)
+    val currentOnDragEnd by rememberUpdatedState(onDragDecorEnd)
+    val currentOnWallDragUpdate by rememberUpdatedState(onWallDragUpdate)
+    val currentOnWallDragCommit by rememberUpdatedState(onWallDragCommit)
+    val currentOnFloorPaintTap by rememberUpdatedState(onFloorPaintTap)
+    val currentOnRoofTap by rememberUpdatedState(onRoofTap)
+    val currentOnDemolishWallTap by rememberUpdatedState(onDemolishWallTap)
+    val currentOnDemolishFloorOrRoofTap by rememberUpdatedState(onDemolishFloorOrRoofTap)
+    val currentOnEditWallOpeningTap by rememberUpdatedState(onEditWallOpeningTap)
+    val currentOnAddWallOpeningAtTap by rememberUpdatedState(onAddWallOpeningAtTap)
+    val currentOnBuildingStructureTap by rememberUpdatedState(onBuildingStructureTap)
+    val currentOnLongPressStructure by rememberUpdatedState(onLongPressStructure)
+    val currentOnTransferOpeningToWallTap by rememberUpdatedState(onTransferOpeningToWallTap)
+    val currentOnAnchorProjected by rememberUpdatedState(onAnchorProjected)
+
+    val renderer = remember {
+        Farm3DRenderer(
+            onWorldPositionChanged = { wx, wz, left -> currentOnAvatarWalked(wx, wz, left) },
+            onAnchorProjected = { xn, yn, vis -> currentOnAnchorProjected(xn, yn, vis) }
+        )
+    }
+
+    LaunchedEffect(sceneState) {
+        renderer.state = sceneState
+        renderer.boostFps(1.8f)
+    }
+
+    LaunchedEffect(cameraFocusTick) {
+        if (cameraFocus != null) {
+            renderer.focusCamera(cameraFocus.first, cameraFocus.second, cameraFocus.third)
+            renderer.boostFps(1.6f)
+        }
+    }
+
+    fun snapGrid(v: Float): Float = round(v * 2f) * 0.5f
+
+    val glView = remember {
+        object : GLSurfaceView(context) {
+            private var isScaling = false
+            private var isDraggingDecor = false
+            private var downOnSelectedDecor = false
+            private var isDraggingWall = false
+            private var wallStartX = 0f
+            private var wallStartZ = 0f
+            private var wallEndX = 0f
+            private var wallEndZ = 0f
+            private var lastDragScreenX = 0f
+            private var lastDragScreenY = 0f
+            private var edgeAutoPanRunning = false
+            private val edgeMarginPx = 62f * resources.displayMetrics.density
+            private val maxEdgePanPx = 14f * resources.displayMetrics.density / 2.2f
+
+            private val edgeAutoPanRunnable: Runnable = object : Runnable {
+                override fun run() {
+                    if (!isDraggingDecor || isScaling || width <= 0 || height <= 0) {
+                        edgeAutoPanRunning = false
+                        return
+                    }
+                    var panDx = 0f
+                    var panDy = 0f
+                    if (lastDragScreenX < edgeMarginPx) {
+                        val f = ((edgeMarginPx - lastDragScreenX) / edgeMarginPx).coerceIn(0f, 1f)
+                        panDx = maxEdgePanPx * f
+                    } else if (lastDragScreenX > width - edgeMarginPx) {
+                        val f = ((lastDragScreenX - (width - edgeMarginPx)) / edgeMarginPx).coerceIn(0f, 1f)
+                        panDx = -maxEdgePanPx * f
+                    }
+                    if (lastDragScreenY < edgeMarginPx) {
+                        val f = ((edgeMarginPx - lastDragScreenY) / edgeMarginPx).coerceIn(0f, 1f)
+                        panDy = maxEdgePanPx * f
+                    } else if (lastDragScreenY > height - edgeMarginPx) {
+                        val f = ((lastDragScreenY - (height - edgeMarginPx)) / edgeMarginPx).coerceIn(0f, 1f)
+                        panDy = -maxEdgePanPx * f
+                    }
+                    if (panDx != 0f || panDy != 0f) {
+                        renderer.panByScreenPixels(panDx, panDy)
+                        renderer.boostFps(1.0f)
+                        val gHit = renderer.rayCastGroundOnly(lastDragScreenX, lastDragScreenY)
+                        if (gHit != null) {
+                            currentOnDragMove(gHit.worldX, gHit.worldZ, gHit.zone)
+                        }
+                    }
+                    postDelayed(this, 16L)
+                }
+            }
+
+            private fun startEdgeAutoPan() {
+                if (!edgeAutoPanRunning) {
+                    edgeAutoPanRunning = true
+                    postDelayed(edgeAutoPanRunnable, 16L)
+                }
+            }
+
+            private fun stopEdgeAutoPan() {
+                edgeAutoPanRunning = false
+                removeCallbacks(edgeAutoPanRunnable)
+            }
+
+            private val scaleDetector = ScaleGestureDetector(
+                context,
+                object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                        isScaling = true
+                        renderer.boostFps(1.5f)
+                        return true
+                    }
+
+                    override fun onScale(detector: ScaleGestureDetector): Boolean {
+                        if (!isDraggingDecor && !isDraggingWall) {
+                            renderer.zoomByFactor(detector.scaleFactor)
+                        }
+                        return true
+                    }
+
+                    override fun onScaleEnd(detector: ScaleGestureDetector) {
+                        isScaling = false
+                    }
+                }
+            )
+
+            private val gestureDetector = GestureDetector(
+                context,
+                object : GestureDetector.SimpleOnGestureListener() {
+                    override fun onDown(e: MotionEvent): Boolean {
+                        renderer.boostFps(1.8f)
+                        downOnSelectedDecor = false
+                        isDraggingWall = false
+                        val tool = currentBuildToolMode
+                        if (tool.isWallTool) {
+                            val gHit = renderer.rayCastGroundOnly(e.x, e.y)
+                            if (gHit != null) {
+                                wallStartX = snapGrid(gHit.worldX)
+                                wallStartZ = snapGrid(gHit.worldZ)
+                                wallEndX = wallStartX
+                                wallEndZ = wallStartZ
+                                isDraggingWall = true
+                                post { currentOnWallDragUpdate(wallStartX, wallStartZ, wallEndX, wallEndZ, true) }
+                            }
+                            return true
+                        }
+                        // Decor dragging is strictly press-and-hold inside Edit Mode (never on casual tap/down).
+                        return true
+                    }
+
+                    override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                        renderer.boostFps(2.2f)
+                        val tool = currentBuildToolMode
+                        if (tool == BuildToolMode.FLOOR) {
+                            val gHit = renderer.rayCastGroundOnly(e.x, e.y)
+                            if (gHit != null) {
+                                post { currentOnFloorPaintTap(gHit.worldX, gHit.worldZ) }
+                            }
+                            return true
+                        }
+                        if (tool == BuildToolMode.ROOF) {
+                            val gHit = renderer.rayCastGroundOnly(e.x, e.y)
+                            if (gHit != null) {
+                                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                                post { currentOnRoofTap(gHit.worldX, gHit.worldZ) }
+                            }
+                            return true
+                        }
+                        if (tool == BuildToolMode.DEMOLISH) {
+                            val roofHit = renderer.rayCastCustomRoof(e.x, e.y)
+                            if (roofHit != null) {
+                                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                                post { currentOnDemolishFloorOrRoofTap(null, roofHit.id) }
+                                return true
+                            }
+                            val wallId = renderer.rayCastCustomWall(e.x, e.y)
+                            if (wallId != null) {
+                                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                                post { currentOnDemolishWallTap(wallId) }
+                                return true
+                            }
+                            val floorCell = renderer.rayCastFloorCell(e.x, e.y)
+                            if (floorCell != null) {
+                                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                                post { currentOnDemolishFloorOrRoofTap(floorCell, null) }
+                            }
+                            return true
+                        }
+                        if (tool == BuildToolMode.EDIT_OPENING) {
+                            val opHit = renderer.rayCastOpeningHit(e.x, e.y)
+                            if (opHit != null) {
+                                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                                post { currentOnEditWallOpeningTap(opHit.wall.id) }
+                            }
+                            return true
+                        }
+                        if (tool == BuildToolMode.ADD_DOOR || tool == BuildToolMode.ADD_WINDOW) {
+                            val wallHit = renderer.rayCastWallHit(e.x, e.y)
+                            if (wallHit != null) {
+                                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                                val kind = if (tool == BuildToolMode.ADD_DOOR) "door" else "window"
+                                post { currentOnAddWallOpeningAtTap(wallHit.wall.id, wallHit.hitTNorm, kind) }
+                            }
+                            return true
+                        }
+                        if (tool == BuildToolMode.MOVE_BUILDING) {
+                            val bKey = renderer.rayCastBuildingStructure(e.x, e.y)
+                            if (bKey != null) {
+                                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                                post { currentOnBuildingStructureTap(bKey) }
+                                return true
+                            }
+                        }
+                        val selOpeningId = currentSelectedOpeningWallId
+                        if (currentIsEditMode && selOpeningId != null && tool == BuildToolMode.NONE) {
+                            val wallHit = renderer.rayCastWallHit(e.x, e.y)
+                            if (wallHit != null) {
+                                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                                post { currentOnTransferOpeningToWallTap(selOpeningId, wallHit.wall.id, wallHit.hitTNorm) }
+                                return true
+                            }
+                        }
+                        val hit = if (currentIsMoveMode && currentSelectedDecorId != null) {
+                            renderer.rayCastGroundOnly(e.x, e.y)
+                        } else {
+                            renderer.rayCastTap(e.x, e.y)
+                        }
+                        if (hit != null) {
+                            post { currentOnSingleTap(hit) }
+                        }
+                        return true
+                    }
+
+                    override fun onLongPress(e: MotionEvent) {
+                        val tool = currentBuildToolMode
+                        if (tool.isWallTool) return
+                        renderer.boostFps(2.0f)
+                        if (currentIsBuildMode) {
+                            if (tool == BuildToolMode.EDIT_OPENING) {
+                                val opHit = renderer.rayCastOpeningHit(e.x, e.y)
+                                if (opHit != null) {
+                                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                    post { currentOnLongPressStructure(null, opHit, null, null) }
+                                }
+                                return
+                            }
+                            val roof = renderer.rayCastCustomRoof(e.x, e.y)
+                            val wallHit = renderer.rayCastWallHit(e.x, e.y)
+                            val bKey = renderer.rayCastBuildingStructure(e.x, e.y)
+                            val floorCell = renderer.rayCastFloorCell(e.x, e.y)
+                            if (roof != null || wallHit != null || bKey != null || floorCell != null) {
+                                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                post { currentOnLongPressStructure(bKey, wallHit, roof, floorCell) }
+                            }
+                            return
+                        }
+                        if (currentIsEditMode) {
+                            val decorHit = renderer.rayCastDecorOnly(e.x, e.y)
+                            if (decorHit != null) {
+                                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                isDraggingDecor = true
+                                lastDragScreenX = e.x
+                                lastDragScreenY = e.y
+                                startEdgeAutoPan()
+                                post {
+                                    currentOnLongPress(decorHit)
+                                    currentOnDragStart(decorHit.decor)
+                                }
+                                return
+                            }
+                            val opHit = renderer.rayCastOpeningHit(e.x, e.y)
+                            if (opHit != null) {
+                                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                post { currentOnLongPressStructure(null, opHit, null, null) }
+                                return
+                            }
+                        }
+                        // Outside Edit Mode and Build Mode, never start decor dragging on long-press!
+                        if (tool != BuildToolMode.NONE) return
+                        val hit = renderer.rayCastTap(e.x, e.y)
+                        if (hit != null && hit !is Farm3DHitResult.DecorHit) {
+                            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                            post { currentOnLongPress(hit) }
+                        }
+                    }
+
+                    override fun onScroll(
+                        e1: MotionEvent?,
+                        e2: MotionEvent,
+                        distanceX: Float,
+                        distanceY: Float
+                    ): Boolean {
+                        if (isDraggingDecor || isScaling || isDraggingWall) return true
+                        renderer.panByScreenPixels(-distanceX, -distanceY)
+                        renderer.boostFps(1.6f)
+                        return true
+                    }
+                }
+            )
+
+            override fun onTouchEvent(event: MotionEvent): Boolean {
+                if (event.pointerCount > 1) {
+                    if (isDraggingDecor) {
+                        isDraggingDecor = false
+                        downOnSelectedDecor = false
+                        stopEdgeAutoPan()
+                        post { currentOnDragEnd() }
+                    }
+                    if (isDraggingWall) {
+                        isDraggingWall = false
+                        post { currentOnWallDragUpdate(0f, 0f, 0f, 0f, false) }
+                    }
+                }
+                scaleDetector.onTouchEvent(event)
+                gestureDetector.onTouchEvent(event)
+
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_MOVE -> {
+                        if (isDraggingWall && !isScaling) {
+                            val gHit = renderer.rayCastGroundOnly(event.x, event.y)
+                            if (gHit != null) {
+                                // Axis-lock straight wall lines along dominant drag direction
+                                val rawX = snapGrid(gHit.worldX)
+                                val rawZ = snapGrid(gHit.worldZ)
+                                if (kotlin.math.abs(rawX - wallStartX) >= kotlin.math.abs(rawZ - wallStartZ)) {
+                                    wallEndX = rawX
+                                    wallEndZ = wallStartZ
+                                } else {
+                                    wallEndX = wallStartX
+                                    wallEndZ = rawZ
+                                }
+                                post { currentOnWallDragUpdate(wallStartX, wallStartZ, wallEndX, wallEndZ, true) }
+                            }
+                        } else if (isDraggingDecor && !isScaling) {
+                            lastDragScreenX = event.x
+                            lastDragScreenY = event.y
+                            startEdgeAutoPan()
+                            val gHit = renderer.rayCastGroundOnly(event.x, event.y)
+                            if (gHit != null) {
+                                post { currentOnDragMove(gHit.worldX, gHit.worldZ, gHit.zone) }
+                            }
+                        }
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (isDraggingWall) {
+                            isDraggingWall = false
+                            val sx = wallStartX; val sz = wallStartZ
+                            val ex = wallEndX; val ez = wallEndZ
+                            post {
+                                currentOnWallDragUpdate(sx, sz, ex, ez, false)
+                                if (event.actionMasked == MotionEvent.ACTION_UP &&
+                                    kotlin.math.hypot(ex - sx, ez - sz) >= 0.48f
+                                ) {
+                                    currentOnWallDragCommit(sx, sz, ex, ez)
+                                }
+                            }
+                        }
+                        if (isDraggingDecor) {
+                            isDraggingDecor = false
+                            downOnSelectedDecor = false
+                            stopEdgeAutoPan()
+                            post { currentOnDragEnd() }
+                        }
+                    }
+                }
+                return true
+            }
+        }.apply {
+            setEGLContextClientVersion(2)
+            // Safe EGL config chooser with fallback so emulators & budget GPUs never fail surface creation
+            setEGLConfigChooser(SafeEglConfigChooser())
+            setRenderer(renderer)
+            // Adaptive smart 30/60 FPS pacing driven by Choreographer + RENDERMODE_WHEN_DIRTY
+            renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
+            preserveEGLContextOnPause = true
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, glView) {
+        var isGlResumed = false
+        var lastPacedNs = 0L
+        val choreographer = Choreographer.getInstance()
+        val frameCallback = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                if (!isGlResumed) return
+                val targetIntervalNs = renderer.desiredFrameIntervalNs()
+                if (frameTimeNanos - lastPacedNs >= targetIntervalNs - 2_000_000L) {
+                    lastPacedNs = frameTimeNanos
+                    glView.requestRender()
+                }
+                choreographer.postFrameCallback(this)
+            }
+        }
+        fun syncResume() {
+            if (!isGlResumed) {
+                isGlResumed = true
+                glView.onResume()
+                lastPacedNs = 0L
+                choreographer.postFrameCallback(frameCallback)
+            }
+        }
+        fun syncPause() {
+            if (isGlResumed) {
+                isGlResumed = false
+                choreographer.removeFrameCallback(frameCallback)
+                glView.onPause()
+            }
+        }
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            syncResume()
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> syncResume()
+                Lifecycle.Event.ON_PAUSE -> syncPause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            syncPause()
+        }
+    }
+
+    AndroidView(
+        factory = { glView },
+        modifier = modifier
+    )
+}
+
+/**
+ * Selects RGBA8888 + 16-bit depth (preferring 24-bit depth when supported) with graceful fallback
+ * so older devices and software renderers never crash on EGL config mismatch.
+ */
+private class SafeEglConfigChooser : GLSurfaceView.EGLConfigChooser {
+    override fun chooseConfig(egl: EGL10, display: EGLDisplay): EGLConfig {
+        val candidates = listOf(
+            intArrayOf(
+                EGL10.EGL_RENDERABLE_TYPE, 4,
+                EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8, EGL10.EGL_ALPHA_SIZE, 8,
+                EGL10.EGL_DEPTH_SIZE, 24,
+                EGL10.EGL_NONE
+            ),
+            intArrayOf(
+                EGL10.EGL_RENDERABLE_TYPE, 4,
+                EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8,
+                EGL10.EGL_DEPTH_SIZE, 16,
+                EGL10.EGL_NONE
+            ),
+            intArrayOf(
+                EGL10.EGL_RENDERABLE_TYPE, 4,
+                EGL10.EGL_RED_SIZE, 5, EGL10.EGL_GREEN_SIZE, 6, EGL10.EGL_BLUE_SIZE, 5,
+                EGL10.EGL_DEPTH_SIZE, 16,
+                EGL10.EGL_NONE
+            )
+        )
+        val count = IntArray(1)
+        val configs = arrayOfNulls<EGLConfig>(1)
+        for (spec in candidates) {
+            if (egl.eglChooseConfig(display, spec, configs, 1, count) && count[0] > 0 && configs[0] != null) {
+                return configs[0]!!
+            }
+        }
+        error("Uygun OpenGL ES 2.0 EGL yapılandırması bulunamadı.")
+    }
+}

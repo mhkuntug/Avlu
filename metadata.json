@@ -1,0 +1,6 @@
+{
+  "name": "Avlu",
+  "description": "Uçtan uca şifreli, ortak temalı, WhatsApp çıkartma ve sesli mesaj destekli, birlikte yetiştirilen dekoratif ortak bahçe oyununa sahip mesajlaşma uygulaması.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

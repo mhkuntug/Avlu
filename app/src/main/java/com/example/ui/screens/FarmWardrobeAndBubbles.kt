@@ -1,0 +1,946 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Checkroom
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DirectionsRun
+import androidx.compose.material.icons.rounded.DoorFront
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.GridOn
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.LocalCafe
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.OpenWith
+import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.Roofing
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.Undo
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material.icons.rounded.Window
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.model.AnchoredBubbleTarget
+import com.example.data.model.BuildCategory
+import com.example.data.model.BuildToolMode
+import com.example.data.model.FarmLifeCatalog
+import com.example.data.model.GraphicsQuality
+import com.example.data.model.WardrobeCatalog
+import com.example.data.model.WardrobeSlot
+import kotlin.math.roundToInt
+
+/**
+ * Compact floating bubble anchored directly over the tapped 3D pet or object!
+ * Shows small Su / Açlık / Temizlik icons + thin colored bars for pets, and closes
+ * automatically when an action is picked or when empty ground is tapped.
+ */
+@Composable
+fun FloatingAnchoredBubbleOverlay(
+    target: AnchoredBubbleTarget?,
+    anchorXNorm: Float,
+    anchorYNorm: Float,
+    anchorVisible: Boolean,
+    nowMs: Long,
+    cornerFeedLevel: Double,
+    cornerWaterLevel: Double,
+    gardenWaterCharges: Long,
+    kitchenWaterCharges: Long,
+    kitchenBarrelWater: Long,
+    gardenBarrelWater: Long = 0L,
+    waterBucketCharges: Long = 0L,
+    sofaBlanketCovered: Boolean = false,
+    bedQuiltCovered: Boolean = false,
+    woodshedLogs: Long,
+    fireplaceWood: Long,
+    coffeeTablePopcorn: Int,
+    coffeeTableTea: Int,
+    carriedLogsCount: Int = 0,
+    isPushingWheelbarrow: Boolean = false,
+    selfAction: String = "idle",
+    onAction: (String) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (target == null || !anchorVisible) return
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        val wPx = with(density) { maxWidth.toPx() }
+        val hPx = with(density) { maxHeight.toPx() }
+        val bubbleHalfWPx = with(density) { 108.dp.toPx() }
+        val bubbleHeightPx = with(density) { 118.dp.toPx() }
+
+        val rawX = anchorXNorm * wPx - bubbleHalfWPx
+        val rawY = anchorYNorm * hPx - bubbleHeightPx - with(density) { 12.dp.toPx() }
+        val clampedX = rawX.coerceIn(with(density) { 8.dp.toPx() }, (wPx - bubbleHalfWPx * 2f - with(density) { 64.dp.toPx() }).coerceAtLeast(8f))
+        val clampedY = rawY.coerceIn(with(density) { 8.dp.toPx() }, (hPx - bubbleHeightPx - with(density) { 18.dp.toPx() }).coerceAtLeast(8f))
+
+        Surface(
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+            shape = RoundedCornerShape(18.dp),
+            tonalElevation = 6.dp,
+            shadowElevation = 10.dp,
+            modifier = Modifier
+                .offset { IntOffset(clampedX.roundToInt(), clampedY.roundToInt()) }
+                .width(216.dp)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(18.dp))
+                .testTag("floating_anchored_bubble")
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                when (target) {
+                    is AnchoredBubbleTarget.Pet -> {
+                        val (liveFood, liveWater, liveClean) = FarmLifeCatalog.computeLivePetLevels(target.pet, nowMs)
+                        val sp = FarmLifeCatalog.petSpeciesById(target.pet.species)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "${target.pet.name} · ${sp.label}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "24sa",
+                                fontSize = 9.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        // Compact 3-bar status row: Su, Açlık, Temizlik
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            MiniNeedBar(Icons.Rounded.Restaurant, liveFood / 100f, Color(0xFFE08B3E), "Açlık")
+                            MiniNeedBar(Icons.Rounded.WaterDrop, liveWater / 100f, Color(0xFF4298D8), "Su")
+                            MiniNeedBar(Icons.Rounded.CleaningServices, liveClean / 100f, Color(0xFF63AD72), "Temizlik")
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                            BubbleActionPill("Besle", Icons.Rounded.Restaurant, Modifier.weight(1f)) { onAction("pet_feed") }
+                            BubbleActionPill("Su", Icons.Rounded.WaterDrop, Modifier.weight(1f)) { onAction("pet_water") }
+                            BubbleActionPill("Sev", Icons.Rounded.Favorite, Modifier.weight(1f)) { onAction("pet_love") }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                            if (target.pet.needsClean || liveClean < 75L) {
+                                BubbleActionPill("Temizle", Icons.Rounded.CleaningServices, Modifier.weight(1f)) { onAction("pet_clean") }
+                            }
+                            if (target.pet.species == "horse") {
+                                BubbleActionPill("Ata Bin", Icons.Rounded.DirectionsRun, Modifier.weight(1f)) { onAction("pet_ride") }
+                            }
+                        }
+                    }
+
+                    is AnchoredBubbleTarget.Decor -> {
+                        val prop = FarmLifeCatalog.propById(target.decor.accessoryId)
+                        Text(prop.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+                        when (target.decor.accessoryId) {
+                            "wishing_well" -> {
+                                Text(
+                                    "Elindeki kova: $waterBucketCharges/5 · Bahçe: $gardenBarrelWater · Mutfak: $kitchenBarrelWater",
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                BubbleActionPill("Su Kovası Al", Icons.Rounded.WaterDrop, Modifier.fillMaxWidth()) {
+                                    onAction("well_take_bucket")
+                                }
+                            }
+                            "cozy_sofa" -> {
+                                val seated = selfAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")
+                                if (!seated) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                                        BubbleActionPill("TV İzle", Icons.Rounded.Tv, Modifier.weight(1f)) { onAction("sofa_tv") }
+                                        BubbleActionPill("Otur", Icons.Rounded.Favorite, Modifier.weight(1f)) { onAction("sofa_sit") }
+                                    }
+                                } else {
+                                    BubbleActionPill(
+                                        label = if (sofaBlanketCovered) "Battaniyeyi Aç" else "Battaniyeyi Ört",
+                                        icon = if (sofaBlanketCovered) Icons.Rounded.Close else Icons.Rounded.Favorite,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        onAction(if (sofaBlanketCovered) "sofa_blanket_uncover" else "sofa_blanket_cover")
+                                    }
+                                    BubbleActionPill(
+                                        label = if (selfAction == "cozy_tv") "Sadece Otur" else "TV İzle",
+                                        icon = if (selfAction == "cozy_tv") Icons.Rounded.Favorite else Icons.Rounded.Tv,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        onAction(if (selfAction == "cozy_tv") "sofa_sit" else "sofa_tv")
+                                    }
+                                    if (coffeeTableTea > 0 || coffeeTablePopcorn > 0) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                                            if (coffeeTableTea > 0) {
+                                                BubbleActionPill("Çay İç ($coffeeTableTea)", Icons.Rounded.LocalCafe, Modifier.weight(1f)) { onAction("sofa_tea") }
+                                            }
+                                            if (coffeeTablePopcorn > 0) {
+                                                BubbleActionPill("Mısır Ye ($coffeeTablePopcorn)", Icons.Rounded.Restaurant, Modifier.weight(1f)) { onAction("sofa_popcorn") }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            "wardrobe" -> {
+                                BubbleActionPill("Gardırobu Aç", Icons.Rounded.Checkroom, Modifier.fillMaxWidth()) { onAction("wardrobe_open") }
+                            }
+                            "fireplace" -> {
+                                Text("Odun seviyesi: $fireplaceWood/5 · Odunluk: $woodshedLogs", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (selfAction == "warm_fire") {
+                                    BubbleActionPill("Odun At", Icons.Rounded.Layers, Modifier.fillMaxWidth()) { onAction("fire_load") }
+                                } else {
+                                    BubbleActionPill("Isın", Icons.Rounded.Favorite, Modifier.fillMaxWidth()) { onAction("fire_warm") }
+                                }
+                            }
+                            "kitchen_water_barrel" -> {
+                                Text("Mutfak Fıçısı: $kitchenBarrelWater/20 · Kova: $waterBucketCharges/5", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (waterBucketCharges > 0L) {
+                                    BubbleActionPill("Kovayla Doldur (+$waterBucketCharges)", Icons.Rounded.WaterDrop, Modifier.fillMaxWidth()) { onAction("barrel_pour_kitchen") }
+                                } else {
+                                    Text("Doldurmak için kuyudan su kovası al", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                            "garden_water_barrel" -> {
+                                Text("Bahçe Fıçısı: $gardenBarrelWater/20 · İbrik: $gardenWaterCharges/10", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (waterBucketCharges > 0L) {
+                                    BubbleActionPill("Kovayla Doldur (+$waterBucketCharges)", Icons.Rounded.WaterDrop, Modifier.fillMaxWidth()) { onAction("barrel_pour_garden") }
+                                }
+                                if (gardenBarrelWater > 0L && gardenWaterCharges < 10L) {
+                                    BubbleActionPill("İbriği Doldur (10/10)", Icons.Rounded.WaterDrop, Modifier.fillMaxWidth()) { onAction("barrel_fill_can") }
+                                }
+                                if (gardenBarrelWater <= 0L && waterBucketCharges <= 0L) {
+                                    Text("Doldurmak için kuyudan su kovası al", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                            "woodshed" -> {
+                                Text("Ortak kütük: $woodshedLogs adet", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (carriedLogsCount > 0) {
+                                    BubbleActionPill("Odunları Boşalt (+$carriedLogsCount)", Icons.Rounded.Layers, Modifier.fillMaxWidth()) { onAction("woodshed_unload") }
+                                }
+                                BubbleActionPill("Odun Al", Icons.Rounded.Layers, Modifier.fillMaxWidth()) { onAction("fire_load") }
+                            }
+                            "kitchen_counter" -> {
+                                BubbleActionPill("Ocak & Tarifler", Icons.Rounded.Restaurant, Modifier.fillMaxWidth()) { onAction("kitchen_open") }
+                            }
+                            "coffee_table" -> {
+                                if (coffeeTableTea > 0 || coffeeTablePopcorn > 0) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                                        if (coffeeTableTea > 0) {
+                                            BubbleActionPill("Çay İç ($coffeeTableTea)", Icons.Rounded.LocalCafe, Modifier.weight(1f)) { onAction("sofa_tea") }
+                                        }
+                                        if (coffeeTablePopcorn > 0) {
+                                            BubbleActionPill("Mısır Ye ($coffeeTablePopcorn)", Icons.Rounded.Restaurant, Modifier.weight(1f)) { onAction("sofa_popcorn") }
+                                        }
+                                    }
+                                } else {
+                                    Text("Sehpada ikramlık yok (Mutfakta hazırla)", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            "corner_feed_bowl" -> {
+                                MiniNeedBar(Icons.Rounded.Restaurant, cornerFeedLevel.toFloat(), Color(0xFFE08B3E), "Yem Kabı")
+                                BubbleActionPill("Yem Doldur", Icons.Rounded.Restaurant, Modifier.fillMaxWidth()) { onAction("bowl_feed") }
+                            }
+                            "corner_water_bowl" -> {
+                                MiniNeedBar(Icons.Rounded.WaterDrop, cornerWaterLevel.toFloat(), Color(0xFF4298D8), "Su Kabı")
+                                Text("Elindeki kova: $waterBucketCharges/5", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (waterBucketCharges > 0L) {
+                                    BubbleActionPill("Kovayla Doldur", Icons.Rounded.WaterDrop, Modifier.fillMaxWidth()) { onAction("bowl_water") }
+                                } else {
+                                    Text("Kuyudan su kovası al", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                            "water_trough" -> {
+                                Text("Elindeki kova: $waterBucketCharges/5", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (waterBucketCharges > 0L) {
+                                    BubbleActionPill("Kovayla Doldur", Icons.Rounded.WaterDrop, Modifier.fillMaxWidth()) { onAction("trough_fill") }
+                                } else {
+                                    Text("Kuyudan su kovası al", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                            "double_bed" -> {
+                                if (selfAction == "sleep") {
+                                    BubbleActionPill(
+                                        label = if (bedQuiltCovered) "Yorganı Aç" else "Yorganı Ört",
+                                        icon = if (bedQuiltCovered) Icons.Rounded.Close else Icons.Rounded.Favorite,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        onAction(if (bedQuiltCovered) "bed_quilt_uncover" else "bed_quilt_cover")
+                                    }
+                                } else {
+                                    BubbleActionPill("Uyu", Icons.Rounded.Favorite, Modifier.fillMaxWidth()) { onAction("bed_sleep") }
+                                }
+                            }
+                            "bathtub" -> {
+                                BubbleActionPill("Banyo Yap", Icons.Rounded.WaterDrop, Modifier.fillMaxWidth()) { onAction("tub_bath") }
+                            }
+                            "tv_stand" -> {
+                                BubbleActionPill("TV İzle", Icons.Rounded.Tv, Modifier.fillMaxWidth()) { onAction("tv_watch") }
+                            }
+                            "hay_bale" -> {
+                                BubbleActionPill("Havalandır", Icons.Rounded.Layers, Modifier.fillMaxWidth()) { onAction("hay_restock") }
+                            }
+                            "wheelbarrow" -> {
+                                if (isPushingWheelbarrow) {
+                                    Text("Taşınan odun: $carriedLogsCount/8", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    BubbleActionPill("El Arabasını Bırak", Icons.Rounded.Check, Modifier.fillMaxWidth()) { onAction("wb_drop") }
+                                } else {
+                                    Text("Odun taşımak için gerekli", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    BubbleActionPill("El Arabasını Al", Icons.Rounded.Layers, Modifier.fillMaxWidth()) { onAction("wb_take") }
+                                }
+                            }
+                            else -> {
+                                BubbleActionPill("Kullan", Icons.Rounded.Check, Modifier.fillMaxWidth()) { onAction("decor_default") }
+                            }
+                        }
+                    }
+
+                    is AnchoredBubbleTarget.ForestTree -> {
+                        Text(
+                            if (target.isStump) "Büyüyen Ağaç" else "Orman Ağacı",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (target.isStump) {
+                            Text("Yeniden büyüyor", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            BubbleActionPill("Ağacı Kes (3-4 Kütük)", Icons.Rounded.Layers, Modifier.fillMaxWidth()) { onAction("forest_chop") }
+                        }
+                    }
+
+                    is AnchoredBubbleTarget.ForestLogPile -> {
+                        Text(
+                            "Yerdeki Odunlar (${target.logCount})",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (!isPushingWheelbarrow) {
+                            Text("El arabası gerekli", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+                        } else {
+                            Text("El arabası: $carriedLogsCount/8 odun", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        BubbleActionPill("El Arabasına Yükle", Icons.Rounded.Layers, Modifier.fillMaxWidth()) { onAction("logs_load") }
+                    }
+
+                    is AnchoredBubbleTarget.YardPile -> {
+                        val isSnow = target.pile.kind == "snow"
+                        Text(
+                            if (isSnow) "Kar Yığını" else "Yaprak Yığını",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        BubbleActionPill(
+                            if (isSnow) "Kürek ile Temizle" else "Tırmıkla Süpür",
+                            Icons.Rounded.CleaningServices,
+                            Modifier.fillMaxWidth()
+                        ) { onAction("pile_clear") }
+                    }
+
+                    is AnchoredBubbleTarget.CornerBowl -> {
+                        val isFeed = target.kind == "feed"
+                        Text(if (isFeed) "Köşe Yem Kabı" else "Köşe Su Kabı", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        MiniNeedBar(
+                            if (isFeed) Icons.Rounded.Restaurant else Icons.Rounded.WaterDrop,
+                            (if (isFeed) cornerFeedLevel else cornerWaterLevel).toFloat(),
+                            if (isFeed) Color(0xFFE08B3E) else Color(0xFF4298D8),
+                            if (isFeed) "Yem" else "Su"
+                        )
+                        if (isFeed) {
+                            BubbleActionPill("Yem Doldur", Icons.Rounded.Restaurant, Modifier.fillMaxWidth()) {
+                                onAction("bowl_feed")
+                            }
+                        } else if (waterBucketCharges > 0L) {
+                            BubbleActionPill("Kovayla Doldur", Icons.Rounded.WaterDrop, Modifier.fillMaxWidth()) {
+                                onAction("bowl_water")
+                            }
+                        } else {
+                            Text("Kuyudan su kovası al", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+
+                    is AnchoredBubbleTarget.Woodshed -> {
+                        Text("Odunluk ($woodshedLogs adet)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        if (carriedLogsCount > 0) {
+                            BubbleActionPill("Odunları Boşalt (+$carriedLogsCount)", Icons.Rounded.Layers, Modifier.fillMaxWidth()) { onAction("woodshed_unload") }
+                        }
+                        BubbleActionPill("Şömineye Odun Götür", Icons.Rounded.Layers, Modifier.fillMaxWidth()) { onAction("fire_load") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniNeedBar(
+    icon: ImageVector,
+    progress: Float,
+    color: Color,
+    contentDesc: String
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Icon(icon, contentDescription = contentDesc, tint = color, modifier = Modifier.size(13.dp))
+        Spacer(modifier = Modifier.width(5.dp))
+        LinearProgressIndicator(
+            progress = { progress.coerceIn(0f, 1f) },
+            color = if (progress < 0.25f) Color(0xFFD94A4A) else color,
+            trackColor = color.copy(alpha = 0.18f),
+            modifier = Modifier
+                .weight(1f)
+                .height(6.dp)
+                .clip(RoundedCornerShape(4.dp))
+        )
+    }
+}
+
+@Composable
+private fun BubbleActionPill(
+    label: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.primaryContainer,
+        shape = RoundedCornerShape(10.dp),
+        modifier = modifier
+            .sizeIn(minHeight = 48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+            Spacer(modifier = Modifier.width(3.dp))
+            Text(label, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/**
+ * Inside-the-wardrobe wooden frame window with hanging rail!
+ * Personal outfits per user; unlock Sparkles pieces right from locked hangers OR Shop.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WardrobeHangerSheet(
+    sparkles: Long,
+    unlockedOutfits: Set<String>,
+    equippedTop: String,
+    equippedBottom: String,
+    equippedHat: String,
+    equippedShoes: String,
+    onEquipItem: (String) -> Unit,
+    onUnlockItem: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var activeSlot by remember { mutableStateOf(WardrobeSlot.TOP) }
+    val slotItems = remember(activeSlot) { WardrobeCatalog.itemsForSlot(activeSlot) }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Checkroom, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Kişisel Gardırop", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
+                    Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = "Parıltı", modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("$sparkles", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            // Wooden Closet Frame + Hanging Rail
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xFF6B472E), Color(0xFF8B6244), Color(0xFF5A3B26))
+                        )
+                    )
+                    .border(3.dp, Color(0xFF472C1A), RoundedCornerShape(18.dp))
+                    .padding(vertical = 12.dp, horizontal = 10.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // Metal hanging rod
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xFFCDB99C))
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(slotItems, key = { it.id }) { item ->
+                            val isUnlocked = item.id in WardrobeCatalog.defaultUnlockedIds || item.id in unlockedOutfits
+                            val isEquipped = item.id in setOf(equippedTop, equippedBottom, equippedHat, equippedShoes)
+                            Surface(
+                                color = Color(0xFFF6EFE5),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .width(106.dp)
+                                    .sizeIn(minHeight = 112.dp)
+                                    .border(
+                                        width = if (isEquipped) 2.5.dp else 1.dp,
+                                        color = if (isEquipped) Color(0xFF4F7A52) else Color(0xFFD1BFA7),
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        if (isUnlocked) onEquipItem(item.id) else onUnlockItem(item.id)
+                                    }
+                                    .testTag("wardrobe_item_${item.id}")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    // Hanger hook + garment swatch
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(item.primaryColor),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .clip(CircleShape)
+                                                .background(item.accentColor)
+                                        )
+                                        if (!isUnlocked) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(Color(0x88201812)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(Icons.Rounded.Lock, contentDescription = "Kilitli", tint = Color.White, modifier = Modifier.size(18.dp))
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        item.name,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = Color(0xFF33261B)
+                                    )
+                                    Text(
+                                        when {
+                                            isEquipped -> "Giyili"
+                                            isUnlocked -> item.setTag
+                                            else -> "${item.cost} Parıltı"
+                                        },
+                                        fontSize = 10.sp,
+                                        color = when {
+                                            isEquipped -> Color(0xFF3B6E41)
+                                            !isUnlocked -> Color(0xFFA05B24)
+                                            else -> Color(0xFF6B5A4C)
+                                        },
+                                        fontWeight = if (isEquipped || !isUnlocked) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Slot tabs
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                WardrobeSlot.entries.forEach { slot ->
+                    FilterChip(
+                        selected = activeSlot == slot,
+                        onClick = { activeSlot = slot },
+                        label = { Text(slot.label, fontSize = 11.sp, maxLines = 1) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+        }
+    }
+}
+
+/**
+ * Floating Build Mode bar for dragging walls (plain/door/window), painting floor tiles, or demolishing.
+ */
+@Composable
+fun BuildToolsOverlayBar(
+    activeMode: BuildToolMode,
+    selectedFloorStyle: String,
+    warningText: String?,
+    onSelectMode: (BuildToolMode) -> Unit,
+    onSelectFloorStyle: (String) -> Unit,
+    onDemolishLast: () -> Unit,
+    onClose: () -> Unit
+) {
+    var activeCategory by remember {
+        mutableStateOf(
+            when {
+                activeMode.isOpeningTool -> BuildCategory.OPENINGS
+                activeMode == BuildToolMode.ROOF -> BuildCategory.ROOF
+                activeMode == BuildToolMode.MOVE_BUILDING || activeMode == BuildToolMode.DEMOLISH -> BuildCategory.MANAGE
+                else -> BuildCategory.STRUCTURE
+            }
+        )
+    }
+    androidx.compose.runtime.LaunchedEffect(activeMode) {
+        when {
+            activeMode.isWallTool || activeMode == BuildToolMode.FLOOR -> activeCategory = BuildCategory.STRUCTURE
+            activeMode.isOpeningTool -> activeCategory = BuildCategory.OPENINGS
+            activeMode == BuildToolMode.ROOF -> activeCategory = BuildCategory.ROOF
+            activeMode == BuildToolMode.MOVE_BUILDING -> activeCategory = BuildCategory.MANAGE
+        }
+    }
+
+    Surface(
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        tonalElevation = 6.dp,
+        shadowElevation = 8.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .testTag("build_tools_overlay_bar")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (!warningText.isNullOrBlank()) {
+                Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        warningText,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("İnşaat Araçları", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                IconButton(onClick = onClose, modifier = Modifier.testTag("build_mode_close_btn")) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Kapat")
+                }
+            }
+            // 4-tab category switcher: Yapı | Kapı/Pencere | Çatı | Taşı/Sil
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                BuildCategory.entries.forEach { cat ->
+                    val selected = activeCategory == cat
+                    Surface(
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .sizeIn(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(
+                                width = if (selected) 1.5.dp else 0.dp,
+                                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .clickable {
+                                activeCategory = cat
+                                val defaultTool = when (cat) {
+                                    BuildCategory.STRUCTURE -> BuildToolMode.WALL
+                                    BuildCategory.OPENINGS -> BuildToolMode.EDIT_OPENING
+                                    BuildCategory.ROOF -> BuildToolMode.ROOF
+                                    BuildCategory.MANAGE -> BuildToolMode.MOVE_BUILDING
+                                }
+                                onSelectMode(defaultTool)
+                            }
+                            .testTag("build_tab_${cat.id}")
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
+                            Text(
+                                text = cat.label,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Tab-specific tools row
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                when (activeCategory) {
+                    BuildCategory.STRUCTURE -> {
+                        item { BuildChip("Düz Duvar", Icons.Rounded.Wallpaper, activeMode == BuildToolMode.WALL) { onSelectMode(BuildToolMode.WALL) } }
+                        item { BuildChip("Kapılı", Icons.Rounded.DoorFront, activeMode == BuildToolMode.DOOR_WALL) { onSelectMode(BuildToolMode.DOOR_WALL) } }
+                        item { BuildChip("Pencereli", Icons.Rounded.Window, activeMode == BuildToolMode.WINDOW_WALL) { onSelectMode(BuildToolMode.WINDOW_WALL) } }
+                        item { BuildChip("Zemin", Icons.Rounded.GridOn, activeMode == BuildToolMode.FLOOR) { onSelectMode(BuildToolMode.FLOOR) } }
+                    }
+                    BuildCategory.OPENINGS -> {
+                        item { BuildChip("Düzenle", Icons.Rounded.OpenWith, activeMode == BuildToolMode.EDIT_OPENING) { onSelectMode(BuildToolMode.EDIT_OPENING) } }
+                        item { BuildChip("Kapı Ekle", Icons.Rounded.DoorFront, activeMode == BuildToolMode.ADD_DOOR) { onSelectMode(BuildToolMode.ADD_DOOR) } }
+                        item { BuildChip("Pencere Ekle", Icons.Rounded.Window, activeMode == BuildToolMode.ADD_WINDOW) { onSelectMode(BuildToolMode.ADD_WINDOW) } }
+                    }
+                    BuildCategory.ROOF -> {
+                        item { BuildChip("Çatı Ekle", Icons.Rounded.Roofing, activeMode == BuildToolMode.ROOF) { onSelectMode(BuildToolMode.ROOF) } }
+                        item { BuildChip("Çatı Sil", Icons.Rounded.DeleteOutline, activeMode == BuildToolMode.DEMOLISH) { onSelectMode(BuildToolMode.DEMOLISH) } }
+                    }
+                    BuildCategory.MANAGE -> {
+                        item { BuildChip("Bina Taşı", Icons.Rounded.OpenWith, activeMode == BuildToolMode.MOVE_BUILDING) { onSelectMode(BuildToolMode.MOVE_BUILDING) } }
+                        item { BuildChip("Kaldır", Icons.Rounded.DeleteOutline, activeMode == BuildToolMode.DEMOLISH) { onSelectMode(BuildToolMode.DEMOLISH) } }
+                        item { BuildChip("Sonunu Sil", Icons.Rounded.Undo, false, onClick = onDemolishLast) }
+                    }
+                }
+            }
+
+            if (activeCategory == BuildCategory.STRUCTURE && activeMode == BuildToolMode.FLOOR) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 2.dp)) {
+                    items(FarmLifeCatalog.floorStyles, key = { it.id }) { style ->
+                        FilterChip(
+                            selected = selectedFloorStyle == style.id,
+                            onClick = { onSelectFloorStyle(style.id) },
+                            label = { Text(style.label, fontSize = 11.sp) }
+                        )
+                    }
+                }
+            }
+
+            val hintText = when (activeMode) {
+                BuildToolMode.FLOOR -> "Zemin desenini seçip döşemek istediğin hücreye dokun."
+                BuildToolMode.ROOF -> "Bir alana dokunarak bina duvarları boyunca şekil alan serbest çatı ekle (8 Parıltı)."
+                BuildToolMode.ADD_DOOR -> "Kapı eklemek istediğin duvarın tam o noktasına dokun (aynı duvarda birden fazla olabilir)."
+                BuildToolMode.ADD_WINDOW -> "Pencere eklemek istediğin duvarın tam o noktasına dokun (aynı duvarda birden fazla olabilir)."
+                BuildToolMode.EDIT_OPENING -> "Yalnızca işaretli kapı/pencereler seçilir — düz duvar yanlışlıkla seçilmez."
+                BuildToolMode.MOVE_BUILDING -> "Ev, Ahır veya birleşik yapının üzerine dokunup yeni yerine taşı."
+                BuildToolMode.DEMOLISH -> if (activeCategory == BuildCategory.ROOF) {
+                    "Kaldırmak istediğin çatının üzerine dokun."
+                } else {
+                    "Kaldırmak istediğin duvar, zemin karosu veya çatının üzerine dokun."
+                }
+                else -> "Sürükleyerek duvar çek; aynı duvarı seçmeden kapı/pencere için üst sekmeye geç."
+            }
+            Text(
+                hintText,
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/**
+ * Floating action bar for moving/deleting selected walls, roofs, floor tiles,
+ * composite buildings (Main House / Barn / Custom cluster), or sliding/transferring doors & windows.
+ */
+@Composable
+fun StructureEditTransformBar(
+    title: String,
+    subtitle: String,
+    canSlideOpening: Boolean = false,
+    canCycleOpening: Boolean = false,
+    canNudge: Boolean = true,
+    canDelete: Boolean = false,
+    canPromoteWholeBuilding: Boolean = false,
+    onSlideDelta: (Float) -> Unit = {},
+    onCycleOpening: () -> Unit = {},
+    onNudge: (dx: Float, dz: Float) -> Unit = { _, _ -> },
+    onPromoteWholeBuilding: () -> Unit = {},
+    onDelete: () -> Unit = {},
+    onDone: () -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        shape = RoundedCornerShape(22.dp),
+        tonalElevation = 6.dp,
+        shadowElevation = 8.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
+            .testTag("structure_edit_transform_bar")
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(subtitle, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                if (canDelete) {
+                    IconButton(onClick = onDelete, modifier = Modifier.testTag("structure_delete_btn")) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Kaldır", tint = MaterialTheme.colorScheme.error)
+                    }
+                }
+                IconButton(onClick = onDone, modifier = Modifier.testTag("structure_done_btn")) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Kapat")
+                }
+            }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (canSlideOpening) {
+                    item {
+                        BuildChip("◀ Kaydır", Icons.AutoMirrored.Rounded.ArrowBack, false) { onSlideDelta(-0.14f) }
+                    }
+                    item {
+                        BuildChip("Kaydır ▶", Icons.AutoMirrored.Rounded.ArrowForward, false) { onSlideDelta(0.14f) }
+                    }
+                }
+                if (canCycleOpening) {
+                    item {
+                        BuildChip("Türü Değiştir", Icons.Rounded.SwapHoriz, false, onClick = onCycleOpening)
+                    }
+                }
+                if (canNudge) {
+                    item { BuildChip("Sol", Icons.AutoMirrored.Rounded.ArrowBack, false) { onNudge(-1.0f, 0f) } }
+                    item { BuildChip("İleri", Icons.Rounded.ArrowUpward, false) { onNudge(0f, -1.0f) } }
+                    item { BuildChip("Geri", Icons.Rounded.ArrowDownward, false) { onNudge(0f, 1.0f) } }
+                    item { BuildChip("Sağ", Icons.AutoMirrored.Rounded.ArrowForward, false) { onNudge(1.0f, 0f) } }
+                }
+                if (canPromoteWholeBuilding) {
+                    item {
+                        BuildChip("Tüm Bina", Icons.Rounded.OpenWith, false, onClick = onPromoteWholeBuilding)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BuildChip(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label, fontSize = 11.sp) },
+        leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(15.dp)) }
+    )
+}
+
+@Composable
+fun GraphicsQualityDialog(
+    current: GraphicsQuality,
+    onSelect: (GraphicsQuality) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.Speed, contentDescription = null) },
+        title = { Text("Grafik Kalitesi") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                GraphicsQuality.entries.forEach { q ->
+                    val chosen = q == current
+                    Surface(
+                        color = if (chosen) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .sizeIn(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onSelect(q) }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(q.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                Text(q.shortHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (chosen) {
+                                Icon(Icons.Rounded.Check, contentDescription = "Seçili", tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Kapat") } }
+    )
+}

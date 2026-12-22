@@ -1,0 +1,508 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwnStarterChat(chatId) {
+      return chatId == 'avlu_home_' + (request.auth.uid.size() > 24 ? request.auth.uid[0:24] : request.auth.uid);
+    }
+
+    function isValidMemberList(list) {
+      return list is list && list.size() >= 1 && list.size() <= 50 && list[0] is string;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             (!('bio' in data) || (data.bio is string && data.bio.size() <= 160)) &&
+             (!('publicKeyB64' in data) || (data.publicKeyB64 is string && data.publicKeyB64.size() <= 500)) &&
+             (!('avatarColorHex' in data) || (data.avatarColorHex is string && data.avatarColorHex.size() <= 16)) &&
+             (!('statusText' in data) || (data.statusText is string && data.statusText.size() <= 80)) &&
+             (!('online' in data) || data.online is bool) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPrivateInfo(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+             (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 32)) &&
+             (!('phoneHash' in data) || (data.phoneHash is string && data.phoneHash.size() <= 128)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPhoneIndex(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             (!('avatarColorHex' in data) || (data.avatarColorHex is string && data.avatarColorHex.size() <= 16)) &&
+             (!('publicKeyB64' in data) || (data.publicKeyB64 is string && data.publicKeyB64.size() <= 500)) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChat(data) {
+      return isValidMemberList(data.memberUids) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.kind in ['direct', 'group'] &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             (!('lastMessagePreview' in data) || (data.lastMessagePreview is string && data.lastMessagePreview.size() <= 240)) &&
+             (!('lastMessageSenderId' in data) || (data.lastMessageSenderId is string && data.lastMessageSenderId.size() <= 128)) &&
+             (!('lastMessageType' in data) || (data.lastMessageType is string && data.lastMessageType.size() <= 32)) &&
+             data.themeId is string && data.themeId.size() >= 1 && data.themeId.size() <= 40 &&
+             data.bubbleStyle is string && data.bubbleStyle.size() >= 1 && data.bubbleStyle.size() <= 30 &&
+             data.pattern is string && data.pattern.size() >= 1 && data.pattern.size() <= 30 &&
+             data.cornerRadius is int && data.cornerRadius >= 8 && data.cornerRadius <= 32 &&
+             (!('themeUpdatedBy' in data) || (data.themeUpdatedBy is string && data.themeUpdatedBy.size() <= 80)) &&
+             (!('avatarColorHex' in data) || (data.avatarColorHex is string && data.avatarColorHex.size() <= 16)) &&
+             (!('encryptionKeyHint' in data) || (data.encryptionKeyHint is string && data.encryptionKeyHint.size() <= 128)) &&
+             (!('gardenSparkles' in data) || (data.gardenSparkles is int && data.gardenSparkles >= 0 && data.gardenSparkles <= 1000000)) &&
+             (!('gardenMood' in data) || data.gardenMood in ['day', 'night', 'auto']) &&
+             (!('gardenLastAction' in data) || (data.gardenLastAction is string && data.gardenLastAction.size() <= 160)) &&
+             (!('gardenXp' in data) || (data.gardenXp is int && data.gardenXp >= 0 && data.gardenXp <= 10000000)) &&
+             (!('gardenLevel' in data) || (data.gardenLevel is int && data.gardenLevel >= 1 && data.gardenLevel <= 100)) &&
+             (!('gardenPantry' in data) || (data.gardenPantry is map && data.gardenPantry.size() <= 40)) &&
+             (!('gardenBadges' in data) || (data.gardenBadges is list && data.gardenBadges.size() <= 40)) &&
+             (!('gardenWeather' in data) || data.gardenWeather in ['sunny', 'cloudy', 'rain', 'snow', 'storm']) &&
+             (!('gardenCity' in data) || (data.gardenCity is string && data.gardenCity.size() <= 60)) &&
+             (!('gardenWeatherUpdatedAt' in data) || isValidTimestamp(data.gardenWeatherUpdatedAt)) &&
+             (!('dailyQuestKey' in data) || (data.dailyQuestKey is string && data.dailyQuestKey.size() <= 20)) &&
+             (!('dailyQuestProgress' in data) || (data.dailyQuestProgress is map && data.dailyQuestProgress.size() <= 20)) &&
+             (!('gardenRoofOpen' in data) || data.gardenRoofOpen is bool) &&
+             (!('roofMode' in data) || data.roofMode in ['closed', 'cutaway', 'open']) &&
+             (!('roomWallColors' in data) || (data.roomWallColors is map && data.roomWallColors.size() <= 10)) &&
+             (!('roomFloorStyles' in data) || (data.roomFloorStyles is map && data.roomFloorStyles.size() <= 10)) &&
+             (!('houseFloorLevel' in data) || (data.houseFloorLevel is int && data.houseFloorLevel >= 0 && data.houseFloorLevel <= 2)) &&
+             (!('waterTroughLevel' in data) || (data.waterTroughLevel is number && data.waterTroughLevel >= 0.0 && data.waterTroughLevel <= 1.0)) &&
+             (!('cornerFeedBowlLevel' in data) || (data.cornerFeedBowlLevel is number && data.cornerFeedBowlLevel >= 0.0 && data.cornerFeedBowlLevel <= 1.0)) &&
+             (!('cornerWaterBowlLevel' in data) || (data.cornerWaterBowlLevel is number && data.cornerWaterBowlLevel >= 0.0 && data.cornerWaterBowlLevel <= 1.0)) &&
+             (!('kitchenBarrelWater' in data) || (data.kitchenBarrelWater is int && data.kitchenBarrelWater >= 0 && data.kitchenBarrelWater <= 40)) &&
+             (!('gardenBarrelWater' in data) || (data.gardenBarrelWater is int && data.gardenBarrelWater >= 0 && data.gardenBarrelWater <= 40)) &&
+             (!('woodshedLogCount' in data) || (data.woodshedLogCount is int && data.woodshedLogCount >= 0 && data.woodshedLogCount <= 100)) &&
+             (!('fireplaceWoodLevel' in data) || (data.fireplaceWoodLevel is int && data.fireplaceWoodLevel >= 0 && data.fireplaceWoodLevel <= 10)) &&
+             (!('tvRemoteHolderUid' in data) || (data.tvRemoteHolderUid is string && data.tvRemoteHolderUid.size() <= 128)) &&
+             (!('coffeeTableItems' in data) || (data.coffeeTableItems is list && data.coffeeTableItems.size() <= 12)) &&
+             (!('houseWallsData' in data) || (data.houseWallsData is list && data.houseWallsData.size() <= 200)) &&
+             (!('houseFloorsData' in data) || (data.houseFloorsData is map && data.houseFloorsData.size() <= 400)) &&
+             (!('houseRoofsData' in data) || (data.houseRoofsData is list && data.houseRoofsData.size() <= 100)) &&
+             (!('houseOffsetX' in data) || (data.houseOffsetX is number && data.houseOffsetX >= -10.0 && data.houseOffsetX <= 10.0)) &&
+             (!('houseOffsetZ' in data) || (data.houseOffsetZ is number && data.houseOffsetZ >= -10.0 && data.houseOffsetZ <= 10.0)) &&
+             (!('barnOffsetX' in data) || (data.barnOffsetX is number && data.barnOffsetX >= -12.0 && data.barnOffsetX <= 12.0)) &&
+             (!('barnOffsetZ' in data) || (data.barnOffsetZ is number && data.barnOffsetZ >= -12.0 && data.barnOffsetZ <= 12.0)) &&
+             (!('forestCutData' in data) || (data.forestCutData is map && data.forestCutData.size() <= 60)) &&
+             (!('clearedPileIds' in data) || (data.clearedPileIds is list && data.clearedPileIds.size() <= 60)) &&
+             (!('activeCookingData' in data) || (data.activeCookingData is list && data.activeCookingData.size() <= 12)) &&
+             (!('windSpeedKmh' in data) || (data.windSpeedKmh is number && data.windSpeedKmh >= 0.0 && data.windSpeedKmh <= 250.0)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMessage(data) {
+      return isValidMemberList(data.memberUids) &&
+             data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             (!('senderName' in data) || (data.senderName is string && data.senderName.size() <= 80)) &&
+             data.type in ['text', 'image', 'video', 'voice', 'sticker', 'garden_invite', 'system'] &&
+             data.ciphertext is string && data.ciphertext.size() <= 600000 &&
+             (!('iv' in data) || (data.iv is string && data.iv.size() <= 128)) &&
+             (!('quality' in data) || (data.quality is string && data.quality.size() <= 24)) &&
+             (!('caption' in data) || (data.caption is string && data.caption.size() <= 300)) &&
+             (!('durationSec' in data) || (data.durationSec is int && data.durationSec >= 0 && data.durationSec <= 600)) &&
+             (!('stickerId' in data) || (data.stickerId is string && data.stickerId.size() <= 128)) &&
+             (!('replyToText' in data) || (data.replyToText is string && data.replyToText.size() <= 200)) &&
+             (!('reactions' in data) || (data.reactions is map && data.reactions.size() <= 50)) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidGardenPlot(data) {
+      return isValidMemberList(data.memberUids) &&
+             data.slotIndex is int && data.slotIndex >= 0 && data.slotIndex <= 255 &&
+             (!('soilState' in data) || data.soilState in ['grass', 'tilled', 'fertile']) &&
+             data.species is string && data.species.size() <= 40 &&
+             data.stage is int && data.stage >= 0 && data.stage <= 3 &&
+             data.hydration is int && data.hydration >= 0 && data.hydration <= 100 &&
+             data.waterCount is int && data.waterCount >= 0 && data.waterCount <= 10000 &&
+             (!('plantedBy' in data) || (data.plantedBy is string && data.plantedBy.size() <= 80)) &&
+             (!('lastWateredBy' in data) || (data.lastWateredBy is string && data.lastWateredBy.size() <= 80)) &&
+             (!('lastWateredAt' in data) || isValidTimestamp(data.lastWateredAt)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidGardenAvatar(data) {
+      return isValidMemberList(data.memberUids) &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.avatarId in ['cow_girl', 'messy_girl', 'farm_girl', 'cow_boy', 'messy_boy', 'farm_boy'] &&
+             data.offlineRoutine in ['sleep', 'study', 'tea', 'wander'] &&
+             data.posX is number && data.posX >= 0.0 && data.posX <= 1.0 &&
+             data.posY is number && data.posY >= 0.0 && data.posY <= 1.0 &&
+             data.facingLeft is bool &&
+             data.activeAction in ['idle', 'walk', 'dig', 'rake', 'water', 'plant', 'harvest', 'plant_tree', 'harvest_tree', 'sweep', 'clean_mess', 'sit_sofa', 'sit_gazebo', 'sit_patio', 'cozy_tv', 'sleep', 'cook', 'prep_chop', 'prep_pot', 'tea', 'warm_fire', 'wash', 'bath', 'sit_toilet', 'study', 'dance', 'wave', 'kiss', 'pout', 'angry', 'pet_animal', 'feed_animal', 'draw_water', 'tend_prop', 'sit_bench', 'watch_birds', 'inspect_prop', 'restock_hay', 'fill_trough', 'watch_tv', 'chop', 'chop_tree', 'push_wheelbarrow', 'load_logs', 'shovel', 'eat_popcorn', 'sip_tea', 'sip_eat_combo', 'carry_water', 'pour_water', 'open_wardrobe', 'fill_barrel', 'take_wood', 'fill_corner_bowl', 'ride_horse'] &&
+             (!('emote' in data) || data.emote in ['', 'wave', 'kiss', 'pout', 'angry', 'heart', 'sparkle']) &&
+             (!('emoteAt' in data) || isValidTimestamp(data.emoteAt)) &&
+             (!('zone' in data) || data.zone in ['garden', 'house', 'barn']) &&
+             (!('gardenWaterCharges' in data) || (data.gardenWaterCharges is int && data.gardenWaterCharges >= 0 && data.gardenWaterCharges <= 10)) &&
+             (!('kitchenWaterCharges' in data) || (data.kitchenWaterCharges is int && data.kitchenWaterCharges >= 0 && data.kitchenWaterCharges <= 10)) &&
+             (!('waterBucketCharges' in data) || (data.waterBucketCharges is int && data.waterBucketCharges >= 0 && data.waterBucketCharges <= 10)) &&
+             (!('outfitTop' in data) || (data.outfitTop is string && data.outfitTop.size() <= 60)) &&
+             (!('outfitBottom' in data) || (data.outfitBottom is string && data.outfitBottom.size() <= 60)) &&
+             (!('outfitHat' in data) || (data.outfitHat is string && data.outfitHat.size() <= 60)) &&
+             (!('outfitShoes' in data) || (data.outfitShoes is string && data.outfitShoes.size() <= 60)) &&
+             (!('unlockedOutfits' in data) || (data.unlockedOutfits is list && data.unlockedOutfits.size() <= 80)) &&
+             (!('ridingHorse' in data) || data.ridingHorse is bool) &&
+             (!('shivering' in data) || data.shivering is bool) &&
+             isValidTimestamp(data.lastActiveAt) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidGardenDecor(data) {
+      return isValidMemberList(data.memberUids) &&
+             data.accessoryId is string && data.accessoryId.size() >= 1 && data.accessoryId.size() <= 40 &&
+             data.posX is number && data.posX >= 0.0 && data.posX <= 1.0 &&
+             data.posY is number && data.posY >= 0.0 && data.posY <= 1.0 &&
+             (!('placedBy' in data) || (data.placedBy is string && data.placedBy.size() <= 80)) &&
+             (!('zone' in data) || data.zone in ['garden', 'house', 'barn']) &&
+             (!('rotationDeg' in data) || (data.rotationDeg is number && data.rotationDeg >= -180.0 && data.rotationDeg <= 180.0)) &&
+             (!('scale' in data) || (data.scale is number && data.scale >= 0.4 && data.scale <= 2.2)) &&
+             (!('flipX' in data) || data.flipX is bool) &&
+             (!('layerOrder' in data) || (data.layerOrder is int && data.layerOrder >= -5 && data.layerOrder <= 5)) &&
+             (!('level' in data) || (data.level is int && data.level >= 1 && data.level <= 5)) &&
+             (!('variant' in data) || (data.variant is string && data.variant.size() <= 40)) &&
+             (!('plantedAt' in data) || isValidTimestamp(data.plantedAt)) &&
+             (!('lastHarvestedAt' in data) || isValidTimestamp(data.lastHarvestedAt)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidGardenPet(data) {
+      return isValidMemberList(data.memberUids) &&
+             data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.species in ['horse', 'dog', 'cat', 'chicken', 'sheep'] &&
+             data.colorVariant is string && data.colorVariant.size() >= 1 && data.colorVariant.size() <= 30 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 40 &&
+             (!('zone' in data) || data.zone in ['garden', 'house', 'barn']) &&
+             data.posX is number && data.posX >= 0.0 && data.posX <= 1.0 &&
+             data.posY is number && data.posY >= 0.0 && data.posY <= 1.0 &&
+             data.facingLeft is bool &&
+             (!('mood' in data) || data.mood in ['happy', 'sleepy', 'playful', 'hungry']) &&
+             (!('level' in data) || (data.level is int && data.level >= 1 && data.level <= 5)) &&
+             (!('energy' in data) || (data.energy is int && data.energy >= 0 && data.energy <= 100)) &&
+             (!('thirst' in data) || (data.thirst is int && data.thirst >= 0 && data.thirst <= 100)) &&
+             (!('hygiene' in data) || (data.hygiene is int && data.hygiene >= 0 && data.hygiene <= 100)) &&
+             (!('routineState' in data) || data.routineState in ['wander', 'sleep', 'drink', 'eat', 'potty', 'rest']) &&
+             (!('needsClean' in data) || data.needsClean is bool) &&
+             (!('messPosX' in data) || (data.messPosX is number && data.messPosX >= 0.0 && data.messPosX <= 1.0)) &&
+             (!('messPosY' in data) || (data.messPosY is number && data.messPosY >= 0.0 && data.messPosY <= 1.0)) &&
+             (!('lastPettedAt' in data) || isValidTimestamp(data.lastPettedAt)) &&
+             (!('lastCaredAt' in data) || isValidTimestamp(data.lastCaredAt)) &&
+             (!('lastFedAt' in data) || isValidTimestamp(data.lastFedAt)) &&
+             (!('lastWateredAt' in data) || isValidTimestamp(data.lastWateredAt)) &&
+             (!('lastCleanedAt' in data) || isValidTimestamp(data.lastCleanedAt)) &&
+             (!('nextPoopAt' in data) || data.nextPoopAt is timestamp) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCall(data) {
+      return data.chatId is string && data.chatId.size() >= 1 && data.chatId.size() <= 128 &&
+             data.chatTitle is string && data.chatTitle.size() >= 1 && data.chatTitle.size() <= 80 &&
+             isValidMemberList(data.memberUids) &&
+             data.callerId is string && data.callerId.size() >= 1 && data.callerId.size() <= 128 &&
+             (!('callerName' in data) || (data.callerName is string && data.callerName.size() <= 80)) &&
+             data.callType in ['voice', 'video'] &&
+             data.quality in ['hd', 'standard'] &&
+             data.status in ['ringing', 'active', 'ended', 'declined'] &&
+             (!('durationSec' in data) || (data.durationSec is int && data.durationSec >= 0 && data.durationSec <= 86400)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // 1. Public user profiles (NO email/phone PII)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'bio', 'publicKeyB64', 'avatarColorHex', 'statusText', 'online', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'bio', 'publicKeyB64', 'avatarColorHex', 'statusText', 'online', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      // 2. Owner-only private PII subcollection
+      match /private/{docId} {
+        allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(docId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'email', 'phoneNumber', 'phoneHash', 'createdAt', 'updatedAt']) &&
+                         isValidPrivateInfo(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(docId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidPrivateInfo(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phoneNumber', 'phoneHash', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(docId) && request.auth.uid == userId;
+      }
+    }
+
+    // 3. Hashed phone discovery index (exact lookup only, no scraping)
+    match /phoneIndex/{phoneHash} {
+      allow get: if isSignedIn() && isValidId(phoneHash);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(phoneHash) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'avatarColorHex', 'publicKeyB64', 'updatedAt']) &&
+                       isValidPhoneIndex(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(phoneHash) &&
+                       existing().userId == request.auth.uid &&
+                       incoming().userId == request.auth.uid &&
+                       isValidPhoneIndex(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarColorHex', 'publicKeyB64', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(phoneHash) && existing().userId == request.auth.uid;
+    }
+
+    // 4. Chats (1:1 and Group) with shared bidirectional theme & garden state
+    match /chats/{chatId} {
+      allow get: if isSignedIn() && isValidId(chatId) && (
+        (resource == null && isOwnStarterChat(chatId)) ||
+        (resource != null && request.auth.uid in existing().memberUids)
+      );
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(chatId) &&
+                       incoming().createdBy == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().keys().hasAll(['memberUids', 'title', 'kind', 'createdBy', 'themeId', 'bubbleStyle', 'pattern', 'cornerRadius', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['memberUids', 'title', 'kind', 'createdBy', 'lastMessagePreview', 'lastMessageSenderId', 'lastMessageType', 'themeId', 'bubbleStyle', 'pattern', 'cornerRadius', 'themeUpdatedBy', 'avatarColorHex', 'encryptionKeyHint', 'gardenSparkles', 'gardenMood', 'gardenLastAction', 'gardenXp', 'gardenLevel', 'gardenPantry', 'gardenBadges', 'gardenWeather', 'gardenCity', 'gardenWeatherUpdatedAt', 'dailyQuestKey', 'dailyQuestProgress', 'gardenRoofOpen', 'roofMode', 'roomWallColors', 'roomFloorStyles', 'houseFloorLevel', 'waterTroughLevel', 'cornerFeedBowlLevel', 'cornerWaterBowlLevel', 'kitchenBarrelWater', 'gardenBarrelWater', 'woodshedLogCount', 'fireplaceWoodLevel', 'tvRemoteHolderUid', 'coffeeTableItems', 'houseWallsData', 'houseFloorsData', 'houseRoofsData', 'houseOffsetX', 'houseOffsetZ', 'barnOffsetX', 'barnOffsetZ', 'forestCutData', 'clearedPileIds', 'activeCookingData', 'windSpeedKmh', 'createdAt', 'updatedAt']) &&
+                       isValidChat(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(chatId) &&
+                       request.auth.uid in existing().memberUids &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidChat(incoming()) &&
+                       (
+                         // Shared theme customization (any chat member can update; syncs to both sides!)
+                         incoming().diff(existing()).affectedKeys().hasOnly(['themeId', 'bubbleStyle', 'pattern', 'cornerRadius', 'themeUpdatedBy', 'updatedAt']) ||
+                         // Last message summary update
+                         incoming().diff(existing()).affectedKeys().hasOnly(['lastMessagePreview', 'lastMessageSenderId', 'lastMessageType', 'updatedAt']) ||
+                         // Shared garden metadata, weather, pantry, quests, XP, badges & expansion state update
+                         incoming().diff(existing()).affectedKeys().hasOnly(['gardenSparkles', 'gardenMood', 'gardenLastAction', 'gardenXp', 'gardenLevel', 'gardenPantry', 'gardenBadges', 'gardenWeather', 'gardenCity', 'gardenWeatherUpdatedAt', 'dailyQuestKey', 'dailyQuestProgress', 'gardenRoofOpen', 'roofMode', 'roomWallColors', 'roomFloorStyles', 'houseFloorLevel', 'waterTroughLevel', 'cornerFeedBowlLevel', 'cornerWaterBowlLevel', 'kitchenBarrelWater', 'gardenBarrelWater', 'woodshedLogCount', 'fireplaceWoodLevel', 'tvRemoteHolderUid', 'coffeeTableItems', 'houseWallsData', 'houseFloorsData', 'houseRoofsData', 'houseOffsetX', 'houseOffsetZ', 'barnOffsetX', 'barnOffsetZ', 'forestCutData', 'clearedPileIds', 'activeCookingData', 'windSpeedKmh', 'updatedAt']) ||
+                         // Group metadata / membership update
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'memberUids', 'avatarColorHex', 'updatedAt'])
+                       );
+
+      allow delete: if isSignedIn() && isValidId(chatId) && existing().createdBy == request.auth.uid;
+
+      // 5. E2EE Messages subcollection
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(chatId) && isValidId(messageId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(chatId) &&
+                         isValidId(messageId) &&
+                         incoming().senderId == request.auth.uid &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll(['memberUids', 'senderId', 'type', 'ciphertext', 'createdAt']) &&
+                         incoming().keys().hasOnly(['memberUids', 'senderId', 'senderName', 'type', 'ciphertext', 'iv', 'quality', 'caption', 'durationSec', 'stickerId', 'replyToText', 'reactions', 'createdAt']) &&
+                         isValidMessage(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(chatId) &&
+                         isValidId(messageId) &&
+                         request.auth.uid in existing().memberUids &&
+                         incoming().senderId == existing().senderId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidMessage(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['reactions']);
+
+        allow delete: if isSignedIn() && isValidId(chatId) && isValidId(messageId) && request.auth.uid in existing().memberUids;
+      }
+
+      // 6. Collaborative Garden Plots (full-yard 14x13 grid = slots 0..181)
+      match /gardenPlots/{plotId} {
+        allow get: if isSignedIn() && isValidId(chatId) && isValidId(plotId) && (
+          resource == null || request.auth.uid in existing().memberUids
+        );
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(chatId) &&
+                         isValidId(plotId) &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll(['memberUids', 'slotIndex', 'species', 'stage', 'hydration', 'waterCount', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['memberUids', 'slotIndex', 'soilState', 'species', 'stage', 'hydration', 'waterCount', 'plantedBy', 'lastWateredBy', 'lastWateredAt', 'createdAt', 'updatedAt']) &&
+                         isValidGardenPlot(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(chatId) &&
+                         isValidId(plotId) &&
+                         request.auth.uid in existing().memberUids &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidGardenPlot(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['soilState', 'species', 'stage', 'hydration', 'waterCount', 'plantedBy', 'lastWateredBy', 'lastWateredAt', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(chatId) && isValidId(plotId) && request.auth.uid in existing().memberUids;
+      }
+
+      // 7. Collaborative Garden Decorative Accessories
+      match /gardenDecor/{decorId} {
+        allow get: if isSignedIn() && isValidId(chatId) && isValidId(decorId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(chatId) &&
+                         isValidId(decorId) &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll(['memberUids', 'accessoryId', 'posX', 'posY', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['memberUids', 'accessoryId', 'posX', 'posY', 'placedBy', 'zone', 'rotationDeg', 'scale', 'flipX', 'layerOrder', 'level', 'variant', 'plantedAt', 'lastHarvestedAt', 'createdAt', 'updatedAt']) &&
+                         isValidGardenDecor(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(chatId) &&
+                         isValidId(decorId) &&
+                         request.auth.uid in existing().memberUids &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidGardenDecor(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['posX', 'posY', 'accessoryId', 'placedBy', 'zone', 'rotationDeg', 'scale', 'flipX', 'layerOrder', 'level', 'variant', 'plantedAt', 'lastHarvestedAt', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(chatId) && isValidId(decorId) && request.auth.uid in existing().memberUids;
+      }
+
+      // 8. Live Synced Garden Avatars, Social Actions, Emotes & Offline Routines
+      match /gardenAvatars/{avatarUserId} {
+        allow get: if isSignedIn() && isValidId(chatId) && isValidId(avatarUserId) && (
+          (resource == null && request.auth.uid == avatarUserId) ||
+          (resource != null && request.auth.uid in existing().memberUids)
+        );
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(chatId) &&
+                         isValidId(avatarUserId) &&
+                         request.auth.uid == avatarUserId &&
+                         incoming().userId == request.auth.uid &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll(['memberUids', 'userId', 'displayName', 'avatarId', 'offlineRoutine', 'posX', 'posY', 'facingLeft', 'activeAction', 'lastActiveAt', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['memberUids', 'userId', 'displayName', 'avatarId', 'offlineRoutine', 'posX', 'posY', 'facingLeft', 'activeAction', 'emote', 'emoteAt', 'zone', 'gardenWaterCharges', 'kitchenWaterCharges', 'waterBucketCharges', 'outfitTop', 'outfitBottom', 'outfitHat', 'outfitShoes', 'unlockedOutfits', 'ridingHorse', 'shivering', 'lastActiveAt', 'createdAt', 'updatedAt']) &&
+                         isValidGardenAvatar(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(chatId) &&
+                         isValidId(avatarUserId) &&
+                         request.auth.uid == avatarUserId &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidGardenAvatar(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarId', 'offlineRoutine', 'posX', 'posY', 'facingLeft', 'activeAction', 'emote', 'emoteAt', 'zone', 'gardenWaterCharges', 'kitchenWaterCharges', 'waterBucketCharges', 'outfitTop', 'outfitBottom', 'outfitHat', 'outfitShoes', 'unlockedOutfits', 'ridingHorse', 'shivering', 'lastActiveAt', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(chatId) && isValidId(avatarUserId) && request.auth.uid == avatarUserId;
+      }
+
+      // 9. Shared Farm Pets (Horse, Dog, Cat with color variants)
+      match /gardenPets/{petId} {
+        allow get: if isSignedIn() && isValidId(chatId) && isValidId(petId) && (
+          resource == null || request.auth.uid in existing().memberUids
+        );
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(chatId) &&
+                         isValidId(petId) &&
+                         incoming().ownerUid == request.auth.uid &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll(['memberUids', 'ownerUid', 'species', 'colorVariant', 'name', 'posX', 'posY', 'facingLeft', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['memberUids', 'ownerUid', 'species', 'colorVariant', 'name', 'zone', 'posX', 'posY', 'facingLeft', 'mood', 'level', 'energy', 'thirst', 'hygiene', 'routineState', 'needsClean', 'messPosX', 'messPosY', 'lastPettedAt', 'lastCaredAt', 'lastFedAt', 'lastWateredAt', 'lastCleanedAt', 'nextPoopAt', 'createdAt', 'updatedAt']) &&
+                         isValidGardenPet(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(chatId) &&
+                         isValidId(petId) &&
+                         request.auth.uid in existing().memberUids &&
+                         incoming().ownerUid == existing().ownerUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidGardenPet(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['colorVariant', 'name', 'zone', 'posX', 'posY', 'facingLeft', 'mood', 'level', 'energy', 'thirst', 'hygiene', 'routineState', 'needsClean', 'messPosX', 'messPosY', 'lastPettedAt', 'lastCaredAt', 'lastFedAt', 'lastWateredAt', 'lastCleanedAt', 'nextPoopAt', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(chatId) && isValidId(petId) && existing().ownerUid == request.auth.uid;
+      }
+    }
+
+    // 8. Calls (Firebase-synced signaling & call history)
+    match /calls/{callId} {
+      allow get: if isSignedIn() && isValidId(callId) && request.auth.uid in existing().memberUids;
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(callId) &&
+                       incoming().callerId == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().keys().hasAll(['chatId', 'chatTitle', 'memberUids', 'callerId', 'callType', 'quality', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['chatId', 'chatTitle', 'memberUids', 'callerId', 'callerName', 'callType', 'quality', 'status', 'durationSec', 'createdAt', 'updatedAt']) &&
+                       isValidCall(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(callId) &&
+                       request.auth.uid in existing().memberUids &&
+                       incoming().callerId == existing().callerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       existing().status in ['ringing', 'active'] &&
+                       isValidCall(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'durationSec', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(callId) && existing().callerId == request.auth.uid;
+    }
+  }
+}

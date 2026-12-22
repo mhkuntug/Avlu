@@ -1,0 +1,3739 @@
+package com.example.ui.screens
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Login
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Architecture
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Construction
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Eco
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EmojiEmotions
+import androidx.compose.material.icons.rounded.FormatPaint
+import androidx.compose.material.icons.rounded.Grass
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.OpenWith
+import androidx.compose.material.icons.rounded.PanTool
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.Roofing
+import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Spa
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Thunderstorm
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material.icons.rounded.WbTwilight
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.AvatarEmote
+import com.example.data.model.ChatRoom
+import com.example.data.model.CropHealthState
+import com.example.data.model.DayPhase
+import com.example.data.model.FarmLifeCatalog
+import com.example.data.model.FarmSeason
+import com.example.data.model.FarmTool
+import com.example.data.model.FarmWeather
+import com.example.data.model.GardenAtmosphere
+import com.example.data.model.GardenCatalog
+import com.example.data.model.GardenClockEngine
+import com.example.data.model.GardenDecor
+import com.example.data.model.GardenPlot
+import com.example.data.model.OfflineRoutine
+import com.example.data.model.SocialActivity
+import com.example.data.model.UiState
+import com.example.ui.farm3d.Farm3DHitResult
+import com.example.ui.farm3d.Farm3DSceneState
+import com.example.ui.farm3d.Farm3DWorld
+import com.example.ui.farm3d.Farm3DWorldView
+import com.example.ui.farm3d.FarmAudioManager
+import com.example.ui.farm3d.FarmHaptic
+import com.example.ui.farm3d.FarmSfx
+import com.example.ui.theme.SparkleGoldDark
+import com.example.ui.theme.SparkleGoldLight
+import com.example.ui.theme.ThemeMode
+import com.example.viewmodel.GardenViewModel
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import com.example.data.local.AvluPreferences
+import com.example.data.model.AnchoredBubbleTarget
+import com.example.data.model.BuildToolMode
+import com.example.data.model.CoffeeTableTreat
+import com.example.data.model.CustomRoofSpec
+import com.example.data.model.GraphicsQuality
+import com.example.data.model.HouseFloorOverride
+import com.example.data.model.BASE_WALLS_INIT_MARKER
+import com.example.data.model.HouseWallSegment
+import com.example.data.model.WHEELBARROW_LOGS_KEY
+import com.example.data.model.WardrobeCatalog
+import com.example.ui.farm3d.AnchorWorldTarget
+import com.example.ui.farm3d.WallDragPreview
+import com.example.viewmodel.addCustomRoofAt
+import com.example.viewmodel.addOpeningToWall
+import com.example.viewmodel.chopForestTree
+import com.example.viewmodel.clearYardPile
+import com.example.viewmodel.claimTvRemote
+import com.example.viewmodel.commitCustomWall
+import com.example.viewmodel.consumeCoffeeTableTreat
+import com.example.viewmodel.consumeGardenWaterCharge
+import com.example.viewmodel.cycleWallOpeningById
+import com.example.viewmodel.demolishCustomWallById
+import com.example.viewmodel.demolishLastCustomWall
+import com.example.viewmodel.depositLogsToWoodshed
+import com.example.viewmodel.equipWardrobeItem
+import com.example.viewmodel.loadFireplaceWood
+import com.example.viewmodel.moveBarnBy
+import com.example.viewmodel.moveCustomBuildingBy
+import com.example.viewmodel.moveCustomRoofBy
+import com.example.viewmodel.moveCustomWallBy
+import com.example.viewmodel.moveFloorTileTo
+import com.example.viewmodel.moveHouseBy
+import com.example.viewmodel.paintFloorTile
+import com.example.viewmodel.pickupForestLogs
+import com.example.viewmodel.pourWaterBucketInto
+import com.example.viewmodel.refillCornerBowl
+import com.example.viewmodel.refillWateringCanFromBarrel
+import com.example.viewmodel.WATERING_CAN_MAX_CHARGES
+import com.example.viewmodel.releaseTvRemote
+import com.example.viewmodel.removeCustomRoofById
+import com.example.viewmodel.removeFloorTile
+import com.example.viewmodel.setParkedWheelbarrowLogs
+import com.example.viewmodel.setRidingHorseState
+import com.example.viewmodel.slideWallOpening
+import com.example.viewmodel.startCookingJob
+import com.example.viewmodel.takeWaterBucketFromWell
+import com.example.viewmodel.tickCookingJobs
+import com.example.viewmodel.transferWallOpeningToWall
+import com.example.viewmodel.unlockWardrobeItem
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Default furnished 3D starter items so every room (Living, Bedroom, Kitchen, Bath, Barn)
+ * and yard immediately looks alive & interactive even for existing chats.
+ */
+private fun defaultRoomStarterDecor(): List<GardenDecor> = listOf(
+    GardenDecor(id = "std_fireplace", accessoryId = "fireplace", posX = 0.230, posY = 0.304, zone = "house", level = 1L),
+    GardenDecor(id = "std_tv", accessoryId = "tv_stand", posX = 0.340, posY = 0.306, zone = "house", level = 1L),
+    GardenDecor(id = "std_sofa", accessoryId = "cozy_sofa", posX = 0.280, posY = 0.402, zone = "house", rotationDeg = 180.0, level = 1L),
+    GardenDecor(id = "std_table", accessoryId = "coffee_table", posX = 0.280, posY = 0.358, zone = "house", level = 1L),
+    GardenDecor(id = "std_bed", accessoryId = "double_bed", posX = 0.273, posY = 0.165, zone = "house", level = 1L),
+    GardenDecor(id = "std_wardrobe", accessoryId = "wardrobe", posX = 0.180, posY = 0.145, zone = "house", level = 1L),
+    GardenDecor(id = "std_kitchen", accessoryId = "kitchen_counter", posX = 0.505, posY = 0.308, zone = "house", level = 1L),
+    GardenDecor(id = "std_kitchen_barrel", accessoryId = "kitchen_water_barrel", posX = 0.605, posY = 0.395, zone = "house", level = 1L),
+    GardenDecor(id = "std_bath", accessoryId = "bathtub", posX = 0.455, posY = 0.152, zone = "house", level = 1L),
+    GardenDecor(id = "std_sink", accessoryId = "bathroom_sink", posX = 0.538, posY = 0.142, zone = "house", level = 1L),
+    GardenDecor(id = "std_toilet", accessoryId = "toilet", posX = 0.602, posY = 0.148, zone = "house", level = 1L),
+    GardenDecor(id = "std_rug_living", accessoryId = "rug_living", posX = 0.2733, posY = 0.3679, zone = "house", level = 1L),
+    GardenDecor(id = "std_rug_bedroom", accessoryId = "rug_bedroom", posX = 0.2733, posY = 0.2036, zone = "house", level = 1L),
+    GardenDecor(id = "std_rug_bathroom", accessoryId = "rug_bathroom", posX = 0.5133, posY = 0.2143, zone = "house", level = 1L),
+    GardenDecor(id = "std_nightstand_l", accessoryId = "nightstand", posX = 0.2150, posY = 0.1482, zone = "house", level = 1L),
+    GardenDecor(id = "std_nightstand_r", accessoryId = "nightstand", posX = 0.3317, posY = 0.1482, zone = "house", level = 1L),
+    GardenDecor(id = "std_art_botanical", accessoryId = "wall_art_botanical", posX = 0.3600, posY = 0.1293, zone = "house", level = 1L),
+    GardenDecor(id = "std_art_landscape", accessoryId = "wall_art_landscape", posX = 0.1617, posY = 0.3696, zone = "house", rotationDeg = 90.0, level = 1L),
+    GardenDecor(id = "std_bath_mirror", accessoryId = "bathroom_mirror", posX = 0.5483, posY = 0.1300, zone = "house", level = 1L),
+    GardenDecor(id = "std_shower_head", accessoryId = "shower_head", posX = 0.4683, posY = 0.1336, zone = "house", level = 1L),
+    GardenDecor(id = "std_towel_shelf", accessoryId = "towel_shelf", posX = 0.6247, posY = 0.2018, zone = "house", rotationDeg = -90.0, level = 1L),
+    GardenDecor(id = "std_retro_fridge", accessoryId = "retro_fridge", posX = 0.6140, posY = 0.3446, zone = "house", rotationDeg = -90.0, level = 1L),
+    GardenDecor(id = "std_upper_cabinet", accessoryId = "upper_cabinet", posX = 0.6233, posY = 0.3911, zone = "house", rotationDeg = -90.0, level = 1L),
+    GardenDecor(id = "std_range_hood", accessoryId = "range_hood", posX = 0.6220, posY = 0.3114, zone = "house", rotationDeg = -90.0, level = 1L),
+    GardenDecor(id = "std_bookshelf", accessoryId = "bookshelf", posX = 0.1700, posY = 0.4136, zone = "house", rotationDeg = 90.0, level = 1L),
+    GardenDecor(id = "std_hay", accessoryId = "hay_bale", posX = 0.870, posY = 0.210, zone = "barn", level = 1L),
+    GardenDecor(id = "std_trough", accessoryId = "water_trough", posX = 0.765, posY = 0.335, zone = "barn", level = 1L),
+    GardenDecor(id = "std_well", accessoryId = "wishing_well", posX = 0.160, posY = 0.560, zone = "garden", level = 1L),
+    GardenDecor(id = "std_garden_barrel", accessoryId = "garden_water_barrel", posX = 0.212, posY = 0.560, zone = "garden", level = 1L),
+    GardenDecor(id = "std_woodshed", accessoryId = "woodshed", posX = 0.088, posY = 0.460, zone = "garden", level = 1L),
+    GardenDecor(id = "std_wheelbarrow", accessoryId = "wheelbarrow", posX = 0.126, posY = 0.506, zone = "garden", level = 1L),
+    GardenDecor(id = "std_feed_bowl", accessoryId = "corner_feed_bowl", posX = 0.672, posY = 0.490, zone = "garden", level = 1L),
+    GardenDecor(id = "std_water_bowl", accessoryId = "corner_water_bowl", posX = 0.708, posY = 0.490, zone = "garden", level = 1L),
+    GardenDecor(id = "std_apple", accessoryId = "tree_apple", posX = 0.085, posY = 0.650, zone = "garden", level = 1L),
+    GardenDecor(id = "std_cherry", accessoryId = "tree_cherry", posX = 0.830, posY = 0.717, zone = "garden", level = 1L)
+)
+
+@Composable
+fun GardenScreen(
+    viewModel: GardenViewModel,
+    availableChats: List<ChatRoom>,
+    onSelectChatId: (String) -> Unit,
+    currentUserName: String,
+    appThemeMode: ThemeMode,
+    showBackButton: Boolean,
+    onBack: () -> Unit,
+    onExitTesterMode: (() -> Unit)? = null,
+    onEnterTesterMode: (() -> Unit)? = null
+) {
+    if (showBackButton) {
+        BackHandler(onBack = onBack)
+    }
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val chatState by viewModel.chatState.collectAsStateWithLifecycle()
+    val plots by viewModel.plotsState.collectAsStateWithLifecycle()
+    val serverDecorItems by viewModel.decorState.collectAsStateWithLifecycle()
+    val avatarsList by viewModel.avatarsState.collectAsStateWithLifecycle()
+    val pets by viewModel.petsState.collectAsStateWithLifecycle()
+    val gardenMessage by viewModel.gardenMessage.collectAsStateWithLifecycle()
+    val weatherTempC by viewModel.weatherTempC.collectAsStateWithLifecycle()
+    val windSpeedKmh by viewModel.windSpeedKmh.collectAsStateWithLifecycle()
+    val readyMealNotification by viewModel.readyMealNotification.collectAsStateWithLifecycle()
+    val testerSeasonOverride by viewModel.testerSeasonOverride.collectAsStateWithLifecycle()
+    val testerWeatherOverride by viewModel.testerWeatherOverride.collectAsStateWithLifecycle()
+    val testerPhaseOverride by viewModel.testerPhaseOverride.collectAsStateWithLifecycle()
+    var showTesterControls by remember { mutableStateOf(false) }
+
+    val preferences = remember(context) { AvluPreferences(context) }
+    val userSettings by preferences.settings.collectAsStateWithLifecycle(initialValue = com.example.data.local.UserSettings())
+    val graphicsQuality = userSettings.graphicsQuality
+
+    val chat = (chatState as? UiState.Success)?.data ?: availableChats.firstOrNull()
+    val currentUid = viewModel.currentUserId
+    val systemDark = isSystemInDarkTheme()
+    val isDarkApp = when (appThemeMode) {
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+        ThemeMode.SYSTEM -> systemDark
+    }
+
+    var atlas by remember { mutableStateOf<FarmSpriteAtlas?>(null) }
+    LaunchedEffect(context) {
+        atlas = FarmSpriteCache.loadCore(context)
+    }
+
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            nowMs = System.currentTimeMillis()
+            delay(15_000L)
+        }
+    }
+
+    LaunchedEffect(chat?.id, pets.size) {
+        if (chat == null || pets.isEmpty()) return@LaunchedEffect
+        while (true) {
+            delay(22_000L)
+            chat?.let { viewModel.advancePetRoutines(it) }
+        }
+    }
+
+    // Background non-blocking stove timer tick (1 second precision while cooking jobs exist)
+    LaunchedEffect(chat?.id, chat?.activeCookingData) {
+        val activeChat = chat ?: return@LaunchedEffect
+        if (activeChat.activeCookingData.isEmpty()) return@LaunchedEffect
+        while (true) {
+            delay(1_000L)
+            val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+            if (liveChat.activeCookingData.isEmpty()) break
+            viewModel.tickCookingJobs(liveChat, System.currentTimeMillis())
+        }
+    }
+
+    // Strict 6-hour sun/moon cycle, overridden instantly only inside offline Test Bahçesi mode
+    val atmosphere = remember(nowMs, viewModel.isTesterMode, testerPhaseOverride) {
+        val override = if (viewModel.isTesterMode) testerPhaseOverride else null
+        when (override) {
+            DayPhase.DAWN -> GardenAtmosphere(
+                phase = DayPhase.DAWN,
+                cycleProgress = 0.065f,
+                isNightVisual = false,
+                lightGlowStrength = 0.45f,
+                overlayColor = Color(0x36FFB478),
+                label = "Şafak (Test)",
+                remainingPhaseMinutes = 0
+            )
+            DayPhase.DAY -> GardenAtmosphere(
+                phase = DayPhase.DAY,
+                cycleProgress = 0.30f,
+                isNightVisual = false,
+                lightGlowStrength = 0f,
+                overlayColor = Color(0x0AFFD580),
+                label = "Gündüz (Test)",
+                remainingPhaseMinutes = 0
+            )
+            DayPhase.DUSK -> GardenAtmosphere(
+                phase = DayPhase.DUSK,
+                cycleProgress = 0.57f,
+                isNightVisual = false,
+                lightGlowStrength = 0.65f,
+                overlayColor = Color(0x42E88C4B),
+                label = "Gün Batımı (Test)",
+                remainingPhaseMinutes = 0
+            )
+            DayPhase.NIGHT -> GardenAtmosphere(
+                phase = DayPhase.NIGHT,
+                cycleProgress = 0.80f,
+                isNightVisual = true,
+                lightGlowStrength = 1f,
+                overlayColor = Color(0x6E131D33),
+                label = "Gece (Test)",
+                remainingPhaseMinutes = 0
+            )
+            null -> GardenClockEngine.computeAtmosphere("auto", nowMs)
+        }
+    }
+    val season = remember(nowMs, viewModel.isTesterMode, testerSeasonOverride) {
+        if (viewModel.isTesterMode) testerSeasonOverride ?: FarmSeason.current(nowMs) else FarmSeason.current(nowMs)
+    }
+    val weather = remember(chat?.gardenWeather, viewModel.isTesterMode, testerWeatherOverride) {
+        val raw = if (viewModel.isTesterMode) testerWeatherOverride ?: chat?.gardenWeather ?: "sunny" else chat?.gardenWeather ?: "sunny"
+        FarmWeather.byId(raw)
+    }
+    val (farmLevel, _) = remember(chat?.gardenXp) { FarmLifeCatalog.levelFromXp(chat?.gardenXp ?: 0L) }
+
+    // Lightweight procedural audio + haptic feedback engine (zero external files or permissions)
+    val view = LocalView.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val audioManager = remember(context) { FarmAudioManager(context) }
+    var soundEnabled by remember { mutableStateOf(audioManager.isSoundEnabled) }
+    val lastStepPos = remember { floatArrayOf(Float.NaN, Float.NaN, 0f) } // x, z, accumDist
+
+    LaunchedEffect(weather.id, atmosphere.isNightVisual) {
+        audioManager.updateAtmosphere(weather.id, atmosphere.isNightVisual)
+    }
+    DisposableEffect(lifecycleOwner, audioManager) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> audioManager.onResume()
+                Lifecycle.Event.ON_PAUSE -> audioManager.onPause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            audioManager.onResume()
+        }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            audioManager.release()
+        }
+    }
+
+    // 3-stage roof mode: "closed" | "cutaway" | "open" (guard against stale Firestore echoes after local tap)
+    var roofMode by remember(chat?.id) { mutableStateOf(chat?.roofMode?.ifBlank { "cutaway" } ?: "cutaway") }
+    var lastLocalRoofChangeMs by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(chat?.roofMode) {
+        val remote = chat?.roofMode?.takeIf { it in listOf("closed", "cutaway", "open") } ?: return@LaunchedEffect
+        if (System.currentTimeMillis() - lastLocalRoofChangeMs > 2800L) {
+            roofMode = remote
+        }
+    }
+
+    fun cycleRoofMode() {
+        val next = when (roofMode) {
+            "closed" -> "cutaway"
+            "cutaway" -> "open"
+            else -> "closed"
+        }
+        lastLocalRoofChangeMs = System.currentTimeMillis()
+        roofMode = next
+        viewModel.setRoofMode(next)
+    }
+
+    // Room camera focus state
+    var activeRoomId by remember { mutableStateOf("garden") }
+    var cameraFocus by remember { mutableStateOf<Triple<Float, Float, Float>?>(Triple(0f, 3.2f, 1.0f)) }
+    var cameraFocusTick by remember { mutableIntStateOf(0) }
+
+    fun focusRoom(roomId: String) {
+        val room = FarmLifeCatalog.rooms.firstOrNull { it.id == roomId } ?: return
+        activeRoomId = roomId
+        cameraFocus = Triple(room.camX, room.camZ, room.zoom)
+        cameraFocusTick++
+        if (roomId != "garden" && roofMode == "closed") {
+            roofMode = "cutaway"
+            viewModel.setRoofMode("cutaway")
+        }
+    }
+
+    // Location permission launcher for real local weather
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val activeChat = chat ?: return@rememberLauncherForActivityResult
+        if (granted) {
+            viewModel.refreshWeatherFromLocation(context, activeChat, plots)
+        } else {
+            viewModel.showHint("Konum izni kapalı; şehir listesinden seçebilirsin.")
+        }
+    }
+
+    // Tool & overlay states
+    var isToolbarOpen by remember { mutableStateOf(false) }
+    var isBuildMode by remember { mutableStateOf(false) }
+    var isEditMode by remember { mutableStateOf(false) }
+    var showBuildAddBar by remember { mutableStateOf(false) }
+    var showEditAddCatalog by remember { mutableStateOf(false) }
+
+    var selectedTool by remember { mutableStateOf(FarmTool.HAND) }
+    var selectedPropId by remember { mutableStateOf("tree_apple") }
+    var selectedDecorId by remember { mutableStateOf<String?>(null) }
+    var isMoveMode by remember { mutableStateOf(false) }
+    var showPaintBar by remember { mutableStateOf(false) }
+    var draggingDecorId by remember { mutableStateOf<String?>(null) }
+    val localDecorEdits = remember { mutableStateMapOf<String, GardenDecor>() }
+    val dragOriginalDecor = remember { mutableStateMapOf<String, GardenDecor>() }
+    var decorToDelete by remember { mutableStateOf<GardenDecor?>(null) }
+
+    var selectedBuildingKind by remember { mutableStateOf<String?>(null) }
+    var selectedWallId by remember { mutableStateOf<String?>(null) }
+    var selectedRoofSpec by remember { mutableStateOf<CustomRoofSpec?>(null) }
+    var selectedFloorCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var selectedOpeningWallId by remember { mutableStateOf<String?>(null) }
+
+    var showAvatarSheet by remember { mutableStateOf(false) }
+    var showSocialSheet by remember { mutableStateOf(false) }
+    var showPetsSheet by remember { mutableStateOf(false) }
+    var showKitchenSheet by remember { mutableStateOf(false) }
+    var showWeatherSheet by remember { mutableStateOf(false) }
+    var showWardrobeSheet by remember { mutableStateOf(false) }
+    var showGraphicsDialog by remember { mutableStateOf(false) }
+    var selectedPetIdForCare by remember { mutableStateOf<String?>(null) }
+    var seedPickerSlot by remember { mutableStateOf<Pair<Int, GardenPlot?>?>(null) }
+    var inspectorSlot by remember { mutableStateOf<Pair<Int, GardenPlot?>?>(null) }
+
+    // Expansion states: floating anchored bubble, build tools, well animation, outfit restore, arrival queue
+    var activeBubble by remember { mutableStateOf<AnchoredBubbleTarget?>(null) }
+    var anchorXNorm by remember { mutableFloatStateOf(0.5f) }
+    var anchorYNorm by remember { mutableFloatStateOf(0.5f) }
+    var anchorVisible by remember { mutableStateOf(false) }
+    var buildToolMode by remember { mutableStateOf(BuildToolMode.NONE) }
+    var selectedFloorStyleId by remember { mutableStateOf("oak") }
+    var wallDragPreview by remember { mutableStateOf<WallDragPreview?>(null) }
+    var buildWarningText by remember { mutableStateOf<String?>(null) }
+    var wellAnimActive by remember { mutableStateOf(false) }
+    var ridingHorsePetId by remember { mutableStateOf<String?>(null) }
+    var pendingArrivalAction by remember { mutableStateOf<Triple<Float, Float, () -> Unit>?>(null) }
+    var activeFurnitureDecor by remember { mutableStateOf<GardenDecor?>(null) }
+    var activeFurnitureEntryPt by remember { mutableStateOf<Farm3DWorld.Point2D?>(null) }
+    var selfActionPhase01 by remember { mutableFloatStateOf(0.5f) }
+    var exitingJob by remember { mutableStateOf<Job?>(null) }
+    var pendingExitCallback by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var isPushingWheelbarrow by remember { mutableStateOf(false) }
+    var carriedLogsCount by remember { mutableIntStateOf(0) }
+    var choppingJob by remember { mutableStateOf<Job?>(null) }
+    var activePrepLabel by remember { mutableStateOf<String?>(null) }
+    var prepJob by remember { mutableStateOf<Job?>(null) }
+
+    // Cozy sofa & double bed blanket/quilt + independent ~40s tea & popcorn timers
+    var sofaBlanketCovered by remember { mutableStateOf(false) }
+    var bedQuiltCovered by remember { mutableStateOf(false) }
+    var pullCoverJob by remember { mutableStateOf<Job?>(null) }
+    var savedOutfitBeforeSleep by remember { mutableStateOf<List<String>?>(null) }
+    var teaEndsAtMs by remember { mutableLongStateOf(0L) }
+    var popcornEndsAtMs by remember { mutableLongStateOf(0L) }
+    var targetDecorId by remember { mutableStateOf<String?>(null) }
+    var localWaterBucketOverride by remember { mutableStateOf<Long?>(null) }
+    var localWateringCanOverride by remember { mutableStateOf<Long?>(null) }
+    val localFallTriggers = remember { mutableStateMapOf<String, Long>() }
+
+    LaunchedEffect(selectedTool) {
+        if (selectedTool == FarmTool.DECOR) {
+            var next = FarmSpriteCache.ensureCategoryLoaded(context, SpriteCategory.DECOR)
+            next = FarmSpriteCache.ensureCategoryLoaded(context, SpriteCategory.FURNITURE)
+            next = FarmSpriteCache.ensureCategoryLoaded(context, SpriteCategory.NATURE)
+            atlas = next
+        }
+    }
+    LaunchedEffect(showPetsSheet) {
+        if (showPetsSheet) atlas = FarmSpriteCache.ensureCategoryLoaded(context, SpriteCategory.PETS)
+    }
+    LaunchedEffect(showAvatarSheet) {
+        if (showAvatarSheet) atlas = FarmSpriteCache.ensureCategoryLoaded(context, SpriteCategory.AVATARS)
+    }
+    LaunchedEffect(seedPickerSlot) {
+        if (seedPickerSlot != null) atlas = FarmSpriteCache.ensureCategoryLoaded(context, SpriteCategory.CROPS)
+    }
+
+    // Combine persisted decor + missing starter furniture so rooms always look furnished.
+    // In Test Bahçesi mode, render only the exact tester seed items (1 tree, 1 of each prop).
+    val mergedDecorItems = remember(serverDecorItems, localDecorEdits.toMap(), viewModel.isTesterMode) {
+        val serverMap = serverDecorItems.map { localDecorEdits[it.id] ?: it }
+        if (viewModel.isTesterMode) {
+            serverMap
+        } else {
+            val existingTypes = serverMap.map { it.accessoryId }.toSet()
+            val missingStarters = defaultRoomStarterDecor().filter { starter ->
+                starter.accessoryId !in existingTypes
+            }.map { localDecorEdits[it.id] ?: it }
+            serverMap + missingStarters
+        }
+    }
+    val selectedDecor = mergedDecorItems.firstOrNull { it.id == selectedDecorId }
+
+    // Avatar state (walks smoothly in 3D without teleporting!)
+    val serverSelfAvatar = remember(avatarsList, currentUid) {
+        avatarsList.firstOrNull { it.userId == currentUid }
+    }
+    var selectedAvatarId by remember { mutableStateOf("farm_girl") }
+    var selectedRoutine by remember { mutableStateOf(OfflineRoutine.SLEEP) }
+    var previewOffline by remember { mutableStateOf(false) }
+    var selfTargetX by remember { mutableFloatStateOf(-1.6f) }
+    var selfTargetZ by remember { mutableFloatStateOf(2.0f) }
+    var selfFacingYawDeg by remember { mutableStateOf<Float?>(null) }
+    var activePetId by remember { mutableStateOf<String?>(null) }
+    var selfFacingLeft by remember { mutableStateOf(false) }
+    var selfAction by remember { mutableStateOf("idle") }
+    var selfActionTick by remember { mutableLongStateOf(0L) }
+    var selfZone by remember { mutableStateOf("garden") }
+    var selfEmote by remember { mutableStateOf("") }
+    var avatarHydrated by remember(chat?.id) { mutableStateOf(false) }
+    var initialSyncDone by remember(chat?.id) { mutableStateOf(false) }
+    var oneShotJob by remember { mutableStateOf<Job?>(null) }
+
+    LaunchedEffect(serverSelfAvatar, chat?.id) {
+        if (serverSelfAvatar != null && !avatarHydrated) {
+            selectedAvatarId = serverSelfAvatar.avatarId
+            selectedRoutine = OfflineRoutine.byId(serverSelfAvatar.offlineRoutine)
+            selfTargetX = Farm3DWorld.normToWorldX(serverSelfAvatar.posX)
+            selfTargetZ = Farm3DWorld.normToWorldZ(serverSelfAvatar.posY)
+            selfFacingLeft = serverSelfAvatar.facingLeft
+            selfZone = serverSelfAvatar.zone.ifBlank { "garden" }
+            selfAction = serverSelfAvatar.activeAction.ifBlank { "idle" }
+            avatarHydrated = true
+        }
+        val activeChat = chat
+        if (activeChat != null && !initialSyncDone && currentUid.isNotBlank()) {
+            initialSyncDone = true
+            viewModel.syncAvatar(
+                chat = activeChat,
+                displayName = currentUserName,
+                avatarId = selectedAvatarId,
+                offlineRoutine = selectedRoutine.id,
+                posX = Farm3DWorld.worldToNormX(selfTargetX),
+                posY = Farm3DWorld.worldToNormY(selfTargetZ),
+                facingLeft = selfFacingLeft,
+                activeAction = selfAction,
+                zone = selfZone
+            )
+        }
+    }
+
+    // Auto-clear snackbar banner
+    LaunchedEffect(gardenMessage) {
+        if (gardenMessage != null) {
+            delay(2800L)
+            viewModel.clearMessage()
+        }
+    }
+
+    val furnitureSeatedActions = remember {
+        setOf(
+            "sleep", "bath", "sit_toilet", "cozy_tv", "sit_sofa",
+            "sit_bench", "sit_gazebo", "sit_patio", "sip_tea", "eat_popcorn", "sip_eat_combo"
+        )
+    }
+
+    fun leaveActiveFurnitureIfNeeded(onReady: () -> Unit) {
+        val decor = activeFurnitureDecor
+        if (decor == null || selfAction !in furnitureSeatedActions) {
+            onReady()
+            return
+        }
+        if (exitingJob?.isActive == true) {
+            pendingExitCallback = onReady
+            return
+        }
+        pendingExitCallback = onReady
+        val capturedEntry = activeFurnitureEntryPt
+        val activeChat = chat
+        val wallEntries = activeChat?.houseWallsData.orEmpty()
+        val hasDynamicBaseWalls = BASE_WALLS_INIT_MARKER in wallEntries
+        val decodedCustomWalls = wallEntries
+            .filterNot { it == BASE_WALLS_INIT_MARKER }
+            .mapNotNull { HouseWallSegment.decode(it) }
+        val otherWalls = ArrayList<Farm3DWorld.WallBox>()
+        otherWalls.addAll(Farm3DWorld.customWallsToBoxes(decodedCustomWalls))
+        for (d in mergedDecorItems) {
+            if (d.id != decor.id) {
+                Farm3DWorld.decorCollisionBox(d)?.let { otherWalls.add(it) }
+            }
+        }
+        if (activeChat != null) {
+            otherWalls.addAll(Farm3DWorld.forestTreeCollisionBoxes(activeChat.forestCutData, nowMs))
+        }
+        val baseWallsOverride = if (hasDynamicBaseWalls) Farm3DWorld.staticNonHouseWalls else null
+        val exitPt = Farm3DWorld.findSafeExitAnchor(
+            decor = decor,
+            preferredX = capturedEntry?.x,
+            preferredZ = capturedEntry?.z,
+            otherWalls = otherWalls,
+            baseWallsOverride = baseWallsOverride
+        )
+        val exitAnim = when (decor.accessoryId) {
+            "double_bed" -> "get_up_bed"
+            "bathtub" -> "step_out_tub"
+            else -> "stand_up_seat"
+        }
+        val durationMs = if (exitAnim == "stand_up_seat") 500L else 640L
+        oneShotJob?.cancel()
+        if (selfAction == "cozy_tv" && activeChat != null) {
+            viewModel.releaseTvRemote(activeChat, currentUid)
+        }
+        sofaBlanketCovered = false
+        bedQuiltCovered = false
+        teaEndsAtMs = 0L
+        popcornEndsAtMs = 0L
+        targetDecorId = decor.id
+        selfAction = exitAnim
+        selfActionTick++
+        selfActionPhase01 = 0f
+        var movedToExit = false
+        exitingJob = scope.launch {
+            val startMs = System.currentTimeMillis()
+            while (true) {
+                val p = ((System.currentTimeMillis() - startMs).toFloat() / durationMs).coerceIn(0f, 1f)
+                selfActionPhase01 = p
+                if (!movedToExit && p >= 0.42f) {
+                    movedToExit = true
+                    selfTargetX = exitPt.x.coerceIn(-24.0f, 12.5f)
+                    selfTargetZ = exitPt.z.coerceIn(-11.0f, 11.4f)
+                }
+                if (p >= 1f) break
+                delay(16L)
+            }
+            activeFurnitureDecor = null
+            activeFurnitureEntryPt = null
+            targetDecorId = null
+            selfActionPhase01 = 0.5f
+            selfAction = "idle"
+            selfFacingYawDeg = null
+            exitingJob = null
+            // Restore outfit saved before auto-pajama sleep swap
+            val savedOutfit = savedOutfitBeforeSleep
+            if (savedOutfit != null && activeChat != null) {
+                savedOutfitBeforeSleep = null
+                viewModel.syncAvatar(
+                    chat = activeChat,
+                    displayName = currentUserName,
+                    avatarId = selectedAvatarId,
+                    offlineRoutine = selectedRoutine.id,
+                    posX = Farm3DWorld.worldToNormX(selfTargetX),
+                    posY = Farm3DWorld.worldToNormY(selfTargetZ),
+                    facingLeft = selfFacingLeft,
+                    activeAction = "idle",
+                    zone = selfZone,
+                    outfitTop = savedOutfit[0],
+                    outfitBottom = savedOutfit[1],
+                    outfitHat = savedOutfit[2],
+                    outfitShoes = savedOutfit[3]
+                )
+            }
+            val next = pendingExitCallback
+            pendingExitCallback = null
+            next?.invoke()
+        }
+    }
+
+    fun sendAvatarAction(
+        wx: Float,
+        wz: Float,
+        action: String,
+        continuous: Boolean,
+        zone: String = Farm3DWorld.zoneAt(wx, wz),
+        emote: String? = null,
+        facingYawDeg: Float? = null,
+        targetPetId: String? = null,
+        cancelTasks: Boolean = true,
+        pendingDecorId: String? = null
+    ) {
+        oneShotJob?.cancel()
+        if (cancelTasks) {
+            choppingJob?.cancel(); choppingJob = null
+            prepJob?.cancel(); prepJob = null
+            activePrepLabel = null
+        }
+        val prevDecor = activeFurnitureDecor
+        if (action in furnitureSeatedActions) {
+            val resolvedId = pendingDecorId ?: targetDecorId
+            val resolvedDecor = resolvedId?.let { id -> mergedDecorItems.firstOrNull { it.id == id } }
+            if (resolvedDecor != null && resolvedDecor.id != prevDecor?.id) {
+                activeFurnitureDecor = resolvedDecor
+                if (activeFurnitureEntryPt == null || prevDecor != null) {
+                    activeFurnitureEntryPt = Farm3DWorld.Point2D(selfTargetX, selfTargetZ)
+                }
+            }
+            targetDecorId = pendingDecorId ?: targetDecorId
+        } else {
+            if (action !in listOf("get_up_bed", "step_out_tub", "stand_up_seat", "pull_quilt", "pull_blanket")) {
+                activeFurnitureDecor = null
+                activeFurnitureEntryPt = null
+                selfActionPhase01 = 0.5f
+            }
+            targetDecorId = pendingDecorId
+        }
+
+        // Clear carried water bucket immediately when performing any unrelated action
+        val keepBucketActions = setOf(
+            "idle", "walk", "carry_water", "draw_water", "pour_water", "water",
+            "fill_trough", "fill_corner_bowl"
+        )
+        val currentBucket = localWaterBucketOverride ?: (serverSelfAvatar?.waterBucketCharges ?: 0L)
+        val clearedBucket: Long? = if (action !in keepBucketActions && currentBucket > 0L) {
+            localWaterBucketOverride = 0L
+            0L
+        } else {
+            null
+        }
+
+        if (action !in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) {
+            sofaBlanketCovered = false
+            teaEndsAtMs = 0L
+            popcornEndsAtMs = 0L
+        }
+        if (action != "sleep") {
+            bedQuiltCovered = false
+        }
+        selfFacingLeft = wx < selfTargetX
+        selfTargetX = wx.coerceIn(-24.0f, 12.5f)
+        selfTargetZ = wz.coerceIn(-11.0f, 11.4f)
+        selfFacingYawDeg = facingYawDeg
+        activePetId = targetPetId
+        selfZone = zone
+        selfAction = action
+        selfActionTick++
+        if (emote != null) selfEmote = emote
+
+        chat?.let { activeChat ->
+            viewModel.syncAvatar(
+                chat = activeChat,
+                displayName = currentUserName,
+                avatarId = selectedAvatarId,
+                offlineRoutine = selectedRoutine.id,
+                posX = Farm3DWorld.worldToNormX(selfTargetX),
+                posY = Farm3DWorld.worldToNormY(selfTargetZ),
+                facingLeft = selfFacingLeft,
+                activeAction = action,
+                zone = zone,
+                emote = emote,
+                waterBucketCharges = clearedBucket
+            )
+        }
+        if (!continuous) {
+            oneShotJob = scope.launch {
+                delay(2600L)
+                selfAction = "idle"
+                selfFacingYawDeg = null
+                activePetId = null
+                chat?.let { activeChat ->
+                    viewModel.syncAvatar(
+                        chat = activeChat,
+                        displayName = currentUserName,
+                        avatarId = selectedAvatarId,
+                        offlineRoutine = selectedRoutine.id,
+                        posX = Farm3DWorld.worldToNormX(selfTargetX),
+                        posY = Farm3DWorld.worldToNormY(selfTargetZ),
+                        facingLeft = selfFacingLeft,
+                        activeAction = "idle",
+                        zone = selfZone
+                    )
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(serverSelfAvatar?.waterBucketCharges) {
+        if (localWaterBucketOverride != null && serverSelfAvatar?.waterBucketCharges == localWaterBucketOverride) {
+            localWaterBucketOverride = null
+        }
+    }
+    LaunchedEffect(serverSelfAvatar?.gardenWaterCharges) {
+        if (localWateringCanOverride != null && serverSelfAvatar?.gardenWaterCharges == localWateringCanOverride) {
+            localWateringCanOverride = null
+        }
+    }
+    val effectiveBucketCharges = localWaterBucketOverride ?: (serverSelfAvatar?.waterBucketCharges ?: 0L)
+    val effectiveWateringCanCharges = (localWateringCanOverride ?: (serverSelfAvatar?.gardenWaterCharges ?: WATERING_CAN_MAX_CHARGES))
+        .coerceIn(0L, WATERING_CAN_MAX_CHARGES)
+
+    val baseSelfAvatar = (serverSelfAvatar ?: com.example.data.model.GardenAvatar(
+        id = currentUid,
+        userId = currentUid,
+        displayName = currentUserName,
+        avatarId = selectedAvatarId,
+        offlineRoutine = selectedRoutine.id,
+        posX = Farm3DWorld.worldToNormX(selfTargetX),
+        posY = Farm3DWorld.worldToNormY(selfTargetZ),
+        facingLeft = selfFacingLeft,
+        activeAction = selfAction,
+        zone = selfZone
+    )).copy(
+        waterBucketCharges = effectiveBucketCharges,
+        gardenWaterCharges = effectiveWateringCanCharges
+    )
+    val effectiveSelfAvatar = if (selfAction == "sleep" || selfAction == "pull_quilt") {
+        baseSelfAvatar.copy(
+            outfitTop = "top_pajama_cloud",
+            outfitBottom = "bot_pajama_cloud",
+            outfitHat = "hat_pajama_cap",
+            outfitShoes = "shoe_pajama_slipper"
+        )
+    } else {
+        baseSelfAvatar
+    }
+
+    val isColdOutside = (weatherTempC ?: 20.0) <= 10.0 || season == FarmSeason.WINTER || weather == FarmWeather.SNOW
+    val isShiveringNow = isColdOutside && (chat?.fireplaceWoodLevel ?: 0L) <= 0L && selfAction != "sleep"
+
+    val coffeeTableTreats = remember(chat?.coffeeTableItems) {
+        chat?.coffeeTableItems.orEmpty().mapNotNull { CoffeeTableTreat.decode(it) }
+    }
+    val coffeeTablePopcornCount = coffeeTableTreats.firstOrNull { it.kind == "popcorn" }?.servings ?: 0
+    val coffeeTableTeaCount = coffeeTableTreats.firstOrNull { it.kind == "tea" }?.servings ?: 0
+
+    val customWalls = remember(chat?.houseWallsData) {
+        chat?.houseWallsData.orEmpty()
+            .filterNot { it == BASE_WALLS_INIT_MARKER }
+            .mapNotNull { HouseWallSegment.decode(it) }
+    }
+    val houseRoofs = remember(chat?.houseRoofsData) {
+        chat?.houseRoofsData.orEmpty().mapNotNull { CustomRoofSpec.decode(it) }
+    }
+    val floorOverrides = remember(chat?.houseFloorsData) {
+        chat?.houseFloorsData.orEmpty().mapNotNull { (k, style) ->
+            val parts = k.split("_")
+            val gx = parts.getOrNull(0)?.toIntOrNull()
+            val gz = parts.getOrNull(1)?.toIntOrNull()
+            if (gx != null && gz != null) HouseFloorOverride(gx, gz, style) else null
+        }
+    }
+
+    fun activeSofaActionForTimers(now: Long = System.currentTimeMillis()): String {
+        val teaActive = teaEndsAtMs > now
+        val popActive = popcornEndsAtMs > now
+        return when {
+            teaActive && popActive -> "sip_eat_combo"
+            teaActive -> "sip_tea"
+            popActive -> "eat_popcorn"
+            else -> if (selfAction == "cozy_tv") "cozy_tv" else "sit_sofa"
+        }
+    }
+
+    LaunchedEffect(teaEndsAtMs, popcornEndsAtMs) {
+        while (true) {
+            val now = System.currentTimeMillis()
+            val nextTea = teaEndsAtMs.takeIf { it > now }
+            val nextPop = popcornEndsAtMs.takeIf { it > now }
+            val soonest = listOfNotNull(nextTea, nextPop).minOrNull() ?: break
+            delay((soonest - now + 40L).coerceAtLeast(50L))
+            val curNow = System.currentTimeMillis()
+            if (teaEndsAtMs in 1L..curNow) teaEndsAtMs = 0L
+            if (popcornEndsAtMs in 1L..curNow) popcornEndsAtMs = 0L
+            if (selfAction in listOf("sip_tea", "eat_popcorn", "sip_eat_combo")) {
+                val nextAct = activeSofaActionForTimers(curNow)
+                sendAvatarAction(selfTargetX, selfTargetZ, nextAct, continuous = true, zone = "house", facingYawDeg = selfFacingYawDeg)
+            }
+        }
+    }
+
+    fun walkAndRunAtArrival(
+        tx: Float,
+        tz: Float,
+        action: String,
+        continuous: Boolean,
+        zone: String,
+        facingYawDeg: Float? = null,
+        targetPetId: String? = null,
+        targetDecorIdOverride: String? = null,
+        onArrive: () -> Unit
+    ) {
+        val runWalk: () -> Unit = {
+            val alreadyNear = kotlin.math.hypot(tx - selfTargetX, tz - selfTargetZ) < 0.48f
+            if (alreadyNear) {
+                pendingArrivalAction = null
+                sendAvatarAction(
+                    tx, tz, action, continuous, zone,
+                    facingYawDeg = facingYawDeg, targetPetId = targetPetId,
+                    pendingDecorId = targetDecorIdOverride
+                )
+                onArrive()
+            } else {
+                pendingArrivalAction = Triple(tx, tz, onArrive)
+                sendAvatarAction(
+                    tx, tz, action, continuous, zone,
+                    facingYawDeg = facingYawDeg, targetPetId = targetPetId,
+                    pendingDecorId = targetDecorIdOverride
+                )
+            }
+        }
+        if (activeFurnitureDecor != null && targetDecorIdOverride != activeFurnitureDecor?.id && selfAction in furnitureSeatedActions) {
+            leaveActiveFurnitureIfNeeded(runWalk)
+        } else {
+            runWalk()
+        }
+    }
+
+    fun commitDecorTransform(updated: GardenDecor, showMovedHint: Boolean = false) {
+        val activeChat = chat ?: return
+        val prop = FarmLifeCatalog.propById(updated.accessoryId)
+        val wx = Farm3DWorld.normToWorldX(updated.posX)
+        val wz = Farm3DWorld.normToWorldZ(updated.posY)
+        val targetZone = Farm3DWorld.zoneAt(wx, wz)
+        if (!Farm3DWorld.isZoneAllowedForProp(updated.accessoryId, targetZone)) {
+            audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+            viewModel.showHint(Farm3DWorld.zoneRejectionMessage(prop.name, updated.accessoryId, targetZone))
+            return
+        }
+        if (showMovedHint) {
+            audioManager.play(FarmSfx.PLANT, view, FarmHaptic.CONFIRM)
+        }
+        val safeUpdated = updated.copy(zone = targetZone)
+        val oldId = safeUpdated.id
+        localDecorEdits[oldId] = safeUpdated
+        viewModel.saveOrPromoteDecorTransform(
+            chat = activeChat,
+            decor = safeUpdated,
+            actorName = currentUserName,
+            onPersisted = { saved ->
+                if (saved.id != oldId) {
+                    localDecorEdits.remove(oldId)
+                    if (selectedDecorId == oldId) selectedDecorId = saved.id
+                    if (draggingDecorId == oldId) draggingDecorId = saved.id
+                }
+            }
+        )
+        if (showMovedHint) {
+            viewModel.showHint("${prop.name} taşındı ve kaydedildi")
+        }
+    }
+
+    fun dropWheelbarrowInFront(): Boolean {
+        val activeChat = chat ?: return false
+        val wb = mergedDecorItems.firstOrNull { it.accessoryId == "wheelbarrow" }
+        if (wb != null) {
+            val yawDeg = selfFacingYawDeg ?: if (selfFacingLeft) -90f else 90f
+            val rad = Math.toRadians(yawDeg.toDouble())
+            val rawX = selfTargetX + kotlin.math.sin(rad).toFloat() * 0.92f
+            val rawZ = selfTargetZ + kotlin.math.cos(rad).toFloat() * 0.92f
+            val clamped = Farm3DWorld.clampOutsideWalls(
+                rawX,
+                rawZ,
+                pad = 0.45f,
+                baseWallsOverride = if (BASE_WALLS_INIT_MARKER in activeChat.houseWallsData) Farm3DWorld.staticNonHouseWalls else null
+            )
+            val dropX = clamped.x.coerceIn(-25.2f, 13.4f)
+            val dropZ = clamped.z.coerceIn(-12.0f, 12.2f)
+            val dropZone = Farm3DWorld.zoneAt(
+                dropX,
+                dropZ,
+                activeChat.houseOffsetX.toFloat(),
+                activeChat.houseOffsetZ.toFloat(),
+                activeChat.barnOffsetX.toFloat(),
+                activeChat.barnOffsetZ.toFloat()
+            )
+            if (!Farm3DWorld.isZoneAllowedForProp("wheelbarrow", dropZone)) {
+                audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                viewModel.showHint("El arabası yalnızca avluda veya ormanda bırakılabilir.")
+                return false
+            }
+            commitDecorTransform(
+                wb.copy(
+                    posX = Farm3DWorld.worldToNormX(dropX),
+                    posY = Farm3DWorld.worldToNormY(dropZ),
+                    rotationDeg = (yawDeg - 90f).toDouble(),
+                    zone = dropZone
+                ),
+                showMovedHint = false
+            )
+        }
+        viewModel.setParkedWheelbarrowLogs(activeChat, carriedLogsCount)
+        isPushingWheelbarrow = false
+        val note = if (carriedLogsCount > 0) {
+            "El arabası $carriedLogsCount odun yüklü olarak buraya bırakıldı."
+        } else {
+            "El arabası buraya bırakıldı."
+        }
+        viewModel.showHint(note)
+        return true
+    }
+
+    fun playCoverPullAnimation(pullAction: String, settleAction: String, onCoverFlip: () -> Unit) {
+        pullCoverJob?.cancel()
+        pullCoverJob = scope.launch {
+            selfAction = pullAction
+            selfActionTick++
+            selfActionPhase01 = 0f
+            val startMs = System.currentTimeMillis()
+            val durationMs = 560L
+            var flipped = false
+            while (true) {
+                val p = ((System.currentTimeMillis() - startMs).toFloat() / durationMs).coerceIn(0f, 1f)
+                selfActionPhase01 = p
+                if (!flipped && p >= 0.35f) {
+                    flipped = true
+                    onCoverFlip()
+                }
+                if (p >= 1f) break
+                delay(16L)
+            }
+            selfActionPhase01 = 0.5f
+            if (selfAction == pullAction) {
+                selfAction = settleAction
+                selfActionTick++
+            }
+        }
+    }
+
+    fun enterBedWithPajamas(d: GardenDecor, activeChat: ChatRoom, coverAfterArrival: Boolean = false) {
+        val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
+        val sideOffset = if (partnerAction?.activeAction == "sleep") 0.46f else -0.46f
+        val a = Farm3DWorld.interactionAnchor(d, sideOffset, 0.0f, yawOffsetDeg = 0f)
+        // Walk to bed in current outfit FIRST; switch to pajamas only upon arrival right before sleeping!
+        walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = d.id) {
+            if (savedOutfitBeforeSleep == null) {
+                savedOutfitBeforeSleep = listOf(
+                    baseSelfAvatar.outfitTop,
+                    baseSelfAvatar.outfitBottom,
+                    baseSelfAvatar.outfitHat,
+                    baseSelfAvatar.outfitShoes
+                )
+            }
+            if (coverAfterArrival) {
+                playCoverPullAnimation("pull_quilt", "sleep") { bedQuiltCovered = true }
+            } else {
+                sendAvatarAction(a.wx, a.wz, "sleep", continuous = true, zone = "house", facingYawDeg = a.yawDeg, pendingDecorId = d.id)
+            }
+            viewModel.syncAvatar(
+                chat = activeChat,
+                displayName = currentUserName,
+                avatarId = selectedAvatarId,
+                offlineRoutine = selectedRoutine.id,
+                posX = Farm3DWorld.worldToNormX(a.wx),
+                posY = Farm3DWorld.worldToNormY(a.wz),
+                facingLeft = selfFacingLeft,
+                activeAction = "sleep",
+                zone = "house",
+                outfitTop = "top_pajama_cloud",
+                outfitBottom = "bot_pajama_cloud",
+                outfitHat = "hat_pajama_cap",
+                outfitShoes = "shoe_pajama_slipper"
+            )
+            viewModel.performSocialActivity(activeChat, SocialActivity.SLEEP, currentUserName)
+        }
+    }
+
+    fun handleBubbleAction(actionKey: String) {
+        val target = activeBubble ?: return
+        val activeChat = chat ?: return
+        activeBubble = null // Always close immediately on picking an action!
+        if (selfAction == "cozy_tv" && actionKey != "sofa_tv" && actionKey != "tv_watch") viewModel.releaseTvRemote(activeChat, currentUid)
+
+        when (target) {
+            is AnchoredBubbleTarget.Pet -> {
+                val p = target.pet
+                val stand = Farm3DWorld.toolActionStandAnchor(target.worldX, target.worldZ, "sweep", selfTargetX, selfTargetZ)
+                when (actionKey) {
+                    "pet_feed" -> walkAndRunAtArrival(stand.wx, stand.wz, "feed_animal", false, p.zone, stand.yawDeg, p.id) {
+                        audioManager.play(FarmSfx.INTERACT, view, FarmHaptic.CONFIRM)
+                        viewModel.feedPet(activeChat, p, currentUserName)
+                    }
+                    "pet_water" -> walkAndRunAtArrival(stand.wx, stand.wz, "fill_trough", false, p.zone, stand.yawDeg, p.id) {
+                        audioManager.play(FarmSfx.WATER, view, FarmHaptic.CONFIRM)
+                        viewModel.waterPet(activeChat, p, currentUserName)
+                    }
+                    "pet_love" -> walkAndRunAtArrival(stand.wx, stand.wz, "pet_animal", false, p.zone, stand.yawDeg, p.id) {
+                        audioManager.play(FarmSfx.PET, view, FarmHaptic.TICK)
+                        viewModel.petAnimal(activeChat, p, currentUserName)
+                    }
+                    "pet_clean" -> walkAndRunAtArrival(stand.wx, stand.wz, "clean_mess", false, p.zone, stand.yawDeg, p.id) {
+                        audioManager.play(FarmSfx.RAKE, view, FarmHaptic.CONFIRM)
+                        viewModel.cleanPetMess(activeChat, p, currentUserName)
+                    }
+                    "pet_ride" -> {
+                        ridingHorsePetId = p.id
+                        viewModel.setRidingHorseState(activeChat, effectiveSelfAvatar, true, currentUserName)
+                        viewModel.showHint("Ata bindin! Gitmek istediğin yere dokun.")
+                    }
+                }
+            }
+            is AnchoredBubbleTarget.Decor -> {
+                val d = target.decor
+                when (actionKey) {
+                    "well_take_bucket" -> {
+                        val a = Farm3DWorld.interactionAnchor(d, 0f, 1.18f, yawOffsetDeg = 180f)
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg) {
+                            audioManager.play(FarmSfx.WATER, view, FarmHaptic.CONFIRM)
+                            wellAnimActive = true
+                            scope.launch { delay(2200L); wellAnimActive = false }
+                            localWaterBucketOverride = 5L
+                            viewModel.takeWaterBucketFromWell(activeChat, effectiveSelfAvatar, currentUserName)
+                            sendAvatarAction(a.wx, a.wz, "draw_water", false, d.zone, facingYawDeg = a.yawDeg)
+                        }
+                    }
+                    "sofa_tv" -> {
+                        val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
+                        val seatOffset = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) 0.46f else -0.46f
+                        val a = Farm3DWorld.interactionAnchor(d, seatOffset, 0.16f, yawOffsetDeg = 0f)
+                        sofaBlanketCovered = false
+                        sendAvatarAction(a.wx, a.wz, "cozy_tv", true, "house", facingYawDeg = a.yawDeg, pendingDecorId = d.id)
+                        viewModel.claimTvRemote(activeChat, currentUid)
+                    }
+                    "sofa_sit" -> {
+                        val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
+                        val seatOffset = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) 0.46f else -0.46f
+                        val a = Farm3DWorld.interactionAnchor(d, seatOffset, 0.16f, yawOffsetDeg = 0f)
+                        sofaBlanketCovered = false
+                        sendAvatarAction(a.wx, a.wz, "sit_sofa", true, "house", facingYawDeg = a.yawDeg, pendingDecorId = d.id)
+                    }
+                    "sofa_blanket_cover" -> {
+                        val alreadySeated = selfAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")
+                        val settle = if (alreadySeated) selfAction else "sit_sofa"
+                        if (!alreadySeated) {
+                            val a = Farm3DWorld.interactionAnchor(d, 0.46f, 0.16f, yawOffsetDeg = 0f)
+                            sendAvatarAction(a.wx, a.wz, "sit_sofa", true, "house", facingYawDeg = a.yawDeg, pendingDecorId = d.id)
+                        }
+                        playCoverPullAnimation("pull_blanket", settle) { sofaBlanketCovered = true }
+                        viewModel.showHint("Battaniye örtüldü, sıcacık!")
+                    }
+                    "sofa_blanket_uncover" -> {
+                        val settle = if (selfAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) selfAction else "sit_sofa"
+                        playCoverPullAnimation("pull_blanket", settle) { sofaBlanketCovered = false }
+                        viewModel.showHint("Battaniye açıldı.")
+                    }
+                    "sofa_tea" -> {
+                        if (viewModel.consumeCoffeeTableTreat(activeChat, "tea", currentUserName)) {
+                            val sofa = if (d.accessoryId == "cozy_sofa") d else mergedDecorItems.firstOrNull { it.accessoryId == "cozy_sofa" } ?: d
+                            val a = if (sofa.accessoryId == "cozy_sofa") {
+                                Farm3DWorld.interactionAnchor(sofa, -0.46f, 0.16f, yawOffsetDeg = 0f)
+                            } else {
+                                Farm3DWorld.interactionAnchor(sofa, 0f, 0.82f, yawOffsetDeg = 180f)
+                            }
+                            teaEndsAtMs = System.currentTimeMillis() + 40_000L
+                            val nextAct = activeSofaActionForTimers()
+                            sendAvatarAction(a.wx, a.wz, nextAct, true, "house", facingYawDeg = a.yawDeg)
+                        } else {
+                            audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                        }
+                    }
+                    "sofa_popcorn" -> {
+                        if (viewModel.consumeCoffeeTableTreat(activeChat, "popcorn", currentUserName)) {
+                            val sofa = if (d.accessoryId == "cozy_sofa") d else mergedDecorItems.firstOrNull { it.accessoryId == "cozy_sofa" } ?: d
+                            val a = if (sofa.accessoryId == "cozy_sofa") {
+                                Farm3DWorld.interactionAnchor(sofa, -0.46f, 0.16f, yawOffsetDeg = 0f)
+                            } else {
+                                Farm3DWorld.interactionAnchor(sofa, 0f, 0.82f, yawOffsetDeg = 180f)
+                            }
+                            popcornEndsAtMs = System.currentTimeMillis() + 40_000L
+                            val nextAct = activeSofaActionForTimers()
+                            sendAvatarAction(a.wx, a.wz, nextAct, true, "house", facingYawDeg = a.yawDeg)
+                        } else {
+                            audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                        }
+                    }
+                    "wardrobe_open" -> {
+                        val a = Farm3DWorld.interactionAnchor(d, 0f, 0.96f, yawOffsetDeg = 180f)
+                        walkAndRunAtArrival(a.wx, a.wz, "open_wardrobe", false, "house", a.yawDeg) {
+                            showWardrobeSheet = true
+                        }
+                    }
+                    "fire_warm" -> {
+                        val a = Farm3DWorld.interactionAnchor(d, 0f, 1.08f, yawOffsetDeg = 180f)
+                        sendAvatarAction(a.wx, a.wz, "warm_fire", true, "house", facingYawDeg = a.yawDeg)
+                    }
+                    "fire_load" -> {
+                        val a = Farm3DWorld.interactionAnchor(d, 0f, 1.08f, yawOffsetDeg = 180f)
+                        walkAndRunAtArrival(a.wx, a.wz, "take_wood", false, "house", a.yawDeg) {
+                            viewModel.loadFireplaceWood(activeChat, currentUserName)
+                        }
+                    }
+                    "barrel_pour_kitchen" -> {
+                        val a = Farm3DWorld.interactionAnchor(d, 0f, 0.88f, yawOffsetDeg = 180f)
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg) {
+                            if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "kitchen_barrel", currentUserName)) {
+                                localWaterBucketOverride = 0L
+                                sendAvatarAction(a.wx, a.wz, "pour_water", false, d.zone, facingYawDeg = a.yawDeg)
+                                audioManager.play(FarmSfx.WATER, view, FarmHaptic.CONFIRM)
+                            } else {
+                                audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                            }
+                        }
+                    }
+                    "barrel_pour_garden" -> {
+                        val a = Farm3DWorld.interactionAnchor(d, 0f, 0.88f, yawOffsetDeg = 180f)
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg) {
+                            if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "garden_barrel", currentUserName)) {
+                                localWaterBucketOverride = 0L
+                                sendAvatarAction(a.wx, a.wz, "pour_water", false, d.zone, facingYawDeg = a.yawDeg)
+                                audioManager.play(FarmSfx.WATER, view, FarmHaptic.CONFIRM)
+                            } else {
+                                audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                            }
+                        }
+                    }
+                    "barrel_fill_can" -> {
+                        val a = Farm3DWorld.interactionAnchor(d, 0f, 0.88f, yawOffsetDeg = 180f)
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg) {
+                            val currentCan = effectiveWateringCanCharges
+                            val needed = (WATERING_CAN_MAX_CHARGES - currentCan).coerceAtLeast(0L)
+                            val drawn = minOf(needed, activeChat.gardenBarrelWater)
+                            if (viewModel.refillWateringCanFromBarrel(activeChat, effectiveSelfAvatar, currentUserName)) {
+                                localWateringCanOverride = (currentCan + drawn).coerceIn(0L, WATERING_CAN_MAX_CHARGES)
+                                sendAvatarAction(a.wx, a.wz, "draw_water", false, d.zone, facingYawDeg = a.yawDeg)
+                                audioManager.play(FarmSfx.WATER, view, FarmHaptic.CONFIRM)
+                            } else {
+                                audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                            }
+                        }
+                    }
+                    "kitchen_open" -> showKitchenSheet = true
+                    "bowl_feed" -> {
+                        val a = Farm3DWorld.interactionAnchor(d, 0f, 0.78f, yawOffsetDeg = 180f)
+                        walkAndRunAtArrival(a.wx, a.wz, "fill_corner_bowl", false, d.zone, a.yawDeg) {
+                            viewModel.refillCornerBowl(activeChat, "feed", currentUserName)
+                        }
+                    }
+                    "bowl_water" -> {
+                        val a = Farm3DWorld.interactionAnchor(d, 0f, 0.78f, yawOffsetDeg = 180f)
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg) {
+                            if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "corner_water_bowl", currentUserName)) {
+                                val nextBucket = (effectiveBucketCharges - 1L).coerceAtLeast(0L)
+                                localWaterBucketOverride = nextBucket
+                                sendAvatarAction(a.wx, a.wz, if (nextBucket > 0L) "carry_water" else "pour_water", nextBucket > 0L, d.zone, facingYawDeg = a.yawDeg)
+                                audioManager.play(FarmSfx.WATER, view, FarmHaptic.CONFIRM)
+                            } else {
+                                audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                            }
+                        }
+                    }
+                    "trough_fill" -> {
+                        val a = Farm3DWorld.interactionAnchor(d, 0f, 0.90f, yawOffsetDeg = 180f)
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg) {
+                            if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "water_trough", currentUserName)) {
+                                val nextBucket = (effectiveBucketCharges - 1L).coerceAtLeast(0L)
+                                localWaterBucketOverride = nextBucket
+                                sendAvatarAction(a.wx, a.wz, if (nextBucket > 0L) "carry_water" else "pour_water", nextBucket > 0L, d.zone, facingYawDeg = a.yawDeg)
+                                audioManager.play(FarmSfx.WATER, view, FarmHaptic.CONFIRM)
+                            } else {
+                                audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                            }
+                        }
+                    }
+                    "bed_sleep" -> {
+                        bedQuiltCovered = false
+                        enterBedWithPajamas(d, activeChat, coverAfterArrival = false)
+                    }
+                    "bed_quilt_cover" -> {
+                        if (selfAction != "sleep") {
+                            enterBedWithPajamas(d, activeChat, coverAfterArrival = true)
+                        } else {
+                            playCoverPullAnimation("pull_quilt", "sleep") { bedQuiltCovered = true }
+                        }
+                        viewModel.showHint("Yorgan örtüldü, iyi uykular!")
+                    }
+                    "bed_quilt_uncover" -> {
+                        playCoverPullAnimation("pull_quilt", "sleep") { bedQuiltCovered = false }
+                        viewModel.showHint("Yorgan açıldı.")
+                    }
+                    "tub_bath" -> {
+                        val preEntryPt = Farm3DWorld.Point2D(selfTargetX, selfTargetZ)
+                        val a = Farm3DWorld.interactionAnchor(d, -0.28f, 0.0f, yawOffsetDeg = 90f)
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = d.id) {
+                            activeFurnitureEntryPt = preEntryPt
+                            audioManager.play(FarmSfx.WATER, view, FarmHaptic.CONFIRM)
+                            sendAvatarAction(a.wx, a.wz, "bath", continuous = true, zone = "house", facingYawDeg = a.yawDeg, pendingDecorId = d.id)
+                            viewModel.performSocialActivity(activeChat, SocialActivity.BATH, currentUserName)
+                        }
+                    }
+                    "tv_watch" -> {
+                        val sofa = mergedDecorItems.firstOrNull { it.accessoryId == "cozy_sofa" }
+                        if (sofa != null) {
+                            val a = Farm3DWorld.interactionAnchor(sofa, -0.46f, 0.16f, yawOffsetDeg = 0f)
+                            sofaBlanketCovered = false
+                            sendAvatarAction(a.wx, a.wz, "cozy_tv", true, "house", facingYawDeg = a.yawDeg, pendingDecorId = sofa.id)
+                        } else {
+                            val a = Farm3DWorld.interactionAnchor(d, 0f, 1.15f, yawOffsetDeg = 180f)
+                            sendAvatarAction(a.wx, a.wz, "watch_tv", true, "house", facingYawDeg = a.yawDeg)
+                        }
+                        viewModel.claimTvRemote(activeChat, currentUid)
+                    }
+                    "hay_restock" -> {
+                        val a = Farm3DWorld.interactionAnchor(d, 0f, 0.85f, yawOffsetDeg = 180f)
+                        walkAndRunAtArrival(a.wx, a.wz, "restock_hay", false, d.zone, a.yawDeg) {
+                            audioManager.play(FarmSfx.INTERACT, view, FarmHaptic.CONFIRM)
+                            viewModel.recordActivityHint(activeChat, currentUserName, "Samanlar tazelendi, ahır mis gibi oldu!")
+                        }
+                    }
+                    "wb_take" -> {
+                        val a = Farm3DWorld.interactionAnchor(d, -0.82f, 0.0f, yawOffsetDeg = 90f)
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg) {
+                            val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+                            val parkedLogs = (liveChat.forestCutData[com.example.data.model.WHEELBARROW_LOGS_KEY] ?: 0L).toInt().coerceIn(0, 8)
+                            carriedLogsCount = parkedLogs
+                            isPushingWheelbarrow = true
+                            viewModel.setParkedWheelbarrowLogs(liveChat, 0)
+                            audioManager.play(FarmSfx.INTERACT, view, FarmHaptic.CONFIRM)
+                            val msg = if (parkedLogs > 0) {
+                                "El arabası alındı ($parkedLogs odun yüklü)!"
+                            } else {
+                                "El arabası alındı! Ormandaki odunları yükleyip odunluğa götür."
+                            }
+                            viewModel.showHint(msg)
+                        }
+                    }
+                    "wb_drop" -> {
+                        dropWheelbarrowInFront()
+                    }
+                    "woodshed_unload" -> {
+                        val a = Farm3DWorld.interactionAnchor(d, 0f, 0.95f, yawOffsetDeg = 180f)
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg) {
+                            val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+                            viewModel.depositLogsToWoodshed(liveChat, carriedLogsCount, currentUserName) { stored ->
+                                carriedLogsCount = (carriedLogsCount - stored).coerceAtLeast(0)
+                                audioManager.play(FarmSfx.INTERACT, view, FarmHaptic.CONFIRM)
+                            }
+                        }
+                    }
+                    else -> {
+                        val a = Farm3DWorld.interactionAnchor(d, 0f, 0.85f, yawOffsetDeg = 180f)
+                        sendAvatarAction(a.wx, a.wz, "inspect_prop", false, d.zone, facingYawDeg = a.yawDeg)
+                        viewModel.recordActivityHint(activeChat, currentUserName, "${FarmLifeCatalog.propById(d.accessoryId).name} incelendi")
+                    }
+                }
+            }
+            is AnchoredBubbleTarget.ForestTree -> {
+                if (!target.isStump) {
+                    val stand = Farm3DWorld.toolActionStandAnchor(target.worldX, target.worldZ, "chop", selfTargetX, selfTargetZ)
+                    walkAndRunAtArrival(stand.wx, stand.wz, "chop_tree", true, "garden", stand.yawDeg) {
+                        choppingJob?.cancel()
+                        choppingJob = scope.launch {
+                            viewModel.showHint("Ağaç kesiliyor...")
+                            repeat(5) {
+                                audioManager.play(FarmSfx.DIG, view, FarmHaptic.TICK)
+                                delay(900L)
+                            }
+                            val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+                            localFallTriggers[target.tree.id] = System.currentTimeMillis()
+                            viewModel.chopForestTree(liveChat, target.tree.id, currentUserName) { ok ->
+                                if (!ok) localFallTriggers.remove(target.tree.id)
+                            }
+                            sendAvatarAction(stand.wx, stand.wz, "idle", true, "garden", facingYawDeg = stand.yawDeg, cancelTasks = false)
+                            choppingJob = null
+                        }
+                    }
+                }
+            }
+            is AnchoredBubbleTarget.ForestLogPile -> {
+                if (!isPushingWheelbarrow) {
+                    audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                    viewModel.showHint("Önce el arabasını almalısın!")
+                } else {
+                    val stand = Farm3DWorld.toolActionStandAnchor(target.worldX, target.worldZ, "sweep", selfTargetX, selfTargetZ)
+                    walkAndRunAtArrival(stand.wx, stand.wz, "load_logs", false, "garden", stand.yawDeg) {
+                        scope.launch {
+                            delay(650L)
+                            val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+                            viewModel.pickupForestLogs(liveChat, target.tree.id, 8 - carriedLogsCount, currentUserName) { loaded ->
+                                carriedLogsCount = (carriedLogsCount + loaded).coerceAtMost(8)
+                                audioManager.play(FarmSfx.INTERACT, view, FarmHaptic.CONFIRM)
+                            }
+                            sendAvatarAction(stand.wx, stand.wz, "idle", true, "garden", facingYawDeg = stand.yawDeg, cancelTasks = false)
+                        }
+                    }
+                }
+            }
+            is AnchoredBubbleTarget.YardPile -> {
+                val isSnow = target.pile.kind == "snow"
+                val stand = Farm3DWorld.toolActionStandAnchor(target.worldX, target.worldZ, if (isSnow) "shovel" else "rake", selfTargetX, selfTargetZ)
+                walkAndRunAtArrival(stand.wx, stand.wz, if (isSnow) "shovel" else "rake", false, "garden", stand.yawDeg) {
+                    audioManager.play(FarmSfx.RAKE, view, FarmHaptic.CONFIRM)
+                    viewModel.clearYardPile(activeChat, target.pile.id, if (isSnow) "Kar" else "Yaprak", currentUserName)
+                }
+            }
+            is AnchoredBubbleTarget.CornerBowl -> {
+                val stand = Farm3DWorld.toolActionStandAnchor(target.worldX, target.worldZ, "sweep", selfTargetX, selfTargetZ)
+                if (target.kind == "feed") {
+                    walkAndRunAtArrival(stand.wx, stand.wz, "fill_corner_bowl", false, "garden", stand.yawDeg) {
+                        viewModel.refillCornerBowl(activeChat, "feed", currentUserName)
+                    }
+                } else {
+                    walkAndRunAtArrival(stand.wx, stand.wz, "idle", true, "garden", stand.yawDeg) {
+                        if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "corner_water_bowl", currentUserName)) {
+                            val nextBucket = (effectiveBucketCharges - 1L).coerceAtLeast(0L)
+                            localWaterBucketOverride = nextBucket
+                            sendAvatarAction(stand.wx, stand.wz, if (nextBucket > 0L) "carry_water" else "pour_water", nextBucket > 0L, "garden", facingYawDeg = stand.yawDeg)
+                            audioManager.play(FarmSfx.WATER, view, FarmHaptic.CONFIRM)
+                        } else {
+                            audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                        }
+                    }
+                }
+            }
+            is AnchoredBubbleTarget.Woodshed -> {
+                val stand = Farm3DWorld.toolActionStandAnchor(target.worldX, target.worldZ, "sweep", selfTargetX, selfTargetZ)
+                if (actionKey == "woodshed_unload") {
+                    walkAndRunAtArrival(stand.wx, stand.wz, "idle", true, "garden", stand.yawDeg) {
+                        val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+                        viewModel.depositLogsToWoodshed(liveChat, carriedLogsCount, currentUserName) { stored ->
+                            carriedLogsCount = (carriedLogsCount - stored).coerceAtLeast(0)
+                            audioManager.play(FarmSfx.INTERACT, view, FarmHaptic.CONFIRM)
+                        }
+                    }
+                } else {
+                    walkAndRunAtArrival(stand.wx, stand.wz, "take_wood", false, "garden", stand.yawDeg) {
+                        viewModel.loadFireplaceWood(activeChat, currentUserName)
+                    }
+                }
+            }
+        }
+    }
+
+    // Automatic sprinkler hydration sweep on load (waters neighboring plots!)
+    LaunchedEffect(serverDecorItems.size, plots.size) {
+        val activeChat = chat ?: return@LaunchedEffect
+        val sprinklers = serverDecorItems.filter { it.accessoryId == "sprinkler" }
+        if (sprinklers.isEmpty()) return@LaunchedEffect
+        val dryNearby = plots.firstOrNull { plot ->
+            if (plot.species.isBlank()) return@firstOrNull false
+            val report = GardenClockEngine.evaluatePlotHealth(plot, nowMs)
+            if (!report.state.canWater || plot.hydration >= 85L) return@firstOrNull false
+            val pc = Farm3DWorld.plotWorldCenter(plot.slotIndex.toInt())
+            sprinklers.any { sp ->
+                val sx = Farm3DWorld.normToWorldX(sp.posX)
+                val sz = Farm3DWorld.normToWorldZ(sp.posY)
+                kotlin.math.hypot(pc.x - sx, pc.z - sz) <= (3.8f + sp.level * 0.9f)
+            }
+        }
+        if (dryNearby != null) {
+            viewModel.water(activeChat, dryNearby, "Fıskiye")
+        }
+    }
+
+    fun handleFurnitureInteraction(decor: GardenDecor) {
+        val activeChat = chat ?: return
+        val prop = FarmLifeCatalog.propById(decor.accessoryId)
+
+        if (prop.fruitId != null) {
+            val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 1.05f, yawOffsetDeg = 180f)
+            audioManager.play(FarmSfx.HARVEST, view, FarmHaptic.CONFIRM)
+            sendAvatarAction(anchor.wx, anchor.wz, "harvest_tree", continuous = false, zone = "garden", facingYawDeg = anchor.yawDeg)
+            if (!decor.id.startsWith("std_")) {
+                viewModel.harvestTree(activeChat, decor, currentUserName)
+            } else {
+                viewModel.recordActivityHint(activeChat, currentUserName, "${prop.name} sallandı, taze meyve toplandı!")
+            }
+            return
+        }
+
+        val propSfx = when (decor.accessoryId) {
+            "wishing_well", "birdbath", "water_trough", "sprinkler", "bathtub", "bathroom_sink" -> FarmSfx.WATER
+            else -> FarmSfx.INTERACT
+        }
+        audioManager.play(propSfx, view, FarmHaptic.TICK)
+
+        // Rotation-aware dual seating & exact local-to-world furniture orientation!
+        val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
+        when (decor.accessoryId) {
+            "cozy_sofa" -> {
+                val seatOffset = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) 0.46f else -0.46f
+                val anchor = Farm3DWorld.interactionAnchor(decor, seatOffset, 0.16f, yawOffsetDeg = 0f)
+                sofaBlanketCovered = false
+                sendAvatarAction(anchor.wx, anchor.wz, "cozy_tv", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
+                viewModel.performSocialActivity(activeChat, SocialActivity.COZY_TV, currentUserName)
+            }
+            "double_bed" -> {
+                val sideOffset = if (partnerAction?.activeAction == "sleep") 0.46f else -0.46f
+                val anchor = Farm3DWorld.interactionAnchor(decor, sideOffset, 0.0f, yawOffsetDeg = 0f)
+                bedQuiltCovered = false
+                sendAvatarAction(anchor.wx, anchor.wz, "sleep", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
+                viewModel.performSocialActivity(activeChat, SocialActivity.SLEEP, currentUserName)
+            }
+            "fireplace" -> {
+                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 1.08f, yawOffsetDeg = 180f)
+                sendAvatarAction(anchor.wx, anchor.wz, "warm_fire", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg)
+                viewModel.performSocialActivity(activeChat, SocialActivity.WARM_FIRE, currentUserName)
+            }
+            "kitchen_counter" -> {
+                val anchor = Farm3DWorld.interactionAnchor(decor, -0.20f, 0.88f, yawOffsetDeg = 180f)
+                sendAvatarAction(anchor.wx, anchor.wz, "cook", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg)
+                viewModel.performSocialActivity(activeChat, SocialActivity.COOK, currentUserName)
+            }
+            "kitchen_water_barrel" -> {
+                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.88f, yawOffsetDeg = 180f)
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg) {
+                    if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "kitchen_barrel", currentUserName)) {
+                        localWaterBucketOverride = 0L
+                        sendAvatarAction(anchor.wx, anchor.wz, "pour_water", false, decor.zone, facingYawDeg = anchor.yawDeg)
+                        audioManager.play(FarmSfx.WATER, view, FarmHaptic.CONFIRM)
+                    } else {
+                        audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                    }
+                }
+            }
+            "garden_water_barrel" -> {
+                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.88f, yawOffsetDeg = 180f)
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg) {
+                    if (effectiveBucketCharges > 0L) {
+                        if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "garden_barrel", currentUserName)) {
+                            localWaterBucketOverride = 0L
+                            sendAvatarAction(anchor.wx, anchor.wz, "pour_water", false, decor.zone, facingYawDeg = anchor.yawDeg)
+                            audioManager.play(FarmSfx.WATER, view, FarmHaptic.CONFIRM)
+                        } else {
+                            audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                        }
+                    } else {
+                        val currentCan = effectiveWateringCanCharges
+                        val needed = (WATERING_CAN_MAX_CHARGES - currentCan).coerceAtLeast(0L)
+                        val drawn = minOf(needed, activeChat.gardenBarrelWater)
+                        if (viewModel.refillWateringCanFromBarrel(activeChat, effectiveSelfAvatar, currentUserName)) {
+                            localWateringCanOverride = (currentCan + drawn).coerceIn(0L, WATERING_CAN_MAX_CHARGES)
+                            sendAvatarAction(anchor.wx, anchor.wz, "draw_water", false, decor.zone, facingYawDeg = anchor.yawDeg)
+                            audioManager.play(FarmSfx.WATER, view, FarmHaptic.CONFIRM)
+                        } else {
+                            audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                        }
+                    }
+                }
+            }
+            "bathroom_sink" -> {
+                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.78f, yawOffsetDeg = 180f)
+                sendAvatarAction(anchor.wx, anchor.wz, "wash", continuous = false, zone = "house", facingYawDeg = anchor.yawDeg)
+                viewModel.performSocialActivity(activeChat, SocialActivity.WASH, currentUserName)
+            }
+            "coffee_table" -> {
+                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.82f, yawOffsetDeg = 180f)
+                sendAvatarAction(anchor.wx, anchor.wz, "tea", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg)
+                viewModel.performSocialActivity(activeChat, SocialActivity.TEA, currentUserName)
+            }
+            "bathtub" -> {
+                // Walk cleanly inside tub first so foam & particles only trigger once inside!
+                val preEntryPt = Farm3DWorld.Point2D(selfTargetX, selfTargetZ)
+                val anchor = Farm3DWorld.interactionAnchor(decor, -0.28f, 0.0f, yawOffsetDeg = 90f)
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, "house", anchor.yawDeg, targetDecorIdOverride = decor.id) {
+                    activeFurnitureEntryPt = preEntryPt
+                    audioManager.play(FarmSfx.WATER, view, FarmHaptic.CONFIRM)
+                    sendAvatarAction(anchor.wx, anchor.wz, "bath", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
+                    viewModel.performSocialActivity(activeChat, SocialActivity.BATH, currentUserName)
+                }
+            }
+            "toilet" -> {
+                // Sit directly on the porcelain bowl center facing outward away from cistern!
+                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.14f, yawOffsetDeg = 0f)
+                sendAvatarAction(anchor.wx, anchor.wz, "sit_toilet", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
+                viewModel.performSocialActivity(activeChat, SocialActivity.SIT_TOILET, currentUserName)
+            }
+            "bench" -> {
+                val anchor = Farm3DWorld.interactionAnchor(decor, -0.34f, 0.14f, yawOffsetDeg = 0f)
+                sendAvatarAction(anchor.wx, anchor.wz, "sit_bench", continuous = true, zone = decor.zone, facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
+                viewModel.recordActivityHint(activeChat, currentUserName, "Ahşap bankta oturup dinleniyor")
+            }
+            "tv_stand" -> {
+                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 1.05f, yawOffsetDeg = 180f)
+                sendAvatarAction(anchor.wx, anchor.wz, "watch_tv", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg)
+                viewModel.recordActivityHint(activeChat, currentUserName, "Televizyon izliyor")
+            }
+            "wishing_well" -> {
+                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 1.18f, yawOffsetDeg = 180f)
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg) {
+                    wellAnimActive = true
+                    scope.launch { delay(2200L); wellAnimActive = false }
+                    localWaterBucketOverride = 5L
+                    viewModel.takeWaterBucketFromWell(activeChat, effectiveSelfAvatar, currentUserName)
+                    sendAvatarAction(anchor.wx, anchor.wz, "draw_water", false, decor.zone, facingYawDeg = anchor.yawDeg)
+                }
+            }
+            "wheelbarrow" -> {
+                val anchor = Farm3DWorld.interactionAnchor(decor, -0.82f, 0.0f, yawOffsetDeg = 90f)
+                if (isPushingWheelbarrow) {
+                    dropWheelbarrowInFront()
+                } else {
+                    walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg) {
+                        isPushingWheelbarrow = true
+                        viewModel.showHint("El arabası alındı! Ormandaki odunları yükleyip odunluğa götür.")
+                    }
+                }
+            }
+            "birdbath" -> {
+                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.85f, yawOffsetDeg = 180f)
+                sendAvatarAction(anchor.wx, anchor.wz, "watch_birds", continuous = false, zone = decor.zone, facingYawDeg = anchor.yawDeg)
+                viewModel.recordActivityHint(activeChat, currentUserName, "Kuş banyosuna taze su eklendi, serçeler sevindi!")
+            }
+            "sprinkler" -> {
+                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.88f, yawOffsetDeg = 180f)
+                sendAvatarAction(anchor.wx, anchor.wz, "tend_prop", continuous = false, zone = decor.zone, facingYawDeg = anchor.yawDeg)
+                // Also immediately check nearby dry plots to water
+                val sx = Farm3DWorld.normToWorldX(decor.posX)
+                val sz = Farm3DWorld.normToWorldZ(decor.posY)
+                val dryNearby = plots.firstOrNull { plot ->
+                    if (plot.species.isBlank()) return@firstOrNull false
+                    val report = GardenClockEngine.evaluatePlotHealth(plot, nowMs)
+                    if (!report.state.canWater || plot.hydration >= 95L) return@firstOrNull false
+                    val pc = Farm3DWorld.plotWorldCenter(plot.slotIndex.toInt())
+                    kotlin.math.hypot(pc.x - sx, pc.z - sz) <= (3.8f + decor.level * 0.9f)
+                }
+                if (dryNearby != null) {
+                    viewModel.water(activeChat, dryNearby, "Fıskiye")
+                } else {
+                    viewModel.recordActivityHint(activeChat, currentUserName, "Otomatik fıskiye kontrol edildi")
+                }
+            }
+            "lantern" -> {
+                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.78f, yawOffsetDeg = 180f)
+                sendAvatarAction(anchor.wx, anchor.wz, "inspect_prop", continuous = false, zone = decor.zone, facingYawDeg = anchor.yawDeg)
+                viewModel.recordActivityHint(activeChat, currentUserName, "Taş fener parlatıldı, sıcak ışık yayıyor")
+            }
+            "fairy_lights" -> {
+                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.88f, yawOffsetDeg = 180f)
+                sendAvatarAction(anchor.wx, anchor.wz, "inspect_prop", continuous = false, zone = decor.zone, facingYawDeg = anchor.yawDeg)
+                viewModel.recordActivityHint(activeChat, currentUserName, "Peri ışıkları kontrol edildi, pırıl pırıl!")
+            }
+            "ceramic_pot" -> {
+                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.72f, yawOffsetDeg = 180f)
+                sendAvatarAction(anchor.wx, anchor.wz, "tend_prop", continuous = false, zone = decor.zone, facingYawDeg = anchor.yawDeg)
+                viewModel.recordActivityHint(activeChat, currentUserName, "Terracotta saksıdaki çiçekler bakımlandı")
+            }
+            "fence" -> {
+                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.78f, yawOffsetDeg = 180f)
+                sendAvatarAction(anchor.wx, anchor.wz, "inspect_prop", continuous = false, zone = decor.zone, facingYawDeg = anchor.yawDeg)
+                viewModel.recordActivityHint(activeChat, currentUserName, "Ahşap çit kontrol edildi, sağlam!")
+            }
+            "blossom_bush" -> {
+                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.90f, yawOffsetDeg = 180f)
+                sendAvatarAction(anchor.wx, anchor.wz, "tend_prop", continuous = false, zone = decor.zone, facingYawDeg = anchor.yawDeg)
+                viewModel.recordActivityHint(activeChat, currentUserName, "Çiçekli çalı koklandı, mis gibi bahar kokusu!")
+            }
+            "hay_bale" -> {
+                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.92f, yawOffsetDeg = 180f)
+                sendAvatarAction(anchor.wx, anchor.wz, "restock_hay", continuous = false, zone = decor.zone, facingYawDeg = anchor.yawDeg)
+                viewModel.recordActivityHint(activeChat, currentUserName, "Saman balyaları havalandırıldı!")
+            }
+            "water_trough" -> {
+                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.90f, yawOffsetDeg = 180f)
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "pour_water", false, decor.zone, anchor.yawDeg) {
+                    viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "water_trough", currentUserName)
+                }
+            }
+            "gazebo" -> {
+                val anchor = Farm3DWorld.interactionAnchor(decor, -0.55f, 0.0f, yawOffsetDeg = 0f)
+                sendAvatarAction(anchor.wx, anchor.wz, "sit_gazebo", continuous = true, zone = decor.zone, facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
+                viewModel.recordActivityHint(activeChat, currentUserName, "Ahşap kamelyada gölgelenip dinleniyor")
+            }
+            "patio_sofa_set" -> {
+                val anchor = Farm3DWorld.interactionAnchor(decor, -0.20f, -0.45f, yawOffsetDeg = 0f)
+                sendAvatarAction(anchor.wx, anchor.wz, "sit_patio", continuous = true, zone = decor.zone, facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
+                viewModel.recordActivityHint(activeChat, currentUserName, "Veranda oturma setinde keyif yapıyor")
+            }
+            "lounge_set" -> {
+                val anchor = Farm3DWorld.interactionAnchor(decor, -0.52f, 0.12f, yawOffsetDeg = 0f)
+                sendAvatarAction(anchor.wx, anchor.wz, "sit_bench", continuous = true, zone = decor.zone, facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
+                viewModel.recordActivityHint(activeChat, currentUserName, "Koltuk takımında dinleniyor")
+            }
+            "lamp_post", "fence_lamp" -> {
+                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.72f, yawOffsetDeg = 180f)
+                sendAvatarAction(anchor.wx, anchor.wz, "inspect_prop", continuous = false, zone = decor.zone, facingYawDeg = anchor.yawDeg)
+                viewModel.recordActivityHint(activeChat, currentUserName, "${prop.name} bahçeye sıcak ışık yayıyor")
+            }
+            "garden_planter" -> {
+                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.76f, yawOffsetDeg = 180f)
+                sendAvatarAction(anchor.wx, anchor.wz, "tend_prop", continuous = false, zone = decor.zone, facingYawDeg = anchor.yawDeg)
+                viewModel.recordActivityHint(activeChat, currentUserName, "Çiçeklik sandığındaki çiçekler bakımlandı")
+            }
+            "oak_tree", "cypress_tree" -> {
+                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 1.05f, yawOffsetDeg = 180f)
+                sendAvatarAction(anchor.wx, anchor.wz, "harvest_tree", continuous = false, zone = "garden", facingYawDeg = anchor.yawDeg)
+                val msg = if (decor.accessoryId == "oak_tree") "Meşe ağacının serin gölgesinde dinleniyor" else "Selvi ağacı hafifçe sallandı"
+                viewModel.recordActivityHint(activeChat, currentUserName, msg)
+            }
+            else -> {
+                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.85f, yawOffsetDeg = 180f)
+                sendAvatarAction(anchor.wx, anchor.wz, "inspect_prop", continuous = false, zone = decor.zone, facingYawDeg = anchor.yawDeg)
+                viewModel.recordActivityHint(activeChat, currentUserName, "${prop.name} incelendi")
+            }
+        }
+    }
+
+    fun handlePlotTap(slotIndex: Int) {
+        val activeChat = chat ?: return
+        val existing = plots.firstOrNull { it.slotIndex.toInt() == slotIndex }
+        val center = Farm3DWorld.plotWorldCenter(slotIndex)
+        val health = existing?.let {
+            if (it.species.isNotBlank()) GardenClockEngine.evaluatePlotHealth(it, nowMs) else null
+        }
+
+        when (selectedTool) {
+            FarmTool.PICKAXE -> {
+                val stand = Farm3DWorld.toolActionStandAnchor(center.x, center.z, "dig", selfTargetX, selfTargetZ)
+                walkAndRunAtArrival(stand.wx, stand.wz, "dig", false, "garden", stand.yawDeg) {
+                    audioManager.play(FarmSfx.DIG, view, FarmHaptic.CONFIRM)
+                    viewModel.till(activeChat, slotIndex, existing, currentUserName, clearedWithered = health?.state == CropHealthState.WITHERED)
+                }
+            }
+            FarmTool.RAKE -> {
+                if (existing != null && existing.soilState != "grass") {
+                    val stand = Farm3DWorld.toolActionStandAnchor(center.x, center.z, "rake", selfTargetX, selfTargetZ)
+                    walkAndRunAtArrival(stand.wx, stand.wz, "rake", false, "garden", stand.yawDeg) {
+                        audioManager.play(FarmSfx.RAKE, view, FarmHaptic.TICK)
+                        viewModel.rake(activeChat, existing, currentUserName)
+                    }
+                } else {
+                    audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                    viewModel.showHint("Önce Kazma ile toprağı aç!")
+                }
+            }
+            FarmTool.WATERING_CAN -> {
+                if (existing != null && existing.species.isNotBlank()) {
+                    if (effectiveWateringCanCharges <= 0L) {
+                        audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                        viewModel.showHint(
+                            if (activeChat.gardenBarrelWater > 0L) {
+                                "İbrik boş (0/$WATERING_CAN_MAX_CHARGES)! Bahçe fıçısından doldur."
+                            } else {
+                                "İbrik ve bahçe fıçısı boş! Kuyudan su kovası alıp fıçıyı doldur."
+                            }
+                        )
+                    } else {
+                        val stand = Farm3DWorld.toolActionStandAnchor(center.x, center.z, "water", selfTargetX, selfTargetZ)
+                        walkAndRunAtArrival(stand.wx, stand.wz, "water", false, "garden", stand.yawDeg) {
+                            val beforeCan = effectiveWateringCanCharges
+                            if (viewModel.consumeGardenWaterCharge(activeChat, effectiveSelfAvatar, currentUserName)) {
+                                localWateringCanOverride = (beforeCan - 1L).coerceAtLeast(0L)
+                                audioManager.play(FarmSfx.WATER, view, FarmHaptic.TICK)
+                                viewModel.water(activeChat, existing, currentUserName)
+                            } else {
+                                audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                            }
+                        }
+                    }
+                } else {
+                    audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                    viewModel.showHint("Bu karede sulanacak ekin yok.")
+                }
+            }
+            FarmTool.SEED -> {
+                if (existing == null || existing.soilState == "grass") {
+                    audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                    viewModel.showHint("Önce Kazma ile toprağı kaz.")
+                } else if (existing.species.isBlank()) {
+                    audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                    seedPickerSlot = Pair(slotIndex, existing)
+                } else {
+                    inspectorSlot = Pair(slotIndex, existing)
+                }
+            }
+            FarmTool.DECOR -> {
+                val prop = FarmLifeCatalog.propById(selectedPropId)
+                val isUndugGrass = existing == null || existing.soilState == "grass"
+                if (!Farm3DWorld.isZoneAllowedForProp(prop.id, "garden")) {
+                    audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                    viewModel.showHint(Farm3DWorld.zoneRejectionMessage(prop.name, prop.id, "garden"))
+                } else if (prop.id == "sprinkler" || isUndugGrass) {
+                    audioManager.play(FarmSfx.PLANT, view, FarmHaptic.CONFIRM)
+                    if (prop.isTree) {
+                        sendAvatarAction(center.x, center.z + 0.7f, "plant_tree", continuous = false, zone = "garden")
+                    }
+                    viewModel.placeDecor(activeChat, selectedPropId, Farm3DWorld.worldToNormX(center.x), Farm3DWorld.worldToNormY(center.z), currentUserName, "garden")
+                } else {
+                    audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                    viewModel.showHint("Bu kare ekili tarla! Boş çimene yerleştir veya önce temizle.")
+                }
+            }
+            FarmTool.HAND -> {
+                when {
+                    // 1) Mature crop → auto harvest on tap
+                    existing != null && existing.species.isNotBlank() && existing.stage >= 3L && health?.state != CropHealthState.WITHERED -> {
+                        val stand = Farm3DWorld.toolActionStandAnchor(center.x, center.z, "harvest", selfTargetX, selfTargetZ)
+                        walkAndRunAtArrival(stand.wx, stand.wz, "harvest", false, "garden", stand.yawDeg) {
+                            audioManager.play(FarmSfx.HARVEST, view, FarmHaptic.CONFIRM)
+                            viewModel.harvest(activeChat, existing, currentUserName)
+                        }
+                    }
+                    // 2) Growing crop → auto water on tap (strictly using watering can charges up to 10!)
+                    existing != null && existing.species.isNotBlank() && health?.state != CropHealthState.WITHERED -> {
+                        if (effectiveWateringCanCharges <= 0L) {
+                            audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                            viewModel.showHint(
+                                if (activeChat.gardenBarrelWater > 0L) {
+                                    "İbrik boş (0/$WATERING_CAN_MAX_CHARGES)! Sulamak için bahçe fıçısından doldur."
+                                } else {
+                                    "İbrik ve bahçe fıçısı boş! Kuyudan su kovası alıp fıçıyı doldur."
+                                }
+                            )
+                        } else {
+                            val stand = Farm3DWorld.toolActionStandAnchor(center.x, center.z, "water", selfTargetX, selfTargetZ)
+                            walkAndRunAtArrival(stand.wx, stand.wz, "water", false, "garden", stand.yawDeg) {
+                                val beforeCan = effectiveWateringCanCharges
+                                if (viewModel.consumeGardenWaterCharge(activeChat, effectiveSelfAvatar, currentUserName)) {
+                                    localWateringCanOverride = (beforeCan - 1L).coerceAtLeast(0L)
+                                    audioManager.play(FarmSfx.WATER, view, FarmHaptic.TICK)
+                                    viewModel.water(activeChat, existing, currentUserName)
+                                } else {
+                                    audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                                }
+                            }
+                        }
+                    }
+                    // 3) Empty tilled/fertile soil → auto open seed picker menu!
+                    existing != null && existing.soilState != "grass" && existing.species.isBlank() -> {
+                        audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                        seedPickerSlot = Pair(slotIndex, existing)
+                    }
+                    // 4) Withered crop → open inspector/clear prompt
+                    existing != null && existing.species.isNotBlank() -> {
+                        audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                        inspectorSlot = Pair(slotIndex, existing)
+                    }
+                    else -> {
+                        sendAvatarAction(center.x, center.z + 0.65f, "idle", continuous = true, zone = "garden")
+                    }
+                }
+            }
+        }
+    }
+
+    val useDynamicBaseWalls = BASE_WALLS_INIT_MARKER in chat?.houseWallsData.orEmpty()
+    val allEditableWalls = remember(customWalls, useDynamicBaseWalls, chat?.houseOffsetX, chat?.houseOffsetZ) {
+        if (useDynamicBaseWalls) customWalls
+        else Farm3DWorld.shiftedDefaultHouseWalls(
+            (chat?.houseOffsetX ?: 0.0).toFloat(),
+            (chat?.houseOffsetZ ?: 0.0).toFloat()
+        ) + customWalls
+    }
+
+    fun clearStructureSelections() {
+        selectedBuildingKind = null
+        selectedWallId = null
+        selectedRoofSpec = null
+        selectedFloorCell = null
+        selectedOpeningWallId = null
+    }
+
+    fun selectBuildingByKey(buildingKey: String) {
+        clearStructureSelections()
+        selectedDecorId = null
+        activeBubble = null
+        when {
+            buildingKey == "house" -> {
+                selectedBuildingKind = "house"
+                viewModel.showHint("Ana ev seçildi · Taşımak için yeni yere dokun veya yön oklarını kullan.")
+            }
+            buildingKey == "barn" -> {
+                selectedBuildingKind = "barn"
+                viewModel.showHint("Ahır seçildi · Taşımak için yeni yere dokun veya yön oklarını kullan.")
+            }
+            buildingKey.startsWith("wall:") -> {
+                val wid = buildingKey.removePrefix("wall:")
+                selectedBuildingKind = "cluster:$wid"
+                viewModel.showHint("Birleşik yapı seçildi · Taşımak için yeni yere dokun veya yön oklarını kullan.")
+            }
+        }
+    }
+
+    fun moveSelectedBuilding(dx: Float, dz: Float) {
+        val activeChat = chat ?: return
+        val kind = selectedBuildingKind ?: return
+        when {
+            kind == "house" -> viewModel.moveHouseBy(activeChat, dx, dz, mergedDecorItems, plots, currentUserName)
+            kind == "barn" -> viewModel.moveBarnBy(activeChat, dx, dz, mergedDecorItems, plots, currentUserName)
+            kind.startsWith("cluster:") -> {
+                val seedId = kind.removePrefix("cluster:")
+                val clusterIds = Farm3DWorld.findConnectedWallClusterIds(allEditableWalls, seedId)
+                viewModel.moveCustomBuildingBy(activeChat, clusterIds, dx, dz, mergedDecorItems, plots, currentUserName)
+            }
+        }
+    }
+
+    fun handleSingleTap(hit: Farm3DHitResult) {
+        val activeChat = chat ?: return
+        if (isBuildMode && (hit is Farm3DHitResult.GroundHit || hit is Farm3DHitResult.PlotHit)) {
+            val tx = when (hit) {
+                is Farm3DHitResult.GroundHit -> hit.worldX
+                is Farm3DHitResult.PlotHit -> Farm3DWorld.plotWorldCenter(hit.slotIndex).x
+                else -> 0f
+            }
+            val tz = when (hit) {
+                is Farm3DHitResult.GroundHit -> hit.worldZ
+                is Farm3DHitResult.PlotHit -> Farm3DWorld.plotWorldCenter(hit.slotIndex).z
+                else -> 0f
+            }
+            val kind = selectedBuildingKind
+            if (kind != null) {
+                val curCenter = when {
+                    kind == "house" -> {
+                        val hox = activeChat.houseOffsetX.toFloat(); val hoz = activeChat.houseOffsetZ.toFloat()
+                        ((Farm3DWorld.HOUSE_MIN_X + Farm3DWorld.HOUSE_MAX_X) * 0.5f + hox) to
+                            ((Farm3DWorld.HOUSE_MIN_Z + Farm3DWorld.HOUSE_MAX_Z) * 0.5f + hoz)
+                    }
+                    kind == "barn" -> {
+                        val box = activeChat.barnOffsetX.toFloat(); val boz = activeChat.barnOffsetZ.toFloat()
+                        ((Farm3DWorld.BARN_MIN_X + Farm3DWorld.BARN_MAX_X) * 0.5f + box) to
+                            ((Farm3DWorld.BARN_MIN_Z + Farm3DWorld.BARN_MAX_Z) * 0.5f + boz)
+                    }
+                    kind.startsWith("cluster:") -> {
+                        val seedId = kind.removePrefix("cluster:")
+                        val clusterIds = Farm3DWorld.findConnectedWallClusterIds(allEditableWalls, seedId)
+                        val b = Farm3DWorld.connectedComponentBounds(allEditableWalls, clusterIds)
+                        if (b != null) ((b.minX + b.maxX) * 0.5f) to ((b.minZ + b.maxZ) * 0.5f) else tx to tz
+                    }
+                    else -> tx to tz
+                }
+                val dx = kotlin.math.round((tx - curCenter.first) * 2f) * 0.5f
+                val dz = kotlin.math.round((tz - curCenter.second) * 2f) * 0.5f
+                if (kotlin.math.abs(dx) >= 0.4f || kotlin.math.abs(dz) >= 0.4f) {
+                    moveSelectedBuilding(dx, dz)
+                }
+                return
+            }
+            val selWall = selectedWallId?.let { wid -> allEditableWalls.firstOrNull { it.id == wid } }
+            if (selWall != null) {
+                val mx = (selWall.x0 + selWall.x1) * 0.5f
+                val mz = (selWall.z0 + selWall.z1) * 0.5f
+                val dx = kotlin.math.round((tx - mx) * 2f) * 0.5f
+                val dz = kotlin.math.round((tz - mz) * 2f) * 0.5f
+                viewModel.moveCustomWallBy(activeChat, selWall.id, dx, dz, mergedDecorItems, plots)
+                return
+            }
+            val selRoof = selectedRoofSpec
+            if (selRoof != null) {
+                val rcx = (selRoof.minX + selRoof.maxX) * 0.5f
+                val rcz = (selRoof.minZ + selRoof.maxZ) * 0.5f
+                val dx = kotlin.math.round((tx - rcx) * 2f) * 0.5f
+                val dz = kotlin.math.round((tz - rcz) * 2f) * 0.5f
+                viewModel.moveCustomRoofBy(activeChat, selRoof.id, dx, dz)
+                selectedRoofSpec = selRoof.copy(
+                    minX = selRoof.minX + dx, maxX = selRoof.maxX + dx,
+                    minZ = selRoof.minZ + dz, maxZ = selRoof.maxZ + dz
+                )
+                return
+            }
+            val selFloor = selectedFloorCell
+            if (selFloor != null) {
+                val toGx = kotlin.math.floor(tx).toInt()
+                val toGz = kotlin.math.floor(tz).toInt()
+                viewModel.moveFloorTileTo(activeChat, selFloor.first, selFloor.second, toGx, toGz)
+                selectedFloorCell = toGx to toGz
+                return
+            }
+        }
+
+        if (isMoveMode && selectedDecor != null) {
+            val moveTarget = when (hit) {
+                is Farm3DHitResult.GroundHit -> Triple(hit.worldX, hit.worldZ, hit.zone)
+                is Farm3DHitResult.PlotHit -> {
+                    val existing = plots.firstOrNull { it.slotIndex.toInt() == hit.slotIndex }
+                    val isUndug = existing == null || existing.soilState == "grass"
+                    if (!isUndug && selectedDecor.accessoryId != "sprinkler") {
+                        viewModel.showHint("Ekili tarla üzerine taşınamaz; boş çimen seç.")
+                        return
+                    }
+                    val c = Farm3DWorld.plotWorldCenter(hit.slotIndex)
+                    Triple(c.x, c.z, "garden")
+                }
+                else -> null
+            }
+            if (moveTarget != null) {
+                val prop = FarmLifeCatalog.propById(selectedDecor.accessoryId)
+                if (!Farm3DWorld.isZoneAllowedForProp(selectedDecor.accessoryId, moveTarget.third)) {
+                    viewModel.showHint(Farm3DWorld.zoneRejectionMessage(prop.name, selectedDecor.accessoryId, moveTarget.third))
+                    return
+                }
+                val moved = selectedDecor.copy(
+                    posX = Farm3DWorld.worldToNormX(moveTarget.first),
+                    posY = Farm3DWorld.worldToNormY(moveTarget.second),
+                    zone = moveTarget.third
+                )
+                commitDecorTransform(moved, showMovedHint = true)
+                isMoveMode = false
+                return
+            }
+        }
+
+        when (hit) {
+            is Farm3DHitResult.PlotHit -> {
+                activeBubble = null
+                leaveActiveFurnitureIfNeeded { handlePlotTap(hit.slotIndex) }
+            }
+            is Farm3DHitResult.DecorHit -> {
+                if (isEditMode || selectedTool == FarmTool.DECOR) {
+                    activeBubble = null
+                    clearStructureSelections()
+                    selectedDecorId = hit.decor.id
+                    isMoveMode = false
+                } else {
+                    val primaryDirectProps = setOf("double_bed", "cozy_sofa", "fireplace", "bathtub", "tv_stand")
+                    val isPrimaryActive = when (hit.decor.accessoryId) {
+                        "double_bed" -> selfAction == "sleep"
+                        "cozy_sofa" -> selfAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")
+                        "fireplace" -> selfAction == "warm_fire"
+                        "bathtub" -> selfAction == "bath"
+                        "tv_stand" -> selfAction == "watch_tv"
+                        else -> false
+                    }
+                    val bubbleProps = setOf(
+                        "wishing_well", "cozy_sofa", "wardrobe", "fireplace",
+                        "kitchen_water_barrel", "garden_water_barrel", "woodshed", "kitchen_counter",
+                        "coffee_table", "corner_feed_bowl", "corner_water_bowl",
+                        "water_trough", "double_bed", "bathtub", "tv_stand", "hay_bale",
+                        "wheelbarrow"
+                    )
+                    if (hit.decor.accessoryId in primaryDirectProps && !isPrimaryActive) {
+                        activeBubble = null
+                        if (activeFurnitureDecor != null && activeFurnitureDecor?.id != hit.decor.id) {
+                            leaveActiveFurnitureIfNeeded { handleFurnitureInteraction(hit.decor) }
+                        } else {
+                            handleFurnitureInteraction(hit.decor)
+                        }
+                    } else if (hit.decor.accessoryId in bubbleProps) {
+                        val wx = Farm3DWorld.normToWorldX(hit.decor.posX)
+                        val wz = Farm3DWorld.normToWorldZ(hit.decor.posY)
+                        activeBubble = AnchoredBubbleTarget.Decor(hit.decor, wx, Farm3DWorld.floorYAt(wx, wz) + 1.55f, wz)
+                    } else {
+                        activeBubble = null
+                        if (activeFurnitureDecor != null && activeFurnitureDecor?.id != hit.decor.id) {
+                            leaveActiveFurnitureIfNeeded { handleFurnitureInteraction(hit.decor) }
+                        } else {
+                            handleFurnitureInteraction(hit.decor)
+                        }
+                    }
+                }
+            }
+            is Farm3DHitResult.PetHit -> {
+                activeBubble = AnchoredBubbleTarget.Pet(
+                    pet = hit.pet,
+                    worldX = hit.worldX,
+                    worldY = Farm3DWorld.floorYAt(hit.worldX, hit.worldZ) + if (hit.pet.species == "horse") 1.85f else 1.05f,
+                    worldZ = hit.worldZ
+                )
+            }
+            is Farm3DHitResult.PetMessHit -> {
+                activeBubble = null
+                leaveActiveFurnitureIfNeeded {
+                    val stand = Farm3DWorld.toolActionStandAnchor(hit.worldX, hit.worldZ, "clean_mess", selfTargetX, selfTargetZ)
+                    walkAndRunAtArrival(stand.wx, stand.wz, "clean_mess", false, hit.pet.zone, stand.yawDeg, hit.pet.id) {
+                        audioManager.play(FarmSfx.RAKE, view, FarmHaptic.CONFIRM)
+                        viewModel.cleanPetMess(activeChat, hit.pet, currentUserName)
+                    }
+                }
+            }
+            is Farm3DHitResult.ForestTreeHit -> {
+                val cutAt = activeChat.forestCutData[hit.tree.id] ?: 0L
+                val isStump = cutAt > nowMs
+                val minLeft = if (isStump) ((cutAt - nowMs) / 60_000L).toInt().coerceAtLeast(1) else 0
+                activeBubble = AnchoredBubbleTarget.ForestTree(hit.tree, isStump, minLeft, hit.tree.wx, 2.2f, hit.tree.wz)
+            }
+            is Farm3DHitResult.ForestLogPileHit -> {
+                val pPos = Farm3DWorld.forestLogPileWorldPos(hit.tree)
+                activeBubble = AnchoredBubbleTarget.ForestLogPile(hit.tree, hit.logCount, pPos.x, 0.72f, pPos.z)
+            }
+            is Farm3DHitResult.YardPileHit -> {
+                val isWinter = season == FarmSeason.WINTER || weather == FarmWeather.SNOW
+                val kind = if (isWinter) "snow" else "leaf"
+                activeBubble = AnchoredBubbleTarget.YardPile(hit.pile.copy(kind = kind), hit.pile.wx, 0.85f, hit.pile.wz)
+            }
+            is Farm3DHitResult.GroundHit -> {
+                // Tapping empty space always dismisses floating bubble!
+                activeBubble = null
+                selectedOpeningWallId = null
+                if (selectedTool == FarmTool.DECOR) {
+                    val prop = FarmLifeCatalog.propById(selectedPropId)
+                    if (!Farm3DWorld.isZoneAllowedForProp(prop.id, hit.zone)) {
+                        audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                        viewModel.showHint(Farm3DWorld.zoneRejectionMessage(prop.name, prop.id, hit.zone))
+                        return
+                    }
+                    audioManager.play(FarmSfx.PLANT, view, FarmHaptic.CONFIRM)
+                    if (prop.isTree) {
+                        sendAvatarAction(hit.worldX, hit.worldZ + 0.7f, "plant_tree", continuous = false, zone = hit.zone)
+                    }
+                    viewModel.placeDecor(
+                        chat = activeChat,
+                        accessoryId = selectedPropId,
+                        posX = Farm3DWorld.worldToNormX(hit.worldX),
+                        posY = Farm3DWorld.worldToNormY(hit.worldZ),
+                        actorName = currentUserName,
+                        zone = hit.zone
+                    )
+                } else {
+                    selectedDecorId = null
+                    clearStructureSelections()
+                    val targetAction = if (ridingHorsePetId != null && hit.zone != "house") "ride_horse" else "idle"
+                    leaveActiveFurnitureIfNeeded {
+                        sendAvatarAction(hit.worldX, hit.worldZ, targetAction, continuous = true, zone = hit.zone, pendingDecorId = null)
+                    }
+                }
+            }
+        }
+    }
+
+    fun handleLongPress(hit: Farm3DHitResult) {
+        if (hit is Farm3DHitResult.DecorHit) {
+            clearStructureSelections()
+            selectedDecorId = hit.decor.id
+            isMoveMode = false
+            showPaintBar = false
+            viewModel.showHint("${FarmLifeCatalog.propById(hit.decor.accessoryId).name} seçildi · Sürükle veya Taşı'ya dokun")
+        }
+    }
+
+    val selectedWallIdsForHighlight = remember(
+        selectedWallId, selectedOpeningWallId, selectedBuildingKind, allEditableWalls
+    ) {
+        when {
+            selectedWallId != null -> setOf(selectedWallId!!)
+            selectedOpeningWallId != null -> setOf(selectedOpeningWallId!!)
+            selectedBuildingKind == "house" -> allEditableWalls.filter { it.id.startsWith("hw_") }.map { it.id }.toSet()
+            selectedBuildingKind?.startsWith("cluster:") == true -> {
+                val seedId = selectedBuildingKind!!.removePrefix("cluster:")
+                Farm3DWorld.findConnectedWallClusterIds(allEditableWalls, seedId)
+            }
+            else -> emptySet()
+        }
+    }
+
+    val localFallTriggersSnapshot = localFallTriggers.toMap()
+    val sceneState = remember(
+        plots, mergedDecorItems, avatarsList, pets, currentUid, selectedAvatarId,
+        selfTargetX, selfTargetZ, selfFacingYawDeg, activePetId, ridingHorsePetId,
+        selfAction, selfActionTick, roofMode, effectiveSelfAvatar.outfitTop,
+        effectiveSelfAvatar.outfitBottom, effectiveSelfAvatar.outfitHat, effectiveSelfAvatar.outfitShoes,
+        chat?.roomWallColors, chat?.roomFloorStyles, chat?.waterTroughLevel,
+        chat?.woodshedLogCount, chat?.fireplaceWoodLevel, chat?.kitchenBarrelWater, chat?.gardenBarrelWater,
+        effectiveBucketCharges, sofaBlanketCovered, bedQuiltCovered, selfActionPhase01,
+        chat?.cornerFeedBowlLevel, chat?.cornerWaterBowlLevel, chat?.coffeeTableItems,
+        chat?.tvRemoteHolderUid, chat?.forestCutData, chat?.clearedPileIds, localFallTriggersSnapshot,
+        customWalls, useDynamicBaseWalls, houseRoofs, chat?.houseOffsetX, chat?.houseOffsetZ,
+        chat?.barnOffsetX, chat?.barnOffsetZ, selectedWallIdsForHighlight, selectedRoofSpec?.id, selectedBuildingKind,
+        isPushingWheelbarrow, carriedLogsCount, floorOverrides, wallDragPreview, showWardrobeSheet, wellAnimActive,
+        isShiveringNow, graphicsQuality, activeBubble, season, weather.id, windSpeedKmh,
+        atmosphere, selectedDecorId, targetDecorId, isMoveMode, draggingDecorId, nowMs
+    ) {
+        Farm3DSceneState(
+            plots = plots,
+            decorItems = mergedDecorItems,
+            avatars = avatarsList,
+            pets = pets,
+            selfUid = currentUid,
+            selfAvatarId = selectedAvatarId,
+            selfTargetX = selfTargetX,
+            selfTargetZ = selfTargetZ,
+            selfFacingYawDeg = selfFacingYawDeg,
+            activePetId = activePetId,
+            ridingHorsePetId = ridingHorsePetId,
+            selfAction = selfAction,
+            selfActionTick = selfActionTick,
+            selfOutfitTop = effectiveSelfAvatar.outfitTop,
+            selfOutfitBottom = effectiveSelfAvatar.outfitBottom,
+            selfOutfitHat = effectiveSelfAvatar.outfitHat,
+            selfOutfitShoes = effectiveSelfAvatar.outfitShoes,
+            roofMode = roofMode,
+            wallColors = chat?.roomWallColors.orEmpty(),
+            floorStyles = chat?.roomFloorStyles.orEmpty(),
+            season = season,
+            weatherId = weather.id,
+            windSpeedKmh = windSpeedKmh,
+            atmosphere = atmosphere,
+            selectedDecorId = selectedDecorId,
+            targetDecorId = targetDecorId,
+            isMoveMode = isMoveMode || draggingDecorId != null,
+            waterTroughLevel = (chat?.waterTroughLevel ?: 1.0).toFloat(),
+            woodshedLogCount = (chat?.woodshedLogCount ?: 6L).toInt(),
+            fireplaceWoodLevel = (chat?.fireplaceWoodLevel ?: 2L).toInt(),
+            kitchenBarrelWater = (chat?.kitchenBarrelWater ?: 0L).toInt(),
+            gardenBarrelWater = (chat?.gardenBarrelWater ?: 10L).toInt(),
+            hasWaterBucket = effectiveBucketCharges > 0L,
+            sofaBlanketCovered = sofaBlanketCovered,
+            bedQuiltCovered = bedQuiltCovered,
+            selfActionPhase01 = selfActionPhase01,
+            cornerFeedBowlLevel = (chat?.cornerFeedBowlLevel ?: 1.0).toFloat(),
+            cornerWaterBowlLevel = (chat?.cornerWaterBowlLevel ?: 1.0).toFloat(),
+            coffeeTableItems = chat?.coffeeTableItems.orEmpty(),
+            tvRemoteHolderUid = chat?.tvRemoteHolderUid.orEmpty(),
+            wardrobeOpen = showWardrobeSheet,
+            wellAnimActive = wellAnimActive,
+            isShivering = isShiveringNow,
+            customWalls = customWalls,
+            useDynamicBaseWalls = useDynamicBaseWalls,
+            houseRoofs = houseRoofs,
+            houseOffsetX = (chat?.houseOffsetX ?: 0.0).toFloat(),
+            houseOffsetZ = (chat?.houseOffsetZ ?: 0.0).toFloat(),
+            barnOffsetX = (chat?.barnOffsetX ?: 0.0).toFloat(),
+            barnOffsetZ = (chat?.barnOffsetZ ?: 0.0).toFloat(),
+            selectedWallIds = selectedWallIdsForHighlight,
+            selectedRoofId = selectedRoofSpec?.id,
+            selectedBuildingKind = selectedBuildingKind,
+            isPushingWheelbarrow = isPushingWheelbarrow,
+            carriedLogsCount = carriedLogsCount,
+            floorOverrides = floorOverrides,
+            forestCutData = chat?.forestCutData.orEmpty(),
+            localFallTriggers = localFallTriggersSnapshot,
+            clearedPileIds = chat?.clearedPileIds.orEmpty().toSet(),
+            wallDragPreview = wallDragPreview,
+            graphicsQuality = graphicsQuality,
+            anchorTarget = activeBubble?.let { AnchorWorldTarget(it.worldX, it.worldY, it.worldZ) },
+            showOpeningHighlights = buildToolMode == BuildToolMode.EDIT_OPENING,
+            nowMs = nowMs
+        )
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        // --- Top Bar ---
+        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (showBackButton) {
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("garden_back_button")) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Geri")
+                    }
+                }
+                Column(modifier = Modifier.weight(1f).padding(start = 6.dp)) {
+                    Text(
+                        text = chat?.title ?: "Ortak Yaşam Alanı 3D",
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Sv.$farmLevel · ${season.label} · ${weather.label}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+                Surface(
+                    color = (if (isDarkApp) SparkleGoldDark else SparkleGoldLight).copy(alpha = 0.2f),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.padding(end = 4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Rounded.AutoAwesome,
+                            contentDescription = "Parıltı",
+                            tint = if (isDarkApp) SparkleGoldDark else SparkleGoldLight,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = "${chat?.gardenSparkles ?: 40}",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                if (viewModel.isTesterMode) {
+                    FilterChip(
+                        selected = showTesterControls,
+                        onClick = { showTesterControls = !showTesterControls },
+                        label = { Text("TEST", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Rounded.Science,
+                                contentDescription = "Test kontrolleri",
+                                modifier = Modifier.size(15.dp)
+                            )
+                        },
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .testTag("tester_controls_toggle")
+                    )
+                    if (onExitTesterMode != null) {
+                        IconButton(
+                            onClick = onExitTesterMode,
+                            modifier = Modifier.testTag("tester_exit_to_login_btn")
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.Login,
+                                contentDescription = "Google ile giriş yap"
+                            )
+                        }
+                    }
+                } else if (onEnterTesterMode != null) {
+                    FilterChip(
+                        selected = false,
+                        onClick = onEnterTesterMode,
+                        label = { Text("Test Bahçesi", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Rounded.Science,
+                                contentDescription = "Test Bahçesi aç",
+                                modifier = Modifier.size(15.dp)
+                            )
+                        },
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .testTag("open_tester_garden_btn")
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        soundEnabled = audioManager.toggleSound()
+                        audioManager.performHaptic(view, FarmHaptic.TICK)
+                        if (soundEnabled) audioManager.play(FarmSfx.UI_TICK)
+                    },
+                    modifier = Modifier.testTag("garden_sound_toggle")
+                ) {
+                    Icon(
+                        imageVector = if (soundEnabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
+                        contentDescription = if (soundEnabled) "Sesi kapat" else "Sesi aç"
+                    )
+                }
+                IconButton(
+                    onClick = { showGraphicsDialog = true },
+                    modifier = Modifier.testTag("garden_graphics_btn")
+                ) {
+                    Icon(Icons.Rounded.Speed, contentDescription = "Grafik Kalitesi")
+                }
+                IconButton(onClick = { showAvatarSheet = true }, modifier = Modifier.testTag("avatar_picker_btn")) {
+                    Icon(Icons.Rounded.Person, contentDescription = "Avatar & Rutin")
+                }
+            }
+        }
+
+        // --- Room Focus + Roof Mode + Weather Strip ---
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 1.dp) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                item {
+                    val viewLabel = when (roofMode) {
+                        "closed" -> "Görünüm: Kapalı"
+                        "open" -> "Görünüm: Açık"
+                        else -> "Görünüm: Kesit"
+                    }
+                    FilterChip(
+                        selected = roofMode != "closed",
+                        onClick = { cycleRoofMode() },
+                        label = { Text(viewLabel, fontSize = 11.sp) },
+                        leadingIcon = { Icon(Icons.Rounded.Roofing, contentDescription = "Görünüm", modifier = Modifier.size(15.dp)) },
+                        modifier = Modifier.testTag("roof_mode_chip")
+                    )
+                }
+                items(FarmLifeCatalog.rooms, key = { it.id }) { room ->
+                    FilterChip(
+                        selected = activeRoomId == room.id,
+                        onClick = { focusRoom(room.id) },
+                        label = { Text(room.label, fontSize = 11.sp) },
+                        modifier = Modifier.testTag("room_focus_${room.id}")
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = false,
+                        onClick = { viewModel.showHint("2. Kat / Açık Teras · Çiftlik Sv. 5'te açılacak!") },
+                        label = { Text("2.Kat", fontSize = 11.sp) },
+                        leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(13.dp)) }
+                    )
+                }
+                item {
+                    val wIcon = when (weather) {
+                        FarmWeather.RAIN, FarmWeather.STORM -> Icons.Rounded.Thunderstorm
+                        FarmWeather.CLOUDY -> Icons.Rounded.Cloud
+                        FarmWeather.SNOW -> Icons.Rounded.Spa
+                        else -> Icons.Rounded.WbSunny
+                    }
+                    FilterChip(
+                        selected = false,
+                        onClick = { showWeatherSheet = true },
+                        label = { Text("${chat?.gardenCity ?: "Konum"} ${weatherTempC?.let { "${it.toInt()}°" } ?: ""}", fontSize = 11.sp) },
+                        leadingIcon = { Icon(wIcon, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                    )
+                }
+                item {
+                    val phaseIcon = when (atmosphere.phase) {
+                        DayPhase.NIGHT -> Icons.Rounded.DarkMode
+                        DayPhase.DUSK -> Icons.Rounded.WbTwilight
+                        else -> Icons.Rounded.WbSunny
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(phaseIcon, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text(atmosphere.label, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        // --- Collapsible Offline Test Bahçesi Quick Controls ---
+        AnimatedVisibility(visible = viewModel.isTesterMode && showTesterControls) {
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f),
+                tonalElevation = 2.dp
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        item {
+                            Text(
+                                text = "Mevsim",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(end = 2.dp)
+                            )
+                        }
+                        items(FarmSeason.entries, key = { "season_${it.id}" }) { s ->
+                            FilterChip(
+                                selected = season == s,
+                                onClick = { viewModel.setTesterSeason(s) },
+                                label = { Text(s.label, fontSize = 11.sp) },
+                                modifier = Modifier.testTag("tester_season_${s.id}")
+                            )
+                        }
+                        item {
+                            Text(
+                                text = "Hava",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(start = 6.dp, end = 2.dp)
+                            )
+                        }
+                        items(FarmWeather.entries, key = { "weather_${it.id}" }) { w ->
+                            FilterChip(
+                                selected = weather == w,
+                                onClick = { viewModel.setTesterWeather(w.id) },
+                                label = { Text(w.label, fontSize = 11.sp) },
+                                modifier = Modifier.testTag("tester_weather_${w.id}")
+                            )
+                        }
+                    }
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        item {
+                            Text(
+                                text = "Zaman",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(end = 2.dp)
+                            )
+                        }
+                        items(DayPhase.entries, key = { "phase_${it.name}" }) { phase ->
+                            FilterChip(
+                                selected = testerPhaseOverride == phase || (testerPhaseOverride == null && atmosphere.phase == phase),
+                                onClick = { viewModel.setTesterPhase(phase) },
+                                label = { Text(phase.label, fontSize = 11.sp) },
+                                modifier = Modifier.testTag("tester_phase_${phase.name.lowercase()}")
+                            )
+                        }
+                        if (onExitTesterMode != null) {
+                            item {
+                                TextButton(
+                                    onClick = onExitTesterMode,
+                                    modifier = Modifier.testTag("tester_strip_login_btn")
+                                ) {
+                                    Text("Giriş Yap", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // --- Full-Bleed Native OpenGL ES 3D Viewport ---
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            if (chat == null) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            } else {
+                Farm3DWorldView(
+                    sceneState = sceneState,
+                    cameraFocus = cameraFocus,
+                    cameraFocusTick = cameraFocusTick,
+                    onSingleTap = ::handleSingleTap,
+                    onLongPress = ::handleLongPress,
+                    onAvatarWalked = { wx, wz, _ ->
+                        pendingArrivalAction?.let { (tx, tz, callback) ->
+                            if (kotlin.math.hypot(wx - tx, wz - tz) < 0.42f) {
+                                pendingArrivalAction = null
+                                callback()
+                            }
+                        }
+                        val prevX = lastStepPos[0]
+                        val prevZ = lastStepPos[1]
+                        if (prevX.isNaN() || prevZ.isNaN()) {
+                            lastStepPos[0] = wx; lastStepPos[1] = wz; lastStepPos[2] = 0f
+                        } else {
+                            val d = kotlin.math.hypot(wx - prevX, wz - prevZ)
+                            lastStepPos[0] = wx
+                            lastStepPos[1] = wz
+                            if (d < 2.0f) {
+                                lastStepPos[2] += d
+                                if (lastStepPos[2] >= 1.15f) {
+                                    lastStepPos[2] = 0f
+                                    val inside = Farm3DWorld.isInsideHouse(wx, wz) || Farm3DWorld.zoneAt(wx, wz) == "barn"
+                                    audioManager.play(if (inside) FarmSfx.STEP_WOOD else FarmSfx.STEP_GRASS)
+                                }
+                            }
+                        }
+                    },
+                    isMoveMode = isMoveMode,
+                    isEditMode = isEditMode,
+                    isBuildMode = isBuildMode,
+                    selectedDecorId = selectedDecorId,
+                    selectedOpeningWallId = selectedOpeningWallId,
+                    buildToolMode = buildToolMode,
+                    onWallDragUpdate = { x0, z0, x1, z1, active ->
+                        if (!active) {
+                            wallDragPreview = null
+                            buildWarningText = null
+                        } else {
+                            val check = Farm3DWorld.validateWallPlacement(x0, z0, x1, z1, mergedDecorItems, plots)
+                            wallDragPreview = WallDragPreview(x0, z0, x1, z1, check.valid)
+                            buildWarningText = if (check.valid) null else check.reason
+                        }
+                    },
+                    onWallDragCommit = { x0, z0, x1, z1 ->
+                        val activeChat = chat ?: return@Farm3DWorldView
+                        wallDragPreview = null
+                        buildWarningText = null
+                        viewModel.commitCustomWall(activeChat, x0, z0, x1, z1, buildToolMode, mergedDecorItems, plots, currentUserName)
+                    },
+                    onFloorPaintTap = { cellX, cellZ ->
+                        val activeChat = chat ?: return@Farm3DWorldView
+                        viewModel.paintFloorTile(activeChat, cellX, cellZ, selectedFloorStyleId)
+                    },
+                    onRoofTap = { wx, wz ->
+                        val activeChat = chat ?: return@Farm3DWorldView
+                        viewModel.addCustomRoofAt(activeChat, wx, wz, actorName = currentUserName)
+                    },
+                    onDemolishWallTap = { wallId ->
+                        val activeChat = chat ?: return@Farm3DWorldView
+                        viewModel.demolishCustomWallById(activeChat, wallId)
+                    },
+                    onDemolishFloorOrRoofTap = { floorCell, roofId ->
+                        val activeChat = chat ?: return@Farm3DWorldView
+                        if (roofId != null) {
+                            viewModel.removeCustomRoofById(activeChat, roofId)
+                        } else if (floorCell != null) {
+                            viewModel.removeFloorTile(activeChat, floorCell.first + 0.5f, floorCell.second + 0.5f)
+                        }
+                    },
+                    onEditWallOpeningTap = { wallId ->
+                        val activeChat = chat ?: return@Farm3DWorldView
+                        viewModel.cycleWallOpeningById(activeChat, wallId)
+                    },
+                    onAddWallOpeningAtTap = { wallId, tNorm, kind ->
+                        val activeChat = chat ?: return@Farm3DWorldView
+                        viewModel.addOpeningToWall(activeChat, wallId, kind, tNorm)
+                    },
+                    onBuildingStructureTap = { bKey ->
+                        selectBuildingByKey(bKey)
+                    },
+                    onLongPressStructure = { bKey, wallHit, roof, floorCell ->
+                        if (isBuildMode) {
+                            if (buildToolMode == BuildToolMode.MOVE_BUILDING && bKey != null) {
+                                selectBuildingByKey(bKey)
+                            } else {
+                                clearStructureSelections()
+                                selectedDecorId = null
+                                activeBubble = null
+                                when {
+                                    roof != null -> {
+                                        selectedRoofSpec = roof
+                                        viewModel.showHint("Çatı seçildi · Yön oklarıyla veya haritaya dokunarak taşı ya da sil.")
+                                    }
+                                    wallHit != null -> {
+                                        selectedWallId = wallHit.wall.id
+                                        viewModel.showHint("Duvar seçildi · Taşı, kapı/pencere kaydır, sil veya 'Tüm Bina' seç.")
+                                    }
+                                    bKey != null -> selectBuildingByKey(bKey)
+                                    floorCell != null -> {
+                                        selectedFloorCell = floorCell
+                                        viewModel.showHint("Zemin karosu seçildi · Taşımak istediğin yere dokun veya sil.")
+                                    }
+                                }
+                            }
+                        } else if (isEditMode && wallHit != null && wallHit.wall.effectiveOpenings.isNotEmpty()) {
+                            clearStructureSelections()
+                            selectedDecorId = null
+                            activeBubble = null
+                            selectedOpeningWallId = wallHit.wall.id
+                            val lastOp = wallHit.wall.effectiveOpenings.last()
+                            val lbl = if (lastOp.kind == "door") "Kapı" else "Pencere"
+                            viewModel.showHint("$lbl seçildi · Kaydır butonlarıyla duvar üstünde kaydır veya başka duvara dokun!")
+                        }
+                    },
+                    onTransferOpeningToWallTap = { sourceWallId, targetWallId, targetOffset ->
+                        val activeChat = chat ?: return@Farm3DWorldView
+                        viewModel.transferWallOpeningToWall(activeChat, sourceWallId, targetWallId, targetOffset)
+                        selectedOpeningWallId = targetWallId
+                    },
+                    onAnchorProjected = { xn, yn, vis ->
+                        anchorXNorm = xn
+                        anchorYNorm = yn
+                        anchorVisible = vis
+                    },
+                    onDragDecorStart = { decor ->
+                        selectedDecorId = decor.id
+                        draggingDecorId = decor.id
+                        dragOriginalDecor[decor.id] = decor
+                        showPaintBar = false
+                    },
+                    onDragDecorMove = { wx, wz, zone ->
+                        val activeId = draggingDecorId ?: selectedDecorId ?: return@Farm3DWorldView
+                        val base = localDecorEdits[activeId]
+                            ?: mergedDecorItems.firstOrNull { it.id == activeId }
+                            ?: return@Farm3DWorldView
+                        localDecorEdits[activeId] = base.copy(
+                            posX = Farm3DWorld.worldToNormX(wx),
+                            posY = Farm3DWorld.worldToNormY(wz),
+                            zone = zone
+                        )
+                    },
+                    onDragDecorEnd = {
+                        val activeId = draggingDecorId ?: selectedDecorId
+                        draggingDecorId = null
+                        if (activeId != null) {
+                            val edited = localDecorEdits[activeId]
+                            val orig = dragOriginalDecor.remove(activeId)
+                            if (edited != null) {
+                                val wx = Farm3DWorld.normToWorldX(edited.posX)
+                                val wz = Farm3DWorld.normToWorldZ(edited.posY)
+                                val targetZone = Farm3DWorld.zoneAt(wx, wz)
+                                val prop = FarmLifeCatalog.propById(edited.accessoryId)
+                                val hitSlot = Farm3DWorld.plotIndexAt(wx, wz)
+                                val hitPlot = hitSlot?.let { s -> plots.firstOrNull { it.slotIndex.toInt() == s } }
+                                val onPlantedPlot = hitPlot != null && hitPlot.soilState != "grass" && edited.accessoryId != "sprinkler"
+                                when {
+                                    !Farm3DWorld.isZoneAllowedForProp(edited.accessoryId, targetZone) -> {
+                                        if (orig != null) localDecorEdits[activeId] = orig else localDecorEdits.remove(activeId)
+                                        audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                                        viewModel.showHint(Farm3DWorld.zoneRejectionMessage(prop.name, edited.accessoryId, targetZone))
+                                    }
+                                    onPlantedPlot -> {
+                                        if (orig != null) localDecorEdits[activeId] = orig else localDecorEdits.remove(activeId)
+                                        audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                                        viewModel.showHint("${prop.name} ekili tarla üzerine taşınamaz.")
+                                    }
+                                    else -> {
+                                        commitDecorTransform(edited.copy(zone = targetZone), showMovedHint = true)
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                // Compact floating bubble anchored directly over tapped 3D pet/object
+                FloatingAnchoredBubbleOverlay(
+                    target = activeBubble,
+                    anchorXNorm = anchorXNorm,
+                    anchorYNorm = anchorYNorm,
+                    anchorVisible = anchorVisible,
+                    nowMs = nowMs,
+                    cornerFeedLevel = chat.cornerFeedBowlLevel,
+                    cornerWaterLevel = chat.cornerWaterBowlLevel,
+                    gardenWaterCharges = effectiveSelfAvatar.gardenWaterCharges,
+                    kitchenWaterCharges = effectiveSelfAvatar.kitchenWaterCharges,
+                    kitchenBarrelWater = chat.kitchenBarrelWater,
+                    gardenBarrelWater = chat.gardenBarrelWater,
+                    waterBucketCharges = effectiveBucketCharges,
+                    selfAction = selfAction,
+                    sofaBlanketCovered = sofaBlanketCovered,
+                    bedQuiltCovered = bedQuiltCovered,
+                    woodshedLogs = chat.woodshedLogCount,
+                    fireplaceWood = chat.fireplaceWoodLevel,
+                    coffeeTablePopcorn = coffeeTablePopcornCount,
+                    coffeeTableTea = coffeeTableTeaCount,
+                    carriedLogsCount = carriedLogsCount,
+                    isPushingWheelbarrow = isPushingWheelbarrow,
+                    onAction = ::handleBubbleAction,
+                    onDismiss = { activeBubble = null }
+                )
+            }
+
+            // Bottom-right upward-expanding collapsible toolbar; X/Tune toggle stays pinned at bottom
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 10.dp, bottom = 12.dp)
+            ) {
+                AnimatedVisibility(
+                    visible = isToolbarOpen,
+                    enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
+                    exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut()
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                        shape = RoundedCornerShape(24.dp),
+                        tonalElevation = 4.dp,
+                        shadowElevation = 6.dp
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .heightIn(max = 380.dp)
+                                .verticalScroll(rememberScrollState())
+                                .padding(vertical = 4.dp, horizontal = 2.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            DockToolBtn(Icons.Rounded.PanTool, "Gezin", selectedTool == FarmTool.HAND && !showPaintBar && !isBuildMode && !isEditMode) {
+                                audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                isBuildMode = false; isEditMode = false; showBuildAddBar = false; showEditAddCatalog = false
+                                buildToolMode = BuildToolMode.NONE; selectedTool = FarmTool.HAND
+                                showPaintBar = false; selectedDecorId = null; clearStructureSelections()
+                            }
+                            DockToolBtn(Icons.Rounded.Architecture, "İnşa", isBuildMode) {
+                                audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                isBuildMode = !isBuildMode
+                                isEditMode = false; showEditAddCatalog = false; selectedDecorId = null
+                                isMoveMode = false; showPaintBar = false; activeBubble = null; selectedTool = FarmTool.HAND
+                                clearStructureSelections()
+                                if (isBuildMode) {
+                                    showBuildAddBar = true
+                                    if (buildToolMode == BuildToolMode.NONE) buildToolMode = BuildToolMode.WALL
+                                    viewModel.showHint("İnşa modu: Ekle, Bina Taşı veya duvar/çatıya uzun bas!")
+                                } else {
+                                    showBuildAddBar = false
+                                    buildToolMode = BuildToolMode.NONE
+                                    wallDragPreview = null
+                                }
+                            }
+                            if (isBuildMode) {
+                                DockToolBtn(Icons.Rounded.Add, "Yapı Ekle", showBuildAddBar) {
+                                    audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                    showBuildAddBar = !showBuildAddBar
+                                    if (showBuildAddBar && buildToolMode == BuildToolMode.NONE) buildToolMode = BuildToolMode.WALL
+                                    clearStructureSelections()
+                                }
+                                DockToolBtn(Icons.Rounded.OpenWith, "Bina Taşı", buildToolMode == BuildToolMode.MOVE_BUILDING) {
+                                    audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                    buildToolMode = if (buildToolMode == BuildToolMode.MOVE_BUILDING) BuildToolMode.NONE else BuildToolMode.MOVE_BUILDING
+                                    showBuildAddBar = true
+                                    clearStructureSelections()
+                                    if (buildToolMode == BuildToolMode.MOVE_BUILDING) {
+                                        viewModel.showHint("Ev, Ahır veya birleşik yapıya dokun ya da uzun bas.")
+                                    }
+                                }
+                                DockToolBtn(Icons.Rounded.DeleteOutline, "Kaldır", buildToolMode == BuildToolMode.DEMOLISH) {
+                                    audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                    buildToolMode = if (buildToolMode == BuildToolMode.DEMOLISH) BuildToolMode.NONE else BuildToolMode.DEMOLISH
+                                    showBuildAddBar = true
+                                    clearStructureSelections()
+                                }
+                            }
+                            DockToolBtn(Icons.Rounded.Edit, "Düzenle", isEditMode) {
+                                audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                isEditMode = !isEditMode
+                                isBuildMode = false; showBuildAddBar = false; buildToolMode = BuildToolMode.NONE
+                                clearStructureSelections(); showPaintBar = false; activeBubble = null
+                                if (isEditMode) {
+                                    viewModel.showHint("Düzenleme modu: Eşya, kapı/pencereye uzun bas veya Ekle'ye dokun.")
+                                } else {
+                                    showEditAddCatalog = false; selectedDecorId = null; isMoveMode = false; selectedTool = FarmTool.HAND
+                                }
+                            }
+                            if (isEditMode) {
+                                DockToolBtn(Icons.Rounded.Add, "Eşya Ekle", showEditAddCatalog) {
+                                    audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                    showEditAddCatalog = !showEditAddCatalog
+                                    selectedTool = if (showEditAddCatalog) FarmTool.DECOR else FarmTool.HAND
+                                    selectedDecorId = null; clearStructureSelections()
+                                }
+                            }
+                            DockToolBtn(Icons.Rounded.Construction, "Kazma", selectedTool == FarmTool.PICKAXE) {
+                                audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                isBuildMode = false; isEditMode = false; showBuildAddBar = false; showEditAddCatalog = false
+                                buildToolMode = BuildToolMode.NONE; clearStructureSelections()
+                                selectedTool = if (selectedTool == FarmTool.PICKAXE) FarmTool.HAND else FarmTool.PICKAXE; showPaintBar = false
+                            }
+                            DockToolBtn(Icons.Rounded.Grass, "Tırmık", selectedTool == FarmTool.RAKE) {
+                                audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                isBuildMode = false; isEditMode = false; showBuildAddBar = false; showEditAddCatalog = false
+                                buildToolMode = BuildToolMode.NONE; clearStructureSelections()
+                                selectedTool = if (selectedTool == FarmTool.RAKE) FarmTool.HAND else FarmTool.RAKE; showPaintBar = false
+                            }
+                            DockToolBtn(Icons.Rounded.WaterDrop, "İbrik ${effectiveWateringCanCharges}/10", selectedTool == FarmTool.WATERING_CAN) {
+                                audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                isBuildMode = false; isEditMode = false; showBuildAddBar = false; showEditAddCatalog = false
+                                buildToolMode = BuildToolMode.NONE; clearStructureSelections()
+                                selectedTool = if (selectedTool == FarmTool.WATERING_CAN) FarmTool.HAND else FarmTool.WATERING_CAN; showPaintBar = false
+                            }
+                            DockToolBtn(Icons.Rounded.FormatPaint, "Boya", showPaintBar) {
+                                audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                isBuildMode = false; isEditMode = false; showBuildAddBar = false; showEditAddCatalog = false
+                                buildToolMode = BuildToolMode.NONE; clearStructureSelections()
+                                showPaintBar = !showPaintBar; selectedDecorId = null
+                                if (showPaintBar && activeRoomId == "garden") focusRoom("living")
+                            }
+                            DockToolBtn(Icons.Rounded.EmojiEmotions, "Tepki", false) {
+                                audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK); showSocialSheet = true
+                            }
+                            DockToolBtn(Icons.Rounded.Pets, "Hayvan", false) {
+                                audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK); showPetsSheet = true
+                            }
+                            DockToolBtn(Icons.Rounded.Restaurant, "Mutfak", false) {
+                                audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK); showKitchenSheet = true
+                            }
+                        }
+                    }
+                }
+                Surface(
+                    color = if (isToolbarOpen) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                    shape = CircleShape,
+                    tonalElevation = 6.dp,
+                    shadowElevation = 8.dp,
+                    modifier = Modifier
+                        .size(50.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                            isToolbarOpen = !isToolbarOpen
+                        }
+                        .testTag("right_toolbar_toggle")
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Icon(
+                            imageVector = if (isToolbarOpen) Icons.Rounded.Close else Icons.Rounded.Tune,
+                            contentDescription = if (isToolbarOpen) "Araç çubuğunu kapat" else "Araç çubuğunu aç",
+                            tint = if (isToolbarOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+
+            // Toast message overlay
+            androidx.compose.animation.AnimatedVisibility(
+                visible = gardenMessage != null,
+                enter = fadeIn() + slideInVertically { -it },
+                exit = fadeOut() + slideOutVertically { -it },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 10.dp, start = 16.dp, end = 64.dp)
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.92f),
+                    shape = RoundedCornerShape(16.dp),
+                    shadowElevation = 6.dp
+                ) {
+                    Text(
+                        text = gardenMessage.orEmpty(),
+                        color = MaterialTheme.colorScheme.inverseOnSurface,
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                    )
+                }
+            }
+
+            // Meal ready notification banner (stays visible until dismissed!)
+            androidx.compose.animation.AnimatedVisibility(
+                visible = readyMealNotification != null,
+                enter = fadeIn() + slideInVertically { -it },
+                exit = fadeOut() + slideOutVertically { -it },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 52.dp, start = 16.dp, end = 64.dp)
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    shape = RoundedCornerShape(16.dp),
+                    shadowElevation = 8.dp,
+                    modifier = Modifier.clickable { viewModel.dismissReadyMealNotification() }
+                ) {
+                    Text(
+                        text = "${readyMealNotification.orEmpty()} (Kapat)",
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                    )
+                }
+            }
+
+            // Bottom contextual panels (Dismount Horse / Structure Editor / Build Tools / 3D Transform Gizmo / Room Paint / Decor Catalog)
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+            ) {
+                if (activePrepLabel != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(18.dp),
+                        shadowElevation = 6.dp,
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(bottom = 8.dp)
+                            .testTag("kitchen_prep_pill")
+                    ) {
+                        Text(
+                            "Hazırlanıyor: $activePrepLabel",
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+                if (isPushingWheelbarrow) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        shape = RoundedCornerShape(18.dp),
+                        shadowElevation = 6.dp,
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(bottom = 8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 2.dp, bottom = 2.dp)
+                        ) {
+                            Text(
+                                "El Arabası: $carriedLogsCount/8 odun",
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            TextButton(
+                                onClick = { dropWheelbarrowInFront() },
+                                modifier = Modifier
+                                    .sizeIn(minHeight = 48.dp)
+                                    .testTag("drop_wheelbarrow_btn")
+                            ) {
+                                Text("Bırak", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+                if (ridingHorsePetId != null && chat != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primary,
+                        shape = RoundedCornerShape(18.dp),
+                        shadowElevation = 8.dp,
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(bottom = 10.dp)
+                            .sizeIn(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable {
+                                ridingHorsePetId = null
+                                viewModel.setRidingHorseState(chat, effectiveSelfAvatar, false, currentUserName)
+                                viewModel.showHint("Attan indin.")
+                            }
+                            .testTag("dismount_horse_btn")
+                    ) {
+                        Text(
+                            "Attan İn",
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
+                        )
+                    }
+                }
+                val hasStructureSelection = selectedBuildingKind != null || selectedWallId != null ||
+                    selectedRoofSpec != null || selectedFloorCell != null || selectedOpeningWallId != null
+                if (hasStructureSelection && chat != null) {
+                    when {
+                        selectedOpeningWallId != null -> {
+                            val wid = selectedOpeningWallId!!
+                            val wallSeg = allEditableWalls.firstOrNull { it.id == wid }
+                            val openingName = if (wallSeg?.hasDoor == true) "Kapı" else "Pencere"
+                            StructureEditTransformBar(
+                                title = "$openingName Konumu",
+                                subtitle = "Duvar üstünde kaydır veya başka bir duvarın üzerine dokunarak taşı.",
+                                canSlideOpening = true,
+                                canCycleOpening = true,
+                                canNudge = false,
+                                canDelete = false,
+                                onSlideDelta = { d -> viewModel.slideWallOpening(chat, wid, d) },
+                                onCycleOpening = { viewModel.cycleWallOpeningById(chat, wid) },
+                                onDone = { clearStructureSelections() }
+                            )
+                        }
+                        selectedBuildingKind != null -> {
+                            val bName = when (selectedBuildingKind) {
+                                "house" -> "Ana Ev (Bütün Bina)"
+                                "barn" -> "Ahır (Bütün Yapı)"
+                                else -> "Birleşik Yapı"
+                            }
+                            StructureEditTransformBar(
+                                title = bName,
+                                subtitle = "Yön oklarıyla kaydır veya taşımak istediğin yeni noktaya dokun.",
+                                canNudge = true,
+                                onNudge = { dx, dz -> moveSelectedBuilding(dx, dz) },
+                                onDone = { clearStructureSelections() }
+                            )
+                        }
+                        selectedRoofSpec != null -> {
+                            val rf = selectedRoofSpec!!
+                            StructureEditTransformBar(
+                                title = "Çatı Seçili",
+                                subtitle = "Yön oklarıyla/dokunarak taşı veya çöp kutusuyla kaldır.",
+                                canNudge = true,
+                                canDelete = true,
+                                onNudge = { dx, dz ->
+                                    viewModel.moveCustomRoofBy(chat, rf.id, dx, dz)
+                                    selectedRoofSpec = rf.copy(
+                                        minX = rf.minX + dx, maxX = rf.maxX + dx,
+                                        minZ = rf.minZ + dz, maxZ = rf.maxZ + dz
+                                    )
+                                },
+                                onDelete = {
+                                    viewModel.removeCustomRoofById(chat, rf.id)
+                                    clearStructureSelections()
+                                },
+                                onDone = { clearStructureSelections() }
+                            )
+                        }
+                        selectedWallId != null -> {
+                            val wid = selectedWallId!!
+                            val seg = allEditableWalls.firstOrNull { it.id == wid }
+                            StructureEditTransformBar(
+                                title = if (wid.startsWith("hw_")) "Ev Duvarı" else "Özel Duvar",
+                                subtitle = "Duvarı taşı, sil, açılır kapı/pencereyi düzenle veya 'Tüm Bina' seç.",
+                                canSlideOpening = seg?.opening != "none",
+                                canCycleOpening = true,
+                                canNudge = true,
+                                canDelete = true,
+                                canPromoteWholeBuilding = true,
+                                onSlideDelta = { d -> viewModel.slideWallOpening(chat, wid, d) },
+                                onCycleOpening = { viewModel.cycleWallOpeningById(chat, wid) },
+                                onNudge = { dx, dz -> viewModel.moveCustomWallBy(chat, wid, dx, dz, mergedDecorItems, plots) },
+                                onPromoteWholeBuilding = {
+                                    selectedBuildingKind = if (wid.startsWith("hw_")) "house" else "cluster:$wid"
+                                    selectedWallId = null
+                                },
+                                onDelete = {
+                                    viewModel.demolishCustomWallById(chat, wid)
+                                    clearStructureSelections()
+                                },
+                                onDone = { clearStructureSelections() }
+                            )
+                        }
+                        selectedFloorCell != null -> {
+                            val cell = selectedFloorCell!!
+                            StructureEditTransformBar(
+                                title = "Zemin Karosu (${cell.first}, ${cell.second})",
+                                subtitle = "Yön oklarıyla kaydır, hedef yere dokun veya kaldır.",
+                                canNudge = true,
+                                canDelete = true,
+                                onNudge = { dx, dz ->
+                                    val toGx = cell.first + dx.toInt()
+                                    val toGz = cell.second + dz.toInt()
+                                    viewModel.moveFloorTileTo(chat, cell.first, cell.second, toGx, toGz)
+                                    selectedFloorCell = toGx to toGz
+                                },
+                                onDelete = {
+                                    viewModel.removeFloorTile(chat, cell.first + 0.5f, cell.second + 0.5f)
+                                    clearStructureSelections()
+                                },
+                                onDone = { clearStructureSelections() }
+                            )
+                        }
+                    }
+                } else if (isBuildMode && (showBuildAddBar || buildToolMode != BuildToolMode.NONE) && chat != null) {
+                    BuildToolsOverlayBar(
+                        activeMode = buildToolMode,
+                        selectedFloorStyle = selectedFloorStyleId,
+                        warningText = buildWarningText,
+                        onSelectMode = { buildToolMode = it; buildWarningText = null },
+                        onSelectFloorStyle = { selectedFloorStyleId = it },
+                        onDemolishLast = { viewModel.demolishLastCustomWall(chat) },
+                        onClose = {
+                            showBuildAddBar = false
+                            buildToolMode = BuildToolMode.NONE
+                            wallDragPreview = null
+                            buildWarningText = null
+                        }
+                    )
+                } else if (selectedDecor != null && chat != null) {
+                    SimsDecorTransformBar(
+                        decor = selectedDecor,
+                        sparkles = chat.gardenSparkles,
+                        isMoveMode = isMoveMode,
+                        onSetRotationDeg = { deg ->
+                            commitDecorTransform(selectedDecor.copy(rotationDeg = deg))
+                        },
+                        onScaleDelta = { delta ->
+                            commitDecorTransform(selectedDecor.copy(scale = (selectedDecor.scale + delta).coerceIn(0.5, 2.0)))
+                        },
+                        onToggleMoveMode = {
+                            isMoveMode = !isMoveMode
+                            if (isMoveMode) {
+                                viewModel.showHint("Taşımak istediğin yere dokun (oda/bahçe)")
+                            }
+                        },
+                        onUpgrade = {
+                            if (selectedDecor.id.startsWith("std_")) {
+                                val nextLvl = (selectedDecor.level + 1L).coerceAtMost(3L)
+                                commitDecorTransform(selectedDecor.copy(level = nextLvl))
+                                viewModel.showHint("Sv.$nextLvl olarak kaydedildi!")
+                            } else {
+                                viewModel.upgradeDecor(chat, selectedDecor, currentUserName)
+                            }
+                        },
+                        onHarvestTree = {
+                            if (!selectedDecor.id.startsWith("std_")) {
+                                viewModel.harvestTree(chat, selectedDecor, currentUserName)
+                            } else {
+                                viewModel.showHint("Taze meyveler toplandı!")
+                            }
+                        },
+                        onDelete = { decorToDelete = selectedDecor },
+                        onDone = { selectedDecorId = null; isMoveMode = false }
+                    )
+                } else if (showPaintBar && chat != null) {
+                    val roomKey = if (activeRoomId in listOf("living", "bedroom", "kitchen", "bathroom")) activeRoomId else "living"
+                    val curWall = chat.roomWallColors[roomKey] ?: FarmLifeCatalog.defaultRoomWalls[roomKey] ?: "cream"
+                    val curFloor = chat.roomFloorStyles[roomKey] ?: FarmLifeCatalog.defaultRoomFloors[roomKey] ?: "oak"
+                    RoomStylePickerBar(
+                        activeRoomId = roomKey,
+                        currentWallId = curWall,
+                        currentFloorId = curFloor,
+                        onSelectRoom = { focusRoom(it) },
+                        onPickWallColor = { wId -> viewModel.updateRoomStyle(chat, roomKey, wallColorId = wId) },
+                        onPickFloorStyle = { fId -> viewModel.updateRoomStyle(chat, roomKey, floorStyleId = fId) },
+                        onClose = { showPaintBar = false }
+                    )
+                } else if ((isEditMode && showEditAddCatalog) || selectedTool == FarmTool.DECOR) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+                        tonalElevation = 5.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    "Eşya & Dekor Ekle",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                IconButton(
+                                    onClick = {
+                                        showEditAddCatalog = false
+                                        selectedTool = FarmTool.HAND
+                                    },
+                                    modifier = Modifier.testTag("edit_add_close_btn")
+                                ) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Kapat")
+                                }
+                            }
+                            IsometricDecorCatalogStrip(
+                                atlas = atlas,
+                                farmLevel = farmLevel,
+                                selectedPropId = selectedPropId,
+                                onSelect = { selectedPropId = it },
+                                unlockedOutfits = effectiveSelfAvatar.unlockedOutfits.toSet(),
+                                onOpenWardrobe = { showWardrobeSheet = true },
+                                onUnlockOutfitFromShop = { itemId ->
+                                    chat?.let { c -> viewModel.unlockWardrobeItem(c, effectiveSelfAvatar, itemId, currentUserName) }
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // --- Dialogs & Sheets ---
+    if (decorToDelete != null) {
+        AlertDialog(
+            onDismissRequest = { decorToDelete = null },
+            title = { Text("Eşyayı Kaldır") },
+            text = { Text("${FarmLifeCatalog.propById(decorToDelete!!.accessoryId).name} sahneden kaldırılsın mı?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val d = decorToDelete!!
+                    decorToDelete = null
+                    selectedDecorId = null
+                    if (!d.id.startsWith("std_")) {
+                        viewModel.removeDecor(d)
+                    } else {
+                        localDecorEdits.remove(d.id)
+                    }
+                }) { Text("Kaldır", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { decorToDelete = null }) { Text("Vazgeç") } }
+        )
+    }
+
+    if (seedPickerSlot != null && chat != null) {
+        val (slotIdx, existing) = seedPickerSlot!!
+        SeedPickerDialog(
+            atlas = atlas,
+            sparkles = chat.gardenSparkles,
+            onPick = { speciesId ->
+                seedPickerSlot = null
+                val c = Farm3DWorld.plotWorldCenter(slotIdx)
+                audioManager.play(FarmSfx.PLANT, view, FarmHaptic.CONFIRM)
+                sendAvatarAction(c.x, c.z + 0.65f, "plant", continuous = false, zone = "garden")
+                viewModel.plant(chat, slotIdx, speciesId, currentUserName, existing)
+            },
+            onDismiss = { seedPickerSlot = null }
+        )
+    }
+
+    if (inspectorSlot != null && chat != null) {
+        val (_, plot) = inspectorSlot!!
+        if (plot != null) {
+            PlotInspectorDialog(
+                plot = plot,
+                nowMs = nowMs,
+                onWater = {
+                    inspectorSlot = null
+                    val c = Farm3DWorld.plotWorldCenter(plot.slotIndex.toInt())
+                    sendAvatarAction(c.x, c.z + 0.65f, "water", continuous = false, zone = "garden")
+                    viewModel.water(chat, plot, currentUserName)
+                },
+                onHarvest = {
+                    inspectorSlot = null
+                    val c = Farm3DWorld.plotWorldCenter(plot.slotIndex.toInt())
+                    sendAvatarAction(c.x, c.z + 0.65f, "harvest", continuous = false, zone = "garden")
+                    viewModel.harvest(chat, plot, currentUserName)
+                },
+                onDismiss = { inspectorSlot = null }
+            )
+        }
+    }
+
+    if (showAvatarSheet && chat != null) {
+        AvatarRoutineDialog(
+            selectedAvatarId = selectedAvatarId,
+            selectedRoutine = selectedRoutine,
+            previewOffline = previewOffline,
+            onPickAvatar = { selectedAvatarId = it },
+            onPickRoutine = { selectedRoutine = it },
+            onTogglePreview = { previewOffline = !previewOffline },
+            onSave = {
+                showAvatarSheet = false
+                viewModel.selectAvatarAndRoutine(
+                    chat = chat,
+                    displayName = currentUserName,
+                    avatarId = selectedAvatarId,
+                    routine = selectedRoutine,
+                    previewOffline = previewOffline,
+                    currentPosX = Farm3DWorld.worldToNormX(selfTargetX),
+                    currentPosY = Farm3DWorld.worldToNormY(selfTargetZ)
+                )
+            },
+            onDismiss = { showAvatarSheet = false }
+        )
+    }
+
+    if (showSocialSheet && chat != null) {
+        SocialEmotesSheet(
+            onSelectActivity = { act ->
+                val linkedPropId = when (act) {
+                    SocialActivity.COZY_TV, SocialActivity.SIT_SOFA -> "cozy_sofa"
+                    SocialActivity.SLEEP -> "double_bed"
+                    SocialActivity.WARM_FIRE -> "fireplace"
+                    SocialActivity.COOK -> "kitchen_counter"
+                    SocialActivity.TEA -> "coffee_table"
+                    SocialActivity.WASH -> "bathroom_sink"
+                    SocialActivity.BATH -> "bathtub"
+                    SocialActivity.SIT_TOILET -> "toilet"
+                    else -> null
+                }
+                if (act.zone == "house" && roofMode == "closed") {
+                    roofMode = "cutaway"
+                    viewModel.setRoofMode("cutaway")
+                }
+                val matchingDecor = linkedPropId?.let { id -> mergedDecorItems.firstOrNull { it.accessoryId == id } }
+                if (matchingDecor != null) {
+                    handleFurnitureInteraction(matchingDecor)
+                } else {
+                    val wx = Farm3DWorld.normToWorldX(act.targetX)
+                    val wz = Farm3DWorld.normToWorldZ(act.targetY)
+                    sendAvatarAction(wx, wz, act.id, continuous = act.isContinuous, zone = act.zone)
+                    viewModel.performSocialActivity(chat, act, currentUserName)
+                }
+            },
+            onSelectEmote = { em ->
+                sendAvatarAction(selfTargetX, selfTargetZ, em.id, continuous = em.isContinuous, zone = selfZone, emote = em.id)
+                viewModel.sendEmote(
+                    chat = chat,
+                    actorName = currentUserName,
+                    emote = em,
+                    avatarId = selectedAvatarId,
+                    routine = selectedRoutine,
+                    posX = Farm3DWorld.worldToNormX(selfTargetX),
+                    posY = Farm3DWorld.worldToNormY(selfTargetZ),
+                    facingLeft = selfFacingLeft,
+                    zone = selfZone,
+                    activeAction = em.id
+                )
+            },
+            onDismiss = { showSocialSheet = false }
+        )
+    }
+
+    if (showPetsSheet && chat != null) {
+        PetsManagerSheet(
+            atlas = atlas,
+            pets = pets,
+            onAdoptPet = { sp, col, name -> viewModel.addPet(chat, sp, col, name) },
+            onPetAnimal = { pet ->
+                val px = Farm3DWorld.normToWorldX(pet.posX)
+                val pz = Farm3DWorld.normToWorldZ(pet.posY)
+                val faceYaw = 180f
+                sendAvatarAction(px, pz + 0.80f, "pet_animal", continuous = false, zone = pet.zone, facingYawDeg = faceYaw, targetPetId = pet.id)
+                viewModel.petAnimal(chat, pet, currentUserName)
+            },
+            onRemovePet = { pet -> viewModel.removePet(pet) },
+            onDismiss = { showPetsSheet = false }
+        )
+    }
+
+    if (showKitchenSheet && chat != null) {
+        KitchenQuestsSheet(
+            chat = chat,
+            onCook = { recipe ->
+                val curLevel = FarmLifeCatalog.levelFromXp(chat.gardenXp).first
+                if (curLevel < recipe.unlockLevel) {
+                    viewModel.showHint("Bu tarif için Çiftlik Sv. ${recipe.unlockLevel} gerekli.")
+                    return@KitchenQuestsSheet
+                }
+                if (chat.kitchenBarrelWater <= 0L) {
+                    viewModel.showHint("Mutfak su fıçısı boş! Kuyudan su kovası alıp fıçıyı doldur.")
+                    return@KitchenQuestsSheet
+                }
+                var sparkleFallbackCost = 0L
+                val missingItems = mutableListOf<String>()
+                for ((key, need) in recipe.ingredients) {
+                    val have = chat.gardenPantry[key] ?: 0L
+                    if (have < need) {
+                        val deficit = need - have
+                        if (recipe.id == "popcorn" || recipe.id == "lavender_tea") {
+                            sparkleFallbackCost += deficit * 10L
+                        } else {
+                            missingItems.add(FarmLifeCatalog.ingredientLabel(key))
+                        }
+                    }
+                }
+                if (missingItems.isNotEmpty()) {
+                    viewModel.showHint("Eksik malzeme: ${missingItems.joinToString(", ")}")
+                    return@KitchenQuestsSheet
+                }
+                if (sparkleFallbackCost > 0L && chat.gardenSparkles < sparkleFallbackCost) {
+                    viewModel.showHint("Tarladan malzeme yok; $sparkleFallbackCost Parıltı gerekli.")
+                    return@KitchenQuestsSheet
+                }
+
+                showKitchenSheet = false
+                focusRoom("kitchen")
+                val counter = mergedDecorItems.firstOrNull { it.accessoryId == "kitchen_counter" }
+                val targetWx: Float
+                val targetWz: Float
+                val targetYaw: Float
+                if (counter != null) {
+                    val anchor = Farm3DWorld.interactionAnchor(counter, -0.20f, 0.88f, yawOffsetDeg = 180f)
+                    targetWx = anchor.wx; targetWz = anchor.wz; targetYaw = anchor.yawDeg
+                } else {
+                    targetWx = 0.4f; targetWz = -4.4f; targetYaw = 180f
+                }
+                val prepStyle = FarmLifeCatalog.recipePrepStyle(recipe.id)
+                val initialPrepAction = if (prepStyle == "pot_only") "prep_pot" else "prep_chop"
+                walkAndRunAtArrival(targetWx, targetWz, initialPrepAction, true, "house", targetYaw) {
+                    prepJob?.cancel()
+                    activePrepLabel = recipe.name
+                    prepJob = scope.launch {
+                        when (prepStyle) {
+                            "pot_only" -> {
+                                sendAvatarAction(targetWx, targetWz, "prep_pot", true, "house", facingYawDeg = targetYaw, cancelTasks = false)
+                                delay(2500L)
+                            }
+                            "kettle_prep" -> {
+                                sendAvatarAction(targetWx, targetWz, "prep_chop", true, "house", facingYawDeg = targetYaw, cancelTasks = false)
+                                delay(1800L)
+                                sendAvatarAction(targetWx, targetWz, "prep_pot", true, "house", facingYawDeg = targetYaw, cancelTasks = false)
+                                delay(2200L)
+                            }
+                            else -> {
+                                sendAvatarAction(targetWx, targetWz, "prep_chop", true, "house", facingYawDeg = targetYaw, cancelTasks = false)
+                                delay(2600L)
+                                sendAvatarAction(targetWx, targetWz, "prep_pot", true, "house", facingYawDeg = targetYaw, cancelTasks = false)
+                                delay(2400L)
+                            }
+                        }
+                        activePrepLabel = null
+                        sendAvatarAction(targetWx, targetWz, "idle", true, "house", facingYawDeg = targetYaw, cancelTasks = false)
+                        val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: chat
+                        val liveAv = avatarsList.firstOrNull { it.userId == currentUid } ?: effectiveSelfAvatar
+                        viewModel.startCookingJob(liveChat, recipe, liveAv, currentUserName)
+                        prepJob = null
+                    }
+                }
+            },
+            onDismiss = { showKitchenSheet = false }
+        )
+    }
+
+    if (showWeatherSheet && chat != null) {
+        WeatherCitySheet(
+            currentCity = chat.gardenCity.ifBlank { "İstanbul" },
+            weatherLabel = weather.label,
+            tempC = weatherTempC,
+            onUseLocation = {
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                ) == PackageManager.PERMISSION_GRANTED
+                if (granted) {
+                    viewModel.refreshWeatherFromLocation(context, chat, plots)
+                } else {
+                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                }
+            },
+            onPickCity = { city -> viewModel.refreshWeatherForCity(chat, city, plots) },
+            onDismiss = { showWeatherSheet = false }
+        )
+    }
+
+    val activePetForCare = pets.firstOrNull { it.id == selectedPetIdForCare }
+    if (activePetForCare != null && chat != null) {
+        PetCareSheet(
+            pet = activePetForCare,
+            waterTroughLevel = chat.waterTroughLevel,
+            onPet = {
+                audioManager.play(FarmSfx.PET, view, FarmHaptic.TICK)
+                viewModel.petAnimal(chat, activePetForCare, currentUserName)
+            },
+            onFeed = {
+                audioManager.play(FarmSfx.INTERACT, view, FarmHaptic.CONFIRM)
+                viewModel.feedPet(chat, activePetForCare, currentUserName)
+            },
+            onWater = {
+                audioManager.play(FarmSfx.WATER, view, FarmHaptic.CONFIRM)
+                viewModel.waterPet(chat, activePetForCare, currentUserName)
+            },
+            onClean = {
+                audioManager.play(FarmSfx.RAKE, view, FarmHaptic.CONFIRM)
+                viewModel.cleanPetMess(chat, activePetForCare, currentUserName)
+            },
+            onDismiss = { selectedPetIdForCare = null }
+        )
+    }
+
+    if (showWardrobeSheet && chat != null) {
+        WardrobeHangerSheet(
+            sparkles = chat.gardenSparkles,
+            unlockedOutfits = effectiveSelfAvatar.unlockedOutfits.toSet(),
+            equippedTop = effectiveSelfAvatar.outfitTop,
+            equippedBottom = effectiveSelfAvatar.outfitBottom,
+            equippedHat = effectiveSelfAvatar.outfitHat,
+            equippedShoes = effectiveSelfAvatar.outfitShoes,
+            onEquipItem = { itemId ->
+                viewModel.equipWardrobeItem(chat, effectiveSelfAvatar, itemId, currentUserName)
+            },
+            onUnlockItem = { itemId ->
+                viewModel.unlockWardrobeItem(chat, effectiveSelfAvatar, itemId, currentUserName)
+            },
+            onDismiss = { showWardrobeSheet = false }
+        )
+    }
+
+    if (showGraphicsDialog) {
+        GraphicsQualityDialog(
+            current = graphicsQuality,
+            onSelect = { q ->
+                scope.launch { preferences.setGraphicsQuality(q) }
+                showGraphicsDialog = false
+            },
+            onDismiss = { showGraphicsDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun DockToolBtn(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .testTag("dock_tool_${label.lowercase()}")
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                icon,
+                contentDescription = label,
+                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(19.dp)
+            )
+            Text(
+                text = label,
+                fontSize = 9.sp,
+                maxLines = 1,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun SeedPickerDialog(
+    atlas: FarmSpriteAtlas?,
+    sparkles: Long,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Tohum Seç") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                GardenCatalog.plants.chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        pair.forEach { plant ->
+                            val affordable = sparkles >= plant.seedCost
+                            Surface(
+                                color = if (affordable) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.5f),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .sizeIn(minHeight = 52.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable(enabled = affordable) { onPick(plant.id) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(plant.emoji, fontSize = 18.sp)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Column {
+                                        Text(plant.name, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                        Text(if (plant.seedCost == 0) "Ücretsiz" else "${plant.seedCost} parıltı", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Kapat") } }
+    )
+}
+
+@Composable
+private fun PlotInspectorDialog(
+    plot: GardenPlot,
+    nowMs: Long,
+    onWater: () -> Unit,
+    onHarvest: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sp = GardenCatalog.plantById(plot.species)
+    val report = GardenClockEngine.evaluatePlotHealth(plot, nowMs)
+    val stageName = GardenCatalog.stageNames.getOrElse(plot.stage.toInt()) { "Filiz" }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${sp.emoji} ${sp.name}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Aşama: $stageName (${plot.stage}/3)")
+                Text("Durum: ${report.state.label} · Nem: %${plot.hydration}")
+                Text("Sulama sayısı: ${plot.waterCount} kez")
+                if (report.state != CropHealthState.WITHERED) {
+                    Text("Kurumaya kalan: ${report.hoursUntilNextStage.toInt()} sa", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+        confirmButton = {
+            if (plot.stage >= 3L && report.state != CropHealthState.WITHERED) {
+                TextButton(onClick = onHarvest) { Text("Hasat Et") }
+            } else if (report.state.canWater) {
+                TextButton(onClick = onWater) { Text("Sula") }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Kapat") } }
+    )
+}
+
+@Composable
+private fun AvatarRoutineDialog(
+    selectedAvatarId: String,
+    selectedRoutine: OfflineRoutine,
+    previewOffline: Boolean,
+    onPickAvatar: (String) -> Unit,
+    onPickRoutine: (OfflineRoutine) -> Unit,
+    onTogglePreview: () -> Unit,
+    onSave: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("3D Karakter & Çevrimdışı Rutin") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Görünüm Seç", style = MaterialTheme.typography.labelLarge)
+                GardenCatalog.avatars.chunked(3).forEach { triple ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        triple.forEach { av ->
+                            val chosen = av.id == selectedAvatarId
+                            Surface(
+                                color = if (chosen) av.accentColor.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceContainerLow,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .sizeIn(minHeight = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .border(if (chosen) 2.dp else 0.dp, if (chosen) av.accentColor else Color.Transparent, RoundedCornerShape(12.dp))
+                                    .clickable { onPickAvatar(av.id) }
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(6.dp)) {
+                                    Text(av.name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+                Text("Çevrimdışıyken Ne Yapsın?", style = MaterialTheme.typography.labelLarge)
+                OfflineRoutine.entries.chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        pair.forEach { rt ->
+                            FilterChip(
+                                selected = selectedRoutine == rt,
+                                onClick = { onPickRoutine(rt) },
+                                label = { Text(rt.label, fontSize = 11.sp, maxLines = 1) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+                FilterChip(
+                    selected = previewOffline,
+                    onClick = onTogglePreview,
+                    label = { Text("Çevrimdışı rutinini önizle", fontSize = 11.sp) }
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onSave) { Text("Kaydet") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Kapat") } }
+    )
+}

@@ -1,0 +1,1455 @@
+package com.example.ui.farm3d
+
+import com.example.data.model.CropHealthState
+import com.example.data.model.FarmLifeCatalog
+import com.example.data.model.FarmSeason
+import com.example.data.model.GARDEN_GRID_COLS
+import com.example.data.model.GARDEN_GRID_ROWS
+import com.example.data.model.GardenClockEngine
+import com.example.data.model.GardenPlot
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * Procedural low-poly 3D builders for the meadow terrain, paths, flowerbed borders,
+ * perimeter fences, detailed 4-room thick-walled farmhouse (cutaway lowers FRONT & MIDDLE
+ * horizontal walls so Bedroom & Bathroom are completely visible!), red timber barn,
+ * and enlarged 6x6 raised 3D farm field with animated crops.
+ */
+object Farm3DWorldModels {
+
+    private val STONE_BASE = Rgba.fromHex(0x8D867B)
+    private val STONE_TRIM = Rgba.fromHex(0xB8AFA0)
+    private val EXTERIOR_PLASTER = Rgba.fromHex(0xE8DCC7)
+    private val WOOD_DARK = Rgba.fromHex(0x5E402B)
+    private val WOOD_WARM = Rgba.fromHex(0x9A6A42)
+    private val WOOD_LIGHT = Rgba.fromHex(0xC89F70)
+    private val WOOD_FENCE = Rgba.fromHex(0x8F6746)
+    private val ROOF_TERRA = Rgba.fromHex(0xB8593E)
+    private val BARN_RED = Rgba.fromHex(0xA64234)
+    private val WINDOW_DAY = Rgba.fromHex(0xA9CFE0)
+    private val WINDOW_NIGHT = Rgba.fromHex(0xFFD27D)
+    private val PATH_STONE = Rgba.fromHex(0xC9BDAA)
+    private val CREAM = Rgba.fromHex(0xF5EFE3)
+    private val METAL = Rgba.fromHex(0x9FA9B0)
+    private val GOLD = Rgba.fromHex(0xDFB452)
+    private val CURTAIN_CREAM = Rgba.fromHex(0xEFE4D2)
+    private val CURTAIN_SAGE = Rgba.fromHex(0x8EA894)
+    private val RETRO_MINT = Rgba.fromHex(0xA9C8BA)
+
+    fun buildGroundAndPaths(
+        b: Farm3DMeshBuilder,
+        season: FarmSeason,
+        snowCover: Float,
+        isNight: Boolean = false
+    ) {
+        val mTop = Rgba.fromCompose(season.meadowTop)
+        val mMid = Rgba.fromCompose(season.meadowMid)
+        val mBot = Rgba.fromCompose(season.meadowBottom)
+
+        // Wide surrounding horizon ground covering expanded wild west forest (prevents empty edge voids)
+        b.setMaterial(Farm3DMaterial.GRASS)
+        b.addBox(-6f, -0.35f, 0f, 92f, 0.7f, 70f, mBot.shade(0.92f), snowMask = 1f, shadeSides = false)
+        // Main playable enlarged courtyard lawn (31m x 29m)
+        b.addBox(0f, -0.04f, 0.1f, 31f, 0.08f, 29f, mMid, snowMask = 1f, shadeSides = false)
+        // Subtle sunlit upper lawn strips
+        b.addBox(0f, -0.025f, -5.8f, 30f, 0.05f, 12.2f, mTop, snowMask = 1f, shadeSides = false)
+
+        // Rolling background hills framing the farm
+        b.addEllipsoid(-20f, -1.2f, -23f, 13f, 5.4f, 7.5f, mBot.shade(0.84f), stacks = 5, slices = 10, snowMask = 1f)
+        b.addEllipsoid(0f, -1.8f, -26f, 18f, 6.4f, 8.0f, mMid.shade(0.82f), stacks = 5, slices = 10, snowMask = 1f)
+        b.addEllipsoid(21f, -1.0f, -22f, 14f, 5.8f, 7.5f, mBot.shade(0.80f), stacks = 5, slices = 10, snowMask = 1f)
+
+        // Natural organic flagstone stepping path across the enlarged courtyard
+        b.setMaterial(Farm3DMaterial.FLAGSTONE)
+        val porchSteps = Farm3DWorld.PORCH_STEPS
+        for ((idx, pt) in porchSteps.withIndex()) {
+            val (px, pz) = pt
+            val rVar = 0.50f + (idx % 3) * 0.04f
+            b.addCylinder(px, 0.0f, pz, rVar + 0.04f, rVar, 0.055f, PATH_STONE.shade(0.95f + (idx % 2) * 0.07f), segments = 9, snowMask = 0.75f)
+        }
+
+        // Rustic wooden perimeter fence (north, west with forest gap, east, partial south with gate archway)
+        val postPositions = mutableListOf<Pair<Float, Float>>()
+        for (x in -14..14 step 2) {
+            postPositions.add(x.toFloat() to -13.0f)
+            if (x < -2 || x > 2) postPositions.add(x.toFloat() to 13.0f)
+        }
+        for (z in -11..12 step 2) {
+            if (z != -1 && z != 1) postPositions.add(-14.25f to z.toFloat())
+            postPositions.add(14.25f to z.toFloat())
+        }
+        for ((fx, fz) in postPositions) {
+            b.addBoxFromBase(fx, 0f, fz, 0.19f, 1.06f, 0.19f, WOOD_FENCE, snowMask = 0.9f)
+            b.addBoxFromBase(fx, 1.06f, fz, 0.24f, 0.06f, 0.24f, WOOD_DARK.shade(1.1f), snowMask = 1.0f)
+        }
+        // Horizontal fence rails (west edge split around Z=-1.2..1.2 opening into the big west forest!)
+        b.addBoxFromBase(0f, 0.36f, -13.0f, 28.5f, 0.10f, 0.09f, WOOD_FENCE.shade(1.08f), snowMask = 0.6f)
+        b.addBoxFromBase(0f, 0.76f, -13.0f, 28.5f, 0.10f, 0.09f, WOOD_FENCE.shade(1.08f), snowMask = 0.95f)
+        b.addBoxFromBase(-14.25f, 0.36f, -7.1f, 0.09f, 0.10f, 11.8f, WOOD_FENCE.shade(1.08f), snowMask = 0.6f)
+        b.addBoxFromBase(-14.25f, 0.76f, -7.1f, 0.09f, 0.10f, 11.8f, WOOD_FENCE.shade(1.08f), snowMask = 0.95f)
+        b.addBoxFromBase(-14.25f, 0.36f, 7.1f, 0.09f, 0.10f, 11.8f, WOOD_FENCE.shade(1.08f), snowMask = 0.6f)
+        b.addBoxFromBase(-14.25f, 0.76f, 7.1f, 0.09f, 0.10f, 11.8f, WOOD_FENCE.shade(1.08f), snowMask = 0.95f)
+        b.addBoxFromBase(14.25f, 0.36f, 0f, 0.09f, 0.10f, 26.0f, WOOD_FENCE.shade(1.08f), snowMask = 0.6f)
+        b.addBoxFromBase(14.25f, 0.76f, 0f, 0.09f, 0.10f, 26.0f, WOOD_FENCE.shade(1.08f), snowMask = 0.95f)
+        b.addBoxFromBase(-8.2f, 0.76f, 13.0f, 12.1f, 0.10f, 0.09f, WOOD_FENCE.shade(1.08f), snowMask = 0.95f)
+        b.addBoxFromBase(8.2f, 0.76f, 13.0f, 12.1f, 0.10f, 0.09f, WOOD_FENCE.shade(1.08f), snowMask = 0.95f)
+
+        // Welcoming timber courtyard entrance archway gate framing the south opening
+        buildEntranceGateArch(b, isNight, season)
+
+        // Little decorative snow drifts along yard edge when snowing
+        if (snowCover > 0.25f) {
+            val sH = 0.18f + snowCover * 0.26f
+            val sC = Rgba(0.93f, 0.96f, 1.0f)
+            b.addEllipsoid(-12.2f, sH * 0.3f, 9.2f, 1.7f, sH, 1.2f, sC, stacks = 3, slices = 7)
+            b.addEllipsoid(11.6f, sH * 0.3f, 10.0f, 1.9f, sH, 1.3f, sC, stacks = 3, slices = 7)
+        }
+    }
+
+    private fun buildEntranceGateArch(b: Farm3DMeshBuilder, isNight: Boolean, season: FarmSeason) {
+        val gz = 13.0f
+        b.setMaterial(Farm3DMaterial.STONE)
+        b.addRoundedBoxFromBase(-2.05f, 0f, gz, 0.56f, 0.42f, 0.56f, STONE_BASE, bevel = 0.04f, snowMask = 0.5f)
+        b.addRoundedBoxFromBase(2.05f, 0f, gz, 0.56f, 0.42f, 0.56f, STONE_BASE, bevel = 0.04f, snowMask = 0.5f)
+        b.setMaterial(Farm3DMaterial.WOOD)
+        b.addBoxFromBase(-2.05f, 0.42f, gz, 0.28f, 2.55f, 0.28f, WOOD_DARK, snowMask = 0.4f)
+        b.addBoxFromBase(2.05f, 0.42f, gz, 0.28f, 2.55f, 0.28f, WOOD_DARK, snowMask = 0.4f)
+        b.addBoxFromBase(0f, 2.66f, gz, 4.70f, 0.22f, 0.34f, WOOD_WARM, snowMask = 0.6f)
+        b.addGabledRoof(0f, 2.86f, gz, 5.10f, 0.92f, 0.62f, ROOF_TERRA.shade(0.96f), WOOD_DARK, snowMask = 1.0f)
+        b.addBoxFromBase(-0.78f, 2.40f, gz, 0.05f, 0.26f, 0.05f, METAL, snowMask = 0f, matId = Farm3DMaterial.METAL)
+        b.addBoxFromBase(0.78f, 2.40f, gz, 0.05f, 0.26f, 0.05f, METAL, snowMask = 0f, matId = Farm3DMaterial.METAL)
+        b.addRoundedBoxFromBase(0f, 2.12f, gz, 1.92f, 0.34f, 0.09f, CREAM, bevel = 0.02f, snowMask = 0f)
+        val lampC = if (isNight) Rgba.fromHex(0xFFE996) else Rgba.fromHex(0xF1E4B6)
+        listOf(-1.68f, 1.68f).forEach { lx ->
+            b.addBoxFromBase(lx, 2.38f, gz, 0.04f, 0.28f, 0.04f, METAL, snowMask = 0f, matId = Farm3DMaterial.METAL)
+            b.addBoxFromBase(lx, 2.10f, gz, 0.20f, 0.24f, 0.20f, lampC, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+            b.addCone(lx, 2.34f, gz, 0.18f, 0.12f, WOOD_DARK, 6, snowMask = 0.8f)
+        }
+        if (season != FarmSeason.WINTER) {
+            val leafC = if (season == FarmSeason.AUTUMN) Rgba.fromHex(0xBA723A) else Rgba.fromHex(0x4F8E44)
+            b.addStylizedCluster(-2.05f, 1.52f, gz + 0.14f, 0.24f, 0.22f, 0.20f, leafC, segments = 6, snowMask = 0.4f)
+            b.addStylizedCluster(2.05f, 1.72f, gz + 0.14f, 0.24f, 0.22f, 0.20f, leafC, segments = 6, snowMask = 0.4f)
+        }
+    }
+
+    fun buildGroundAndPathsWithPlots(
+        b: Farm3DMeshBuilder,
+        season: FarmSeason,
+        snowCover: Float,
+        plots: List<GardenPlot>,
+        isNight: Boolean = false,
+        lodReduced: Boolean = false,
+        hox: Float = Farm3DWorld.activeHouseOffsetX,
+        hoz: Float = Farm3DWorld.activeHouseOffsetZ,
+        box: Float = Farm3DWorld.activeBarnOffsetX,
+        boz: Float = Farm3DWorld.activeBarnOffsetZ
+    ) {
+        buildGroundAndPaths(b, season, snowCover, isNight)
+        val occupied = plots.filter { it.soilState != "grass" || it.species.isNotBlank() }
+            .map { it.slotIndex.toInt() }.toSet()
+        buildGroundMicroDetails(b, season, Farm3DWorld.PORCH_STEPS, occupied, lodReduced, hox, hoz, box, boz)
+    }
+
+    private fun hashDet(i: Int, salt: Int): Float {
+        var x = (i * 374761393 + salt * 668265263) xor (i shl 13)
+        x = (x xor (x shr 17)) * 1274126177
+        x = x xor (x shr 16)
+        return ((x and 0x7FFFFFFF).toFloat() / 2147483647f)
+    }
+
+    private fun isClearMeadowSpot(
+        wx: Float,
+        wz: Float,
+        porchSteps: List<Pair<Float, Float>>,
+        occupiedSlots: Set<Int> = emptySet(),
+        hox: Float = Farm3DWorld.activeHouseOffsetX,
+        hoz: Float = Farm3DWorld.activeHouseOffsetZ,
+        box: Float = Farm3DWorld.activeBarnOffsetX,
+        boz: Float = Farm3DWorld.activeBarnOffsetZ
+    ): Boolean {
+        if (wx in (Farm3DWorld.HOUSE_MIN_X + hox - 0.7f)..(Farm3DWorld.HOUSE_MAX_X + hox + 0.7f) &&
+            wz in (Farm3DWorld.HOUSE_MIN_Z + hoz - 0.6f)..(Farm3DWorld.HOUSE_MAX_Z + hoz + 1.9f)
+        ) return false
+        if (wx in (Farm3DWorld.BARN_MIN_X + box - 0.7f)..(Farm3DWorld.BARN_MAX_X + box + 0.7f) &&
+            wz in (Farm3DWorld.BARN_MIN_Z + boz - 0.6f)..(Farm3DWorld.BARN_MAX_Z + boz + 0.7f)
+        ) return false
+        val slot = Farm3DWorld.plotIndexAt(wx, wz, hox, hoz, box, boz)
+        if (slot != null && slot in occupiedSlots) return false
+        for ((px, pz) in porchSteps) {
+            val dx = wx - px; val dz = wz - pz
+            if (dx * dx + dz * dz < 0.85f * 0.85f) return false
+        }
+        return true
+    }
+
+    private fun buildGroundMicroDetails(
+        b: Farm3DMeshBuilder,
+        season: FarmSeason,
+        porchSteps: List<Pair<Float, Float>>,
+        occupiedSlots: Set<Int> = emptySet(),
+        lodReduced: Boolean = false,
+        hox: Float = Farm3DWorld.activeHouseOffsetX,
+        hoz: Float = Farm3DWorld.activeHouseOffsetZ,
+        box: Float = Farm3DWorld.activeBarnOffsetX,
+        boz: Float = Farm3DWorld.activeBarnOffsetZ
+    ) {
+        val grassBase = when (season) {
+            FarmSeason.AUTUMN -> Rgba.fromHex(0x6E783A)
+            FarmSeason.WINTER -> Rgba.fromHex(0x738A7C)
+            else -> Rgba.fromHex(0x3F7A33)
+        }
+        val grassTip = when (season) {
+            FarmSeason.AUTUMN -> Rgba.fromHex(0xB89844)
+            FarmSeason.WINTER -> Rgba.fromHex(0xCBDAD8)
+            else -> Rgba.fromHex(0x76B84D)
+        }
+
+        val tuftCount = if (lodReduced) 36 else 80
+        for (i in 0 until tuftCount) {
+            val rx = hashDet(i, 11)
+            val rz = hashDet(i, 29)
+            val wx = -13.4f + rx * 26.8f
+            val wz = -11.8f + rz * 23.6f
+            if (!isClearMeadowSpot(wx, wz, porchSteps, occupiedSlots, hox, hoz, box, boz)) continue
+            val h = 0.16f + hashDet(i, 47) * 0.16f
+            val w = 0.08f + hashDet(i, 59) * 0.05f
+            val yaw = hashDet(i, 71) * 360f
+            b.addGrassTuft(wx, -0.01f, wz, h, w, grassBase, grassTip, yawDeg = yaw, snowMask = 0.55f)
+        }
+
+        for (x in -13..13 step 4) {
+            b.addGrassTuft(x.toFloat(), -0.01f, -12.35f, 0.24f, 0.12f, grassBase, grassTip, yawDeg = x * 31f, snowMask = 0.6f)
+            if (x < -2 || x > 2) {
+                b.addGrassTuft(x.toFloat(), -0.01f, 12.35f, 0.24f, 0.12f, grassBase, grassTip, yawDeg = x * 53f, snowMask = 0.6f)
+            }
+        }
+
+        b.setMaterial(Farm3DMaterial.FLAGSTONE)
+        val rockTones = listOf(Rgba.fromHex(0x8D8880), Rgba.fromHex(0xA69E92), Rgba.fromHex(0x76726D), Rgba.fromHex(0xBBB2A4))
+        val pebbleCount = if (lodReduced) 10 else 26
+        for (i in 0 until pebbleCount) {
+            val wx = -13.2f + hashDet(i, 211) * 26.4f
+            val wz = -11.4f + hashDet(i, 223) * 22.8f
+            if (!isClearMeadowSpot(wx, wz, porchSteps, occupiedSlots, hox, hoz, box, boz)) continue
+            val r = 0.09f + hashDet(i, 233) * 0.11f
+            b.addStylizedCluster(wx, r * 0.30f, wz, r * 1.25f, r * 0.50f, r * 0.96f, rockTones[i % rockTones.size], segments = 6, snowMask = 0.55f, matId = Farm3DMaterial.FLAGSTONE)
+        }
+
+        if (season != FarmSeason.WINTER) {
+            b.setMaterial(Farm3DMaterial.FOLIAGE)
+            val palette = if (season == FarmSeason.AUTUMN) {
+                listOf(Rgba.fromHex(0xD9A84E), Rgba.fromHex(0xC97D42), Rgba.fromHex(0xE8CFA0))
+            } else {
+                listOf(Rgba.fromHex(0xFAF6EE), Rgba.fromHex(0xF6D356), Rgba.fromHex(0xF29DB0), Rgba.fromHex(0xA995DE))
+            }
+            val flowerCount = if (lodReduced) 10 else 26
+            for (i in 0 until flowerCount) {
+                val wx = -13.0f + hashDet(i, 401) * 26.0f
+                val wz = -11.0f + hashDet(i, 409) * 22.0f
+                if (!isClearMeadowSpot(wx, wz, porchSteps, occupiedSlots, hox, hoz, box, boz)) continue
+                val stemH = 0.15f + hashDet(i, 419) * 0.09f
+                val petalC = palette[i % palette.size]
+                b.addCylinder(wx, 0f, wz, 0.016f, 0.012f, stemH, grassBase.shade(1.08f), segments = 6)
+                b.addStylizedCluster(wx, stemH + 0.02f, wz, 0.075f, 0.036f, 0.075f, petalC, segments = 6, snowMask = 0f, matId = Farm3DMaterial.FOLIAGE)
+            }
+        }
+    }
+
+    private fun buildFlowerBed(
+        b: Farm3DMeshBuilder,
+        cx: Float,
+        cz: Float,
+        w: Float,
+        d: Float,
+        season: FarmSeason
+    ) {
+        // Timber border frame + textured soil
+        b.setMaterial(Farm3DMaterial.WOOD)
+        b.addBoxFromBase(cx, 0f, cz, w, 0.20f, d, WOOD_DARK.shade(1.1f), snowMask = 0.5f)
+        b.addBoxFromBase(cx, 0.16f, cz, w - 0.18f, 0.06f, d - 0.18f, Rgba.fromHex(0x63412B), snowMask = 0.3f, matId = Farm3DMaterial.SOIL)
+        if (season != FarmSeason.WINTER) {
+            b.setMaterial(Farm3DMaterial.FOLIAGE)
+            val leaf = Rgba.fromHex(0x4E8B46)
+            val blossomColors = listOf(Rgba.fromHex(0xE86F7A), Rgba.fromHex(0xF6D356), Rgba.fromHex(0xF8F2EA))
+            for (i in -2..2) {
+                val fx = cx + i * 0.36f
+                val fz = cz + (if (i % 2 == 0) 0.10f else -0.10f)
+                b.addEllipsoid(fx, 0.28f, fz, 0.14f, 0.10f, 0.14f, leaf, 5, 8)
+                b.addEllipsoid(fx, 0.39f, fz, 0.08f, 0.07f, 0.08f, blossomColors[(i + 2) % blossomColors.size], 4, 8)
+            }
+        }
+    }
+
+    /**
+     * Builds the 4-room thick-walled Sims-style farmhouse.
+     * - "closed": full pitched terracotta roof + stone chimney + porch overhang.
+     * - "cutaway": roof off, FRONT (south) wall open curb (0.16m), MIDDLE horizontal interior wall
+     *   lowered (0.52m) and vertical divider trimmed (0.85m) so ALL 4 ROOMS (Bedroom, Bathroom,
+     *   Living Room, Kitchen) are completely unobstructed while north back & outer side walls stay full!
+     * - "open": roof off & all walls low rim (0.42m) for top-down decorating.
+     */
+    fun buildFarmhouse(
+        b: Farm3DMeshBuilder,
+        roofMode: String,
+        wallColors: Map<String, String>,
+        floorStyles: Map<String, String>,
+        isNight: Boolean,
+        useDynamicBaseWalls: Boolean = false,
+        season: FarmSeason = FarmSeason.SPRING,
+        offsetX: Float = 0f,
+        offsetZ: Float = 0f,
+        isSelected: Boolean = false
+    ) {
+        val minX = Farm3DWorld.HOUSE_MIN_X
+        val midX = Farm3DWorld.HOUSE_MID_X
+        val maxX = Farm3DWorld.HOUSE_MAX_X
+        val minZ = Farm3DWorld.HOUSE_MIN_Z
+        val midZ = Farm3DWorld.HOUSE_MID_Z
+        val maxZ = Farm3DWorld.HOUSE_MAX_Z
+        val fy = Farm3DWorld.HOUSE_FLOOR_Y
+        val wt = Farm3DWorld.WALL_THICKNESS
+        val whFull = Farm3DWorld.WALL_HEIGHT
+
+        val fullWallH = if (roofMode == "open") 0.42f else whFull
+        val frontWallH = when (roofMode) {
+            "closed" -> whFull
+            "cutaway" -> 0.16f
+            else -> 0.32f
+        }
+        val midHorizontalH = when (roofMode) {
+            "open" -> 0.40f
+            "cutaway" -> 0.52f
+            else -> whFull
+        }
+        val midVerticalH = when (roofMode) {
+            "open" -> 0.40f
+            "cutaway" -> 0.85f
+            else -> whFull
+        }
+
+        val winColor = if (isNight) WINDOW_NIGHT else WINDOW_DAY
+
+        b.push()
+        b.translate(offsetX, 0f, offsetZ)
+
+        // Timber porch deck attached to house so moving the whole house moves porch, steps, mailbox & flowerbeds!
+        b.setMaterial(Farm3DMaterial.WOOD)
+        b.addBoxFromBase(midX, 0.0f, maxZ + 0.65f, 12.6f, 0.16f, 1.35f, WOOD_WARM, snowMask = 0.45f)
+        b.addBoxFromBase(midX, 0.0f, maxZ + 1.42f, 12.8f, 0.09f, 0.35f, WOOD_DARK.shade(1.1f), snowMask = 0.45f)
+        b.addBoxFromBase(midX, 0.0f, maxZ + 1.66f, 2.40f, 0.09f, 0.46f, STONE_TRIM, snowMask = 0.5f, matId = Farm3DMaterial.STONE)
+        for (px in -8..2) {
+            b.addBoxFromBase(px + 0.0f, 0.162f, maxZ + 0.65f, 0.04f, 0.01f, 1.28f, WOOD_DARK, snowMask = 0f)
+        }
+        val railPosts = listOf(-9.25f, -7.05f, -4.85f, -1.55f, 0.75f, 2.95f)
+        for (rx in railPosts) {
+            b.addBoxFromBase(rx, 0.16f, maxZ + 1.26f, 0.14f, 0.88f, 0.14f, CREAM, snowMask = 0.5f, matId = Farm3DMaterial.PAINTED_WOOD)
+            b.addBoxFromBase(rx, 1.04f, maxZ + 1.26f, 0.19f, 0.06f, 0.19f, WOOD_DARK, snowMask = 0.8f)
+        }
+        b.addBoxFromBase(-7.05f, 0.90f, maxZ + 1.26f, 4.55f, 0.08f, 0.10f, CREAM, snowMask = 0.7f, matId = Farm3DMaterial.PAINTED_WOOD)
+        b.addBoxFromBase(-7.05f, 0.42f, maxZ + 1.26f, 4.55f, 0.06f, 0.08f, CREAM.shade(0.95f), snowMask = 0.3f, matId = Farm3DMaterial.PAINTED_WOOD)
+        b.addBoxFromBase(0.70f, 0.90f, maxZ + 1.26f, 4.65f, 0.08f, 0.10f, CREAM, snowMask = 0.7f, matId = Farm3DMaterial.PAINTED_WOOD)
+        b.addBoxFromBase(0.70f, 0.42f, maxZ + 1.26f, 4.65f, 0.06f, 0.08f, CREAM.shade(0.95f), snowMask = 0.3f, matId = Farm3DMaterial.PAINTED_WOOD)
+        val porchLampGlow = if (isNight) Rgba.fromHex(0xFFE78E) else Rgba.fromHex(0xEFE2B4)
+        b.addBoxFromBase(-1.55f, 1.10f, maxZ + 1.26f, 0.18f, 0.22f, 0.18f, porchLampGlow, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+        b.addCone(-1.55f, 1.32f, maxZ + 1.26f, 0.17f, 0.14f, WOOD_DARK, 6, snowMask = 0.8f)
+        // Country mailbox
+        b.addBoxFromBase(-1.05f, 0.0f, maxZ + 1.82f, 0.10f, 0.88f, 0.10f, WOOD_DARK, snowMask = 0.4f)
+        b.addRoundedBoxFromBase(-1.05f, 0.86f, maxZ + 1.82f, 0.34f, 0.24f, 0.48f, Rgba.fromHex(0x4E7C6A), bevel = 0.04f, snowMask = 0.8f, matId = Farm3DMaterial.METAL)
+        b.addBoxFromBase(-0.85f, 0.94f, maxZ + 1.82f, 0.03f, 0.20f, 0.05f, Rgba.fromHex(0xD85040), snowMask = 0f, matId = Farm3DMaterial.METAL)
+        // Welcome doormat
+        b.addBoxFromBase(midX, 0.165f, maxZ + 0.48f, 1.25f, 0.025f, 0.62f, Rgba.fromHex(0xB8895A), snowMask = 0f)
+        b.addBoxFromBase(midX, 0.17f, maxZ + 0.48f, 1.05f, 0.025f, 0.44f, Rgba.fromHex(0x8E603A), snowMask = 0f)
+        // Front porch flowerbeds
+        buildFlowerBed(b, -8.3f, maxZ + 0.85f, 2.3f, 0.85f, season)
+        buildFlowerBed(b, 2.0f, maxZ + 0.85f, 2.3f, 0.85f, season)
+
+        // Stone foundation slab (zero snow mask inside!)
+        b.setMaterial(Farm3DMaterial.STONE)
+        val slabColor = if (isSelected) Rgba.fromHex(0xE9C46A) else STONE_BASE
+        b.addBoxFromBase((minX + maxX) * 0.5f, 0f, (minZ + maxZ) * 0.5f, (maxX - minX) + 0.38f, fy, (maxZ - minZ) + 0.38f, slabColor, snowMask = 0f)
+
+        // Room floor tiles (4 separate rooms!)
+        buildRoomFloor(b, minX, midX, midZ, maxZ, fy, floorStyles["living"] ?: FarmLifeCatalog.defaultRoomFloors["living"]!!)
+        buildRoomFloor(b, minX, midX, minZ, midZ, fy, floorStyles["bedroom"] ?: FarmLifeCatalog.defaultRoomFloors["bedroom"]!!)
+        buildRoomFloor(b, midX, maxX, midZ, maxZ, fy, floorStyles["kitchen"] ?: FarmLifeCatalog.defaultRoomFloors["kitchen"]!!)
+        buildRoomFloor(b, midX, maxX, minZ, midZ, fy, floorStyles["bathroom"] ?: FarmLifeCatalog.defaultRoomFloors["bathroom"]!!)
+
+        // Area rugs are now independent movable GardenDecor items (rug_living, rug_bedroom, rug_bathroom).
+
+        val livingWall = Rgba.fromCompose(FarmLifeCatalog.wallColorById(wallColors["living"] ?: FarmLifeCatalog.defaultRoomWalls["living"]))
+        val bedWall = Rgba.fromCompose(FarmLifeCatalog.wallColorById(wallColors["bedroom"] ?: FarmLifeCatalog.defaultRoomWalls["bedroom"]))
+        val kitchenWall = Rgba.fromCompose(FarmLifeCatalog.wallColorById(wallColors["kitchen"] ?: FarmLifeCatalog.defaultRoomWalls["kitchen"]))
+        val bathWall = Rgba.fromCompose(FarmLifeCatalog.wallColorById(wallColors["bathroom"] ?: FarmLifeCatalog.defaultRoomWalls["bathroom"]))
+
+        if (!useDynamicBaseWalls) {
+            buildThickWall(b, minX, minZ, midX, minZ, fullWallH, wt, bedWall, EXTERIOR_PLASTER, fy, hasWindow = roofMode != "open", winColor = winColor, curtainColor = CURTAIN_CREAM, upperMatId = Farm3DMaterial.WALLPAPER, hasWainscot = true, isSelected = isSelected)
+            buildThickWall(b, midX, minZ, maxX, minZ, fullWallH, wt, bathWall, EXTERIOR_PLASTER, fy, hasWindow = roofMode != "open", winColor = winColor, curtainColor = CURTAIN_SAGE, upperMatId = Farm3DMaterial.PLASTER, hasTileWainscot = true, isSelected = isSelected)
+
+            buildThickWall(b, minX, minZ, minX, midZ, fullWallH, wt, bedWall, EXTERIOR_PLASTER, fy, hasWindow = roofMode != "open", winColor = winColor, curtainColor = CURTAIN_CREAM, upperMatId = Farm3DMaterial.WALLPAPER, hasWainscot = true, isSelected = isSelected)
+            buildThickWall(b, minX, midZ, minX, maxZ, fullWallH, wt, livingWall, EXTERIOR_PLASTER, fy, hasWindow = roofMode != "open", winColor = winColor, curtainColor = CURTAIN_SAGE, upperMatId = Farm3DMaterial.WALLPAPER, hasWainscot = true, isSelected = isSelected)
+
+            buildThickWall(b, maxX, minZ, maxX, midZ, fullWallH, wt, bathWall, EXTERIOR_PLASTER, fy, hasWindow = false, winColor = winColor, hasTileWainscot = true, isSelected = isSelected)
+            buildThickWall(b, maxX, midZ, maxX, maxZ, fullWallH, wt, kitchenWall, EXTERIOR_PLASTER, fy, hasWindow = roofMode != "open", winColor = winColor, curtainColor = CURTAIN_CREAM, upperMatId = Farm3DMaterial.PLASTER, hasWainscot = true, isSelected = isSelected)
+
+            buildThickWall(b, midX, minZ, midX, -9.0f, midVerticalH, 0.22f, bedWall, bathWall, fy, hasWindow = false, winColor = winColor, addCap = roofMode != "closed", isSelected = isSelected)
+            buildThickWall(b, midX, -7.6f, midX, -4.6f, midVerticalH, 0.22f, livingWall, kitchenWall, fy, hasWindow = false, winColor = winColor, addCap = roofMode != "closed", isSelected = isSelected)
+            buildThickWall(b, midX, -3.2f, midX, maxZ, midVerticalH, 0.22f, livingWall, kitchenWall, fy, hasWindow = false, winColor = winColor, addCap = roofMode != "closed", isSelected = isSelected)
+
+            buildThickWall(b, minX, midZ, -7.5f, midZ, midHorizontalH, 0.22f, bedWall, livingWall, fy, hasWindow = false, winColor = winColor, addCap = roofMode != "closed", isSelected = isSelected)
+            buildThickWall(b, -5.9f, midZ, -1.1f, midZ, midHorizontalH, 0.22f, bathWall, livingWall, fy, hasWindow = false, winColor = winColor, addCap = roofMode != "closed", isSelected = isSelected)
+            buildThickWall(b, 0.6f, midZ, maxX, midZ, midHorizontalH, 0.22f, bathWall, kitchenWall, fy, hasWindow = false, winColor = winColor, addCap = roofMode != "closed", isSelected = isSelected)
+        }
+
+        if (roofMode != "open") {
+            buildInteriorWallFixtures(b, fy, isNight)
+        }
+
+        if (!useDynamicBaseWalls) {
+            if (roofMode == "closed") {
+                buildThickWall(b, minX, maxZ, -4.15f, maxZ, frontWallH, wt, livingWall, EXTERIOR_PLASTER, fy, hasWindow = true, winColor = winColor, isSelected = isSelected)
+                buildThickWall(b, -2.25f, maxZ, maxX, maxZ, frontWallH, wt, kitchenWall, EXTERIOR_PLASTER, fy, hasWindow = true, winColor = winColor, isSelected = isSelected)
+                b.addBoxFromBase(-3.20f, fy, maxZ, 2.0f, 0.24f, wt + 0.08f, WOOD_DARK, snowMask = 0f)
+                b.addBoxFromBase(-3.20f, fy, maxZ, 1.45f, 2.25f, 0.14f, WOOD_WARM.shade(0.88f), snowMask = 0f)
+                b.addBoxFromBase(-3.20f, fy + 1.48f, maxZ + 0.06f, 0.68f, 0.56f, 0.06f, winColor, snowMask = 0f)
+                b.addEllipsoid(-2.70f, fy + 1.05f, maxZ + 0.12f, 0.07f, 0.07f, 0.07f, GOLD, stacks = 3, slices = 5)
+                b.addBoxFromBase(-3.20f, fy + 2.55f, maxZ + 0.85f, 3.6f, 0.14f, 1.5f, ROOF_TERRA.shade(0.95f), snowMask = 1.0f)
+                b.addBoxFromBase(-4.75f, 0.16f, maxZ + 1.38f, 0.14f, 2.65f, 0.14f, WOOD_DARK, snowMask = 0f)
+                b.addBoxFromBase(-1.65f, 0.16f, maxZ + 1.38f, 0.14f, 2.65f, 0.14f, WOOD_DARK, snowMask = 0f)
+            } else {
+                b.addBoxFromBase((minX + maxX) * 0.5f, fy, maxZ, maxX - minX, frontWallH, wt, STONE_TRIM, snowMask = 0f, matId = Farm3DMaterial.STONE)
+                val doorX = -3.20f
+                val doorHalf = 0.88f
+                val jambH = if (roofMode == "cutaway") 1.92f else 0.72f
+                b.addRoundedBoxFromBase(doorX, fy + 0.01f, maxZ, 1.96f, 0.17f, wt + 0.12f, WOOD_WARM, bevel = 0.025f, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                b.addBoxFromBase(doorX, fy + 0.16f, maxZ, 1.62f, 0.03f, wt + 0.16f, STONE_TRIM.shade(1.04f), snowMask = 0f, matId = Farm3DMaterial.FLAGSTONE)
+                for (side in listOf(-1f, 1f)) {
+                    val jx = doorX + side * doorHalf
+                    b.addRoundedBoxFromBase(jx, fy + 0.16f, maxZ, 0.15f, jambH, wt + 0.08f, CREAM.shade(0.96f), bevel = 0.02f, snowMask = 0f, matId = Farm3DMaterial.PAINTED_WOOD)
+                    b.addRoundedBoxFromBase(jx + side * 0.08f, fy + 0.16f, maxZ, 0.09f, jambH + 0.03f, wt + 0.14f, WOOD_DARK, bevel = 0.015f, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    b.addBoxFromBase(jx, fy + 0.16f + jambH, maxZ, 0.23f, 0.055f, wt + 0.16f, WOOD_WARM, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                }
+                b.addEllipsoid(doorX + doorHalf - 0.10f, fy + 1.00f, maxZ + 0.04f, 0.042f, 0.042f, 0.05f, GOLD, 4, 8, gloss = 0.80f, matId = Farm3DMaterial.METAL)
+            }
+        }
+
+        if (roofMode != "open") {
+            b.setMaterial(Farm3DMaterial.STONE)
+            listOf(minX to minZ, maxX to minZ, minX to maxZ, maxX to maxZ).forEach { (qx, qz) ->
+                for (row in 0..4) {
+                    val qy = fy + 0.12f + row * 0.54f
+                    val qs = if (row % 2 == 0) 0.44f else 0.34f
+                    b.addBoxFromBase(qx, qy, qz, qs, 0.38f, qs, STONE_TRIM.shade(if (row % 2 == 0) 1.0f else 0.92f), snowMask = 0.25f)
+                }
+            }
+        }
+
+        if (roofMode == "closed") {
+            val houseCX = (minX + maxX) * 0.5f
+            val houseCZ = (minZ + maxZ) * 0.5f
+            b.addGabledRoof(
+                cx = houseCX,
+                baseY = fy + whFull - 0.05f,
+                cz = houseCZ,
+                widthX = (maxX - minX) + 1.05f,
+                depthZ = (maxZ - minZ) + 1.05f,
+                ridgeH = 2.65f,
+                roofColor = ROOF_TERRA,
+                gableColor = EXTERIOR_PLASTER,
+                snowMask = 1.0f
+            )
+        } else if (!useDynamicBaseWalls) {
+            val capY = fy + fullWallH
+            val capColor = if (isSelected) GOLD else WOOD_DARK
+            b.addBoxFromBase((minX + maxX) * 0.5f, capY, minZ, maxX - minX + wt, 0.14f, wt + 0.05f, capColor, snowMask = 0.5f)
+            b.addBoxFromBase(minX, capY, (minZ + maxZ) * 0.5f, wt + 0.05f, 0.14f, maxZ - minZ + wt, capColor, snowMask = 0.5f)
+            b.addBoxFromBase(maxX, capY, (minZ + maxZ) * 0.5f, wt + 0.05f, 0.14f, maxZ - minZ + wt, capColor, snowMask = 0.5f)
+        }
+
+        if (isSelected) {
+            b.setMaterial(Farm3DMaterial.PLAIN)
+            val outlineY = fy + 0.08f
+            b.addBoxFromBase((minX + maxX) * 0.5f, outlineY, minZ - 0.25f, maxX - minX + 0.7f, 0.09f, 0.12f, GOLD, snowMask = 0f)
+            b.addBoxFromBase((minX + maxX) * 0.5f, outlineY, maxZ + 1.88f, maxX - minX + 0.7f, 0.09f, 0.12f, GOLD, snowMask = 0f)
+            b.addBoxFromBase(minX - 0.25f, outlineY, (minZ + maxZ + 1.6f) * 0.5f, 0.12f, 0.09f, (maxZ - minZ) + 2.3f, GOLD, snowMask = 0f)
+            b.addBoxFromBase(maxX + 0.25f, outlineY, (minZ + maxZ + 1.6f) * 0.5f, 0.12f, 0.09f, (maxZ - minZ) + 2.3f, GOLD, snowMask = 0f)
+        }
+        b.pop()
+    }
+
+    /**
+     * Cozy built-in wall decorations inside the 4 rooms:
+     * - Bedroom: twin wooden nightstands with glowing bedside lamps + framed botanical print
+     * - Bathroom: silver-framed mirror + wall shower pipe & chrome showerhead + stacked towels
+     * - Kitchen: mounted upper wooden cabinets + range hood + retro mint fridge
+     * - Living Room: framed landscape artwork on west wall + tall corner bookshelf
+     */
+    private fun buildDetailedRug(
+        b: Farm3DMeshBuilder,
+        cx: Float, floorY: Float, cz: Float,
+        w: Float, d: Float,
+        outerC: Rgba,
+        midC: Rgba,
+        centerC: Rgba,
+        withFringe: Boolean = true
+    ) {
+        // Single non-overlapping flat-top layer strictly flush at floorY + RUG_TOP_OFFSET
+        // so NO coplanar surfaces ever Z-fight with shadows, cat paws, or avatar boots!
+        val h = Farm3DWorld.RUG_TOP_OFFSET
+        val outerBorder = if (withFringe) 0.28f else 0.12f
+        val innerBorder = if (withFringe) 0.34f else 0.0f
+        b.setMaterial(Farm3DMaterial.FABRIC)
+
+        // Outer border strips (4 non-overlapping rectangles)
+        val innerW = (w - outerBorder * 2f).coerceAtLeast(0.1f)
+        val innerD = (d - outerBorder * 2f).coerceAtLeast(0.1f)
+        b.addBoxFromBase(cx, floorY, cz - (d - outerBorder) * 0.5f, w, h, outerBorder, outerC, snowMask = 0f)
+        b.addBoxFromBase(cx, floorY, cz + (d - outerBorder) * 0.5f, w, h, outerBorder, outerC, snowMask = 0f)
+        b.addBoxFromBase(cx - (w - outerBorder) * 0.5f, floorY, cz, outerBorder, h, innerD, outerC, snowMask = 0f)
+        b.addBoxFromBase(cx + (w - outerBorder) * 0.5f, floorY, cz, outerBorder, h, innerD, outerC, snowMask = 0f)
+
+        if (innerBorder > 0.05f && innerW > innerBorder * 2.2f && innerD > innerBorder * 2.2f) {
+            val coreW = innerW - innerBorder * 2f
+            val coreD = innerD - innerBorder * 2f
+            b.addBoxFromBase(cx, floorY, cz - (innerD - innerBorder) * 0.5f, innerW, h, innerBorder, midC, snowMask = 0f)
+            b.addBoxFromBase(cx, floorY, cz + (innerD - innerBorder) * 0.5f, innerW, h, innerBorder, midC, snowMask = 0f)
+            b.addBoxFromBase(cx - (innerW - innerBorder) * 0.5f, floorY, cz, innerBorder, h, coreD, midC, snowMask = 0f)
+            b.addBoxFromBase(cx + (innerW - innerBorder) * 0.5f, floorY, cz, innerBorder, h, coreD, midC, snowMask = 0f)
+            b.addBoxFromBase(cx, floorY, cz, coreW, h, coreD, centerC, snowMask = 0f)
+        } else {
+            b.addBoxFromBase(cx, floorY, cz, innerW, h, innerD, midC, snowMask = 0f)
+        }
+
+        if (withFringe) {
+            val fringeCount = 8
+            for (i in 0 until fringeCount) {
+                val zOff = -d * 0.44f + (d * 0.88f) * (i.toFloat() / (fringeCount - 1))
+                b.addBoxFromBase(cx - w * 0.5f - 0.06f, floorY, cz + zOff, 0.12f, h * 0.72f, 0.055f, CREAM, snowMask = 0f)
+                b.addBoxFromBase(cx + w * 0.5f + 0.06f, floorY, cz + zOff, 0.12f, h * 0.72f, 0.055f, CREAM, snowMask = 0f)
+            }
+        }
+    }
+
+    private fun buildInteriorWallFixtures(b: Farm3DMeshBuilder, fy: Float, @Suppress("UNUSED_PARAMETER") isNight: Boolean) {
+        // Architectural wall finish strips only — all rugs, nightstands, art, mirrors, shelves,
+        // fridge, upper cabinets, range hood, shower head & bookshelf are now movable GardenDecor items.
+        b.addBoxFromBase(3.86f, fy + 0.86f, -4.35f, 0.08f, 1.02f, 3.60f, Rgba.fromHex(0xB86A50), snowMask = 0f, matId = Farm3DMaterial.BRICK)
+        b.addBoxFromBase(-10.18f, fy + 0.16f, -5.25f, 0.08f, 2.85f, 1.65f, STONE_TRIM.shade(0.92f), snowMask = 0f, matId = Farm3DMaterial.STONE)
+    }
+
+    private fun buildRoomFloor(
+        b: Farm3DMeshBuilder,
+        x0: Float, x1: Float, z0: Float, z1: Float,
+        floorY: Float,
+        styleId: String
+    ) {
+        val style = FarmLifeCatalog.floorStyleById(styleId)
+        val c1 = Rgba.fromCompose(style.baseColor)
+        val c2 = Rgba.fromCompose(style.altColor)
+        val isConcrete = styleId == "concrete"
+        val isWood = styleId.contains("wood") || styleId.contains("oak") || styleId.contains("plank") ||
+            styleId.contains("walnut") || styleId.contains("parquet") || styleId.contains("pine")
+        val floorMat = when {
+            isConcrete -> Farm3DMaterial.CONCRETE
+            isWood -> Farm3DMaterial.WOOD
+            else -> Farm3DMaterial.TILE
+        }
+        val floorGloss = when {
+            isConcrete -> 0.05f
+            isWood -> 0.16f
+            else -> 0.38f
+        }
+        val cols = if (isWood) 6 else 5
+        val rows = if (isWood) 5 else 4
+        val cw = (x1 - x0) / cols
+        val rd = (z1 - z0) / rows
+        for (r in 0 until rows) {
+            for (c in 0 until cols) {
+                val tileColor = if ((r + c) % 2 == 0) c1 else c2
+                b.addBoxFromBase(
+                    x0 + (c + 0.5f) * cw,
+                    floorY - 0.02f,
+                    z0 + (r + 0.5f) * rd,
+                    cw - 0.01f,
+                    0.04f,
+                    rd - 0.01f,
+                    tileColor,
+                    snowMask = 0f,
+                    gloss = floorGloss,
+                    matId = floorMat
+                )
+            }
+        }
+    }
+
+    private fun buildThickWall(
+        b: Farm3DMeshBuilder,
+        x0: Float, z0: Float, x1: Float, z1: Float,
+        height: Float,
+        thickness: Float,
+        innerColor: Rgba,
+        outerColor: Rgba,
+        baseY: Float,
+        hasWindow: Boolean,
+        winColor: Rgba,
+        curtainColor: Rgba = CURTAIN_CREAM,
+        addCap: Boolean = false,
+        upperMatId: Float = Farm3DMaterial.PLASTER,
+        hasWainscot: Boolean = false,
+        hasTileWainscot: Boolean = false,
+        openingOffset: Float = 0.5f,
+        isSelected: Boolean = false,
+        windowOffsets: List<Float> = if (hasWindow) listOf(openingOffset) else emptyList()
+    ) {
+        val dx = x1 - x0
+        val dz = z1 - z0
+        val isHorizontal = kotlin.math.abs(dx) >= kotlin.math.abs(dz)
+        val len = if (isHorizontal) kotlin.math.abs(dx) else kotlin.math.abs(dz)
+        if (len < 0.05f || height < 0.05f) return
+        val cx = (x0 + x1) * 0.5f
+        val cz = (z0 + z1) * 0.5f
+        val sx = if (isHorizontal) len + thickness else thickness
+        val sz = if (isHorizontal) thickness else len + thickness
+        val wallTint = if (isSelected) Rgba.lerp(innerColor, GOLD, 0.35f) else innerColor.shade(0.98f)
+
+        // Base wall slab (textured wallpaper or stucco plaster!)
+        b.addBoxFromBase(cx, baseY, cz, sx, height, sz, wallTint, snowMask = 0f, matId = upperMatId)
+        // Lower wainscoting / lambri wood panel or ceramic bathroom tile band on full walls
+        if (height > 1.8f && hasWainscot) {
+            b.addBoxFromBase(cx, baseY + 0.14f, cz, sx + 0.03f, 0.78f, sz + 0.03f, innerColor.shade(0.84f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
+            b.addBoxFromBase(cx, baseY + 0.91f, cz, sx + 0.06f, 0.07f, sz + 0.06f, CREAM.shade(0.96f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
+        } else if (height > 1.8f && hasTileWainscot) {
+            b.addBoxFromBase(cx, baseY + 0.14f, cz, sx + 0.035f, 1.18f, sz + 0.035f, Rgba.fromHex(0xE8F1F4), snowMask = 0f, gloss = 0.45f, matId = Farm3DMaterial.TILE)
+            b.addBoxFromBase(cx, baseY + 1.32f, cz, sx + 0.055f, 0.06f, sz + 0.055f, STONE_TRIM, snowMask = 0f, gloss = 0.35f, matId = Farm3DMaterial.TILE)
+        }
+        // Continuous baseboard wood trim (süpürgelik)
+        if (height > 0.45f) {
+            b.addBoxFromBase(cx, baseY, cz, sx + 0.065f, 0.18f, sz + 0.065f, WOOD_DARK.shade(1.06f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
+        }
+        // Clean wooden cutaway top cap on lowered interior divider walls (or bright gold highlight if selected!)
+        if (isSelected) {
+            b.addBoxFromBase(cx, baseY + height, cz, sx + 0.06f, 0.10f, sz + 0.06f, GOLD, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+        } else if (addCap) {
+            b.addBoxFromBase(cx, baseY + height, cz, sx + 0.03f, 0.07f, sz + 0.03f, WOOD_WARM.shade(0.95f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
+        }
+        // Subtle exterior cornice / crown molding beam on full height walls
+        if (height > 2.0f) {
+            b.addBoxFromBase(cx, baseY + height - 0.16f, cz, sx + 0.05f, 0.13f, sz + 0.05f, outerColor.shade(0.90f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
+        }
+        // Framed glowing window panes supporting multiple windows per wall!
+        if (windowOffsets.isNotEmpty() && height > 2.1f && len >= 1.25f) {
+            val wy = baseY + 1.15f
+            val winW = when {
+                windowOffsets.size >= 3 || len < 1.9f -> 1.02f
+                len < 2.6f -> 1.18f
+                else -> 1.48f
+            }
+            for (rawT in windowOffsets) {
+                val t = rawT.coerceIn(0.08f, 0.92f)
+                if (isHorizontal) {
+                    val xMin = kotlin.math.min(x0, x1)
+                    val xMax = kotlin.math.max(x0, x1)
+                    val wx = (xMin + (xMax - xMin) * t).coerceIn(xMin + winW * 0.52f, xMax - winW * 0.52f)
+                    b.addBoxFromBase(wx, wy, cz, winW, 1.18f, thickness + 0.10f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    b.addBoxFromBase(wx, wy - 0.06f, cz, winW + 0.17f, 0.08f, thickness + 0.24f, WOOD_WARM, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    b.addBoxFromBase(wx, wy + 0.10f, cz, winW - 0.22f, 0.98f, thickness + 0.14f, winColor, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+                    b.addBoxFromBase(wx, wy + 0.56f, cz, winW - 0.18f, 0.06f, thickness + 0.17f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    b.addBoxFromBase(wx, wy + 0.10f, cz, 0.06f, 0.98f, thickness + 0.17f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    b.addBoxFromBase(wx, wy + 1.24f, cz + 0.16f, winW + 0.42f, 0.05f, 0.05f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    b.addBoxFromBase(wx - winW * 0.52f, wy - 0.10f, cz + 0.18f, 0.22f, 1.34f, 0.09f, curtainColor, snowMask = 0f, matId = Farm3DMaterial.FABRIC)
+                    b.addBoxFromBase(wx + winW * 0.52f, wy - 0.10f, cz + 0.18f, 0.22f, 1.34f, 0.09f, curtainColor, snowMask = 0f, matId = Farm3DMaterial.FABRIC)
+                    val extDir = if (cz >= Farm3DWorld.HOUSE_MAX_Z + Farm3DWorld.activeHouseOffsetZ - 0.5f) 1f else -1f
+                    b.addBoxFromBase(wx, wy - 0.26f, cz + extDir * 0.30f, winW - 0.06f, 0.22f, 0.28f, WOOD_WARM, snowMask = 0.3f, matId = Farm3DMaterial.WOOD)
+                    b.addStylizedCluster(wx - 0.28f, wy - 0.02f, cz + extDir * 0.30f, 0.18f, 0.12f, 0.14f, Rgba.fromHex(0x4E8E46), segments = 6, snowMask = 0f)
+                    b.addStylizedCluster(wx, wy + 0.02f, cz + extDir * 0.30f, 0.20f, 0.14f, 0.14f, Rgba.fromHex(0xE87A88), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+                    b.addStylizedCluster(wx + 0.28f, wy - 0.02f, cz + extDir * 0.30f, 0.18f, 0.12f, 0.14f, Rgba.fromHex(0xF6D356), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+                } else {
+                    val zMin = kotlin.math.min(z0, z1)
+                    val zMax = kotlin.math.max(z0, z1)
+                    val wz = (zMin + (zMax - zMin) * t).coerceIn(zMin + winW * 0.52f, zMax - winW * 0.52f)
+                    b.addBoxFromBase(cx, wy, wz, thickness + 0.10f, 1.18f, winW, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    b.addBoxFromBase(cx, wy - 0.06f, wz, thickness + 0.24f, 0.08f, winW + 0.17f, WOOD_WARM, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    b.addBoxFromBase(cx, wy + 0.10f, wz, thickness + 0.14f, 0.98f, winW - 0.22f, winColor, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+                    b.addBoxFromBase(cx, wy + 0.56f, wz, thickness + 0.17f, 0.06f, winW - 0.18f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    b.addBoxFromBase(cx, wy + 0.10f, wz, thickness + 0.17f, 0.98f, 0.06f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    val extDirX = if (cx >= Farm3DWorld.HOUSE_MAX_X + Farm3DWorld.activeHouseOffsetX - 0.5f) 1f else -1f
+                    b.addBoxFromBase(cx + extDirX * 0.30f, wy - 0.26f, wz, 0.28f, 0.22f, winW - 0.06f, WOOD_WARM, snowMask = 0.3f, matId = Farm3DMaterial.WOOD)
+                    b.addStylizedCluster(cx + extDirX * 0.30f, wy - 0.02f, wz - 0.28f, 0.14f, 0.12f, 0.18f, Rgba.fromHex(0x4E8E46), segments = 6, snowMask = 0f)
+                    b.addStylizedCluster(cx + extDirX * 0.30f, wy + 0.02f, wz, 0.14f, 0.14f, 0.20f, Rgba.fromHex(0xF6D356), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+                    b.addStylizedCluster(cx + extDirX * 0.30f, wy - 0.02f, wz + 0.28f, 0.14f, 0.12f, 0.18f, Rgba.fromHex(0xE87A88), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+                }
+            }
+        }
+    }
+
+    /**
+     * Warm timber & red barn on the east side for horse, sheep & hay storage.
+     */
+    fun buildBarn(
+        b: Farm3DMeshBuilder,
+        roofMode: String,
+        isNight: Boolean = false,
+        waterB: Farm3DMeshBuilder? = null,
+        offsetX: Float = 0f,
+        offsetZ: Float = 0f,
+        isSelected: Boolean = false
+    ) {
+        val minX = Farm3DWorld.BARN_MIN_X
+        val maxX = Farm3DWorld.BARN_MAX_X
+        val minZ = Farm3DWorld.BARN_MIN_Z
+        val maxZ = Farm3DWorld.BARN_MAX_Z
+        val cx = (minX + maxX) * 0.5f
+        val cz = (minZ + maxZ) * 0.5f
+        val w = maxX - minX
+        val d = maxZ - minZ
+        val wh = if (roofMode == "open") 0.55f else 3.15f
+
+        b.push()
+        b.translate(offsetX, 0f, offsetZ)
+        if (waterB != null && waterB !== b) {
+            waterB.push()
+            waterB.translate(offsetX, 0f, offsetZ)
+        }
+
+        // Stone foundation skirt + plank floor + golden straw bed
+        b.setMaterial(Farm3DMaterial.STONE)
+        b.addBoxFromBase(cx, 0f, cz, w + 0.24f, 0.16f, d + 0.24f, if (isSelected) GOLD else STONE_BASE, snowMask = 0.2f)
+        b.setMaterial(Farm3DMaterial.WOOD)
+        b.addBoxFromBase(cx, 0.14f, cz, w, 0.08f, d, WOOD_WARM.shade(0.84f), snowMask = 0f)
+        b.addBoxFromBase(cx + 0.8f, 0.22f, cz - 0.8f, 2.3f, 0.05f, 1.9f, Rgba.fromHex(0xDFBD68), snowMask = 0f, matId = Farm3DMaterial.WICKER_STRAW)
+
+        // Back & side painted red timber walls
+        b.addBoxFromBase(cx, 0.16f, minZ, w, wh, 0.26f, BARN_RED, snowMask = 0f)
+        b.addBoxFromBase(minX, 0.16f, cz, 0.26f, wh, d, BARN_RED.shade(0.92f), snowMask = 0f)
+        b.addBoxFromBase(maxX, 0.16f, cz, 0.26f, wh, d, BARN_RED.shade(0.92f), snowMask = 0f)
+
+        if (wh > 1.5f) {
+            listOf(minX to minZ, maxX to minZ, minX to maxZ, maxX to maxZ).forEach { (px, pz) ->
+                b.addBoxFromBase(px, 0.16f, pz, 0.34f, wh, 0.34f, CREAM, snowMask = 0f)
+            }
+            b.addBoxFromBase(cx, 0.16f + wh - 0.14f, minZ + 0.05f, w, 0.16f, 0.32f, CREAM, snowMask = 0f)
+            b.addBoxFromBase(cx - 0.75f, 0.20f, minZ + 0.18f, 1.38f, 2.05f, 0.09f, BARN_RED.shade(0.76f), snowMask = 0f)
+            b.addBoxFromBase(cx + 0.75f, 0.20f, minZ + 0.18f, 1.38f, 2.05f, 0.09f, BARN_RED.shade(0.76f), snowMask = 0f)
+            b.addBoxFromBase(cx, 2.26f, minZ + 0.20f, 3.05f, 0.12f, 0.12f, CREAM, snowMask = 0f)
+            b.addBoxFromBase(cx, 1.24f, minZ + 0.22f, 2.95f, 0.10f, 0.08f, CREAM, snowMask = 0f)
+            b.addBoxFromBase(cx - 0.04f, 0.20f, minZ + 0.22f, 0.10f, 2.05f, 0.08f, CREAM, snowMask = 0f)
+            b.addBoxFromBase(cx + 0.04f, 0.20f, minZ + 0.22f, 0.10f, 2.05f, 0.08f, CREAM, snowMask = 0f)
+            for (side in listOf(-0.75f, 0.75f)) {
+                b.push(); b.translate(cx + side, 1.22f, minZ + 0.23f); b.rotateZ(42f); b.addBox(0f, 0f, 0f, 0.09f, 1.68f, 0.05f, CREAM); b.pop()
+                b.push(); b.translate(cx + side, 1.22f, minZ + 0.23f); b.rotateZ(-42f); b.addBox(0f, 0f, 0f, 0.09f, 1.68f, 0.05f, CREAM); b.pop()
+            }
+            val winGlow = if (isNight) WINDOW_NIGHT else WINDOW_DAY
+            b.addBoxFromBase(minX + 0.16f, 1.48f, cz + 0.85f, 0.10f, 0.92f, 1.12f, CREAM, snowMask = 0f)
+            b.addBoxFromBase(minX + 0.18f, 1.56f, cz + 0.85f, 0.08f, 0.76f, 0.96f, winGlow, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+            b.addBoxFromBase(minX + 0.20f, 1.91f, cz + 0.85f, 0.08f, 0.06f, 0.98f, CREAM, snowMask = 0f)
+            val lampC = if (isNight) Rgba.fromHex(0xFFE78E) else Rgba.fromHex(0xEDE0B0)
+            b.addBoxFromBase(minX - 0.18f, 2.38f, maxZ - 0.08f, 0.26f, 0.06f, 0.06f, METAL, snowMask = 0f, matId = Farm3DMaterial.METAL)
+            b.addBoxFromBase(minX - 0.26f, 2.08f, maxZ - 0.08f, 0.20f, 0.26f, 0.20f, lampC, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+            b.addCone(minX - 0.26f, 2.34f, maxZ - 0.08f, 0.18f, 0.12f, WOOD_DARK, 6, snowMask = 0.6f)
+        }
+
+        val bx = minX - 0.44f
+        val bz = maxZ - 0.62f
+        b.addHollowCylinder(bx, 0f, bz, outerRBot = 0.30f, outerRTop = 0.28f, innerR = 0.22f, height = 0.74f, color = WOOD_WARM, segments = 12, snowMask = 0.35f, matId = Farm3DMaterial.WOOD, innerColor = WOOD_DARK.shade(0.70f))
+        b.addInnerDisk(bx, 0.16f, bz, 0.22f, WOOD_DARK.shade(0.75f), segments = 12, matId = Farm3DMaterial.WOOD)
+        b.addCylinder(bx, 0.20f, bz, 0.31f, 0.31f, 0.05f, METAL, 12, gloss = 0.5f, matId = Farm3DMaterial.METAL)
+        b.addCylinder(bx, 0.56f, bz, 0.295f, 0.295f, 0.05f, METAL, 12, gloss = 0.5f, matId = Farm3DMaterial.METAL)
+        val wTarget = waterB ?: b
+        wTarget.addWaterDisc(
+            cx = bx, y = 0.56f, cz = bz, rx = 0.215f,
+            centerColor = Rgba(0.20f, 0.54f, 0.70f, 0.76f),
+            edgeColor = Rgba(0.42f, 0.76f, 0.88f, 0.58f),
+            segments = 12
+        )
+
+        if (roofMode == "closed") {
+            val roofBaseY = 0.16f + wh - 0.05f
+            b.addGabledRoof(
+                cx = cx,
+                baseY = roofBaseY,
+                cz = cz,
+                widthX = w + 0.9f,
+                depthZ = d + 0.9f,
+                ridgeH = 2.15f,
+                roofColor = Rgba.fromHex(0x7A4935),
+                gableColor = BARN_RED,
+                snowMask = 1.0f
+            )
+            b.addBoxFromBase(cx, roofBaseY + 1.85f, cz, 1.05f, 0.72f, 1.05f, BARN_RED.shade(0.95f), snowMask = 0.3f)
+            b.addBoxFromBase(cx, roofBaseY + 2.02f, cz, 1.12f, 0.36f, 0.52f, WOOD_DARK, snowMask = 0f)
+            b.addGabledRoof(cx, roofBaseY + 2.55f, cz, 1.32f, 1.32f, 0.55f, Rgba.fromHex(0x643B2B), CREAM, snowMask = 1.0f)
+            b.addBoxFromBase(cx, roofBaseY + 0.25f, maxZ + 0.48f, 1.05f, 0.92f, 0.08f, WOOD_DARK, snowMask = 0f)
+            b.addBoxFromBase(cx, roofBaseY + 0.25f, maxZ + 0.52f, 1.18f, 0.08f, 0.08f, CREAM, snowMask = 0f)
+            b.addBoxFromBase(cx, roofBaseY + 1.35f, maxZ + 0.72f, 0.16f, 0.16f, 0.72f, CREAM, snowMask = 0.5f)
+        }
+
+        if (isSelected) {
+            b.setMaterial(Farm3DMaterial.PLAIN)
+            b.addBoxFromBase(cx, 0.18f, minZ - 0.22f, w + 0.6f, 0.08f, 0.12f, GOLD, snowMask = 0f)
+            b.addBoxFromBase(cx, 0.18f, maxZ + 0.22f, w + 0.6f, 0.08f, 0.12f, GOLD, snowMask = 0f)
+            b.addBoxFromBase(minX - 0.22f, 0.18f, cz, 0.12f, 0.08f, d + 0.6f, GOLD, snowMask = 0f)
+            b.addBoxFromBase(maxX + 0.22f, 0.18f, cz, 0.12f, 0.08f, d + 0.6f, GOLD, snowMask = 0f)
+        }
+
+        if (waterB != null && waterB !== b) {
+            waterB.pop()
+        }
+        b.pop()
+    }
+
+    /**
+     * Full-yard farmable grid: undug grass cells remain seamless natural green meadow;
+     * ONLY dug (`tilled` / `fertile`) or planted plots render raised timber-framed 3D beds!
+     */
+    fun buildFarmFieldAndCrops(
+        b: Farm3DMeshBuilder,
+        plots: List<GardenPlot>,
+        nowMs: Long,
+        @Suppress("UNUSED_PARAMETER") animTime: Float
+    ) {
+        val ps = Farm3DWorld.PLOT_SIZE
+        for (plot in plots) {
+            val slot = plot.slotIndex.toInt()
+            if (!Farm3DWorld.isFarmableSlot(slot)) continue
+            val isGrass = plot.soilState == "grass" && plot.species.isBlank()
+            if (isGrass) continue
+
+            val center = Farm3DWorld.plotWorldCenter(slot)
+            val cx = center.x
+            val cz = center.z
+            val health = if (plot.species.isNotBlank()) GardenClockEngine.evaluatePlotHealth(plot, nowMs) else null
+            val isWet = plot.hydration >= 60L && health?.state == CropHealthState.FRESH
+            val soilColor = when {
+                plot.soilState == "fertile" -> if (isWet) Rgba.fromHex(0x362114) else Rgba.fromHex(0x5B3B24)
+                else -> if (isWet) Rgba.fromHex(0x4D301E) else Rgba.fromHex(0x7E5739)
+            }
+            val bedGloss = if (isWet) 0.24f else 0.02f
+
+            // Subtle individual timber frame border per dug plot
+            b.setMaterial(Farm3DMaterial.WOOD)
+            b.addBoxFromBase(cx, 0.0f, cz - (ps * 0.48f), ps - 0.04f, 0.14f, 0.08f, WOOD_DARK.shade(1.08f), snowMask = 0.5f)
+            b.addBoxFromBase(cx, 0.0f, cz + (ps * 0.48f), ps - 0.04f, 0.14f, 0.08f, WOOD_DARK.shade(1.08f), snowMask = 0.5f)
+            b.addBoxFromBase(cx - (ps * 0.48f), 0.0f, cz, 0.08f, 0.14f, ps - 0.04f, WOOD_DARK.shade(1.08f), snowMask = 0.5f)
+            b.addBoxFromBase(cx + (ps * 0.48f), 0.0f, cz, 0.08f, 0.14f, ps - 0.04f, WOOD_DARK.shade(1.08f), snowMask = 0.5f)
+
+            // Raised 3D soil bed with rich furrow ridges
+            b.addBoxFromBase(cx, 0.0f, cz, ps - 0.14f, 0.17f, ps - 0.14f, soilColor, snowMask = if (plot.species.isBlank()) 0.65f else 0.15f, gloss = bedGloss, matId = Farm3DMaterial.SOIL)
+            for (f in -1..1) {
+                val rz = cz + f * 0.44f
+                b.addBoxFromBase(cx, 0.15f, rz, ps - 0.26f, 0.085f, 0.29f, soilColor.shade(1.10f), snowMask = 0.1f, gloss = bedGloss, matId = Farm3DMaterial.SOIL)
+            }
+
+            // Render 3D crop model if planted
+            if (plot.species.isNotBlank()) {
+                val sat = health?.state?.saturation ?: 1f
+                val wiltDeg = health?.state?.wiltDegrees ?: 0f
+                build3DCrop(
+                    b = b,
+                    cx = cx,
+                    baseY = 0.23f,
+                    cz = cz,
+                    speciesId = plot.species,
+                    stage = plot.stage.toInt().coerceIn(0, 3),
+                    saturation = sat,
+                    wiltDeg = wiltDeg,
+                    sway = 0f
+                )
+            }
+        }
+    }
+
+    private fun addLeafRosette(b: Farm3DMeshBuilder, count: Int, len: Float, hw: Float, archY: Float, color: Rgba) {
+        for (i in 0 until count) {
+            b.push()
+            b.rotateY(i * (360f / count) + (i % 2) * 14f)
+            b.addLeafBlade(len, hw, archY, if (i % 2 == 0) color else color.shade(1.08f))
+            b.pop()
+        }
+    }
+
+    private fun build3DCrop(
+        b: Farm3DMeshBuilder,
+        cx: Float, baseY: Float, cz: Float,
+        speciesId: String,
+        stage: Int,
+        saturation: Float,
+        wiltDeg: Float,
+        sway: Float
+    ) {
+        val dry = Rgba.fromHex(0x7B6443)
+        fun tint(c: Rgba): Rgba = Rgba.lerp(dry, c, saturation)
+
+        val leaf = tint(Rgba.fromHex(0x4F8D48))
+        val growthScale = when (stage) {
+            0 -> 0.42f
+            1 -> 0.65f
+            2 -> 0.88f
+            else -> 1.12f
+        }
+
+        b.push()
+        b.setMaterial(Farm3DMaterial.FOLIAGE)
+        b.translate(cx, baseY, cz)
+        b.rotateZ(wiltDeg * 0.6f + sway * 0.5f)
+        b.scale(growthScale)
+
+        if (stage == 0) {
+            for (i in 0..2) {
+                val ox = (i - 1) * 0.26f
+                b.push()
+                b.translate(ox, 0.02f, if (i == 1) 0.14f else -0.10f)
+                addLeafRosette(b, 3, 0.18f, 0.065f, 0.06f, leaf.shade(1.1f))
+                b.pop()
+            }
+        } else {
+            when (speciesId) {
+                "lavender" -> {
+                    addLeafRosette(b, 6, 0.36f, 0.065f, 0.14f, leaf.shade(0.95f))
+                    for (i in -1..1) {
+                        val ox = i * 0.22f
+                        b.addCylinder(ox, 0f, 0f, 0.04f, 0.025f, 0.65f, leaf, 6)
+                        if (stage >= 2) b.addCone(ox, 0.45f, 0f, 0.12f, 0.36f, tint(Rgba.fromHex(0x9572C9)), 8)
+                    }
+                    b.addEllipsoid(0f, 0.18f, 0f, 0.28f, 0.15f, 0.24f, leaf, 5, 8)
+                }
+                "daisy" -> {
+                    addLeafRosette(b, 6, 0.42f, 0.10f, 0.12f, leaf)
+                    if (stage >= 2) {
+                        val petals = tint(Rgba.fromHex(0xFAF8EE))
+                        val center = tint(Rgba.fromHex(0xF1BE3E))
+                        listOf(-0.2f to 0.1f, 0.22f to -0.1f, 0f to 0.2f).forEach { (ox, oz) ->
+                            b.addCylinder(ox, 0f, oz, 0.03f, 0.03f, 0.42f, leaf, 6)
+                            b.addEllipsoid(ox, 0.44f, oz, 0.15f, 0.05f, 0.15f, petals, 5, 8)
+                            b.addEllipsoid(ox, 0.47f, oz, 0.07f, 0.05f, 0.07f, center, 5, 8)
+                        }
+                    }
+                }
+                "strawberry" -> {
+                    addLeafRosette(b, 7, 0.48f, 0.13f, 0.16f, leaf.shade(0.95f))
+                    b.addEllipsoid(0f, 0.20f, 0f, 0.32f, 0.18f, 0.30f, leaf.shade(0.88f), 5, 8)
+                    if (stage >= 2) {
+                        val berry = tint(Rgba.fromHex(0xDC4848))
+                        listOf(-0.22f to 0.24f, 0.20f to 0.22f, 0.02f to -0.24f, 0.28f to -0.06f).forEach { (ox, oz) ->
+                            b.addEllipsoid(ox, 0.22f, oz, 0.095f, 0.115f, 0.095f, berry, 5, 8, gloss = 0.55f)
+                        }
+                    }
+                }
+                "sunflower" -> {
+                    addLeafRosette(b, 5, 0.38f, 0.11f, 0.11f, leaf.shade(0.9f))
+                    b.addCylinder(0f, 0f, 0f, 0.06f, 0.045f, 0.95f, leaf.shade(0.9f), 6)
+                    b.push(); b.translate(-0.04f, 0.42f, 0f); b.rotateY(-90f); b.addLeafBlade(0.42f, 0.13f, 0.08f, leaf); b.pop()
+                    b.push(); b.translate(0.04f, 0.56f, 0f); b.rotateY(90f); b.addLeafBlade(0.42f, 0.13f, 0.08f, leaf); b.pop()
+                    if (stage >= 2) {
+                        b.addEllipsoid(0f, 1.02f, 0.06f, 0.30f, 0.30f, 0.08f, tint(Rgba.fromHex(0xF2BA2E)), 5, 10)
+                        b.addEllipsoid(0f, 1.02f, 0.12f, 0.16f, 0.16f, 0.07f, tint(Rgba.fromHex(0x52341F)), 5, 8)
+                    }
+                }
+                "cherry_blossom" -> {
+                    b.addCylinder(0f, 0f, 0f, 0.08f, 0.05f, 0.55f, WOOD_WARM, 6)
+                    b.addEllipsoid(0f, 0.68f, 0f, 0.40f, 0.30f, 0.38f, tint(Rgba.fromHex(0xEEB1C0)), 4, 7)
+                }
+                "bonsai" -> {
+                    b.addCylinder(0f, 0f, 0f, 0.10f, 0.06f, 0.48f, WOOD_DARK.shade(1.2f), 6)
+                    b.addEllipsoid(-0.20f, 0.54f, 0f, 0.24f, 0.14f, 0.22f, leaf.shade(0.82f), 3, 6)
+                    b.addEllipsoid(0.22f, 0.64f, 0.08f, 0.22f, 0.14f, 0.22f, leaf.shade(0.95f), 3, 6)
+                    b.addEllipsoid(0f, 0.78f, -0.04f, 0.25f, 0.15f, 0.24f, leaf, 3, 6)
+                }
+                "corn" -> {
+                    addLeafRosette(b, 5, 0.44f, 0.09f, 0.18f, leaf.shade(0.95f))
+                    val stalkH = when (stage) { 1 -> 0.55f; 2 -> 0.92f; else -> 1.24f }
+                    listOf(-0.22f to -0.10f, 0.22f to 0.06f, 0.02f to 0.20f).forEach { (ox, oz) ->
+                        b.addCylinder(ox, 0f, oz, 0.045f, 0.03f, stalkH, leaf.shade(0.92f), 6)
+                        if (stage >= 2) {
+                            b.addEllipsoid(ox + 0.07f, stalkH * 0.56f, oz + 0.05f, 0.075f, 0.16f, 0.075f, tint(Rgba.fromHex(0xF5C83E)), 5, 7)
+                        }
+                        if (stage >= 3) {
+                            b.addCone(ox, stalkH, oz, 0.08f, 0.18f, tint(Rgba.fromHex(0xDFC88A)), 6)
+                        }
+                    }
+                }
+                else -> {
+                    val c = if (speciesId == "succulent") tint(Rgba.fromHex(0x6FA798)) else leaf
+                    b.addEllipsoid(0f, 0.20f, 0f, 0.34f, 0.22f, 0.34f, c, 4, 7)
+                    b.addEllipsoid(0f, 0.34f, 0f, 0.20f, 0.16f, 0.20f, c.shade(1.12f), 3, 6)
+                }
+            }
+        }
+        if (stage == 3 && saturation > 0.35f) {
+            val pulse = 0.04f * sin(PI.toFloat() * sway * 0.2f + cos(sway))
+            b.addEllipsoid(0f, 1.18f + pulse, 0f, 0.09f, 0.09f, 0.09f, Rgba.fromHex(0xFFE066), 3, 5)
+        }
+        b.pop()
+    }
+
+    /**
+     * Open west side forest grove ("Büyük Batı Ormanı") without perimeter fencing,
+     * with detailed rooted trees, cut stumps awaiting regrowth, and visible ground log piles.
+     */
+    fun buildForestGrove(
+        b: Farm3DMeshBuilder,
+        season: FarmSeason,
+        forestCutData: Map<String, Long>,
+        nowMs: Long,
+        fallingTrees: Map<String, Float> = emptyMap(),
+        lodReduced: Boolean = false
+    ) {
+        val minX = Farm3DWorld.FOREST_MIN_X
+        val maxX = Farm3DWorld.FOREST_MAX_X
+        val minZ = Farm3DWorld.FOREST_MIN_Z
+        val maxZ = Farm3DWorld.FOREST_MAX_Z
+        val cx = (minX + maxX) * 0.5f
+        val cz = (minZ + maxZ) * 0.5f
+        b.setMaterial(Farm3DMaterial.GRASS)
+        val floorC = when (season) {
+            FarmSeason.AUTUMN -> Rgba.fromHex(0x5F4E2E)
+            FarmSeason.WINTER -> Rgba.fromHex(0x9BAAB0)
+            else -> Rgba.fromHex(0x315429)
+        }
+        b.addBoxFromBase(cx, -0.02f, cz, maxX - minX + 2.4f, 0.05f, maxZ - minZ + 2.8f, floorC, snowMask = 0.9f)
+
+        val pineColor = when (season) {
+            FarmSeason.WINTER -> Rgba.fromHex(0x3D6250)
+            FarmSeason.AUTUMN -> Rgba.fromHex(0x466B3F)
+            else -> Rgba.fromHex(0x2F6E3D)
+        }
+        val oakColor = when (season) {
+            FarmSeason.AUTUMN -> Rgba.fromHex(0xC2733A)
+            FarmSeason.WINTER -> Rgba.fromHex(0x76857D)
+            else -> Rgba.fromHex(0x4F9044)
+        }
+
+        // Wild forest undergrowth: mossy boulders, fallen hollow logs, ferns & irregular thorny shrubs
+        val rockC = Rgba.fromHex(0x787670)
+        val mossC = Rgba.fromHex(0x476D39)
+        for (i in 0 until 18) {
+            val rx = -25.4f + hashDet(i, 701) * 10.2f
+            val rz = -11.4f + hashDet(i, 719) * 22.8f
+            if (rz in -1.1f..1.1f) continue
+            if (i % 3 == 0) {
+                b.setMaterial(Farm3DMaterial.FLAGSTONE)
+                val r = 0.28f + hashDet(i, 733) * 0.34f
+                b.addStylizedCluster(rx, r * 0.32f, rz, r * 1.4f, r * 0.72f, r * 1.1f, rockC.shade(0.88f + (i % 2) * 0.14f), segments = 7, snowMask = 0.6f)
+                b.addStylizedCluster(rx + r * 0.2f, r * 0.56f, rz - r * 0.1f, r * 0.75f, r * 0.22f, r * 0.65f, mossC, segments = 6, snowMask = 0.4f, matId = Farm3DMaterial.FOLIAGE)
+            } else {
+                b.setMaterial(Farm3DMaterial.FOLIAGE)
+                val s = 0.35f + hashDet(i, 743) * 0.38f
+                b.addStylizedCluster(rx, s * 0.52f, rz, s * 1.25f, s * 0.85f, s * 1.1f, oakColor.shade(0.75f + (i % 3) * 0.1f), segments = 7, snowMask = 0.55f)
+            }
+        }
+        // Decaying fallen forest nurse logs scattered organically
+        listOf(
+            Triple(-16.5f, -5.8f, 24f),
+            Triple(-20.4f, 3.8f, -38f),
+            Triple(-23.8f, -7.2f, 62f)
+        ).forEach { (lx, lz, yaw) ->
+            b.push()
+            b.translate(lx, 0.14f, lz)
+            b.rotateY(yaw)
+            b.rotateX(90f)
+            b.setMaterial(Farm3DMaterial.WOOD)
+            b.addCylinder(0f, -0.8f, 0f, 0.18f, 0.15f, 1.65f, WOOD_DARK.shade(0.82f), 8, snowMask = 0.5f)
+            b.pop()
+            b.setMaterial(Farm3DMaterial.FOLIAGE)
+            b.addStylizedCluster(lx + 0.1f, 0.24f, lz + 0.12f, 0.34f, 0.14f, 0.24f, mossC, 6, snowMask = 0.3f)
+        }
+
+        for (tree in Farm3DWorld.FOREST_TREES) {
+            val regrowAt = forestCutData[tree.id] ?: 0L
+            val fallProgress = fallingTrees[tree.id]
+            val isFalling = fallProgress != null && fallProgress < 1f
+            val isRegrowing = !isFalling && regrowAt > nowMs
+            val regrowthMs = com.example.viewmodel.FOREST_REGROWTH_MS.toFloat().coerceAtLeast(1f)
+            val growth01 = if (isRegrowing) {
+                (1f - ((regrowAt - nowMs).toFloat() / regrowthMs)).coerceIn(0f, 1f)
+            } else 1f
+            val isStumpOnly = isRegrowing && growth01 < 0.16f
+
+            b.push()
+            b.translate(tree.wx, 0f, tree.wz)
+            b.rotateY(tree.yawDeg)
+            b.scale(tree.scale)
+
+            // Flared roots & textured stump base (stays planted even when tree falls!)
+            b.setMaterial(Farm3DMaterial.WOOD)
+            for (r in 0 until 4) {
+                val a = r * (PI.toFloat() * 0.5f) + 0.3f
+                b.addRoundedBoxFromBase(cos(a) * 0.24f, 0f, sin(a) * 0.24f, 0.16f, 0.14f, 0.16f, WOOD_DARK.shade(0.90f), bevel = 0.04f, snowMask = 0.35f)
+            }
+            b.addCylinder(0f, 0f, 0f, 0.30f, 0.24f, 0.42f, WOOD_DARK.shade(1.06f), segments = 10, snowMask = 0.5f)
+            b.addCylinder(0f, 0.41f, 0f, 0.22f, 0.22f, 0.03f, Rgba.fromHex(0xC9A06B), segments = 10, snowMask = 0.7f)
+
+            if (!isStumpOnly) {
+                val fallAngleDeg = if (isFalling) {
+                    val ease = (fallProgress ?: 0f) * (fallProgress ?: 0f)
+                    ease * 85f
+                } else 0f
+                val growScale = if (isRegrowing) {
+                    val g = ((growth01 - 0.16f) / 0.84f).coerceIn(0f, 1f)
+                    0.26f + 0.74f * (g * (2f - g))
+                } else 1f
+                b.push()
+                b.translate(0f, 0.40f, 0f)
+                b.scale(growScale)
+                b.rotateX(tree.leanX)
+                b.rotateZ(tree.leanZ + fallAngleDeg)
+                b.addCylinder(0f, -0.02f, 0f, 0.24f, 0.14f, if (tree.species == "pine") 2.65f else 1.56f, WOOD_DARK.shade(1.02f), segments = 10, snowMask = 0.2f)
+                b.setMaterial(Farm3DMaterial.FOLIAGE)
+                if (tree.species == "pine") {
+                    // Realistic layered drooping conifer branch whorls instead of smooth cones
+                    val tiers = if (lodReduced) {
+                        listOf(
+                            Triple(0.72f, 1.04f, 0.86f),
+                            Triple(1.42f, 0.86f, 0.96f),
+                            Triple(2.08f, 0.64f, 1.06f),
+                            Triple(2.68f, 0.40f, 1.16f)
+                        )
+                    } else {
+                        listOf(
+                            Triple(0.68f, 1.12f, 0.82f),
+                            Triple(1.24f, 0.98f, 0.90f),
+                            Triple(1.78f, 0.82f, 0.98f),
+                            Triple(2.30f, 0.62f, 1.08f),
+                            Triple(2.80f, 0.42f, 1.18f)
+                        )
+                    }
+                    tiers.forEachIndexed { ti, (ty, rad, sh) ->
+                        // Dark inner needle core cone
+                        b.addCone(0f, ty + 0.08f, 0f, rad * 0.66f, 0.78f - ti * 0.04f, pineColor.shade(sh * 0.82f), 7, snowMask = 0.72f)
+                        val fronds = if (lodReduced) 4 else (6 - (ti / 3))
+                        val yawOff = ti * 31f
+                        for (fi in 0 until fronds) {
+                            val a = fi * (360f / fronds) + yawOff
+                            val rA = a * (PI.toFloat() / 180f)
+                            b.push()
+                            b.translate(cos(rA) * rad * 0.42f, ty + 0.16f, sin(rA) * rad * 0.42f)
+                            b.rotateY(-a + 90f)
+                            b.rotateX(118f - ti * 3f) // drooping pine bough fan
+                            b.addStylizedCluster(0f, 0.18f, 0f, rad * 0.36f, rad * 0.48f, 0.14f, pineColor.shade(sh + (fi % 2) * 0.07f), segments = 5, snowMask = 0.92f)
+                            b.pop()
+                        }
+                    }
+                    b.addCone(0f, 3.16f, 0f, 0.24f, 0.68f, pineColor.shade(1.22f), 6, snowMask = 0.96f)
+                } else {
+                    b.setMaterial(Farm3DMaterial.WOOD)
+                    b.push(); b.translate(-0.18f, 1.02f, 0.08f); b.rotateZ(36f); b.addCylinder(0f, 0f, 0f, 0.09f, 0.055f, 0.70f, WOOD_DARK, 7); b.pop()
+                    b.push(); b.translate(0.18f, 1.12f, -0.06f); b.rotateZ(-32f); b.addCylinder(0f, 0f, 0f, 0.08f, 0.05f, 0.64f, WOOD_DARK, 7); b.pop()
+                    b.push(); b.translate(0.02f, 1.08f, 0.18f); b.rotateX(30f); b.addCylinder(0f, 0f, 0f, 0.07f, 0.042f, 0.56f, WOOD_DARK.shade(0.95f), 6); b.pop()
+                    b.setMaterial(Farm3DMaterial.FOLIAGE)
+                    // Deep shaded inner core + asymmetric bough clusters + tilted outer leaf fans
+                    b.addStylizedCluster(0f, 1.76f, 0f, 0.86f, 0.64f, 0.82f, oakColor.shade(0.76f), segments = 8, snowMask = 0.55f)
+                    b.addStylizedCluster(-0.56f, 1.56f, 0.30f, 0.62f, 0.44f, 0.56f, oakColor.shade(0.92f), segments = 7, snowMask = 0.80f)
+                    b.addStylizedCluster(0.54f, 1.98f, -0.22f, 0.58f, 0.42f, 0.54f, oakColor.shade(1.08f), segments = 7, snowMask = 0.82f)
+                    b.addStylizedCluster(0.18f, 1.66f, -0.52f, 0.56f, 0.40f, 0.50f, oakColor.shade(0.86f), segments = 7, snowMask = 0.78f)
+                    if (!lodReduced) {
+                        for (fi in 0 until 5) {
+                            val a = fi * 72f + 16f
+                            val rA = a * (PI.toFloat() / 180f)
+                            b.push()
+                            b.translate(cos(rA) * 0.82f, 1.58f + (fi % 3) * 0.24f, sin(rA) * 0.80f)
+                            b.rotateY(-a + 90f)
+                            b.rotateX(22f)
+                            b.addStylizedCluster(0f, 0f, 0f, 0.40f, 0.16f, 0.34f, oakColor.shade(if (fi % 2 == 0) 1.06f else 0.90f), segments = 5, snowMask = 0.88f)
+                            b.pop()
+                        }
+                    }
+                    b.addStylizedCluster(0.10f, 2.34f, 0.18f, 0.54f, 0.36f, 0.50f, oakColor.shade(1.18f), segments = 7, snowMask = 0.92f)
+                }
+                b.pop()
+            }
+            b.pop()
+
+            val pileCount = (forestCutData["${com.example.data.model.FOREST_LOG_KEY_PREFIX}${tree.id}"] ?: 0L).toInt().coerceIn(0, 6)
+            if (pileCount > 0) {
+                val pPos = Farm3DWorld.forestLogPileWorldPos(tree)
+                b.push()
+                b.translate(pPos.x, 0.02f, pPos.z)
+                b.rotateY(22f)
+                b.setMaterial(Farm3DMaterial.WOOD)
+                for (i in 0 until pileCount) {
+                    val row = i / 2
+                    val col = i % 2
+                    val ox = (col - 0.5f) * 0.24f + (if (row > 0) 0.04f else 0f)
+                    val oy = 0.11f + row * 0.19f
+                    b.push()
+                    b.translate(ox, oy, -0.44f)
+                    b.rotateX(90f)
+                    b.addCylinder(0f, 0f, 0f, 0.105f, 0.098f, 0.88f, WOOD_DARK.shade(0.94f + (i % 2) * 0.1f), 8, snowMask = 0.35f)
+                    b.addCylinder(0f, 0.865f, 0f, 0.088f, 0.088f, 0.024f, Rgba.fromHex(0xD5AE78), 8)
+                    b.pop()
+                }
+                b.pop()
+            }
+        }
+    }
+
+    /**
+     * Renders user-extended exterior/interior walls (plain, door opening, or window with openingOffset),
+     * automatic flood-filled düz beton floor slabs inside enclosed 4-sided areas,
+     * and custom floor tile overrides.
+     */
+    fun buildCustomWallsAndFloors(
+        b: Farm3DMeshBuilder,
+        customWalls: List<com.example.data.model.HouseWallSegment>,
+        floorOverrides: List<com.example.data.model.HouseFloorOverride>,
+        roofMode: String,
+        isNight: Boolean,
+        hox: Float = Farm3DWorld.activeHouseOffsetX,
+        hoz: Float = Farm3DWorld.activeHouseOffsetZ,
+        box: Float = Farm3DWorld.activeBarnOffsetX,
+        boz: Float = Farm3DWorld.activeBarnOffsetZ,
+        selectedWallIds: Set<String> = emptySet()
+    ) {
+        val fy = Farm3DWorld.HOUSE_FLOOR_Y
+        val wallH = if (roofMode == "open") 0.55f else Farm3DWorld.WALL_HEIGHT
+        val winColor = if (isNight) WINDOW_NIGHT else WINDOW_DAY
+
+        val enclosed = Farm3DWorld.computeEnclosedConcreteCells(customWalls, hox, hoz, box, boz)
+        val overrideMap = floorOverrides.associateBy { it.key() }
+        val drawnKeys = HashSet<String>(enclosed.size + floorOverrides.size)
+        for ((ex, ez) in enclosed) {
+            val key = "${kotlin.math.floor(ex).toInt()}_${kotlin.math.floor(ez).toInt()}"
+            drawnKeys.add(key)
+            val ov = overrideMap[key]
+            val style = FarmLifeCatalog.floorStyleById(ov?.styleId ?: "concrete")
+            val c1 = Rgba.fromCompose(style.baseColor)
+            val mat = when (style.id) {
+                "concrete" -> Farm3DMaterial.CONCRETE
+                "oak", "walnut_floor", "oak_plank" -> Farm3DMaterial.WOOD
+                else -> Farm3DMaterial.TILE
+            }
+            b.addBoxFromBase(ex, 0f, ez, 1.02f, fy, 1.02f, c1, snowMask = 0f, matId = mat)
+        }
+
+        for (ov in floorOverrides) {
+            if (ov.key() in drawnKeys) continue
+            val wx = ov.gx + 0.5f
+            val wz = ov.gz + 0.5f
+            val style = FarmLifeCatalog.floorStyleById(ov.styleId)
+            val mat = when (style.id) {
+                "concrete" -> Farm3DMaterial.CONCRETE
+                "oak", "walnut_floor", "oak_plank" -> Farm3DMaterial.WOOD
+                else -> Farm3DMaterial.TILE
+            }
+            val baseH = if (Farm3DWorld.isInsideHouse(wx, wz, hox, hoz)) fy + 0.004f else 0.06f
+            b.addBoxFromBase(wx, baseH - 0.04f, wz, 1.0f, 0.04f, 1.0f, Rgba.fromCompose(style.baseColor), snowMask = 0f, matId = mat)
+        }
+
+        for (w in customWalls) {
+            val isHoriz = kotlin.math.abs(w.x1 - w.x0) >= kotlin.math.abs(w.z1 - w.z0)
+            val len = kotlin.math.hypot(w.x1 - w.x0, w.z1 - w.z0)
+            if (len < 0.35f) continue
+            val isBaseHouse = w.id.startsWith("hw_")
+            val isInteriorMid = w.id.startsWith("hw_mid_")
+            val baseY = if (isBaseHouse) fy else 0f
+            val effectiveH = when {
+                roofMode == "open" -> if (isInteriorMid) 0.40f else 0.52f
+                w.id == "hw_south_left" || w.id == "hw_south_right" -> if (roofMode == "cutaway") 0.18f else wallH
+                w.id.startsWith("hw_mid_h") && roofMode == "cutaway" -> 0.52f
+                w.id.startsWith("hw_mid_v") && roofMode == "cutaway" -> 0.85f
+                else -> wallH
+            }
+            val cx = (w.x0 + w.x1) * 0.5f
+            val cz = (w.z0 + w.z1) * 0.5f
+            val wallC = Rgba.fromCompose(FarmLifeCatalog.wallColorById(w.colorId))
+            val thickness = if (isInteriorMid) 0.22f else Farm3DWorld.WALL_THICKNESS
+            val hasWainscot = isBaseHouse && !isInteriorMid && !w.id.contains("bath")
+            val hasTileWainscot = isBaseHouse && w.id.contains("bath")
+            val isSel = w.id in selectedWallIds
+
+            val allOpenings = w.effectiveOpenings
+            val doorOpenings = allOpenings.filter { it.kind == "door" }.sortedBy { it.offset }
+            val windowOpenings = allOpenings.filter { it.kind == "window" }.sortedBy { it.offset }
+
+            if (doorOpenings.isNotEmpty() && len < 1.95f) {
+                if (roofMode != "open") {
+                    val jambH = if (roofMode == "cutaway") 1.92f else effectiveH.coerceAtMost(2.25f)
+                    b.addRoundedBoxFromBase(cx, baseY + 0.01f, cz, if (isHoriz) len else thickness + 0.10f, 0.17f, if (isHoriz) thickness + 0.10f else len, if (isSel) GOLD else WOOD_WARM, bevel = 0.02f, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    val dx = if (isHoriz) len * 0.45f else 0f
+                    val dz = if (isHoriz) 0f else len * 0.45f
+                    for (side in listOf(-1f, 1f)) {
+                        b.addRoundedBoxFromBase(cx + side * dx, baseY + 0.16f, cz + side * dz, 0.15f, jambH, thickness + 0.08f, if (isSel) GOLD else CREAM.shade(0.96f), bevel = 0.02f, snowMask = 0f, matId = Farm3DMaterial.PAINTED_WOOD)
+                    }
+                    if (roofMode == "closed") {
+                        // Draw closed wooden door leaf + glass pane + lintel header + porch awning on main front door!
+                        val leafSx = if (isHoriz) (len - 0.24f).coerceAtLeast(0.8f) else 0.14f
+                        val leafSz = if (isHoriz) 0.14f else (len - 0.24f).coerceAtLeast(0.8f)
+                        b.addBoxFromBase(cx, baseY + 0.16f, cz, leafSx, jambH, leafSz, WOOD_WARM.shade(0.88f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                        b.addBoxFromBase(cx, baseY + 1.48f, cz + if (isHoriz) 0.06f else 0f, if (isHoriz) 0.64f else 0.18f, 0.52f, if (isHoriz) 0.06f else 0.64f, winColor, snowMask = 0f)
+                        val lintelH = (effectiveH - jambH - 0.16f).coerceAtLeast(0f)
+                        if (lintelH > 0.08f) {
+                            b.addBoxFromBase(cx, baseY + jambH + 0.16f, cz, if (isHoriz) len else thickness, lintelH, if (isHoriz) thickness else len, wallC, snowMask = 0f, matId = Farm3DMaterial.PLASTER)
+                        }
+                        if (w.id == "hw_south_door") {
+                            b.addBoxFromBase(cx, baseY + 2.55f, cz + 0.85f, 3.6f, 0.14f, 1.5f, ROOF_TERRA.shade(0.95f), snowMask = 1.0f)
+                            b.addBoxFromBase(cx - 1.55f, 0.16f, cz + 1.38f, 0.14f, 2.65f, 0.14f, WOOD_DARK, snowMask = 0f)
+                            b.addBoxFromBase(cx + 1.55f, 0.16f, cz + 1.38f, 0.14f, 2.65f, 0.14f, WOOD_DARK, snowMask = 0f)
+                        }
+                    }
+                    b.addEllipsoid(cx + dx * 0.86f, baseY + 1.00f, cz + dz * 0.86f + 0.04f, 0.042f, 0.042f, 0.05f, GOLD, 4, 8, gloss = 0.80f, matId = Farm3DMaterial.METAL)
+                }
+            } else if (doorOpenings.isNotEmpty() && len >= 1.95f) {
+                val doorHalf = 0.58f
+                if (isHoriz) {
+                    val xMin = kotlin.math.min(w.x0, w.x1)
+                    val xMax = kotlin.math.max(w.x0, w.x1)
+                    val total = (xMax - xMin).coerceAtLeast(0.01f)
+                    val winWorldXs = windowOpenings.map { xMin + total * it.offset.coerceIn(0.08f, 0.92f) }
+                    var cursor = xMin
+                    for (dOp in doorOpenings) {
+                        val doorCx = (xMin + total * dOp.offset.coerceIn(0.08f, 0.92f)).coerceIn(xMin + 0.64f, xMax - 0.64f)
+                        val g0 = (doorCx - doorHalf).coerceAtLeast(cursor)
+                        val g1 = (doorCx + doorHalf).coerceAtMost(xMax)
+                        if (g0 - cursor > 0.12f) {
+                            val spanWins = winWorldXs.filter { it in (cursor + 0.25f)..(g0 - 0.25f) }.map { (it - cursor) / (g0 - cursor) }
+                            buildThickWall(b, cursor, cz, g0, cz, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && roofMode != "open", winColor, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel, windowOffsets = if (roofMode != "open") spanWins else emptyList())
+                        }
+                        if (roofMode != "open") {
+                            b.addBoxFromBase(g0, baseY, cz, 0.12f, effectiveH.coerceAtMost(2.1f), thickness + 0.08f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f)
+                            b.addBoxFromBase(g1, baseY, cz, 0.12f, effectiveH.coerceAtMost(2.1f), thickness + 0.08f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f)
+                        }
+                        if (roofMode == "closed") {
+                            b.addBoxFromBase(doorCx, baseY, cz, (g1 - g0).coerceAtLeast(0.9f), effectiveH.coerceAtMost(2.1f), 0.12f, WOOD_WARM.shade(0.88f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                            b.addEllipsoid(doorCx + 0.36f, baseY + 1.0f, cz + 0.08f, 0.04f, 0.04f, 0.04f, GOLD, 4, 8)
+                            val lintelH = (effectiveH - 2.1f).coerceAtLeast(0f)
+                            if (lintelH > 0.08f) b.addBoxFromBase(doorCx, baseY + 2.1f, cz, g1 - g0 + 0.12f, lintelH, thickness, wallC, snowMask = 0f)
+                        }
+                        cursor = kotlin.math.max(cursor, g1)
+                    }
+                    if (xMax - cursor > 0.12f) {
+                        val spanWins = winWorldXs.filter { it in (cursor + 0.25f)..(xMax - 0.25f) }.map { (it - cursor) / (xMax - cursor) }
+                        buildThickWall(b, cursor, cz, xMax, cz, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && roofMode != "open", winColor, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel, windowOffsets = if (roofMode != "open") spanWins else emptyList())
+                    }
+                } else {
+                    val zMin = kotlin.math.min(w.z0, w.z1)
+                    val zMax = kotlin.math.max(w.z0, w.z1)
+                    val total = (zMax - zMin).coerceAtLeast(0.01f)
+                    val winWorldZs = windowOpenings.map { zMin + total * it.offset.coerceIn(0.08f, 0.92f) }
+                    var cursor = zMin
+                    for (dOp in doorOpenings) {
+                        val doorCz = (zMin + total * dOp.offset.coerceIn(0.08f, 0.92f)).coerceIn(zMin + 0.64f, zMax - 0.64f)
+                        val g0 = (doorCz - doorHalf).coerceAtLeast(cursor)
+                        val g1 = (doorCz + doorHalf).coerceAtMost(zMax)
+                        if (g0 - cursor > 0.12f) {
+                            val spanWins = winWorldZs.filter { it in (cursor + 0.25f)..(g0 - 0.25f) }.map { (it - cursor) / (g0 - cursor) }
+                            buildThickWall(b, cx, cursor, cx, g0, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && roofMode != "open", winColor, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel, windowOffsets = if (roofMode != "open") spanWins else emptyList())
+                        }
+                        if (roofMode != "open") {
+                            b.addBoxFromBase(cx, baseY, g0, thickness + 0.08f, effectiveH.coerceAtMost(2.1f), 0.12f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f)
+                            b.addBoxFromBase(cx, baseY, g1, thickness + 0.08f, effectiveH.coerceAtMost(2.1f), 0.12f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f)
+                        }
+                        if (roofMode == "closed") {
+                            b.addBoxFromBase(cx, baseY, doorCz, 0.12f, effectiveH.coerceAtMost(2.1f), (g1 - g0).coerceAtLeast(0.9f), WOOD_WARM.shade(0.88f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                            val lintelH = (effectiveH - 2.1f).coerceAtLeast(0f)
+                            if (lintelH > 0.08f) b.addBoxFromBase(cx, baseY + 2.1f, doorCz, thickness, lintelH, g1 - g0 + 0.12f, wallC, snowMask = 0f)
+                        }
+                        cursor = kotlin.math.max(cursor, g1)
+                    }
+                    if (zMax - cursor > 0.12f) {
+                        val spanWins = winWorldZs.filter { it in (cursor + 0.25f)..(zMax - 0.25f) }.map { (it - cursor) / (zMax - cursor) }
+                        buildThickWall(b, cx, cursor, cx, zMax, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && roofMode != "open", winColor, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel, windowOffsets = if (roofMode != "open") spanWins else emptyList())
+                    }
+                }
+            } else {
+                buildThickWall(
+                    b, w.x0, w.z0, w.x1, w.z1, effectiveH, thickness,
+                    wallC, EXTERIOR_PLASTER, baseY,
+                    hasWindow = windowOpenings.isNotEmpty() && roofMode != "open",
+                    winColor = winColor,
+                    addCap = roofMode != "closed",
+                    hasWainscot = hasWainscot,
+                    hasTileWainscot = hasTileWainscot,
+                    openingOffset = w.openingOffset,
+                    isSelected = isSel,
+                    windowOffsets = if (roofMode != "open") windowOpenings.map { it.offset } else emptyList()
+                )
+            }
+        }
+    }
+
+    /**
+     * Renders user-built custom roofs snapped onto enclosed areas or walls!
+     * Hidden in "open" top-down mode, semi-raised/trimmed or full in "closed"/"cutaway" depending on choice.
+     */
+    fun buildCustomRoofs(
+        b: Farm3DMeshBuilder,
+        customRoofs: List<com.example.data.model.CustomRoofSpec>,
+        roofMode: String,
+        selectedRoofId: String? = null
+    ) {
+        if (customRoofs.isEmpty() || roofMode == "open") return
+        val baseY = Farm3DWorld.WALL_HEIGHT - 0.04f
+        for (roof in customRoofs) {
+            val isSel = roof.id == selectedRoofId
+            if (roofMode == "cutaway" && !isSel) continue
+            val cx = (roof.minX + roof.maxX) * 0.5f
+            val cz = (roof.minZ + roof.maxZ) * 0.5f
+            val w = (roof.maxX - roof.minX).coerceAtLeast(1.2f)
+            val d = (roof.maxZ - roof.minZ).coerceAtLeast(1.2f)
+            val roofColor = when (roof.colorId) {
+                "slate" -> Rgba.fromHex(0x4F5964)
+                "wood" -> WOOD_WARM
+                "moss" -> Rgba.fromHex(0x55754A)
+                else -> ROOF_TERRA
+            }
+            val finalColor = if (isSel) Rgba.lerp(roofColor, GOLD, 0.42f) else roofColor
+            when (roof.style) {
+                "flat" -> {
+                    b.setMaterial(Farm3DMaterial.STONE)
+                    b.addBoxFromBase(cx, baseY, cz, w + 0.5f, 0.24f, d + 0.5f, finalColor, snowMask = 1.0f)
+                }
+                "gable_z" -> {
+                    b.push()
+                    b.translate(cx, baseY, cz)
+                    b.rotateY(90f)
+                    b.addGabledRoof(0f, 0f, 0f, d + 0.7f, w + 0.7f, ridgeH = 1.75f, roofColor = finalColor, gableColor = EXTERIOR_PLASTER, snowMask = 1.0f)
+                    b.pop()
+                }
+                else -> {
+                    b.addGabledRoof(cx, baseY, cz, w + 0.7f, d + 0.7f, ridgeH = 1.75f, roofColor = finalColor, gableColor = EXTERIOR_PLASTER, snowMask = 1.0f)
+                }
+            }
+        }
+    }
+
+    /**
+     * Live translucent green/red preview bar while user drags to build a wall!
+     */
+    fun buildWallDragPreview(
+        b: Farm3DMeshBuilder,
+        x0: Float, z0: Float, x1: Float, z1: Float,
+        isValid: Boolean
+    ) {
+        val color = if (isValid) Rgba(0.24f, 0.85f, 0.45f, 0.58f) else Rgba(0.95f, 0.24f, 0.22f, 0.68f)
+        val cx = (x0 + x1) * 0.5f
+        val cz = (z0 + z1) * 0.5f
+        val isHoriz = kotlin.math.abs(x1 - x0) >= kotlin.math.abs(z1 - z0)
+        val len = kotlin.math.hypot(x1 - x0, z1 - z0).coerceAtLeast(0.35f)
+        val sx = if (isHoriz) len + 0.28f else 0.30f
+        val sz = if (isHoriz) 0.30f else len + 0.28f
+        b.setMaterial(Farm3DMaterial.PLAIN)
+        b.addBoxFromBase(cx, 0.05f, cz, sx, 2.2f, sz, color, snowMask = 0f)
+    }
+
+    /**
+     * Seasonal snow piles (winter) and autumn leaf piles (autumn) that players can shovel/rake.
+     */
+    fun buildYardPiles(
+        b: Farm3DMeshBuilder,
+        season: FarmSeason,
+        clearedPileIds: Set<String>
+    ) {
+        if (season != FarmSeason.WINTER && season != FarmSeason.AUTUMN) return
+        val isSnow = season == FarmSeason.WINTER
+        val mainC = if (isSnow) Rgba(0.94f, 0.97f, 1.0f) else Rgba.fromHex(0xC96E2C)
+        val altC = if (isSnow) Rgba(0.84f, 0.90f, 0.96f) else Rgba.fromHex(0xE0A038)
+        b.setMaterial(if (isSnow) Farm3DMaterial.PLAIN else Farm3DMaterial.FOLIAGE)
+        for (pile in Farm3DWorld.YARD_PILES) {
+            if (pile.id in clearedPileIds) continue
+            val r = pile.radius
+            b.addEllipsoid(pile.wx, 0.14f, pile.wz, r, 0.28f, r * 0.85f, mainC, stacks = 4, slices = 8)
+            b.addEllipsoid(pile.wx + r * 0.26f, 0.12f, pile.wz - r * 0.18f, r * 0.56f, 0.22f, r * 0.48f, altC, stacks = 3, slices = 7)
+            b.addEllipsoid(pile.wx - r * 0.28f, 0.10f, pile.wz + r * 0.20f, r * 0.48f, 0.18f, r * 0.42f, altC.shade(0.92f), stacks = 3, slices = 7)
+        }
+    }
+}

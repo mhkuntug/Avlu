@@ -1,0 +1,1633 @@
+package com.example.viewmodel
+
+import androidx.lifecycle.viewModelScope
+import com.example.data.model.ActiveCookingJob
+import com.example.data.model.BASE_WALLS_INIT_MARKER
+import com.example.data.model.BuildToolMode
+import com.example.data.model.ChatRoom
+import com.example.data.model.CoffeeTableTreat
+import com.example.data.model.CustomRoofSpec
+import com.example.data.model.FOREST_LOG_KEY_PREFIX
+import com.example.data.model.FarmLifeCatalog
+import com.example.data.model.GardenAvatar
+import com.example.data.model.GardenDecor
+import com.example.data.model.GardenPlot
+import com.example.data.model.HouseWallSegment
+import com.example.data.model.KitchenRecipe
+import com.example.data.model.WardrobeCatalog
+import com.example.data.model.WardrobeSlot
+import com.example.ui.farm3d.Farm3DWorld
+import java.util.UUID
+import kotlin.math.roundToInt
+import kotlin.random.Random
+import kotlinx.coroutines.launch
+
+const val KITCHEN_BARREL_CAPACITY = 20L
+const val GARDEN_BARREL_CAPACITY = 20L
+const val BUCKET_MAX_CHARGES = 5L
+const val WATERING_CAN_MAX_CHARGES = 10L
+const val WOODSHED_CAPACITY = 24L
+const val FIREPLACE_MAX_WOOD = 5L
+const val FOREST_REGROWTH_MS = 10L * 60L * 1000L // 10 minutes to regrow
+
+/**
+ * Modular expansion actions for GardenViewModel:
+ * well/bucket/barrel water loops, forest chopping & woodshed, fireplace warmth,
+ * seasonal snow/leaf clearing, non-blocking stove cooking + coffee table treats,
+ * TV remote holder, corner bowls, dynamic walls/openings/floors/roofs, composite building moves,
+ * and personal wardrobe.
+ */
+fun GardenViewModel.takeWaterBucketFromWell(chat: ChatRoom, selfAvatar: GardenAvatar, actorName: String) {
+    syncAvatar(
+        chat = chat,
+        displayName = actorName,
+        avatarId = selfAvatar.avatarId,
+        offlineRoutine = selfAvatar.offlineRoutine,
+        posX = selfAvatar.posX,
+        posY = selfAvatar.posY,
+        facingLeft = selfAvatar.facingLeft,
+        activeAction = "carry_water",
+        zone = selfAvatar.zone,
+        waterBucketCharges = BUCKET_MAX_CHARGES
+    )
+    _gardenMessage.value = "Kuyudan dolu su kovası alındı (5/5). Fıçıya, yalağa veya su kabına dökebilirsin."
+}
+
+fun GardenViewModel.pourWaterBucketInto(
+    chat: ChatRoom,
+    selfAvatar: GardenAvatar,
+    targetKind: String,
+    actorName: String
+): Boolean {
+    if (selfAvatar.waterBucketCharges <= 0L) {
+        _gardenMessage.value = "Elinde su kovası yok! Önce kuyudan su kovası al."
+        return false
+    }
+    val carried = selfAvatar.waterBucketCharges.coerceAtLeast(1L)
+    val partialNextBucket = (carried - 1L).coerceAtLeast(0L)
+    when (targetKind) {
+        "kitchen_barrel" -> {
+            if (chat.kitchenBarrelWater >= KITCHEN_BARREL_CAPACITY) {
+                _gardenMessage.value = "Mutfak su fıçısı zaten tamamen dolu."
+                return false
+            }
+            val nextBarrel = (chat.kitchenBarrelWater + carried).coerceAtMost(KITCHEN_BARREL_CAPACITY)
+            syncAvatar(
+                chat = chat, displayName = actorName, avatarId = selfAvatar.avatarId,
+                offlineRoutine = selfAvatar.offlineRoutine, posX = selfAvatar.posX, posY = selfAvatar.posY,
+                facingLeft = selfAvatar.facingLeft,
+                activeAction = "pour_water",
+                zone = selfAvatar.zone,
+                waterBucketCharges = 0L
+            )
+            if (isTesterMode) {
+                mutateLocalChat { it.copy(kitchenBarrelWater = nextBarrel) }
+                bumpLocalReward(3L, 8L, "$actorName mutfak su fıçısına su döktü")
+                _gardenMessage.value = "Mutfak su fıçısı dolduruldu ($nextBarrel/$KITCHEN_BARREL_CAPACITY)."
+            } else {
+                viewModelScope.launch {
+                    repository?.updateRoomExpansionFields(
+                        chat.id,
+                        mapOf(
+                            "kitchenBarrelWater" to nextBarrel,
+                            "gardenLastAction" to "$actorName mutfak su fıçısını doldurdu"
+                        )
+                    )?.onSuccess {
+                        _gardenMessage.value = "Mutfak su fıçısı dolduruldu ($nextBarrel/$KITCHEN_BARREL_CAPACITY)."
+                    }?.onFailure { err ->
+                        val detail = err.localizedMessage?.takeIf { it.isNotBlank() }
+                        _gardenMessage.value = if (detail != null) "Fıçı doldurulamadı: $detail" else "Fıçı doldurulamadı"
+                    }
+                }
+            }
+            return true
+        }
+        "garden_barrel" -> {
+            if (chat.gardenBarrelWater >= GARDEN_BARREL_CAPACITY) {
+                _gardenMessage.value = "Bahçe su fıçısı zaten tamamen dolu."
+                return false
+            }
+            val nextBarrel = (chat.gardenBarrelWater + carried).coerceAtMost(GARDEN_BARREL_CAPACITY)
+            syncAvatar(
+                chat = chat, displayName = actorName, avatarId = selfAvatar.avatarId,
+                offlineRoutine = selfAvatar.offlineRoutine, posX = selfAvatar.posX, posY = selfAvatar.posY,
+                facingLeft = selfAvatar.facingLeft,
+                activeAction = "pour_water",
+                zone = selfAvatar.zone,
+                waterBucketCharges = 0L
+            )
+            if (isTesterMode) {
+                mutateLocalChat { it.copy(gardenBarrelWater = nextBarrel) }
+                bumpLocalReward(3L, 8L, "$actorName bahçe su fıçısına su döktü")
+                _gardenMessage.value = "Bahçe su fıçısı dolduruldu ($nextBarrel/$GARDEN_BARREL_CAPACITY)."
+            } else {
+                viewModelScope.launch {
+                    repository?.updateRoomExpansionFields(
+                        chat.id,
+                        mapOf(
+                            "gardenBarrelWater" to nextBarrel,
+                            "gardenLastAction" to "$actorName bahçe su fıçısını doldurdu"
+                        )
+                    )?.onSuccess {
+                        _gardenMessage.value = "Bahçe su fıçısı dolduruldu ($nextBarrel/$GARDEN_BARREL_CAPACITY)."
+                    }?.onFailure { err ->
+                        val detail = err.localizedMessage?.takeIf { it.isNotBlank() }
+                        _gardenMessage.value = if (detail != null) "Fıçı doldurulamadı: $detail" else "Fıçı doldurulamadı"
+                    }
+                }
+            }
+            return true
+        }
+        "water_trough" -> {
+            syncAvatar(
+                chat = chat, displayName = actorName, avatarId = selfAvatar.avatarId,
+                offlineRoutine = selfAvatar.offlineRoutine, posX = selfAvatar.posX, posY = selfAvatar.posY,
+                facingLeft = selfAvatar.facingLeft,
+                activeAction = if (partialNextBucket > 0L) "carry_water" else "pour_water",
+                zone = selfAvatar.zone,
+                waterBucketCharges = partialNextBucket
+            )
+            refillWaterTrough(chat, actorName)
+            return true
+        }
+        "corner_water_bowl" -> {
+            syncAvatar(
+                chat = chat, displayName = actorName, avatarId = selfAvatar.avatarId,
+                offlineRoutine = selfAvatar.offlineRoutine, posX = selfAvatar.posX, posY = selfAvatar.posY,
+                facingLeft = selfAvatar.facingLeft,
+                activeAction = if (partialNextBucket > 0L) "carry_water" else "pour_water",
+                zone = selfAvatar.zone,
+                waterBucketCharges = partialNextBucket
+            )
+            refillCornerBowl(chat, "water", actorName)
+            return true
+        }
+        else -> return false
+    }
+}
+
+fun GardenViewModel.refillWateringCanFromBarrel(
+    chat: ChatRoom,
+    selfAvatar: GardenAvatar,
+    actorName: String
+): Boolean {
+    val currentCan = selfAvatar.gardenWaterCharges.coerceIn(0L, WATERING_CAN_MAX_CHARGES)
+    if (currentCan >= WATERING_CAN_MAX_CHARGES) {
+        _gardenMessage.value = "İbrik zaten tamamen dolu ($currentCan/$WATERING_CAN_MAX_CHARGES)."
+        return false
+    }
+    if (chat.gardenBarrelWater <= 0L) {
+        _gardenMessage.value = "Bahçe su fıçısı boş! Önce kuyudan su kovası alıp fıçıyı doldur."
+        return false
+    }
+    val needed = WATERING_CAN_MAX_CHARGES - currentCan
+    val drawn = minOf(needed, chat.gardenBarrelWater)
+    val nextCan = (currentCan + drawn).coerceIn(0L, WATERING_CAN_MAX_CHARGES)
+    val nextBarrel = (chat.gardenBarrelWater - drawn).coerceAtLeast(0L)
+    syncAvatar(
+        chat = chat,
+        displayName = actorName,
+        avatarId = selfAvatar.avatarId,
+        offlineRoutine = selfAvatar.offlineRoutine,
+        posX = selfAvatar.posX,
+        posY = selfAvatar.posY,
+        facingLeft = selfAvatar.facingLeft,
+        activeAction = "draw_water",
+        zone = selfAvatar.zone,
+        gardenWaterCharges = nextCan
+    )
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(gardenBarrelWater = nextBarrel) }
+        _gardenMessage.value = "İbrik dolduruldu ($nextCan/$WATERING_CAN_MAX_CHARGES) · Fıçı: $nextBarrel/$GARDEN_BARREL_CAPACITY"
+    } else {
+        viewModelScope.launch {
+            repository?.updateRoomExpansionFields(
+                chat.id,
+                mapOf(
+                    "gardenBarrelWater" to nextBarrel,
+                    "gardenLastAction" to "$actorName ibriğini doldurdu"
+                )
+            )?.onSuccess {
+                _gardenMessage.value = "İbrik dolduruldu ($nextCan/$WATERING_CAN_MAX_CHARGES) · Fıçı: $nextBarrel/$GARDEN_BARREL_CAPACITY"
+            }
+        }
+    }
+    return true
+}
+
+fun GardenViewModel.consumeGardenWaterCharge(chat: ChatRoom, selfAvatar: GardenAvatar, actorName: String): Boolean {
+    val currentCan = selfAvatar.gardenWaterCharges.coerceIn(0L, WATERING_CAN_MAX_CHARGES)
+    if (currentCan > 0L) {
+        val nextCan = (currentCan - 1L).coerceAtLeast(0L)
+        syncAvatar(
+            chat = chat,
+            displayName = actorName,
+            avatarId = selfAvatar.avatarId,
+            offlineRoutine = selfAvatar.offlineRoutine,
+            posX = selfAvatar.posX,
+            posY = selfAvatar.posY,
+            facingLeft = selfAvatar.facingLeft,
+            activeAction = "water",
+            zone = selfAvatar.zone,
+            gardenWaterCharges = nextCan
+        )
+        if (nextCan == 0L) {
+            _gardenMessage.value = if (chat.gardenBarrelWater > 0L) {
+                "İbrik boşaldı (0/$WATERING_CAN_MAX_CHARGES)! Bahçe fıçısından tekrar doldur."
+            } else {
+                "İbrik ve bahçe fıçısı boş! Kuyudan su getirip fıçıyı doldur."
+            }
+        }
+        return true
+    }
+    _gardenMessage.value = if (chat.gardenBarrelWater > 0L) {
+        "İbrik boş (0/$WATERING_CAN_MAX_CHARGES)! Sulamak için bahçe fıçısından doldur."
+    } else {
+        "İbrik ve bahçe fıçısı boş! Kuyudan su kovası alıp fıçıyı doldur."
+    }
+    return false
+}
+
+fun GardenViewModel.consumeKitchenWaterCharge(chat: ChatRoom, selfAvatar: GardenAvatar, actorName: String): Boolean {
+    // Shared kitchen water barrel auto-used when filled; otherwise user carries water with bucket from well!
+    if (chat.kitchenBarrelWater > 0L) {
+        val nextBarrel = (chat.kitchenBarrelWater - 1L).coerceAtLeast(0L)
+        if (isTesterMode) {
+            mutateLocalChat { it.copy(kitchenBarrelWater = nextBarrel) }
+        } else {
+            viewModelScope.launch {
+                repository?.updateRoomExpansionFields(chat.id, mapOf("kitchenBarrelWater" to nextBarrel))
+            }
+        }
+        return true
+    }
+    _gardenMessage.value = "Mutfak su fıçısı boş! Kuyudan su kovası alıp fıçıyı doldur."
+    return false
+}
+
+fun GardenViewModel.chopForestTree(
+    chat: ChatRoom,
+    treeId: String,
+    actorName: String,
+    onResult: (Boolean) -> Unit = {}
+) {
+    val nowMs = System.currentTimeMillis()
+    val regrowAt = chat.forestCutData[treeId] ?: 0L
+    if (regrowAt > nowMs) {
+        _gardenMessage.value = "Bu ağaç henüz büyüyor."
+        onResult(false)
+        return
+    }
+    val logsGained = Random.nextInt(3, 5).toLong() // 3-4 kütük yerde birikir
+    val logKey = "$FOREST_LOG_KEY_PREFIX$treeId"
+    val nextCut = chat.forestCutData.toMutableMap().apply {
+        this[treeId] = nowMs + FOREST_REGROWTH_MS
+        this[logKey] = ((this[logKey] ?: 0L) + logsGained).coerceAtMost(6L)
+    }
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(forestCutData = nextCut) }
+        bumpLocalReward(4L, 14L, "$actorName ormandan ağaç kesti ($logsGained odun yerde)")
+        _gardenMessage.value = "$logsGained odun yere düştü! El arabasıyla yükleyip odunluğa taşı."
+        onResult(true)
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf(
+                "forestCutData" to nextCut,
+                "gardenLastAction" to "$actorName ormandan ağaç kesti ($logsGained odun yerde)"
+            )
+        )?.onSuccess {
+            _gardenMessage.value = "$logsGained odun yere düştü! El arabasıyla yükleyip odunluğa taşı."
+            onResult(true)
+        }?.onFailure { err ->
+            val detail = err.localizedMessage?.takeIf { it.isNotBlank() }
+            _gardenMessage.value = if (detail != null) "Ağaç kesimi kaydedilemedi: $detail" else "Ağaç kesimi kaydedilemedi"
+            onResult(false)
+        }
+    }
+}
+
+fun GardenViewModel.pickupForestLogs(
+    chat: ChatRoom,
+    treeId: String,
+    maxToLoad: Int,
+    actorName: String,
+    onLoaded: (Int) -> Unit
+) {
+    if (maxToLoad <= 0) {
+        _gardenMessage.value = "El arabası dolu! Önce odunluğa boşalt."
+        return
+    }
+    val logKey = "$FOREST_LOG_KEY_PREFIX$treeId"
+    val onGround = (chat.forestCutData[logKey] ?: 0L).toInt()
+    if (onGround <= 0) {
+        _gardenMessage.value = "Burada yüklenecek odun kalmadı."
+        return
+    }
+    val loaded = minOf(onGround, maxToLoad)
+    val remaining = onGround - loaded
+    val nextCut = chat.forestCutData.toMutableMap().apply {
+        if (remaining <= 0) remove(logKey) else this[logKey] = remaining.toLong()
+    }
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(forestCutData = nextCut) }
+        onLoaded(loaded)
+        _gardenMessage.value = "$loaded odun el arabasına yüklendi!"
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf(
+                "forestCutData" to nextCut,
+                "gardenLastAction" to "$actorName $loaded odunu el arabasına yükledi"
+            )
+        )?.onSuccess {
+            onLoaded(loaded)
+            _gardenMessage.value = "$loaded odun el arabasına yüklendi!"
+        }
+    }
+}
+
+fun GardenViewModel.depositLogsToWoodshed(
+    chat: ChatRoom,
+    count: Int,
+    actorName: String,
+    onDeposited: (Int) -> Unit
+) {
+    if (count <= 0) return
+    val space = (WOODSHED_CAPACITY - chat.woodshedLogCount).toInt().coerceAtLeast(0)
+    if (space <= 0) {
+        _gardenMessage.value = "Odunluk zaten tamamen dolu ($WOODSHED_CAPACITY/$WOODSHED_CAPACITY)."
+        return
+    }
+    val stored = minOf(count, space)
+    val nextLogs = (chat.woodshedLogCount + stored.toLong()).coerceAtMost(WOODSHED_CAPACITY)
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(woodshedLogCount = nextLogs) }
+        bumpLocalReward(stored * 2L, stored * 4L, "$actorName $stored odun odunluğa boşalttı")
+        onDeposited(stored)
+        _gardenMessage.value = "$stored odun odunluğa boşaltıldı! ($nextLogs/$WOODSHED_CAPACITY)"
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf(
+                "woodshedLogCount" to nextLogs,
+                "gardenLastAction" to "$actorName $stored odun odunluğa boşalttı"
+            )
+        )?.onSuccess {
+            onDeposited(stored)
+            _gardenMessage.value = "$stored odun odunluğa boşaltıldı! ($nextLogs/$WOODSHED_CAPACITY)"
+        }
+    }
+}
+
+fun GardenViewModel.setParkedWheelbarrowLogs(chat: ChatRoom, count: Int) {
+    val clamped = count.coerceIn(0, 8)
+    val nextCut = chat.forestCutData.toMutableMap().apply {
+        if (clamped <= 0) remove(com.example.data.model.WHEELBARROW_LOGS_KEY)
+        else this[com.example.data.model.WHEELBARROW_LOGS_KEY] = clamped.toLong()
+    }
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(forestCutData = nextCut) }
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf("forestCutData" to nextCut)
+        )
+    }
+}
+
+fun GardenViewModel.loadFireplaceWood(chat: ChatRoom, actorName: String) {
+    if (chat.woodshedLogCount <= 0L) {
+        _gardenMessage.value = "Odunluk boş! Yan ormandan ağaç kes."
+        return
+    }
+    if (chat.fireplaceWoodLevel >= FIREPLACE_MAX_WOOD) {
+        _gardenMessage.value = "Şömine zaten ağzına kadar dolu ve sıcacık."
+        return
+    }
+    val nextWood = (chat.woodshedLogCount - 1L).coerceAtLeast(0L)
+    val nextFire = (chat.fireplaceWoodLevel + 2L).coerceAtMost(FIREPLACE_MAX_WOOD)
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(woodshedLogCount = nextWood, fireplaceWoodLevel = nextFire) }
+        bumpLocalReward(3L, 8L, "$actorName şömineye odun attı")
+        _gardenMessage.value = "Şömine harlandı! Ev artık sıcacık."
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf(
+                "woodshedLogCount" to nextWood,
+                "fireplaceWoodLevel" to nextFire,
+                "gardenLastAction" to "$actorName şömineye odun attı"
+            )
+        )?.onSuccess {
+            _gardenMessage.value = "Şömine harlandı! Ev artık sıcacık."
+        }
+    }
+}
+
+fun GardenViewModel.clearYardPile(chat: ChatRoom, pileId: String, kindLabel: String, actorName: String) {
+    if (pileId in chat.clearedPileIds) return
+    val nextCleared = (chat.clearedPileIds + pileId).distinct().takeLast(32)
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(clearedPileIds = nextCleared) }
+        bumpLocalReward(6L, 12L, "$actorName $kindLabel yığınını temizledi")
+        _gardenMessage.value = "$kindLabel temizlendi! (+6 parıltı · +12 XP)"
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf(
+                "clearedPileIds" to nextCleared,
+                "gardenLastAction" to "$actorName $kindLabel temizledi"
+            )
+        )?.onSuccess {
+            _gardenMessage.value = "$kindLabel temizlendi! (+6 parıltı · +12 XP)"
+        }
+    }
+}
+
+fun GardenViewModel.startCookingJob(
+    chat: ChatRoom,
+    recipe: KitchenRecipe,
+    selfAvatar: GardenAvatar,
+    actorName: String,
+    durationSec: Long = 18L,
+    allowSparkleFallback: Boolean = true
+) {
+    val level = FarmLifeCatalog.levelFromXp(chat.gardenXp).first
+    if (level < recipe.unlockLevel) {
+        _gardenMessage.value = "Bu tarif için Çiftlik Sv. ${recipe.unlockLevel} gerekli."
+        return
+    }
+    // Consume 1 kitchen water charge (prefers shared barrel first!)
+    if (!consumeKitchenWaterCharge(chat, selfAvatar, actorName)) return
+
+    val pantry = chat.gardenPantry.toMutableMap()
+    var sparkleFallbackCost = 0L
+    val missingItems = mutableListOf<String>()
+    for ((key, need) in recipe.ingredients) {
+        val have = pantry[key] ?: 0L
+        if (have >= need) {
+            pantry[key] = (have - need).coerceAtLeast(0L)
+        } else {
+            val deficit = need - have
+            pantry[key] = 0L
+            if (allowSparkleFallback && (recipe.id == "popcorn" || recipe.id == "lavender_tea")) {
+                sparkleFallbackCost += deficit * 10L
+            } else {
+                missingItems.add(FarmLifeCatalog.ingredientLabel(key))
+            }
+        }
+    }
+    if (missingItems.isNotEmpty()) {
+        _gardenMessage.value = "Eksik malzeme: ${missingItems.joinToString(", ")}"
+        return
+    }
+    if (sparkleFallbackCost > 0L && chat.gardenSparkles < sparkleFallbackCost) {
+        _gardenMessage.value = "Tarladan malzeme yok; $sparkleFallbackCost Parıltı gerekli."
+        return
+    }
+
+    val servesOnTable = recipe.id == "popcorn" || recipe.id == "lavender_tea"
+    val job = ActiveCookingJob(
+        id = "cook_${UUID.randomUUID().toString().take(8)}",
+        recipeId = recipe.id,
+        label = recipe.name,
+        finishAtMs = System.currentTimeMillis() + durationSec * 1000L,
+        servesOnTable = servesOnTable
+    )
+    val nextJobs = (chat.activeCookingData + job.encode()).takeLast(6)
+    val nextSparkles = (chat.gardenSparkles - sparkleFallbackCost).coerceAtLeast(0L)
+    val fallbackNote = if (sparkleFallbackCost > 0L) " (-$sparkleFallbackCost Parıltı)" else ""
+
+    if (isTesterMode) {
+        mutateLocalChat {
+            it.copy(
+                gardenPantry = pantry,
+                gardenSparkles = nextSparkles,
+                activeCookingData = nextJobs
+            )
+        }
+        _gardenMessage.value = "${recipe.name} ocağa kondu (~${durationSec} sn)$fallbackNote. Beklemeden gezebilirsin!"
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf(
+                "gardenPantry" to pantry,
+                "gardenSparkles" to nextSparkles,
+                "activeCookingData" to nextJobs,
+                "gardenLastAction" to "$actorName ocakta ${recipe.name} başlattı"
+            )
+        )?.onSuccess {
+            _gardenMessage.value = "${recipe.name} ocağa kondu (~${durationSec} sn)$fallbackNote. Beklemeden gezebilirsin!"
+        }
+    }
+}
+
+fun GardenViewModel.tickCookingJobs(chat: ChatRoom, nowMs: Long = System.currentTimeMillis()) {
+    if (chat.activeCookingData.isEmpty()) return
+    val decoded = chat.activeCookingData.mapNotNull { ActiveCookingJob.decode(it) }
+    val done = decoded.filter { nowMs >= it.finishAtMs }
+    if (done.isEmpty()) return
+    val remaining = decoded.filter { nowMs < it.finishAtMs }.map { it.encode() }
+
+    val tableList = chat.coffeeTableItems.mapNotNull { CoffeeTableTreat.decode(it) }.toMutableList()
+    var sparkleBonus = 0L
+    var xpBonus = 0L
+    for (job in done) {
+        val recipe = FarmLifeCatalog.recipes.firstOrNull { it.id == job.recipeId }
+        sparkleBonus += recipe?.rewardSparkles ?: 20L
+        xpBonus += recipe?.rewardXp ?: 25L
+        if (job.servesOnTable) {
+            val kind = if (job.recipeId == "popcorn") "popcorn" else "tea"
+            val existingIdx = tableList.indexOfFirst { it.kind == kind }
+            if (existingIdx >= 0) {
+                val cur = tableList[existingIdx]
+                tableList[existingIdx] = cur.copy(servings = (cur.servings + 3).coerceAtMost(9))
+            } else {
+                tableList.add(CoffeeTableTreat("treat_${kind}", kind, 3))
+            }
+        }
+    }
+    val nextTableRaw = tableList.map { it.encode() }.takeLast(6)
+    val names = done.joinToString(", ") { it.label }
+    val readyText = if (done.any { it.servesOnTable }) {
+        "$names pişti ve sehpaya kondu!"
+    } else {
+        "$names pişti! (+$sparkleBonus Parıltı)"
+    }
+    _readyMealNotification.value = readyText
+
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(activeCookingData = remaining, coffeeTableItems = nextTableRaw) }
+        bumpLocalReward(sparkleBonus, xpBonus, readyText, questId = "cook_1")
+        return
+    }
+    viewModelScope.launch {
+        val newXp = chat.gardenXp + xpBonus
+        val newLevel = FarmLifeCatalog.levelFromXp(newXp).first
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf(
+                "activeCookingData" to remaining,
+                "coffeeTableItems" to nextTableRaw,
+                "gardenSparkles" to (chat.gardenSparkles + sparkleBonus),
+                "gardenXp" to newXp,
+                "gardenLevel" to newLevel,
+                "gardenLastAction" to readyText
+            )
+        )
+    }
+}
+
+fun GardenViewModel.consumeCoffeeTableTreat(chat: ChatRoom, kind: String, actorName: String): Boolean {
+    val treats = chat.coffeeTableItems.mapNotNull { CoffeeTableTreat.decode(it) }.toMutableList()
+    val idx = treats.indexOfFirst { it.kind == kind && it.servings > 0 }
+    if (idx < 0) {
+        val label = if (kind == "popcorn") "Patlamış mısır" else "Sıcak çay"
+        _gardenMessage.value = "Sehpada $label yok. Mutfakta pişirebilirsin!"
+        return false
+    }
+    val updated = treats[idx].copy(servings = treats[idx].servings - 1)
+    if (updated.servings <= 0) treats.removeAt(idx) else treats[idx] = updated
+    val raw = treats.map { it.encode() }
+    val msg = if (kind == "popcorn") "Sıcak patlamış mısır afiyetle yeniyor!" else "Sıcacık lavanta çayı yudumlanıyor."
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(coffeeTableItems = raw) }
+        _gardenMessage.value = msg
+    } else {
+        viewModelScope.launch {
+            repository?.updateRoomExpansionFields(
+                chat.id,
+                mapOf(
+                    "coffeeTableItems" to raw,
+                    "gardenLastAction" to "$actorName: $msg"
+                )
+            )
+        }
+        _gardenMessage.value = msg
+    }
+    return true
+}
+
+fun GardenViewModel.claimTvRemote(chat: ChatRoom, uid: String) {
+    if (chat.tvRemoteHolderUid.isNotBlank() && chat.tvRemoteHolderUid != uid) return
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(tvRemoteHolderUid = uid) }
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(chat.id, mapOf("tvRemoteHolderUid" to uid))
+    }
+}
+
+fun GardenViewModel.releaseTvRemote(chat: ChatRoom, uid: String) {
+    if (chat.tvRemoteHolderUid != uid) return
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(tvRemoteHolderUid = "") }
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(chat.id, mapOf("tvRemoteHolderUid" to ""))
+    }
+}
+
+fun GardenViewModel.refillCornerBowl(chat: ChatRoom, kind: String, actorName: String) {
+    val isFeed = kind == "feed"
+    val field = if (isFeed) "cornerFeedBowlLevel" else "cornerWaterBowlLevel"
+    val label = if (isFeed) "Köşe yem kabı dolduruldu!" else "Köşe su kabı taze suyla dolduruldu!"
+    if (isTesterMode) {
+        mutateLocalChat {
+            if (isFeed) it.copy(cornerFeedBowlLevel = 1.0) else it.copy(cornerWaterBowlLevel = 1.0)
+        }
+        bumpLocalReward(4L, 8L, "$actorName: $label")
+        _gardenMessage.value = "$label (+4 parıltı)"
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf(
+                field to 1.0,
+                "gardenLastAction" to "$actorName: $label"
+            )
+        )?.onSuccess {
+            _gardenMessage.value = "$label (+4 parıltı)"
+        }
+    }
+}
+
+fun GardenViewModel.commitCustomWall(
+    chat: ChatRoom,
+    x0: Float,
+    z0: Float,
+    x1: Float,
+    z1: Float,
+    mode: BuildToolMode,
+    decorItems: List<GardenDecor>,
+    plots: List<GardenPlot>,
+    actorName: String
+) {
+    val hox = chat.houseOffsetX.toFloat()
+    val hoz = chat.houseOffsetZ.toFloat()
+    val box = chat.barnOffsetX.toFloat()
+    val boz = chat.barnOffsetZ.toFloat()
+    Farm3DWorld.activeHouseOffsetX = hox
+    Farm3DWorld.activeHouseOffsetZ = hoz
+    Farm3DWorld.activeBarnOffsetX = box
+    Farm3DWorld.activeBarnOffsetZ = boz
+
+    val validation = Farm3DWorld.validateWallPlacement(x0, z0, x1, z1, decorItems, plots)
+    if (!validation.valid) {
+        _gardenMessage.value = validation.reason
+        return
+    }
+    val opening = when (mode) {
+        BuildToolMode.DOOR_WALL -> "door"
+        BuildToolMode.WINDOW_WALL -> "window"
+        else -> "none"
+    }
+    val costSparkles = 6L
+    if (chat.gardenSparkles < costSparkles) {
+        _gardenMessage.value = "Duvar için $costSparkles Parıltı gerekli."
+        return
+    }
+    val seg = HouseWallSegment(
+        id = "w_${UUID.randomUUID().toString().take(8)}",
+        x0 = x0, z0 = z0, x1 = x1, z1 = z1,
+        opening = opening,
+        colorId = "cream",
+        isExterior = true
+    )
+    val nextWalls = (chat.houseWallsData + seg.encode()).take(180)
+    val decodedWalls = nextWalls.mapNotNull { HouseWallSegment.decode(it) }
+    val enclosedCells = Farm3DWorld.computeEnclosedConcreteCells(decodedWalls, hox, hoz, box, boz)
+    val nextFloors = chat.houseFloorsData.toMutableMap()
+    var newConcreteCount = 0
+    for ((cx, cz) in enclosedCells) {
+        val key = "${kotlin.math.floor(cx).toInt()}_${kotlin.math.floor(cz).toInt()}"
+        if (key !in nextFloors) {
+            nextFloors[key] = "concrete"
+            newConcreteCount++
+        }
+    }
+    val note = if (newConcreteCount > 0) {
+        "Duvar eklendi! Kapalı alan düz betonla döşendi."
+    } else {
+        "Duvar inşa edildi (-$costSparkles Parıltı)."
+    }
+    if (isTesterMode) {
+        mutateLocalChat {
+            it.copy(
+                houseWallsData = nextWalls,
+                houseFloorsData = nextFloors,
+                gardenSparkles = (it.gardenSparkles - costSparkles).coerceAtLeast(0L)
+            )
+        }
+        _gardenMessage.value = note
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf(
+                "houseWallsData" to nextWalls,
+                "houseFloorsData" to nextFloors,
+                "gardenSparkles" to (chat.gardenSparkles - costSparkles).coerceAtLeast(0L),
+                "gardenLastAction" to "$actorName yeni duvar inşa etti"
+            )
+        )?.onSuccess { _gardenMessage.value = note }
+    }
+}
+
+private fun editableWallList(chat: ChatRoom): MutableList<String> {
+    return if (BASE_WALLS_INIT_MARKER in chat.houseWallsData) {
+        chat.houseWallsData.toMutableList()
+    } else {
+        val base = Farm3DWorld.shiftedDefaultHouseWalls(
+            chat.houseOffsetX.toFloat(),
+            chat.houseOffsetZ.toFloat()
+        )
+        mutableListOf(BASE_WALLS_INIT_MARKER).apply {
+            addAll(base.map { it.encode() })
+            addAll(chat.houseWallsData)
+        }
+    }
+}
+
+fun GardenViewModel.demolishLastCustomWall(chat: ChatRoom) {
+    val list = chat.houseWallsData.filterNot { it == BASE_WALLS_INIT_MARKER }
+    if (list.isEmpty()) {
+        _gardenMessage.value = "Kaldırılacak duvar yok."
+        return
+    }
+    val lastId = HouseWallSegment.decode(list.last())?.id ?: ""
+    demolishCustomWallById(chat, lastId)
+}
+
+fun GardenViewModel.demolishCustomWallById(chat: ChatRoom, wallId: String) {
+    val list = editableWallList(chat)
+    val targetIdx = list.indexOfFirst { encoded ->
+        encoded != BASE_WALLS_INIT_MARKER && HouseWallSegment.decode(encoded)?.id == wallId
+    }
+    if (targetIdx < 0) {
+        _gardenMessage.value = "Bu duvar artık mevcut değil."
+        return
+    }
+    list.removeAt(targetIdx)
+    val isCustom = !wallId.startsWith("hw_")
+    val refund = if (isCustom) 3L else 0L
+    val msg = if (isCustom) "Seçilen duvar kaldırıldı (+3 Parıltı iade)." else "Ana ev duvarı kaldırıldı."
+    if (isTesterMode) {
+        mutateLocalChat {
+            it.copy(
+                houseWallsData = list,
+                gardenSparkles = it.gardenSparkles + refund
+            )
+        }
+        _gardenMessage.value = msg
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf(
+                "houseWallsData" to list,
+                "gardenSparkles" to (chat.gardenSparkles + refund)
+            )
+        )?.onSuccess {
+            _gardenMessage.value = msg
+        }
+    }
+}
+
+fun GardenViewModel.addOpeningToWall(
+    chat: ChatRoom,
+    wallId: String,
+    kind: String,
+    tNorm: Float
+) {
+    if (kind != "door" && kind != "window") return
+    val list = editableWallList(chat)
+    val idx = list.indexOfFirst { encoded ->
+        encoded != BASE_WALLS_INIT_MARKER && HouseWallSegment.decode(encoded)?.id == wallId
+    }
+    if (idx < 0) {
+        _gardenMessage.value = "Bu duvar bulunamadı."
+        return
+    }
+    val seg = HouseWallSegment.decode(list[idx]) ?: return
+    val wallLen = kotlin.math.hypot(seg.x1 - seg.x0, seg.z1 - seg.z0)
+    if (wallLen < 1.25f) {
+        _gardenMessage.value = "Bu duvar kapı veya pencere için çok kısa."
+        return
+    }
+    val edgeMargin = (0.62f / wallLen).coerceIn(0.08f, 0.35f)
+    val clampedT = tNorm.coerceIn(edgeMargin, 1f - edgeMargin)
+    val existing = seg.effectiveOpenings
+    val minDistNorm = (1.18f / wallLen).coerceAtLeast(0.08f)
+    val tooClose = existing.any { kotlin.math.abs(it.offset - clampedT) < minDistNorm }
+    if (tooClose) {
+        _gardenMessage.value = "Bu noktada zaten bir kapı veya pencere var."
+        return
+    }
+    val updated = seg.withOpenings(existing + com.example.data.model.WallOpening(kind, clampedT))
+    list[idx] = updated.encode()
+    val label = if (kind == "door") "Kapı" else "Pencere"
+    val msg = "$label duvara eklendi! (Bu duvarda toplam ${updated.effectiveOpenings.size})"
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(houseWallsData = list) }
+        _gardenMessage.value = msg
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf("houseWallsData" to list)
+        )?.onSuccess { _gardenMessage.value = msg }
+    }
+}
+
+fun GardenViewModel.cycleWallOpeningById(chat: ChatRoom, wallId: String) {
+    val list = editableWallList(chat)
+    val idx = list.indexOfFirst { encoded ->
+        encoded != BASE_WALLS_INIT_MARKER && HouseWallSegment.decode(encoded)?.id == wallId
+    }
+    if (idx < 0) {
+        _gardenMessage.value = "Bu duvar bulunamadı."
+        return
+    }
+    val seg = HouseWallSegment.decode(list[idx]) ?: return
+    val existing = seg.effectiveOpenings
+    val (nextList, label) = if (existing.isEmpty()) {
+        listOf(com.example.data.model.WallOpening("window", 0.5f)) to "pencere"
+    } else if (existing.size == 1) {
+        when (existing.first().kind) {
+            "window" -> listOf(existing.first().copy(kind = "door")) to "kapı"
+            else -> emptyList<com.example.data.model.WallOpening>() to "düz duvar"
+        }
+    } else {
+        // Flip last opening type (window <-> door) or remove on third click by dropping last
+        val last = existing.last()
+        if (last.kind == "window") {
+            (existing.dropLast(1) + last.copy(kind = "door")) to "kapı"
+        } else {
+            existing.dropLast(1) to "son açıklık kaldırıldı"
+        }
+    }
+    list[idx] = seg.withOpenings(nextList).encode()
+    val msg = "Duvar güncellendi: $label."
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(houseWallsData = list) }
+        _gardenMessage.value = msg
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf("houseWallsData" to list)
+        )?.onSuccess { _gardenMessage.value = msg }
+    }
+}
+
+fun GardenViewModel.slideWallOpening(chat: ChatRoom, wallId: String, deltaOffset: Float) {
+    val list = editableWallList(chat)
+    val idx = list.indexOfFirst { encoded ->
+        encoded != BASE_WALLS_INIT_MARKER && HouseWallSegment.decode(encoded)?.id == wallId
+    }
+    if (idx < 0) {
+        _gardenMessage.value = "Duvar bulunamadı."
+        return
+    }
+    val seg = HouseWallSegment.decode(list[idx]) ?: return
+    val existing = seg.effectiveOpenings
+    if (existing.isEmpty()) {
+        _gardenMessage.value = "Bu duvarda taşınacak kapı veya pencere yok."
+        return
+    }
+    val target = existing.last()
+    val nextOffset = (target.offset + deltaOffset).coerceIn(0.12f, 0.88f)
+    list[idx] = seg.withOpenings(existing.dropLast(1) + target.copy(offset = nextOffset)).encode()
+    val label = if (target.kind == "door") "Kapı" else "Pencere"
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(houseWallsData = list) }
+        _gardenMessage.value = "$label duvar boyunca kaydırıldı."
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(chat.id, mapOf("houseWallsData" to list))
+            ?.onSuccess { _gardenMessage.value = "$label duvar boyunca kaydırıldı." }
+    }
+}
+
+fun GardenViewModel.transferWallOpeningToWall(
+    chat: ChatRoom,
+    sourceWallId: String,
+    targetWallId: String,
+    targetOffset: Float = 0.5f
+) {
+    if (sourceWallId == targetWallId) {
+        setWallOpeningOffset(chat, sourceWallId, targetOffset)
+        return
+    }
+    val list = editableWallList(chat)
+    val srcIdx = list.indexOfFirst { encoded ->
+        encoded != BASE_WALLS_INIT_MARKER && HouseWallSegment.decode(encoded)?.id == sourceWallId
+    }
+    val dstIdx = list.indexOfFirst { encoded ->
+        encoded != BASE_WALLS_INIT_MARKER && HouseWallSegment.decode(encoded)?.id == targetWallId
+    }
+    if (srcIdx < 0 || dstIdx < 0) {
+        _gardenMessage.value = "Hedef duvar bulunamadı."
+        return
+    }
+    val src = HouseWallSegment.decode(list[srcIdx]) ?: return
+    val dst = HouseWallSegment.decode(list[dstIdx]) ?: return
+    val srcOpenings = src.effectiveOpenings
+    if (srcOpenings.isEmpty()) {
+        _gardenMessage.value = "Kaynak duvarda taşınacak açıklık yok."
+        return
+    }
+    val dstLen = kotlin.math.hypot(dst.x1 - dst.x0, dst.z1 - dst.z0)
+    if (dstLen < 1.25f) {
+        _gardenMessage.value = "Hedef duvar kapı/pencere için çok kısa."
+        return
+    }
+    val moved = srcOpenings.last()
+    val label = if (moved.kind == "door") "Kapı" else "Pencere"
+    val edgeMargin = (0.62f / dstLen).coerceIn(0.08f, 0.35f)
+    val nextOffset = targetOffset.coerceIn(edgeMargin, 1f - edgeMargin)
+    list[srcIdx] = src.withOpenings(srcOpenings.dropLast(1)).encode()
+    list[dstIdx] = dst.withOpenings(dst.effectiveOpenings + moved.copy(offset = nextOffset)).encode()
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(houseWallsData = list) }
+        _gardenMessage.value = "$label seçilen yeni duvara taşındı!"
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(chat.id, mapOf("houseWallsData" to list))
+            ?.onSuccess { _gardenMessage.value = "$label seçilen yeni duvara taşındı!" }
+    }
+}
+
+private fun GardenViewModel.setWallOpeningOffset(chat: ChatRoom, wallId: String, newOffset: Float) {
+    val list = editableWallList(chat)
+    val idx = list.indexOfFirst { encoded ->
+        encoded != BASE_WALLS_INIT_MARKER && HouseWallSegment.decode(encoded)?.id == wallId
+    }
+    if (idx < 0) return
+    val seg = HouseWallSegment.decode(list[idx]) ?: return
+    val existing = seg.effectiveOpenings
+    if (existing.isEmpty()) return
+    val last = existing.last()
+    list[idx] = seg.withOpenings(existing.dropLast(1) + last.copy(offset = newOffset.coerceIn(0.12f, 0.88f))).encode()
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(houseWallsData = list) }
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(chat.id, mapOf("houseWallsData" to list))
+    }
+}
+
+fun GardenViewModel.moveCustomWallBy(
+    chat: ChatRoom,
+    wallId: String,
+    dx: Float,
+    dz: Float,
+    decorItems: List<GardenDecor>,
+    plots: List<GardenPlot>
+) {
+    val hox = chat.houseOffsetX.toFloat(); val hoz = chat.houseOffsetZ.toFloat()
+    val box = chat.barnOffsetX.toFloat(); val boz = chat.barnOffsetZ.toFloat()
+    Farm3DWorld.activeHouseOffsetX = hox; Farm3DWorld.activeHouseOffsetZ = hoz
+    Farm3DWorld.activeBarnOffsetX = box; Farm3DWorld.activeBarnOffsetZ = boz
+    val list = editableWallList(chat)
+    val idx = list.indexOfFirst { encoded ->
+        encoded != BASE_WALLS_INIT_MARKER && HouseWallSegment.decode(encoded)?.id == wallId
+    }
+    if (idx < 0) {
+        _gardenMessage.value = "Duvar bulunamadı."
+        return
+    }
+    val seg = HouseWallSegment.decode(list[idx]) ?: return
+    val nx0 = seg.x0 + dx; val nz0 = seg.z0 + dz
+    val nx1 = seg.x1 + dx; val nz1 = seg.z1 + dz
+    val valRes = Farm3DWorld.validateWallPlacement(nx0, nz0, nx1, nz1, decorItems, plots)
+    if (!valRes.valid) {
+        _gardenMessage.value = valRes.reason
+        return
+    }
+    list[idx] = seg.copy(x0 = nx0, z0 = nz0, x1 = nx1, z1 = nz1).encode()
+    val decoded = list.filterNot { it == BASE_WALLS_INIT_MARKER }.mapNotNull { HouseWallSegment.decode(it) }
+    val enclosedCells = Farm3DWorld.computeEnclosedConcreteCells(decoded, hox, hoz, box, boz)
+    val nextFloors = chat.houseFloorsData.toMutableMap()
+    for ((cx, cz) in enclosedCells) {
+        val key = "${kotlin.math.floor(cx).toInt()}_${kotlin.math.floor(cz).toInt()}"
+        if (key !in nextFloors) nextFloors[key] = "concrete"
+    }
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(houseWallsData = list, houseFloorsData = nextFloors) }
+        _gardenMessage.value = "Duvar taşındı."
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf("houseWallsData" to list, "houseFloorsData" to nextFloors)
+        )?.onSuccess { _gardenMessage.value = "Duvar taşındı." }
+    }
+}
+
+fun GardenViewModel.paintFloorTile(chat: ChatRoom, cellX: Float, cellZ: Float, styleId: String) {
+    val gx = kotlin.math.floor(cellX).toInt()
+    val gz = kotlin.math.floor(cellZ).toInt()
+    val key = "${gx}_$gz"
+    val nextFloors = chat.houseFloorsData.toMutableMap().apply { this[key] = styleId }
+    val label = FarmLifeCatalog.floorStyleById(styleId).label
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(houseFloorsData = nextFloors) }
+        _gardenMessage.value = "Zemin $label olarak döşendi."
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(chat.id, mapOf("houseFloorsData" to nextFloors))
+            ?.onSuccess { _gardenMessage.value = "Zemin $label olarak döşendi." }
+    }
+}
+
+fun GardenViewModel.moveFloorTileTo(chat: ChatRoom, fromGx: Int, fromGz: Int, toGx: Int, toGz: Int) {
+    val srcKey = "${fromGx}_$fromGz"
+    val dstKey = "${toGx}_$toGz"
+    val style = chat.houseFloorsData[srcKey] ?: return
+    if (toGx !in -14..13 || toGz !in -13..12) {
+        _gardenMessage.value = "Zemin bahçe sınırları içinde kalmalı."
+        return
+    }
+    val nextFloors = chat.houseFloorsData.toMutableMap().apply {
+        remove(srcKey)
+        this[dstKey] = style
+    }
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(houseFloorsData = nextFloors) }
+        _gardenMessage.value = "Zemin karosu taşındı."
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(chat.id, mapOf("houseFloorsData" to nextFloors))
+            ?.onSuccess { _gardenMessage.value = "Zemin karosu taşındı." }
+    }
+}
+
+fun GardenViewModel.removeFloorTile(chat: ChatRoom, cellX: Float, cellZ: Float) {
+    val gx = kotlin.math.floor(cellX).toInt()
+    val gz = kotlin.math.floor(cellZ).toInt()
+    val key = "${gx}_$gz"
+    if (key !in chat.houseFloorsData) {
+        _gardenMessage.value = "Bu karede kaldırılacak özel zemin yok."
+        return
+    }
+    val nextFloors = chat.houseFloorsData.toMutableMap().apply { remove(key) }
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(houseFloorsData = nextFloors) }
+        _gardenMessage.value = "Zemin karosu kaldırıldı."
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(chat.id, mapOf("houseFloorsData" to nextFloors))
+            ?.onSuccess { _gardenMessage.value = "Zemin karosu kaldırıldı." }
+    }
+}
+
+fun GardenViewModel.addCustomRoofAt(
+    chat: ChatRoom,
+    worldX: Float,
+    worldZ: Float,
+    style: String = "gable_x",
+    colorId: String = "brick",
+    actorName: String
+): CustomRoofSpec? {
+    val hox = chat.houseOffsetX.toFloat(); val hoz = chat.houseOffsetZ.toFloat()
+    val box = chat.barnOffsetX.toFloat(); val boz = chat.barnOffsetZ.toFloat()
+    val decodedWalls = chat.houseWallsData
+        .filterNot { it == BASE_WALLS_INIT_MARKER }
+        .mapNotNull { HouseWallSegment.decode(it) }
+    val bounds = Farm3DWorld.findRoofBoundsAlongWallsAt(worldX, worldZ, decodedWalls, hox, hoz, box, boz)
+    val existing = chat.houseRoofsData.mapNotNull { CustomRoofSpec.decode(it) }
+    val alreadyHasRoof = existing.any { r ->
+        kotlin.math.abs((r.minX + r.maxX) * 0.5f - (bounds.minX + bounds.maxX) * 0.5f) < 0.8f &&
+            kotlin.math.abs((r.minZ + r.maxZ) * 0.5f - (bounds.minZ + bounds.maxZ) * 0.5f) < 0.8f
+    }
+    if (alreadyHasRoof) {
+        _gardenMessage.value = "Bu alanın üzerinde zaten bir çatı var."
+        return null
+    }
+    val cost = 8L
+    if (chat.gardenSparkles < cost) {
+        _gardenMessage.value = "Çatı için $cost Parıltı gerekli."
+        return null
+    }
+    val spec = CustomRoofSpec(
+        id = "rf_${UUID.randomUUID().toString().take(8)}",
+        minX = bounds.minX,
+        maxX = bounds.maxX,
+        minZ = bounds.minZ,
+        maxZ = bounds.maxZ,
+        style = style,
+        colorId = colorId
+    )
+    val nextRoofs = (chat.houseRoofsData + spec.encode()).take(90)
+    val isAlongWalls = decodedWalls.isNotEmpty()
+    val successMsg = if (isAlongWalls) "Çatı duvarlara göre eklendi (-$cost Parıltı)!" else "Serbest çatı eklendi (-$cost Parıltı)!"
+    if (isTesterMode) {
+        mutateLocalChat {
+            it.copy(
+                houseRoofsData = nextRoofs,
+                gardenSparkles = (it.gardenSparkles - cost).coerceAtLeast(0L)
+            )
+        }
+        _gardenMessage.value = successMsg
+        return spec
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf(
+                "houseRoofsData" to nextRoofs,
+                "gardenSparkles" to (chat.gardenSparkles - cost).coerceAtLeast(0L),
+                "gardenLastAction" to "$actorName yeni çatı ekledi"
+            )
+        )?.onSuccess { _gardenMessage.value = successMsg }
+    }
+    return spec
+}
+
+fun GardenViewModel.moveCustomRoofBy(chat: ChatRoom, roofId: String, dx: Float, dz: Float) {
+    val decoded = chat.houseRoofsData.mapNotNull { CustomRoofSpec.decode(it) }.toMutableList()
+    val idx = decoded.indexOfFirst { it.id == roofId }
+    if (idx < 0) {
+        _gardenMessage.value = "Seçilen çatı bulunamadı."
+        return
+    }
+    val r = decoded[idx]
+    val nx0 = r.minX + dx; val nx1 = r.maxX + dx
+    val nz0 = r.minZ + dz; val nz1 = r.maxZ + dz
+    if (nx0 < -14.2f || nx1 > 14.2f || nz0 < -13.2f || nz1 > 13.2f) {
+        _gardenMessage.value = "Çatı bahçe sınırlarının dışına taşınamaz."
+        return
+    }
+    decoded[idx] = r.copy(minX = nx0, maxX = nx1, minZ = nz0, maxZ = nz1)
+    val nextRaw = decoded.map { it.encode() }
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(houseRoofsData = nextRaw) }
+        _gardenMessage.value = "Çatı taşındı."
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(chat.id, mapOf("houseRoofsData" to nextRaw))
+            ?.onSuccess { _gardenMessage.value = "Çatı taşındı." }
+    }
+}
+
+fun GardenViewModel.removeCustomRoofById(chat: ChatRoom, roofId: String) {
+    val decoded = chat.houseRoofsData.mapNotNull { CustomRoofSpec.decode(it) }
+    val next = decoded.filterNot { it.id == roofId }.map { it.encode() }
+    if (next.size == decoded.size) {
+        _gardenMessage.value = "Çatı bulunamadı."
+        return
+    }
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(houseRoofsData = next, gardenSparkles = it.gardenSparkles + 4L) }
+        _gardenMessage.value = "Çatı kaldırıldı (+4 Parıltı iade)."
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf(
+                "houseRoofsData" to next,
+                "gardenSparkles" to (chat.gardenSparkles + 4L)
+            )
+        )?.onSuccess { _gardenMessage.value = "Çatı kaldırıldı (+4 Parıltı iade)." }
+    }
+}
+
+fun GardenViewModel.moveHouseBy(
+    chat: ChatRoom,
+    dx: Float,
+    dz: Float,
+    decorItems: List<GardenDecor>,
+    plots: List<GardenPlot>,
+    actorName: String
+): Boolean {
+    val oldHox = chat.houseOffsetX.toFloat()
+    val oldHoz = chat.houseOffsetZ.toFloat()
+    val nextHox = (oldHox + dx).coerceIn(-4.2f, 9.5f)
+    val nextHoz = (oldHoz + dz).coerceIn(-2.0f, 10.0f)
+    val actDx = nextHox - oldHox
+    val actDz = nextHoz - oldHoz
+    if (kotlin.math.abs(actDx) < 0.02f && kotlin.math.abs(actDz) < 0.02f) {
+        _gardenMessage.value = "Ev daha fazla bu yöne taşınamıyor."
+        return false
+    }
+    val box = chat.barnOffsetX.toFloat(); val boz = chat.barnOffsetZ.toFloat()
+    val newMinX = Farm3DWorld.HOUSE_MIN_X + nextHox
+    val newMaxX = Farm3DWorld.HOUSE_MAX_X + nextHox
+    val newMinZ = Farm3DWorld.HOUSE_MIN_Z + nextHoz
+    val newMaxZ = Farm3DWorld.HOUSE_MAX_Z + nextHoz
+    if (newMinX < -13.9f || newMaxX > 13.9f || newMinZ < -12.7f || (newMaxZ + 1.5f) > 12.6f) {
+        _gardenMessage.value = "Ev bahçe çitinin dışına çıkamaz."
+        return false
+    }
+    val barnMinX = Farm3DWorld.BARN_MIN_X + box; val barnMaxX = Farm3DWorld.BARN_MAX_X + box
+    val barnMinZ = Farm3DWorld.BARN_MIN_Z + boz; val barnMaxZ = Farm3DWorld.BARN_MAX_Z + boz
+    if (newMaxX + 0.4f > barnMinX && newMinX - 0.4f < barnMaxX &&
+        newMaxZ + 0.4f > barnMinZ && newMinZ - 0.4f < barnMaxZ
+    ) {
+        _gardenMessage.value = "Ev ahırın üzerine taşınamaz."
+        return false
+    }
+    for (p in plots) {
+        if (p.species.isNotBlank() || p.soilState != "grass") {
+            val c = Farm3DWorld.plotWorldCenter(p.slotIndex.toInt())
+            if (c.x in (newMinX - 0.2f)..(newMaxX + 0.2f) && c.z in (newMinZ - 0.2f)..(newMaxZ + 1.55f)) {
+                _gardenMessage.value = "Ekili/kazılı tarla karesinin üzerine ev taşınamaz."
+                return false
+            }
+        }
+    }
+    // Shift custom house wall segments (hw_*) if base walls were initialized
+    val nextWalls = chat.houseWallsData.map { encoded ->
+        if (encoded == BASE_WALLS_INIT_MARKER) encoded
+        else {
+            val seg = HouseWallSegment.decode(encoded)
+            if (seg != null && seg.id.startsWith("hw_")) {
+                seg.copy(x0 = seg.x0 + actDx, z0 = seg.z0 + actDz, x1 = seg.x1 + actDx, z1 = seg.z1 + actDz).encode()
+            } else encoded
+        }
+    }
+    // Shift decor belonging to the house
+    val houseDecorToShift = decorItems.filter { d ->
+        d.zone == "house" || Farm3DWorld.isInsideHouse(Farm3DWorld.normToWorldX(d.posX), Farm3DWorld.normToWorldZ(d.posY), oldHox, oldHoz)
+    }
+    for (d in houseDecorToShift) {
+        val nwX = Farm3DWorld.normToWorldX(d.posX) + actDx
+        val nwZ = Farm3DWorld.normToWorldZ(d.posY) + actDz
+        saveOrPromoteDecorTransform(
+            chat = chat,
+            decor = d.copy(
+                posX = Farm3DWorld.worldToNormX(nwX),
+                posY = Farm3DWorld.worldToNormY(nwZ)
+            ),
+            actorName = actorName
+        )
+    }
+    Farm3DWorld.activeHouseOffsetX = nextHox
+    Farm3DWorld.activeHouseOffsetZ = nextHoz
+    if (isTesterMode) {
+        mutateLocalChat {
+            it.copy(
+                houseOffsetX = nextHox.toDouble(),
+                houseOffsetZ = nextHoz.toDouble(),
+                houseWallsData = nextWalls
+            )
+        }
+        _gardenMessage.value = "Ev ve içindeki eşyalar bütün olarak taşındı!"
+        return true
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf(
+                "houseOffsetX" to nextHox.toDouble(),
+                "houseOffsetZ" to nextHoz.toDouble(),
+                "houseWallsData" to nextWalls,
+                "gardenLastAction" to "$actorName evi yeni konumuna taşıdı"
+            )
+        )?.onSuccess { _gardenMessage.value = "Ev ve içindeki eşyalar bütün olarak taşındı!" }
+    }
+    return true
+}
+
+fun GardenViewModel.moveBarnBy(
+    chat: ChatRoom,
+    dx: Float,
+    dz: Float,
+    decorItems: List<GardenDecor>,
+    plots: List<GardenPlot>,
+    actorName: String
+): Boolean {
+    val oldBox = chat.barnOffsetX.toFloat()
+    val oldBoz = chat.barnOffsetZ.toFloat()
+    val nextBox = (oldBox + dx).coerceIn(-12.0f, 12.0f)
+    val nextBoz = (oldBoz + dz).coerceIn(-12.0f, 12.0f)
+    val actDx = nextBox - oldBox
+    val actDz = nextBoz - oldBoz
+    if (kotlin.math.abs(actDx) < 0.02f && kotlin.math.abs(actDz) < 0.02f) {
+        _gardenMessage.value = "Ahır daha fazla bu yöne taşınamıyor."
+        return false
+    }
+    val hox = chat.houseOffsetX.toFloat(); val hoz = chat.houseOffsetZ.toFloat()
+    val newMinX = Farm3DWorld.BARN_MIN_X + nextBox
+    val newMaxX = Farm3DWorld.BARN_MAX_X + nextBox
+    val newMinZ = Farm3DWorld.BARN_MIN_Z + nextBoz
+    val newMaxZ = Farm3DWorld.BARN_MAX_Z + nextBoz
+    if (newMinX < -13.9f || newMaxX > 13.9f || newMinZ < -12.7f || newMaxZ > 12.6f) {
+        _gardenMessage.value = "Ahır bahçe çitinin dışına çıkamaz."
+        return false
+    }
+    val houseMinX = Farm3DWorld.HOUSE_MIN_X + hox; val houseMaxX = Farm3DWorld.HOUSE_MAX_X + hox
+    val houseMinZ = Farm3DWorld.HOUSE_MIN_Z + hoz; val houseMaxZ = Farm3DWorld.HOUSE_MAX_Z + hoz
+    if (newMaxX + 0.4f > houseMinX && newMinX - 0.4f < houseMaxX &&
+        newMaxZ + 0.4f > houseMinZ && newMinZ - 0.4f < houseMaxZ
+    ) {
+        _gardenMessage.value = "Ahır evin üzerine taşınamaz."
+        return false
+    }
+    for (p in plots) {
+        if (p.species.isNotBlank() || p.soilState != "grass") {
+            val c = Farm3DWorld.plotWorldCenter(p.slotIndex.toInt())
+            if (c.x in (newMinX - 0.2f)..(newMaxX + 0.2f) && c.z in (newMinZ - 0.2f)..(newMaxZ + 0.2f)) {
+                _gardenMessage.value = "Ekili/kazılı tarla karesinin üzerine ahır taşınamaz."
+                return false
+            }
+        }
+    }
+    val barnDecorToShift = decorItems.filter { d ->
+        d.zone == "barn" || Farm3DWorld.isInsideBarn(Farm3DWorld.normToWorldX(d.posX), Farm3DWorld.normToWorldZ(d.posY), oldBox, oldBoz)
+    }
+    for (d in barnDecorToShift) {
+        val nwX = Farm3DWorld.normToWorldX(d.posX) + actDx
+        val nwZ = Farm3DWorld.normToWorldZ(d.posY) + actDz
+        saveOrPromoteDecorTransform(
+            chat = chat,
+            decor = d.copy(
+                posX = Farm3DWorld.worldToNormX(nwX),
+                posY = Farm3DWorld.worldToNormY(nwZ)
+            ),
+            actorName = actorName
+        )
+    }
+    Farm3DWorld.activeBarnOffsetX = nextBox
+    Farm3DWorld.activeBarnOffsetZ = nextBoz
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(barnOffsetX = nextBox.toDouble(), barnOffsetZ = nextBoz.toDouble()) }
+        _gardenMessage.value = "Ahır ve içindeki eşyalar bütün olarak taşındı!"
+        return true
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf(
+                "barnOffsetX" to nextBox.toDouble(),
+                "barnOffsetZ" to nextBoz.toDouble(),
+                "gardenLastAction" to "$actorName ahırı yeni konumuna taşıdı"
+            )
+        )?.onSuccess { _gardenMessage.value = "Ahır ve içindeki eşyalar bütün olarak taşındı!" }
+    }
+    return true
+}
+
+fun GardenViewModel.moveCustomBuildingBy(
+    chat: ChatRoom,
+    clusterIds: Set<String>,
+    dx: Float,
+    dz: Float,
+    decorItems: List<GardenDecor>,
+    plots: List<GardenPlot>,
+    actorName: String
+): Boolean {
+    if (clusterIds.isEmpty()) return false
+    if (clusterIds.any { it.startsWith("hw_") }) {
+        return moveHouseBy(chat, dx, dz, decorItems, plots, actorName)
+    }
+    val list = editableWallList(chat)
+    val decodedAll = list.filterNot { it == BASE_WALLS_INIT_MARKER }.mapNotNull { HouseWallSegment.decode(it) }
+    val clusterWalls = decodedAll.filter { it.id in clusterIds }
+    if (clusterWalls.isEmpty()) return false
+    val bounds = Farm3DWorld.connectedComponentBounds(decodedAll, clusterIds)
+    // Validate each shifted wall segment
+    for (seg in clusterWalls) {
+        val v = Farm3DWorld.validateWallPlacement(
+            seg.x0 + dx, seg.z0 + dz, seg.x1 + dx, seg.z1 + dz, decorItems, plots
+        )
+        if (!v.valid) {
+            _gardenMessage.value = v.reason
+            return false
+        }
+    }
+    val nextWalls = list.map { encoded ->
+        if (encoded == BASE_WALLS_INIT_MARKER) encoded
+        else {
+            val seg = HouseWallSegment.decode(encoded)
+            if (seg != null && seg.id in clusterIds) {
+                seg.copy(x0 = seg.x0 + dx, z0 = seg.z0 + dz, x1 = seg.x1 + dx, z1 = seg.z1 + dz).encode()
+            } else encoded
+        }
+    }
+    // Shift any custom roof whose center lies inside old cluster bounds
+    val nextRoofs = if (bounds != null) {
+        chat.houseRoofsData.map { raw ->
+            val r = CustomRoofSpec.decode(raw)
+            if (r != null) {
+                val rcx = (r.minX + r.maxX) * 0.5f
+                val rcz = (r.minZ + r.maxZ) * 0.5f
+                if (rcx in (bounds.minX - 0.5f)..(bounds.maxX + 0.5f) &&
+                    rcz in (bounds.minZ - 0.5f)..(bounds.maxZ + 0.5f)
+                ) {
+                    r.copy(minX = r.minX + dx, maxX = r.maxX + dx, minZ = r.minZ + dz, maxZ = r.maxZ + dz).encode()
+                } else raw
+            } else raw
+        }
+    } else chat.houseRoofsData
+
+    // Shift custom floor tiles inside old bounds if integer-aligned shift
+    val nextFloors = chat.houseFloorsData.toMutableMap()
+    if (bounds != null) {
+        val shiftGx = dx.roundToInt()
+        val shiftGz = dz.roundToInt()
+        val toMove = mutableListOf<Triple<String, String, String>>()
+        for ((key, style) in chat.houseFloorsData) {
+            val parts = key.split("_")
+            val gx = parts.getOrNull(0)?.toIntOrNull() ?: continue
+            val gz = parts.getOrNull(1)?.toIntOrNull() ?: continue
+            val cx = gx + 0.5f; val cz = gz + 0.5f
+            if (cx in bounds.minX..bounds.maxX && cz in bounds.minZ..bounds.maxZ) {
+                toMove.add(Triple(key, "${gx + shiftGx}_${gz + shiftGz}", style))
+            }
+        }
+        for ((oldKey, _, _) in toMove) nextFloors.remove(oldKey)
+        for ((_, newKey, style) in toMove) nextFloors[newKey] = style
+
+        for (d in decorItems) {
+            val wx = Farm3DWorld.normToWorldX(d.posX)
+            val wz = Farm3DWorld.normToWorldZ(d.posY)
+            if (wx in bounds.minX..bounds.maxX && wz in bounds.minZ..bounds.maxZ && d.accessoryId != "wishing_well" && d.accessoryId != "woodshed") {
+                saveOrPromoteDecorTransform(
+                    chat = chat,
+                    decor = d.copy(
+                        posX = Farm3DWorld.worldToNormX(wx + dx),
+                        posY = Farm3DWorld.worldToNormY(wz + dz)
+                    ),
+                    actorName = actorName
+                )
+            }
+        }
+    }
+
+    if (isTesterMode) {
+        mutateLocalChat {
+            it.copy(houseWallsData = nextWalls, houseFloorsData = nextFloors, houseRoofsData = nextRoofs)
+        }
+        _gardenMessage.value = "Yapı bütün olarak yeni konumuna taşındı!"
+        return true
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf(
+                "houseWallsData" to nextWalls,
+                "houseFloorsData" to nextFloors,
+                "houseRoofsData" to nextRoofs,
+                "gardenLastAction" to "$actorName özel yapıyı taşıdı"
+            )
+        )?.onSuccess { _gardenMessage.value = "Yapı bütün olarak yeni konumuna taşındı!" }
+    }
+    return true
+}
+
+fun GardenViewModel.equipWardrobeItem(
+    chat: ChatRoom,
+    selfAvatar: GardenAvatar,
+    itemId: String,
+    actorName: String
+) {
+    val item = WardrobeCatalog.byId(itemId) ?: return
+    val owned = WardrobeCatalog.defaultUnlockedIds + selfAvatar.unlockedOutfits
+    if (item.id !in owned) {
+        _gardenMessage.value = "Bu parça kilitli (${item.cost} Parıltı)."
+        return
+    }
+    val top = if (item.slot == WardrobeSlot.TOP) item.id else selfAvatar.outfitTop
+    val bot = if (item.slot == WardrobeSlot.BOTTOM) item.id else selfAvatar.outfitBottom
+    val hat = if (item.slot == WardrobeSlot.HAT) item.id else selfAvatar.outfitHat
+    val shoe = if (item.slot == WardrobeSlot.SHOES) item.id else selfAvatar.outfitShoes
+    syncAvatar(
+        chat = chat,
+        displayName = actorName,
+        avatarId = selfAvatar.avatarId,
+        offlineRoutine = selfAvatar.offlineRoutine,
+        posX = selfAvatar.posX,
+        posY = selfAvatar.posY,
+        facingLeft = selfAvatar.facingLeft,
+        activeAction = selfAvatar.activeAction,
+        zone = selfAvatar.zone,
+        outfitTop = top,
+        outfitBottom = bot,
+        outfitHat = hat,
+        outfitShoes = shoe
+    )
+    _gardenMessage.value = "${item.name} giyildi."
+}
+
+fun GardenViewModel.unlockWardrobeItem(
+    chat: ChatRoom,
+    selfAvatar: GardenAvatar,
+    itemId: String,
+    actorName: String
+) {
+    val item = WardrobeCatalog.byId(itemId) ?: return
+    val owned = WardrobeCatalog.defaultUnlockedIds + selfAvatar.unlockedOutfits
+    if (item.id in owned) {
+        equipWardrobeItem(chat, selfAvatar, itemId, actorName)
+        return
+    }
+    val cost = item.cost.toLong()
+    if (chat.gardenSparkles < cost) {
+        _gardenMessage.value = "${item.name} için $cost Parıltı gerekli."
+        return
+    }
+    val nextUnlocked = (selfAvatar.unlockedOutfits + item.id).distinct()
+    val top = if (item.slot == WardrobeSlot.TOP) item.id else selfAvatar.outfitTop
+    val bot = if (item.slot == WardrobeSlot.BOTTOM) item.id else selfAvatar.outfitBottom
+    val hat = if (item.slot == WardrobeSlot.HAT) item.id else selfAvatar.outfitHat
+    val shoe = if (item.slot == WardrobeSlot.SHOES) item.id else selfAvatar.outfitShoes
+
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(gardenSparkles = (it.gardenSparkles - cost).coerceAtLeast(0L)) }
+        syncAvatar(
+            chat = chat,
+            displayName = actorName,
+            avatarId = selfAvatar.avatarId,
+            offlineRoutine = selfAvatar.offlineRoutine,
+            posX = selfAvatar.posX,
+            posY = selfAvatar.posY,
+            facingLeft = selfAvatar.facingLeft,
+            activeAction = selfAvatar.activeAction,
+            zone = selfAvatar.zone,
+            outfitTop = top,
+            outfitBottom = bot,
+            outfitHat = hat,
+            outfitShoes = shoe,
+            unlockedOutfits = nextUnlocked
+        )
+        _gardenMessage.value = "${item.name} açıldı ve askıdan giyildi!"
+        return
+    }
+    viewModelScope.launch {
+        repository?.spendSparkles(chat, cost, "$actorName ${item.name} açtı")
+            ?.onSuccess {
+                syncAvatar(
+                    chat = chat,
+                    displayName = actorName,
+                    avatarId = selfAvatar.avatarId,
+                    offlineRoutine = selfAvatar.offlineRoutine,
+                    posX = selfAvatar.posX,
+                    posY = selfAvatar.posY,
+                    facingLeft = selfAvatar.facingLeft,
+                    activeAction = selfAvatar.activeAction,
+                    zone = selfAvatar.zone,
+                    outfitTop = top,
+                    outfitBottom = bot,
+                    outfitHat = hat,
+                    outfitShoes = shoe,
+                    unlockedOutfits = nextUnlocked
+                )
+                _gardenMessage.value = "${item.name} açıldı ve giyildi!"
+            }
+            ?.onFailure { err -> _gardenMessage.value = err.localizedMessage ?: "Satın alma başarısız." }
+    }
+}
+
+fun GardenViewModel.setRidingHorseState(
+    chat: ChatRoom,
+    selfAvatar: GardenAvatar,
+    riding: Boolean,
+    actorName: String
+) {
+    syncAvatar(
+        chat = chat,
+        displayName = actorName,
+        avatarId = selfAvatar.avatarId,
+        offlineRoutine = selfAvatar.offlineRoutine,
+        posX = selfAvatar.posX,
+        posY = selfAvatar.posY,
+        facingLeft = selfAvatar.facingLeft,
+        activeAction = if (riding) "ride_horse" else "idle",
+        zone = selfAvatar.zone,
+        ridingHorse = riding
+    )
+}

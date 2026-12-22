@@ -1,0 +1,1575 @@
+package com.example.ui.farm3d
+
+import android.opengl.GLES20
+import android.opengl.GLSurfaceView
+import android.opengl.Matrix
+import com.example.data.model.FarmSeason
+import com.example.data.model.GardenAtmosphere
+import com.example.data.model.GardenAvatar
+import com.example.data.model.GardenDecor
+import com.example.data.model.GardenPet
+import com.example.data.model.GardenPlot
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.opengles.GL10
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
+
+/**
+ * Snapshot passed from Compose -> OpenGL render thread cleanly on state change.
+ */
+data class WallDragPreview(
+    val x0: Float,
+    val z0: Float,
+    val x1: Float,
+    val z1: Float,
+    val isValid: Boolean
+)
+
+data class AnchorWorldTarget(
+    val wx: Float,
+    val wy: Float,
+    val wz: Float
+)
+
+data class Farm3DSceneState(
+    val plots: List<GardenPlot> = emptyList(),
+    val decorItems: List<GardenDecor> = emptyList(),
+    val avatars: List<GardenAvatar> = emptyList(),
+    val pets: List<GardenPet> = emptyList(),
+    val selfUid: String = "",
+    val selfAvatarId: String = "farm_girl",
+    val selfTargetX: Float = 0f,
+    val selfTargetZ: Float = 0f,
+    val selfFacingYawDeg: Float? = null,
+    val activePetId: String? = null,
+    val ridingHorsePetId: String? = null,
+    val selfAction: String = "idle",
+    val selfActionTick: Long = 0L,
+    val selfOutfitTop: String = "top_casual_sage",
+    val selfOutfitBottom: String = "bot_casual_jeans",
+    val selfOutfitHat: String = "hat_none",
+    val selfOutfitShoes: String = "shoe_casual_sneaker",
+    val roofMode: String = "cutaway",
+    val wallColors: Map<String, String> = emptyMap(),
+    val floorStyles: Map<String, String> = emptyMap(),
+    val season: FarmSeason = FarmSeason.SPRING,
+    val weatherId: String = "sunny",
+    val windSpeedKmh: Float = 8f,
+    val atmosphere: GardenAtmosphere? = null,
+    val selectedDecorId: String? = null,
+    val isMoveMode: Boolean = false,
+    val waterTroughLevel: Float = 1.0f,
+    val woodshedLogCount: Int = 6,
+    val fireplaceWoodLevel: Int = 2,
+    val kitchenBarrelWater: Int = 0,
+    val gardenBarrelWater: Int = 10,
+    val hasWaterBucket: Boolean = false,
+    val sofaBlanketCovered: Boolean = false,
+    val bedQuiltCovered: Boolean = false,
+    val selfActionPhase01: Float = 0.5f,
+    val cornerFeedBowlLevel: Float = 1.0f,
+    val cornerWaterBowlLevel: Float = 1.0f,
+    val coffeeTableItems: List<String> = emptyList(),
+    val tvRemoteHolderUid: String = "",
+    val wardrobeOpen: Boolean = false,
+    val wellAnimActive: Boolean = false,
+    val isShivering: Boolean = false,
+    val customWalls: List<com.example.data.model.HouseWallSegment> = emptyList(),
+    val useDynamicBaseWalls: Boolean = false,
+    val floorOverrides: List<com.example.data.model.HouseFloorOverride> = emptyList(),
+    val houseRoofs: List<com.example.data.model.CustomRoofSpec> = emptyList(),
+    val houseOffsetX: Float = 0f,
+    val houseOffsetZ: Float = 0f,
+    val barnOffsetX: Float = 0f,
+    val barnOffsetZ: Float = 0f,
+    val selectedWallIds: Set<String> = emptySet(),
+    val selectedRoofId: String? = null,
+    val selectedBuildingKind: String? = null,
+    val forestCutData: Map<String, Long> = emptyMap(),
+    val localFallTriggers: Map<String, Long> = emptyMap(),
+    val targetDecorId: String? = null,
+    val clearedPileIds: Set<String> = emptySet(),
+    val wallDragPreview: WallDragPreview? = null,
+    val isPushingWheelbarrow: Boolean = false,
+    val carriedLogsCount: Int = 0,
+    val graphicsQuality: com.example.data.model.GraphicsQuality = com.example.data.model.GraphicsQuality.AUTO,
+    val anchorTarget: AnchorWorldTarget? = null,
+    val showOpeningHighlights: Boolean = false,
+    val nowMs: Long = System.currentTimeMillis()
+)
+
+sealed interface Farm3DHitResult {
+    data class PlotHit(val slotIndex: Int) : Farm3DHitResult
+    data class DecorHit(val decor: GardenDecor) : Farm3DHitResult
+    data class PetHit(val pet: GardenPet, val worldX: Float, val worldZ: Float) : Farm3DHitResult
+    data class PetMessHit(val pet: GardenPet, val worldX: Float, val worldZ: Float) : Farm3DHitResult
+    data class ForestLogPileHit(val tree: com.example.data.model.ForestTreeDef, val logCount: Int) : Farm3DHitResult
+    data class ForestTreeHit(val tree: com.example.data.model.ForestTreeDef) : Farm3DHitResult
+    data class YardPileHit(val pile: com.example.data.model.YardPileDef) : Farm3DHitResult
+    data class GroundHit(val worldX: Float, val worldZ: Float, val zone: String) : Farm3DHitResult
+}
+
+/**
+ * Native OpenGL ES 2.0 Renderer delivering an Animal Crossing-inspired soft cozy 3/4 elevation
+ * 3D living world with smart 30/60 FPS pacing, GPU VBO caching, dynamic walls, forest grove,
+ * seasonal piles, wind/lightning, and live bubble anchor projection.
+ */
+class Farm3DRenderer(
+    private val onWorldPositionChanged: (wx: Float, wz: Float, facingLeft: Boolean) -> Unit = { _, _, _ -> },
+    private val onAnchorProjected: (xNorm: Float, yNorm: Float, visible: Boolean) -> Unit = { _, _, _ -> }
+) : GLSurfaceView.Renderer {
+
+    private data class QuadTarget(
+        val x: Float,
+        val z: Float,
+        val stopDist: Float,
+        val lookYaw: Float?
+    )
+
+    @Volatile var state: Farm3DSceneState = Farm3DSceneState()
+
+    // Camera state (parallel 3/4 elevation — zero diamond tilt!)
+    @Volatile private var camTargetX = 0f
+    @Volatile private var camTargetZ = 1.6f
+    @Volatile private var desiredCamX = 0f
+    @Volatile private var desiredCamZ = 1.6f
+    @Volatile private var camZoom = 1.0f
+    @Volatile private var desiredZoom = 1.0f
+
+    // Matrices
+    private val projMatrix = FloatArray(16)
+    private val viewMatrix = FloatArray(16)
+    private val vpMatrix = FloatArray(16)
+    private val invVPMatrix = FloatArray(16)
+    private val rayInvVPMatrix = FloatArray(16)
+    private val rayLock = Any()
+    private val identityModel = FloatArray(16)
+
+    // GL handles
+    private var litProgram = 0
+    private var unlitProgram = 0
+    private var uMVP = 0; private var uModel = 0
+    private var aPos = 0; private var aNormal = 0; private var aColor = 0; private var aSnowMask = 0; private var aGloss = -1; private var aMatId = -1
+    private var uSunDir = 0; private var uSunColor = 0
+    private var uAmbientSky = 0; private var uAmbientGround = 0
+    private var uFogColor = 0; private var uFogStart = 0; private var uFogEnd = 0
+    private var uSnowCover = 0; private var uTime = -1; private var uThunderFlash = -1
+    private var uPointLight1Pos = 0; private var uPointLight1Color = 0; private var uPointLight1Strength = 0
+    private var uPointLight2Pos = 0; private var uPointLight2Color = 0; private var uPointLight2Strength = 0
+    private var uIsShadowPass = 0; private var uCameraPos = 0
+
+    private var uVP = 0; private var uIsPoint = 0
+    private var pAPos = 0; private var pAColor = 0; private var pAPointSize = 0
+
+    // Lazily allocated on GL thread (keeps Compose UI thread creation instant!)
+    private val staticWorldBatch by lazy { Farm3DMeshBuilder(32_768) }
+    private val barnWaterBatch by lazy { Farm3DMeshBuilder(512) }
+    private val staticPropsBatch by lazy { Farm3DMeshBuilder(26_000) }
+    private val staticWaterBatch by lazy { Farm3DMeshBuilder(4_096) }
+    private val dynamicActorsBatch by lazy { Farm3DMeshBuilder(12_000) }
+    private val dynamicWaterBatch by lazy { Farm3DMeshBuilder(2_048) }
+    private val blobShadowBatch by lazy { Farm3DMeshBuilder(4_096) }
+    private var worldCacheKey: Int? = null
+    private var propsCacheKey: Int? = null
+    private var initStage = 0 // 0 = fast first clear for SurfaceSyncGroup, 1 = compile shaders, 2 = full 3D
+    private val cachedSprinklers = ArrayList<Vec3>()
+    private val particles = Farm3DParticles()
+
+    // Local smooth walking state + wall-aware doorway pathfinding queue
+    private var selfCurX = -1.6f
+    private var selfCurZ = 2.0f
+    private var selfYawDeg = 0f
+    private var selfInit = false
+    private var lastTargetX = Float.NaN
+    private var lastTargetZ = Float.NaN
+    private val selfPath = ArrayDeque<Farm3DWorld.Point2D>()
+    private var lastActionTick = 0L
+    private var actionFxTimer = 0f
+    private var bathFxTimer = 0f
+    private val petWalkStates = HashMap<String, Triple<Float, Float, Float>>() // wx, wz, yaw
+    private val petAtTarget = HashMap<String, Boolean>()
+
+    private var wardrobeOpenAmount = 0f
+    private var sofaBlanketProgress = 0f
+    private var bedQuiltProgress = 0f
+    private var fpsBoostUntilNs = 0L
+    private var lastAnchorEmitNs = 0L
+    private val customWallBoxesCache = ArrayList<Farm3DWorld.WallBox>()
+    private var lastCustomWallsHash = 0
+    private val decorObstacleCache = ArrayList<Pair<GardenDecor, Farm3DWorld.WallBox>>()
+    private var lastDecorObsHash = 0
+    private val forestTreeBoxesCache = ArrayList<Farm3DWorld.WallBox>()
+    private var lastCutTreesKey: List<String> = emptyList()
+    private val treeFallStartNs = HashMap<String, Long>()
+    private val seenLocalFallTriggers = HashMap<String, Long>()
+    private var prevCutIds: Set<String> = emptySet()
+    private var forestFirstSync = false
+    private val tempClip = FloatArray(4)
+    private val tempWorldPos = FloatArray(4)
+
+    // Gradual realistic outdoor snow cover (0..1)
+    private var snowCover = 0f
+    private var animTime = 0f
+    private var lastFrameNs = 0L
+    private var viewportW = 1
+    private var viewportH = 1
+
+    fun boostFps(durationSec: Float = 1.6f) {
+        val target = System.nanoTime() + (durationSec * 1_000_000_000f).toLong()
+        if (target > fpsBoostUntilNs) fpsBoostUntilNs = target
+    }
+
+    fun desiredFrameIntervalNs(): Long {
+        val q = state.graphicsQuality
+        val isActive = System.nanoTime() < fpsBoostUntilNs ||
+            selfPath.isNotEmpty() ||
+            state.wallDragPreview != null ||
+            state.wellAnimActive ||
+            treeFallStartNs.isNotEmpty() ||
+            state.selfAction in listOf("get_up_bed", "step_out_tub", "stand_up_seat", "pull_quilt", "pull_blanket") ||
+            kotlin.math.abs(sofaBlanketProgress - (if (state.sofaBlanketCovered) 1f else 0f)) > 0.01f ||
+            kotlin.math.abs(bedQuiltProgress - (if (state.bedQuiltCovered) 1f else 0f)) > 0.01f
+        val fps = when (q) {
+            com.example.data.model.GraphicsQuality.LOW -> if (isActive) 30 else 20
+            com.example.data.model.GraphicsQuality.BALANCED -> if (isActive) 60 else 30
+            com.example.data.model.GraphicsQuality.HIGH -> 60
+            com.example.data.model.GraphicsQuality.AUTO -> if (isActive) 60 else 30
+        }
+        return 1_000_000_000L / fps
+    }
+
+    override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+        // Keep back-face culling disabled because foliage blades and water planes are single-sided quads
+        GLES20.glDisable(GLES20.GL_CULL_FACE)
+        Matrix.setIdentityM(identityModel, 0)
+        litProgram = 0
+        unlitProgram = 0
+        worldCacheKey = null
+        propsCacheKey = null
+        staticWorldBatch.invalidateVbo()
+        barnWaterBatch.invalidateVbo()
+        staticPropsBatch.invalidateVbo()
+        staticWaterBatch.invalidateVbo()
+        dynamicActorsBatch.invalidateVbo()
+        dynamicWaterBatch.invalidateVbo()
+        blobShadowBatch.invalidateVbo()
+        initStage = 0
+        lastFrameNs = System.nanoTime()
+    }
+
+    private fun initPrograms() {
+        litProgram = Farm3DShaders.compileProgram(Farm3DShaders.LIT_VERTEX_SHADER, Farm3DShaders.LIT_FRAGMENT_SHADER)
+        unlitProgram = Farm3DShaders.compileProgram(Farm3DShaders.UNLIT_VERTEX_SHADER, Farm3DShaders.UNLIT_FRAGMENT_SHADER)
+
+        uMVP = GLES20.glGetUniformLocation(litProgram, "uMVP")
+        uModel = GLES20.glGetUniformLocation(litProgram, "uModel")
+        aPos = GLES20.glGetAttribLocation(litProgram, "aPos")
+        aNormal = GLES20.glGetAttribLocation(litProgram, "aNormal")
+        aColor = GLES20.glGetAttribLocation(litProgram, "aColor")
+        aSnowMask = GLES20.glGetAttribLocation(litProgram, "aSnowMask")
+        aGloss = GLES20.glGetAttribLocation(litProgram, "aGloss")
+        aMatId = GLES20.glGetAttribLocation(litProgram, "aMatId")
+        uSunDir = GLES20.glGetUniformLocation(litProgram, "uSunDir")
+        uSunColor = GLES20.glGetUniformLocation(litProgram, "uSunColor")
+        uAmbientSky = GLES20.glGetUniformLocation(litProgram, "uAmbientSky")
+        uAmbientGround = GLES20.glGetUniformLocation(litProgram, "uAmbientGround")
+        uFogColor = GLES20.glGetUniformLocation(litProgram, "uFogColor")
+        uFogStart = GLES20.glGetUniformLocation(litProgram, "uFogStart")
+        uFogEnd = GLES20.glGetUniformLocation(litProgram, "uFogEnd")
+        uSnowCover = GLES20.glGetUniformLocation(litProgram, "uSnowCover")
+        uTime = GLES20.glGetUniformLocation(litProgram, "uTime")
+        uThunderFlash = GLES20.glGetUniformLocation(litProgram, "uThunderFlash")
+        uPointLight1Pos = GLES20.glGetUniformLocation(litProgram, "uPointLight1Pos")
+        uPointLight1Color = GLES20.glGetUniformLocation(litProgram, "uPointLight1Color")
+        uPointLight1Strength = GLES20.glGetUniformLocation(litProgram, "uPointLight1Strength")
+        uPointLight2Pos = GLES20.glGetUniformLocation(litProgram, "uPointLight2Pos")
+        uPointLight2Color = GLES20.glGetUniformLocation(litProgram, "uPointLight2Color")
+        uPointLight2Strength = GLES20.glGetUniformLocation(litProgram, "uPointLight2Strength")
+        uIsShadowPass = GLES20.glGetUniformLocation(litProgram, "uIsShadowPass")
+        uCameraPos = GLES20.glGetUniformLocation(litProgram, "uCameraPos")
+
+        uVP = GLES20.glGetUniformLocation(unlitProgram, "uVP")
+        uIsPoint = GLES20.glGetUniformLocation(unlitProgram, "uIsPoint")
+        pAPos = GLES20.glGetAttribLocation(unlitProgram, "aPos")
+        pAColor = GLES20.glGetAttribLocation(unlitProgram, "aColor")
+        pAPointSize = GLES20.glGetAttribLocation(unlitProgram, "aPointSize")
+    }
+
+    override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+        viewportW = width.coerceAtLeast(1)
+        viewportH = height.coerceAtLeast(1)
+        GLES20.glViewport(0, 0, viewportW, viewportH)
+        val aspect = viewportW.toFloat() / viewportH.toFloat()
+        // Tightened near/far ratio (2.0..85.0) eliminates rug & blob shadow Z-fighting on 16-bit depth buffers!
+        Matrix.perspectiveM(projMatrix, 0, 42f, aspect, 2.0f, 85f)
+    }
+
+    fun panByScreenPixels(dx: Float, dy: Float) {
+        val scale = 0.028f / camZoom.coerceAtLeast(0.5f)
+        desiredCamX = (desiredCamX - dx * scale).coerceIn(-20.5f, 11.5f)
+        desiredCamZ = (desiredCamZ - dy * scale * 1.35f).coerceIn(-10.5f, 10.5f)
+    }
+
+    fun zoomByFactor(factor: Float) {
+        desiredZoom = (desiredZoom * factor).coerceIn(0.62f, 2.35f)
+    }
+
+    fun focusCamera(wx: Float, wz: Float, zoom: Float) {
+        desiredCamX = wx.coerceIn(-20.5f, 11.5f)
+        desiredCamZ = wz.coerceIn(-10.5f, 10.5f)
+        desiredZoom = zoom.coerceIn(0.62f, 2.35f)
+    }
+
+    private fun currentRayInvVP(): FloatArray {
+        val copy = FloatArray(16)
+        synchronized(rayLock) {
+            System.arraycopy(rayInvVPMatrix, 0, copy, 0, 16)
+        }
+        return copy
+    }
+
+    data class WallHitInfo(
+        val wall: com.example.data.model.HouseWallSegment,
+        val hitTNorm: Float
+    )
+
+    fun rayCastGroundOnly(sx: Float, sy: Float): Farm3DHitResult.GroundHit? {
+        val ray = Farm3DWorld.screenToRay(sx, sy, viewportW, viewportH, currentRayInvVP()) ?: return null
+        val snap = state
+        val houseHit = Farm3DWorld.intersectRayPlaneY(ray, Farm3DWorld.HOUSE_FLOOR_Y)
+        if (houseHit != null && Farm3DWorld.isInsideHouse(houseHit.x, houseHit.z, snap.houseOffsetX, snap.houseOffsetZ)) {
+            return Farm3DHitResult.GroundHit(
+                houseHit.x.coerceIn(Farm3DWorld.HOUSE_MIN_X + snap.houseOffsetX + 0.55f, Farm3DWorld.HOUSE_MAX_X + snap.houseOffsetX - 0.55f),
+                houseHit.z.coerceIn(Farm3DWorld.HOUSE_MIN_Z + snap.houseOffsetZ + 0.55f, Farm3DWorld.HOUSE_MAX_Z + snap.houseOffsetZ - 0.45f),
+                "house"
+            )
+        }
+        val groundHit = Farm3DWorld.intersectRayPlaneY(ray, 0f) ?: return null
+        val clampedX = groundHit.x.coerceIn(-25.6f, 13.8f)
+        val clampedZ = groundHit.z.coerceIn(-12.4f, 12.6f)
+        return Farm3DHitResult.GroundHit(clampedX, clampedZ, Farm3DWorld.zoneAt(clampedX, clampedZ, snap.houseOffsetX, snap.houseOffsetZ, snap.barnOffsetX, snap.barnOffsetZ))
+    }
+
+    fun rayCastDecorOnly(sx: Float, sy: Float): Farm3DHitResult.DecorHit? {
+        val ray = Farm3DWorld.screenToRay(sx, sy, viewportW, viewportH, currentRayInvVP()) ?: return null
+        return findBestDecorHit(ray, state.decorItems)?.let { Farm3DHitResult.DecorHit(it) }
+    }
+
+    fun rayCastWallHit(sx: Float, sy: Float): WallHitInfo? {
+        val ray = Farm3DWorld.screenToRay(sx, sy, viewportW, viewportH, currentRayInvVP()) ?: return null
+        val snap = state
+        val walls = if (snap.useDynamicBaseWalls) {
+            snap.customWalls
+        } else {
+            Farm3DWorld.shiftedDefaultHouseWalls(snap.houseOffsetX, snap.houseOffsetZ) + snap.customWalls
+        }
+        if (walls.isEmpty()) return null
+        var best: WallHitInfo? = null
+        var bestT = Float.MAX_VALUE
+        for (seg in walls) {
+            val minX = minOf(seg.x0, seg.x1) - 0.22f
+            val maxX = maxOf(seg.x0, seg.x1) + 0.22f
+            val minZ = minOf(seg.z0, seg.z1) - 0.22f
+            val maxZ = maxOf(seg.z0, seg.z1) + 0.22f
+            val baseY = if (seg.id.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f
+            val t = Farm3DWorld.intersectRayAABB(
+                ray,
+                minX, baseY, minZ,
+                maxX, baseY + Farm3DWorld.WALL_HEIGHT, maxZ
+            )
+            if (t != null && t < bestT) {
+                bestT = t
+                val pt = ray.origin + ray.dir * t
+                val dx = seg.x1 - seg.x0
+                val dz = seg.z1 - seg.z0
+                val lenSq = dx * dx + dz * dz
+                val hitTNorm = if (lenSq > 1e-4f) {
+                    (((pt.x - seg.x0) * dx + (pt.z - seg.z0) * dz) / lenSq).coerceIn(0.18f, 0.82f)
+                } else 0.5f
+                best = WallHitInfo(seg, hitTNorm)
+            }
+        }
+        return best
+    }
+
+    fun rayCastCustomWall(sx: Float, sy: Float): String? = rayCastWallHit(sx, sy)?.wall?.id
+
+    /**
+     * Strictly ray-casts door and window opening frames on walls so plain wall sections
+     * can never be accidentally selected when editing openings.
+     */
+    fun rayCastOpeningHit(sx: Float, sy: Float): WallHitInfo? {
+        val ray = Farm3DWorld.screenToRay(sx, sy, viewportW, viewportH, currentRayInvVP()) ?: return null
+        val snap = state
+        val walls = if (snap.useDynamicBaseWalls) {
+            snap.customWalls
+        } else {
+            Farm3DWorld.shiftedDefaultHouseWalls(snap.houseOffsetX, snap.houseOffsetZ) + snap.customWalls
+        }
+        var best: WallHitInfo? = null
+        var bestT = Float.MAX_VALUE
+        for (seg in walls) {
+            val openings = seg.effectiveOpenings
+            if (openings.isEmpty()) continue
+            val dx = seg.x1 - seg.x0
+            val dz = seg.z1 - seg.z0
+            val isHoriz = kotlin.math.abs(dx) >= kotlin.math.abs(dz)
+            val baseY = if (seg.id.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f
+            for (op in openings) {
+                val tOff = op.offset.coerceIn(0.08f, 0.92f)
+                val cx = seg.x0 + dx * tOff
+                val cz = seg.z0 + dz * tOff
+                val halfSpan = if (op.kind == "door") 0.72f else 0.78f
+                val minX = if (isHoriz) cx - halfSpan else cx - 0.34f
+                val maxX = if (isHoriz) cx + halfSpan else cx + 0.34f
+                val minZ = if (isHoriz) cz - 0.34f else cz - halfSpan
+                val maxZ = if (isHoriz) cz + 0.34f else cz + halfSpan
+                val y0 = if (op.kind == "door") baseY else baseY + 0.78f
+                val y1 = if (op.kind == "door") baseY + 2.45f else baseY + 2.25f
+                val hitT = Farm3DWorld.intersectRayAABB(ray, minX, y0, minZ, maxX, y1, maxZ)
+                if (hitT != null && hitT < bestT) {
+                    bestT = hitT
+                    best = WallHitInfo(seg, tOff)
+                }
+            }
+        }
+        return best
+    }
+
+    fun rayCastCustomRoof(sx: Float, sy: Float): com.example.data.model.CustomRoofSpec? {
+        val ray = Farm3DWorld.screenToRay(sx, sy, viewportW, viewportH, currentRayInvVP()) ?: return null
+        val snap = state
+        if (snap.houseRoofs.isEmpty() || snap.roofMode == "open") return null
+        var best: com.example.data.model.CustomRoofSpec? = null
+        var bestT = Float.MAX_VALUE
+        for (roof in snap.houseRoofs) {
+            val t = Farm3DWorld.intersectRayAABB(
+                ray,
+                roof.minX - 0.35f, Farm3DWorld.WALL_HEIGHT - 0.3f, roof.minZ - 0.35f,
+                roof.maxX + 0.35f, Farm3DWorld.WALL_HEIGHT + 2.0f, roof.maxZ + 0.35f
+            )
+            if (t != null && t < bestT) {
+                bestT = t
+                best = roof
+            }
+        }
+        return best
+    }
+
+    fun rayCastFloorCell(sx: Float, sy: Float): Pair<Int, Int>? {
+        val hit = rayCastGroundOnly(sx, sy) ?: return null
+        val gx = kotlin.math.floor(hit.worldX).toInt()
+        val gz = kotlin.math.floor(hit.worldZ).toInt()
+        val key = "${gx}_${gz}"
+        return if (state.floorOverrides.any { "${it.gx}_${it.gz}" == key }) gx to gz else null
+    }
+
+    fun rayCastBuildingStructure(sx: Float, sy: Float): String? {
+        val ray = Farm3DWorld.screenToRay(sx, sy, viewportW, viewportH, currentRayInvVP()) ?: return null
+        val snap = state
+        val wallHit = rayCastWallHit(sx, sy)
+        if (wallHit != null) {
+            return if (wallHit.wall.id.startsWith("hw_")) "house" else "wall:${wallHit.wall.id}"
+        }
+        val roofMaxY = if (snap.roofMode == "closed") 5.2f else 3.5f
+        val houseT = Farm3DWorld.intersectRayAABB(
+            ray,
+            Farm3DWorld.HOUSE_MIN_X + snap.houseOffsetX - 0.25f, 0f, Farm3DWorld.HOUSE_MIN_Z + snap.houseOffsetZ - 0.25f,
+            Farm3DWorld.HOUSE_MAX_X + snap.houseOffsetX + 0.25f, roofMaxY, Farm3DWorld.HOUSE_MAX_Z + snap.houseOffsetZ + 0.25f
+        )
+        val barnT = Farm3DWorld.intersectRayAABB(
+            ray,
+            Farm3DWorld.BARN_MIN_X + snap.barnOffsetX - 0.25f, 0f, Farm3DWorld.BARN_MIN_Z + snap.barnOffsetZ - 0.25f,
+            Farm3DWorld.BARN_MAX_X + snap.barnOffsetX + 0.25f, roofMaxY, Farm3DWorld.BARN_MAX_Z + snap.barnOffsetZ + 0.25f
+        )
+        return when {
+            houseT != null && barnT != null -> if (houseT <= barnT) "house" else "barn"
+            houseT != null -> "house"
+            barnT != null -> "barn"
+            else -> {
+                val roofHit = rayCastCustomRoof(sx, sy)
+                if (roofHit != null) {
+                    val nearestWall = snap.customWalls.minByOrNull { w ->
+                        val cx = (w.x0 + w.x1) * 0.5f; val cz = (w.z0 + w.z1) * 0.5f
+                        val rcx = (roofHit.minX + roofHit.maxX) * 0.5f; val rcz = (roofHit.minZ + roofHit.maxZ) * 0.5f
+                        hypot(cx - rcx, cz - rcz)
+                    }
+                    nearestWall?.let { if (it.id.startsWith("hw_")) "house" else "wall:${it.id}" }
+                } else null
+            }
+        }
+    }
+
+    private fun isWorldPointNearView(wx: Float, wy: Float, wz: Float): Boolean {
+        tempWorldPos[0] = wx; tempWorldPos[1] = wy; tempWorldPos[2] = wz; tempWorldPos[3] = 1f
+        Matrix.multiplyMV(tempClip, 0, vpMatrix, 0, tempWorldPos, 0)
+        val w = tempClip[3]
+        if (w <= 0.1f) return false
+        val ndcX = tempClip[0] / w
+        val ndcY = tempClip[1] / w
+        return ndcX in -1.4f..1.4f && ndcY in -1.4f..1.4f
+    }
+
+    private fun findBestDecorHit(ray: Ray3D, items: List<GardenDecor>): GardenDecor? {
+        var bestDecor: GardenDecor? = null
+        var bestDecorDist = Float.MAX_VALUE
+        for (d in items) {
+            val wx = Farm3DWorld.normToWorldX(d.posX)
+            val wz = Farm3DWorld.normToWorldZ(d.posY)
+            val fy = Farm3DWorld.floorYAt(wx, wz)
+            val rad = (when (d.accessoryId) {
+                "toilet", "bathroom_sink", "ceramic_pot", "lantern", "lamp_post", "fence_lamp", "garden_planter" -> 0.68f
+                "gazebo" -> 1.48f
+                "lounge_set", "patio_sofa_set" -> 1.25f
+                else -> 0.92f
+            } * d.scale.toFloat()).coerceIn(0.50f, 2.55f)
+            val h = when {
+                d.accessoryId == "gazebo" || d.accessoryId == "lamp_post" -> 2.75f
+                d.accessoryId.startsWith("tree_") || d.accessoryId in listOf("oak_tree", "cypress_tree", "apple_tree") -> 2.95f
+                else -> 1.65f
+            }
+            val hitT = Farm3DWorld.intersectRayAABB(ray, wx - rad, fy, wz - rad, wx + rad, fy + h, wz + rad)
+            if (hitT != null && hitT < bestDecorDist) {
+                bestDecorDist = hitT
+                bestDecor = d
+            }
+        }
+        return bestDecor
+    }
+
+    fun rayCastTap(sx: Float, sy: Float): Farm3DHitResult? {
+        val ray = Farm3DWorld.screenToRay(sx, sy, viewportW, viewportH, currentRayInvVP()) ?: return null
+        val snap = state
+
+        // 1. Check pets first if overlapping directly so pets near sofas are super easy to tap!
+        var bestPet: Farm3DHitResult.PetHit? = null
+        var bestPetT = Float.MAX_VALUE
+        for (pet in snap.pets) {
+            val st = petWalkStates[pet.id]
+            val wx = st?.first ?: Farm3DWorld.normToWorldX(pet.posX)
+            val wz = st?.second ?: Farm3DWorld.normToWorldZ(pet.posY)
+            val fy = Farm3DWorld.floorYAt(wx, wz)
+            val hitT = Farm3DWorld.intersectRayAABB(ray, wx - 0.65f, fy, wz - 0.65f, wx + 0.65f, fy + 1.25f, wz + 0.65f)
+            if (hitT != null && hitT < bestPetT) {
+                bestPetT = hitT
+                bestPet = Farm3DHitResult.PetHit(pet, wx, wz)
+            }
+        }
+        if (bestPet != null) {
+            val decorHit = findBestDecorHit(ray, snap.decorItems)
+            if (decorHit == null) return bestPet
+            val dWx = Farm3DWorld.normToWorldX(decorHit.posX)
+            val dWz = Farm3DWorld.normToWorldZ(decorHit.posY)
+            val dDist = hypot(dWx - ray.origin.x, dWz - ray.origin.z)
+            val pDist = hypot(bestPet.worldX - ray.origin.x, bestPet.worldZ - ray.origin.z)
+            if (pDist <= dDist + 0.25f) return bestPet
+        }
+
+        // 1b. Check active pet potty/mess puddles before decor & plots so cleaning is effortless!
+        var bestMess: Farm3DHitResult.PetMessHit? = null
+        var bestMessT = Float.MAX_VALUE
+        for (pet in snap.pets) {
+            if (!pet.needsClean) continue
+            val mx = Farm3DWorld.normToWorldX(pet.messPosX)
+            val mz = Farm3DWorld.normToWorldZ(pet.messPosY)
+            val my = Farm3DWorld.floorYAt(mx, mz)
+            val hitT = Farm3DWorld.intersectRayAABB(ray, mx - 0.52f, my, mz - 0.52f, mx + 0.52f, my + 0.34f, mz + 0.52f)
+            if (hitT != null && hitT < bestMessT) {
+                bestMessT = hitT
+                bestMess = Farm3DHitResult.PetMessHit(pet, mx, mz)
+            }
+        }
+        if (bestMess != null) return bestMess
+
+        // 2. Check placed decor/trees/furniture AABBs
+        findBestDecorHit(ray, snap.decorItems)?.let { return Farm3DHitResult.DecorHit(it) }
+
+        // 2b. Check seasonal yard snow/leaf piles (winter/autumn)
+        if (snap.season == FarmSeason.WINTER || snap.season == FarmSeason.AUTUMN) {
+            for (pile in Farm3DWorld.YARD_PILES) {
+                if (pile.id in snap.clearedPileIds) continue
+                val hitT = Farm3DWorld.intersectRayAABB(
+                    ray,
+                    pile.wx - pile.radius, 0f, pile.wz - pile.radius,
+                    pile.wx + pile.radius, 0.52f, pile.wz + pile.radius
+                )
+                if (hitT != null) return Farm3DHitResult.YardPileHit(pile)
+            }
+        }
+
+        // 2c. Check felled ground log piles first so loading into wheelbarrow is effortless
+        for (tree in Farm3DWorld.FOREST_TREES) {
+            val logCount = (snap.forestCutData["${com.example.data.model.FOREST_LOG_KEY_PREFIX}${tree.id}"] ?: 0L).toInt()
+            if (logCount > 0) {
+                val pPos = Farm3DWorld.forestLogPileWorldPos(tree)
+                val pileHit = Farm3DWorld.intersectRayAABB(
+                    ray,
+                    pPos.x - 0.62f, 0f, pPos.z - 0.62f,
+                    pPos.x + 0.62f, 0.78f, pPos.z + 0.62f
+                )
+                if (pileHit != null) return Farm3DHitResult.ForestLogPileHit(tree, logCount)
+            }
+        }
+
+        // 2d. Check side forest grove trees
+        for (tree in Farm3DWorld.FOREST_TREES) {
+            val hitT = Farm3DWorld.intersectRayAABB(
+                ray,
+                tree.wx - 0.85f, 0f, tree.wz - 0.85f,
+                tree.wx + 0.85f, 3.2f, tree.wz + 0.85f
+            )
+            if (hitT != null) return Farm3DHitResult.ForestTreeHit(tree)
+        }
+
+        // 3. Intersect house floor or yard ground
+        val houseHit = Farm3DWorld.intersectRayPlaneY(ray, Farm3DWorld.HOUSE_FLOOR_Y)
+        if (houseHit != null && Farm3DWorld.isInsideHouse(houseHit.x, houseHit.z, snap.houseOffsetX, snap.houseOffsetZ)) {
+            return Farm3DHitResult.GroundHit(houseHit.x, houseHit.z, "house")
+        }
+
+        val groundHit = Farm3DWorld.intersectRayPlaneY(ray, 0f) ?: return null
+        val clampedX = groundHit.x.coerceIn(-25.6f, 13.8f)
+        val clampedZ = groundHit.z.coerceIn(-12.4f, 12.6f)
+        val plotSlot = Farm3DWorld.plotIndexAt(clampedX, clampedZ, snap.houseOffsetX, snap.houseOffsetZ, snap.barnOffsetX, snap.barnOffsetZ)
+        if (plotSlot != null) {
+            return Farm3DHitResult.PlotHit(plotSlot)
+        }
+        return Farm3DHitResult.GroundHit(clampedX, clampedZ, Farm3DWorld.zoneAt(clampedX, clampedZ, snap.houseOffsetX, snap.houseOffsetZ, snap.barnOffsetX, snap.barnOffsetZ))
+    }
+
+    private fun inferYawForAvatar(
+        wx: Float,
+        wz: Float,
+        action: String,
+        decorItems: List<GardenDecor>,
+        fallbackYaw: Float
+    ): Float {
+        val targetTypes = when (action) {
+            "cozy_tv", "sit_sofa" -> listOf("cozy_sofa", "bench", "lounge_set", "patio_sofa_set")
+            "sit_bench" -> listOf("bench", "lounge_set")
+            "sit_gazebo" -> listOf("gazebo")
+            "sit_patio" -> listOf("patio_sofa_set")
+            "watch_tv" -> listOf("tv_stand")
+            "draw_water" -> listOf("wishing_well")
+            "fill_trough" -> listOf("water_trough")
+            "restock_hay" -> listOf("hay_bale")
+            "watch_birds" -> listOf("birdbath")
+            "tend_prop" -> listOf("wheelbarrow", "ceramic_pot", "blossom_bush", "sprinkler", "garden_planter")
+            "sleep" -> listOf("double_bed")
+            "sit_toilet" -> listOf("toilet")
+            "bath" -> listOf("bathtub")
+            "warm_fire" -> listOf("fireplace")
+            "cook" -> listOf("kitchen_counter")
+            "wash" -> listOf("bathroom_sink", "kitchen_counter")
+            "tea" -> listOf("coffee_table")
+            else -> return fallbackYaw
+        }
+        val nearest = decorItems
+            .filter { it.accessoryId in targetTypes }
+            .minByOrNull { hypot(Farm3DWorld.normToWorldX(it.posX) - wx, Farm3DWorld.normToWorldZ(it.posY) - wz) }
+            ?: return fallbackYaw
+        return Farm3DWorld.facingYawForDecorAction(nearest, action)
+    }
+
+    override fun onDrawFrame(gl: GL10?) {
+        val nowNs = System.nanoTime()
+        val dt = ((nowNs - lastFrameNs) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+        lastFrameNs = nowNs
+        val snap = state
+        Farm3DWorld.activeHouseOffsetX = snap.houseOffsetX
+        Farm3DWorld.activeHouseOffsetZ = snap.houseOffsetZ
+        Farm3DWorld.activeBarnOffsetX = snap.barnOffsetX
+        Farm3DWorld.activeBarnOffsetZ = snap.barnOffsetZ
+
+        // Stage initialization across vsyncs so Android SurfaceSyncGroup commits frame 1 instantly (<10ms)
+        if (initStage < 2) {
+            val isNightFast = snap.atmosphere?.isNightVisual ?: false
+            val sky = when {
+                isNightFast -> Rgba(0.09f, 0.13f, 0.24f)
+                snap.weatherId == "storm" -> Rgba(0.32f, 0.39f, 0.48f)
+                snap.weatherId == "rain" -> Rgba(0.52f, 0.61f, 0.70f)
+                snap.weatherId == "snow" -> Rgba(0.82f, 0.88f, 0.94f)
+                else -> Rgba(0.68f, 0.87f, 0.97f)
+            }
+            GLES20.glClearColor(sky.r, sky.g, sky.b, 1f)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+            if (initStage == 0) {
+                initStage = 1
+                return
+            }
+            initPrograms()
+            initStage = 2
+            return
+        }
+        if (litProgram == 0 || unlitProgram == 0) return
+
+        animTime += dt
+        if (!selfInit) {
+            selfCurX = snap.selfTargetX
+            selfCurZ = snap.selfTargetZ
+            selfInit = true
+        }
+
+        // Smooth camera glide
+        val camLerp = (dt * 7.5f).coerceAtMost(1f)
+        camTargetX += (desiredCamX - camTargetX) * camLerp
+        camTargetZ += (desiredCamZ - camTargetZ) * camLerp
+        camZoom += (desiredZoom - camZoom) * camLerp
+
+        // Update gradual snow accumulation across entire world!
+        val targetSnow = when {
+            snap.weatherId == "snow" -> 1.0f
+            snap.season == FarmSeason.WINTER && snap.weatherId == "cloudy" -> 0.65f
+            snap.season == FarmSeason.WINTER -> 0.35f
+            else -> 0.0f
+        }
+        val snowRate = if (targetSnow > snowCover) 0.05f else 0.08f
+        snowCover += (targetSnow - snowCover) * (dt * snowRate * 6f).coerceAtMost(1f)
+
+        // Keep cached dynamic wall, decor prop, and living forest tree collision boxes synchronized
+        val cwHash = snap.customWalls.hashCode()
+        if (cwHash != lastCustomWallsHash) {
+            lastCustomWallsHash = cwHash
+            customWallBoxesCache.clear()
+            customWallBoxesCache.addAll(Farm3DWorld.customWallsToBoxes(snap.customWalls))
+        }
+        var dObsHash = 17
+        for (d in snap.decorItems) {
+            dObsHash = 31 * dObsHash + d.id.hashCode()
+            dObsHash = 31 * dObsHash + d.accessoryId.hashCode()
+            dObsHash = 31 * dObsHash + (d.posX * 1000.0).toInt()
+            dObsHash = 31 * dObsHash + (d.posY * 1000.0).toInt()
+            dObsHash = 31 * dObsHash + (d.rotationDeg * 10.0).toInt()
+            dObsHash = 31 * dObsHash + (d.scale * 100.0).toInt()
+        }
+        if (dObsHash != lastDecorObsHash) {
+            lastDecorObsHash = dObsHash
+            decorObstacleCache.clear()
+            for (d in snap.decorItems) {
+                val box = Farm3DWorld.decorCollisionBox(d)
+                if (box != null) decorObstacleCache.add(d to box)
+            }
+        }
+        val activeCutIds = snap.forestCutData.entries.filter { it.value > snap.nowMs }.map { it.key }.sorted()
+        if (activeCutIds != lastCutTreesKey) {
+            lastCutTreesKey = activeCutIds
+            forestTreeBoxesCache.clear()
+            forestTreeBoxesCache.addAll(Farm3DWorld.forestTreeCollisionBoxes(snap.forestCutData, snap.nowMs))
+        }
+        // Exempt the active target prop while walking toward it OR while sitting, sleeping, or bathing
+        val exemptDecorId = when {
+            snap.targetDecorId != null && decorObstacleCache.any { it.first.id == snap.targetDecorId } ->
+                snap.targetDecorId
+            snap.selfAction in listOf(
+                "sleep", "bath", "sit_toilet", "cozy_tv", "sit_sofa",
+                "sit_bench", "sit_gazebo", "sit_patio", "sip_tea", "eat_popcorn", "sip_eat_combo",
+                "get_up_bed", "step_out_tub", "stand_up_seat", "pull_quilt", "pull_blanket"
+            ) -> {
+                val matchTypes = when (snap.selfAction) {
+                    "sleep", "get_up_bed", "pull_quilt" -> listOf("double_bed")
+                    "bath", "step_out_tub" -> listOf("bathtub")
+                    "sit_toilet" -> listOf("toilet")
+                    "cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo", "stand_up_seat", "pull_blanket" -> listOf("cozy_sofa", "bench", "lounge_set", "patio_sofa_set", "toilet", "gazebo")
+                    "sit_bench" -> listOf("bench", "lounge_set")
+                    "sit_gazebo" -> listOf("gazebo")
+                    "sit_patio" -> listOf("patio_sofa_set")
+                    else -> emptyList()
+                }
+                decorObstacleCache
+                    .filter { (d, _) -> d.accessoryId in matchTypes }
+                    .minByOrNull { (d, _) ->
+                        hypot(Farm3DWorld.normToWorldX(d.posX) - snap.selfTargetX, Farm3DWorld.normToWorldZ(d.posY) - snap.selfTargetZ)
+                    }?.takeIf { (d, _) ->
+                        hypot(Farm3DWorld.normToWorldX(d.posX) - snap.selfTargetX, Farm3DWorld.normToWorldZ(d.posY) - snap.selfTargetZ) <= 1.65f
+                    }?.first?.id
+            }
+            else -> null
+        }
+        val extraWalls = ArrayList<Farm3DWorld.WallBox>(
+            customWallBoxesCache.size + decorObstacleCache.size + forestTreeBoxesCache.size
+        )
+        extraWalls.addAll(customWallBoxesCache)
+        for ((d, box) in decorObstacleCache) {
+            if (d.id != exemptDecorId) extraWalls.add(box)
+        }
+        extraWalls.addAll(forestTreeBoxesCache)
+
+        // Smooth wardrobe door swing & sofa blanket / bed quilt drape animations (0..1)
+        val targetWardrobe = if (snap.wardrobeOpen) 1f else 0f
+        wardrobeOpenAmount += (targetWardrobe - wardrobeOpenAmount) * (dt * 6.5f).coerceAtMost(1f)
+        val targetSofaBlanket = if (snap.sofaBlanketCovered) 1f else 0f
+        sofaBlanketProgress += (targetSofaBlanket - sofaBlanketProgress) * (dt * 5.2f).coerceAtMost(1f)
+        if (kotlin.math.abs(targetSofaBlanket - sofaBlanketProgress) < 0.008f) sofaBlanketProgress = targetSofaBlanket
+        val targetBedQuilt = if (snap.bedQuiltCovered) 1f else 0f
+        bedQuiltProgress += (targetBedQuilt - bedQuiltProgress) * (dt * 5.2f).coerceAtMost(1f)
+        if (kotlin.math.abs(targetBedQuilt - bedQuiltProgress) < 0.008f) bedQuiltProgress = targetBedQuilt
+        if (sofaBlanketProgress != targetSofaBlanket || bedQuiltProgress != targetBedQuilt) boostFps(0.35f)
+
+        val baseWallsOverride = if (snap.useDynamicBaseWalls) Farm3DWorld.staticNonHouseWalls else null
+        // Recompute wall-free doorway path whenever target shifts
+        if (lastTargetX.isNaN() || hypot(snap.selfTargetX - lastTargetX, snap.selfTargetZ - lastTargetZ) > 0.08f) {
+            lastTargetX = snap.selfTargetX
+            lastTargetZ = snap.selfTargetZ
+            selfPath.clear()
+            if (hypot(snap.selfTargetX - selfCurX, snap.selfTargetZ - selfCurZ) > 0.14f) {
+                val safeGoal = if (exemptDecorId != null) {
+                    Farm3DWorld.Point2D(snap.selfTargetX, snap.selfTargetZ)
+                } else {
+                    Farm3DWorld.clampOutsideWalls(snap.selfTargetX, snap.selfTargetZ, 0.26f, extraWalls, baseWallsOverride)
+                }
+                val pts = Farm3DWorld.findPathAroundWalls(selfCurX, selfCurZ, safeGoal.x, safeGoal.z, extraWalls, baseWallsOverride)
+                selfPath.addAll(pts)
+            }
+        }
+
+        // Smooth articulated avatar walking along doorway waypoints (NEVER clips through walls!)
+        var wp = selfPath.firstOrNull()
+        while (wp != null) {
+            val wpTol = if (selfPath.size == 1 && exemptDecorId != null) 0.03f else 0.16f
+            if (hypot(wp.x - selfCurX, wp.z - selfCurZ) <= wpTol) {
+                selfPath.removeFirst()
+                wp = selfPath.firstOrNull()
+            } else {
+                break
+            }
+        }
+        val selfMoving = wp != null
+        val isRiding = snap.ridingHorsePetId != null
+        val turnLerp = (dt * 12f).coerceAtMost(1f)
+        if (wp != null) {
+            val dx = wp.x - selfCurX
+            val dz = wp.z - selfCurZ
+            val dist = hypot(dx, dz)
+            val speed = when {
+                isRiding -> 6.9f
+                snap.isPushingWheelbarrow -> 3.6f
+                else -> 4.6f
+            }
+            val step = (speed * dt).coerceAtMost(dist)
+            val nextX = selfCurX + (dx / dist) * step
+            val nextZ = selfCurZ + (dz / dist) * step
+            val safe = Farm3DWorld.clampOutsideWalls(nextX, nextZ, 0.24f, extraWalls, baseWallsOverride)
+            selfCurX = safe.x
+            selfCurZ = safe.z
+            val moveYaw = (atan2(dx.toDouble(), dz.toDouble()) * 180.0 / PI).toFloat()
+            selfYawDeg = Farm3DWorld.normalizeYawDeg(selfYawDeg + Farm3DWorld.shortestYawDelta(selfYawDeg, moveYaw) * turnLerp)
+            onWorldPositionChanged(selfCurX, selfCurZ, dx < 0f)
+        } else {
+            if (exemptDecorId != null && hypot(snap.selfTargetX - selfCurX, snap.selfTargetZ - selfCurZ) in 0.005f..0.42f) {
+                val snapLerp = (dt * 16f).coerceAtMost(1f)
+                selfCurX += (snap.selfTargetX - selfCurX) * snapLerp
+                selfCurZ += (snap.selfTargetZ - selfCurZ) * snapLerp
+                onWorldPositionChanged(selfCurX, selfCurZ, false)
+            }
+            val desiredYaw = when {
+                snap.activePetId != null && !isRiding -> {
+                    val pState = petWalkStates[snap.activePetId]
+                    if (pState != null) {
+                        (atan2((pState.first - selfCurX).toDouble(), (pState.second - selfCurZ).toDouble()) * 180.0 / PI).toFloat()
+                    } else snap.selfFacingYawDeg ?: selfYawDeg
+                }
+                snap.selfFacingYawDeg != null -> snap.selfFacingYawDeg
+                else -> inferYawForAvatar(selfCurX, selfCurZ, snap.selfAction, snap.decorItems, selfYawDeg)
+            }
+            selfYawDeg = Farm3DWorld.normalizeYawDeg(selfYawDeg + Farm3DWorld.shortestYawDelta(selfYawDeg, desiredYaw) * turnLerp)
+        }
+
+        val fySelf = Farm3DWorld.floorYAt(selfCurX, selfCurZ)
+        // Compute world-space spout / hand tip so watering can water pours straight from the rose nozzle!
+        val yawRad = selfYawDeg * (PI / 180.0)
+        val fwdX = sin(yawRad).toFloat()
+        val fwdZ = cos(yawRad).toFloat()
+        val rightX = cos(yawRad).toFloat()
+        val rightZ = -sin(yawRad).toFloat()
+        val spoutX = selfCurX + fwdX * 0.66f + rightX * 0.22f
+        val spoutZ = selfCurZ + fwdZ * 0.66f + rightZ * 0.22f
+        val spoutY = fySelf + 0.88f
+
+        // Trigger bursts on new avatar actions! (Bath foam is emitted strictly from the bathtub below, never the avatar!)
+        if (snap.selfActionTick != lastActionTick && !selfMoving) {
+            lastActionTick = snap.selfActionTick
+            if (snap.selfAction in listOf("kiss", "heart", "pet_animal", "feed_animal", "dance", "sparkle", "water", "wash", "dig", "rake", "sweep", "angry", "sleep", "cook", "tea", "prep_chop", "prep_pot", "chop_tree")) {
+                val fxType = when (snap.selfAction) {
+                    "wash" -> "water"
+                    "feed_animal", "prep_chop", "prep_pot" -> "sparkle"
+                    "chop_tree" -> "dig"
+                    else -> snap.selfAction
+                }
+                val fxX = if (snap.selfAction == "water") spoutX else selfCurX
+                val fxY = if (snap.selfAction == "water") spoutY else fySelf
+                val fxZ = if (snap.selfAction == "water") spoutZ else selfCurZ
+                particles.emitBurst(fxX, fxY, fxZ, fxType)
+            }
+        }
+        actionFxTimer += dt
+        if (!selfMoving && actionFxTimer > 0.45f) {
+            actionFxTimer = 0f
+            when (snap.selfAction) {
+                "water" -> particles.emitBurst(spoutX, spoutY, spoutZ, "water")
+                "dig", "rake", "sweep", "cook", "tea", "sleep", "angry", "kiss" ->
+                    particles.emitBurst(selfCurX, fySelf, selfCurZ, snap.selfAction)
+                "prep_chop", "prep_pot" -> particles.emitBurst(selfCurX, fySelf, selfCurZ, "cook")
+                "chop_tree" -> particles.emitBurst(selfCurX, fySelf, selfCurZ, "dig")
+                "clean_mess" -> particles.emitBurst(selfCurX, fySelf, selfCurZ, "sweep")
+                "wash" -> particles.emitBurst(selfCurX + fwdX * 0.42f, fySelf + 0.85f, selfCurZ + fwdZ * 0.42f, "water")
+                "fill_trough", "pour_water" -> particles.emitBurst(spoutX, spoutY - 0.1f, spoutZ, "water")
+                "pet_animal" -> particles.emitBurst(selfCurX, fySelf, selfCurZ, "heart")
+            }
+        }
+
+        // Autonomous animal routines (sleep in barn straw, drink at trough, potty at edge, or wander)
+        val troughDecor = snap.decorItems.firstOrNull { it.accessoryId == "water_trough" }
+        snap.pets.forEachIndexed { idx, pet ->
+            val cur = petWalkStates.getOrPut(pet.id) {
+                Triple(Farm3DWorld.normToWorldX(pet.posX), Farm3DWorld.normToWorldZ(pet.posY), 0f)
+            }
+            val isPausedForSelf = snap.activePetId == pet.id
+            if (isPausedForSelf) {
+                // Pet pauses cleanly and turns straight toward the approaching/petting avatar!
+                val faceAvatarYaw = (atan2((selfCurX - cur.first).toDouble(), (selfCurZ - cur.second).toDouble()) * 180.0 / PI).toFloat()
+                val nextYaw = Farm3DWorld.normalizeYawDeg(cur.third + Farm3DWorld.shortestYawDelta(cur.third, faceAvatarYaw) * (dt * 9.5f).coerceAtMost(1f))
+                petWalkStates[pet.id] = Triple(cur.first, cur.second, nextYaw)
+                petAtTarget[pet.id] = true
+            } else {
+                val homeX = Farm3DWorld.normToWorldX(pet.posX)
+                val homeZ = Farm3DWorld.normToWorldZ(pet.posY)
+                val (tgtX, tgtZ, stopDist, fixedLookYaw) = when (pet.routineState) {
+                    "sleep" -> {
+                        val sx = 7.4f + (idx % 3 - 1) * 1.1f
+                        val sz = -6.1f + (idx / 3) * 0.9f
+                        QuadTarget(sx, sz, 0.16f, 0f)
+                    }
+                    "drink" -> if (troughDecor != null) {
+                        val anchor = Farm3DWorld.interactionAnchor(troughDecor, 0f, 0.65f, 180f)
+                        QuadTarget(anchor.wx, anchor.wz, 0.16f, anchor.yawDeg)
+                    } else {
+                        QuadTarget(homeX, homeZ, 0.16f, null)
+                    }
+                    "potty" -> {
+                        val px = if (pet.messPosX > 0.01) Farm3DWorld.normToWorldX(pet.messPosX) else (homeX + 1.1f).coerceIn(-11.5f, 11.5f)
+                        val pz = if (pet.messPosY > 0.01) Farm3DWorld.normToWorldZ(pet.messPosY) else (homeZ + 0.9f).coerceIn(-10.2f, 10.2f)
+                        QuadTarget(px, pz, 0.14f, null)
+                    }
+                    else -> {
+                        val wanderR = when (pet.species) {
+                            "chicken" -> 1.8f
+                            "sheep" -> 1.5f
+                            "dog" -> 1.3f
+                            "horse" -> 1.0f
+                            else -> 0.65f
+                        }
+                        QuadTarget(
+                            homeX + sin(animTime * 0.35f + idx * 2.1f) * wanderR,
+                            homeZ + cos(animTime * 0.28f + idx * 1.7f) * wanderR,
+                            0.08f,
+                            null
+                        )
+                    }
+                }
+                val pdx = tgtX - cur.first
+                val pdz = tgtZ - cur.second
+                val pd = hypot(pdx, pdz)
+                if (pd > stopDist) {
+                    petAtTarget[pet.id] = false
+                    val pStep = (dt * 0.85f).coerceAtMost(pd)
+                    val nx = cur.first + (pdx / pd) * pStep
+                    val nz = cur.second + (pdz / pd) * pStep
+                    val tgtYaw = (atan2(pdx.toDouble(), pdz.toDouble()) * 180.0 / PI).toFloat()
+                    val nextYaw = Farm3DWorld.normalizeYawDeg(cur.third + Farm3DWorld.shortestYawDelta(cur.third, tgtYaw) * (dt * 6f).coerceAtMost(1f))
+                    petWalkStates[pet.id] = Triple(nx, nz, nextYaw)
+                } else {
+                    petAtTarget[pet.id] = pet.routineState in listOf("sleep", "drink", "potty")
+                    if (fixedLookYaw != null) {
+                        val nextYaw = Farm3DWorld.normalizeYawDeg(cur.third + Farm3DWorld.shortestYawDelta(cur.third, fixedLookYaw) * (dt * 6f).coerceAtMost(1f))
+                        petWalkStates[pet.id] = Triple(cur.first, cur.second, nextYaw)
+                    }
+                }
+            }
+        }
+
+        // Camera setup: STRICT parallel 3/4 elevation (~34° pitch looking north)
+        val distCam = 24.5f / camZoom.coerceAtLeast(0.55f)
+        val pitchRad = Math.toRadians(34.0)
+        val camY = (sin(pitchRad) * distCam).toFloat() + 1.4f
+        val camZOffset = (cos(pitchRad) * distCam).toFloat()
+        val eyeX = camTargetX
+        val eyeY = camY
+        val eyeZ = camTargetZ + camZOffset
+
+        Matrix.setLookAtM(viewMatrix, 0, eyeX, eyeY, eyeZ, camTargetX, 0.7f, camTargetZ, 0f, 1f, 0f)
+        Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
+        Matrix.invertM(invVPMatrix, 0, vpMatrix, 0)
+        synchronized(rayLock) {
+            System.arraycopy(invVPMatrix, 0, rayInvVPMatrix, 0, 16)
+        }
+
+        // 6-hour sun/moon cycle lighting & pastel Animal Crossing sky color
+        val progress = snap.atmosphere?.cycleProgress ?: 0.30f
+        val isNight = snap.atmosphere?.isNightVisual ?: false
+        val sunAngle = (progress - 0.12f) * 2f * PI.toFloat()
+        val sunX = cos(sunAngle) * 0.85f
+        val sunY = (sin(sunAngle) * 0.80f).coerceAtLeast(0.40f)
+        val sunZ = 0.60f
+
+        val skyColor = when {
+            isNight -> Rgba(0.09f, 0.13f, 0.24f)
+            snap.weatherId == "storm" -> Rgba(0.32f, 0.39f, 0.48f)
+            snap.weatherId == "rain" -> Rgba(0.52f, 0.61f, 0.70f)
+            snap.weatherId == "snow" -> Rgba(0.82f, 0.88f, 0.94f)
+            snap.weatherId == "cloudy" -> Rgba(0.72f, 0.79f, 0.85f)
+            progress in 0.48f..0.63f -> Rgba(0.95f, 0.73f, 0.56f) // warm peachy sunset
+            progress < 0.14f -> Rgba(0.91f, 0.75f, 0.66f) // soft morning dawn
+            else -> Rgba(0.68f, 0.87f, 0.97f) // crisp cozy pastel blue sky
+        }
+        val sunColor = when {
+            isNight -> Rgba(0.48f, 0.58f, 0.82f)
+            snap.weatherId == "rain" || snap.weatherId == "storm" -> Rgba(0.64f, 0.70f, 0.78f)
+            progress in 0.48f..0.63f -> Rgba(1.0f, 0.78f, 0.54f)
+            else -> Rgba(1.0f, 0.96f, 0.88f)
+        }
+
+        GLES20.glClearColor(skyColor.r, skyColor.g, skyColor.b, 1f)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+
+        // Rebuild static world batch ONLY when plots, house customization, season, lighting or snow step change
+        val snowStep = (snowCover * 20f).toInt()
+        var plotsDigest = 17
+        for (p in snap.plots) {
+            plotsDigest = 31 * plotsDigest + p.slotIndex.toInt()
+            plotsDigest = 31 * plotsDigest + p.soilState.hashCode()
+            plotsDigest = 31 * plotsDigest + p.species.hashCode()
+            plotsDigest = 31 * plotsDigest + p.stage.toInt()
+            plotsDigest = 31 * plotsDigest + p.hydration.toInt()
+            plotsDigest = 31 * plotsDigest + p.waterCount.toInt()
+        }
+        val forestLogsDigest = snap.forestCutData.entries
+            .filter { it.key.startsWith(com.example.data.model.FOREST_LOG_KEY_PREFIX) }
+            .sortedBy { it.key }
+            .joinToString(",") { "${it.key}=${it.value}" }
+        val lodReduced = snap.graphicsQuality == com.example.data.model.GraphicsQuality.LOW
+        val activeCutSet = activeCutIds.toSet()
+        for ((treeId, stampMs) in snap.localFallTriggers) {
+            if (seenLocalFallTriggers[treeId] != stampMs) {
+                seenLocalFallTriggers[treeId] = stampMs
+                treeFallStartNs[treeId] = nowNs
+            }
+        }
+        if (!forestFirstSync) {
+            forestFirstSync = true
+            prevCutIds = activeCutSet
+        } else {
+            for (cutId in activeCutSet) {
+                if (cutId !in prevCutIds && !cutId.startsWith(com.example.data.model.FOREST_LOG_KEY_PREFIX)) {
+                    treeFallStartNs.putIfAbsent(cutId, nowNs)
+                }
+            }
+            prevCutIds = activeCutSet
+        }
+        val fallingTrees = HashMap<String, Float>()
+        val fallIt = treeFallStartNs.iterator()
+        while (fallIt.hasNext()) {
+            val entry = fallIt.next()
+            val frac = ((nowNs - entry.value) / 1_100_000_000f).coerceIn(0f, 1f)
+            val isLocallyTriggered = entry.key in snap.localFallTriggers
+            if (frac >= 1f || (!isLocallyTriggered && entry.key !in activeCutSet)) {
+                fallIt.remove()
+            } else {
+                fallingTrees[entry.key] = frac
+            }
+        }
+        if (fallingTrees.isNotEmpty()) boostFps(0.4f)
+        val fallDigest = if (fallingTrees.isEmpty()) 0 else fallingTrees.entries
+            .sortedBy { it.key }
+            .joinToString(",") { "${it.key}:${(it.value * 30f).toInt()}" }
+            .hashCode()
+
+        val nextWorldKey = arrayOf<Any?>(
+            plotsDigest,
+            snap.roofMode,
+            snap.wallColors,
+            snap.floorStyles,
+            snap.season,
+            isNight,
+            snowStep,
+            cwHash,
+            snap.useDynamicBaseWalls,
+            snap.floorOverrides.hashCode(),
+            snap.houseRoofs.hashCode(),
+            snap.houseOffsetX,
+            snap.houseOffsetZ,
+            snap.barnOffsetX,
+            snap.barnOffsetZ,
+            snap.selectedWallIds,
+            snap.selectedRoofId,
+            snap.selectedBuildingKind,
+            activeCutIds,
+            forestLogsDigest,
+            fallDigest,
+            if (activeCutIds.isNotEmpty()) snap.nowMs / 60_000L else 0L,
+            snap.clearedPileIds,
+            lodReduced
+        ).contentHashCode()
+        if (nextWorldKey != worldCacheKey) {
+            worldCacheKey = nextWorldKey
+            staticWorldBatch.reset()
+            barnWaterBatch.reset()
+            Farm3DWorldModels.buildGroundAndPathsWithPlots(staticWorldBatch, snap.season, snowCover, snap.plots, isNight, lodReduced)
+            Farm3DWorldModels.buildFarmhouse(
+                staticWorldBatch, snap.roofMode, snap.wallColors, snap.floorStyles, isNight,
+                useDynamicBaseWalls = snap.useDynamicBaseWalls,
+                season = snap.season,
+                offsetX = snap.houseOffsetX,
+                offsetZ = snap.houseOffsetZ,
+                isSelected = snap.selectedBuildingKind == "house"
+            )
+            Farm3DWorldModels.buildCustomWallsAndFloors(
+                staticWorldBatch, snap.customWalls, snap.floorOverrides, snap.roofMode, isNight,
+                selectedWallIds = snap.selectedWallIds
+            )
+            Farm3DWorldModels.buildCustomRoofs(
+                staticWorldBatch, snap.houseRoofs, snap.roofMode,
+                selectedRoofId = snap.selectedRoofId
+            )
+            Farm3DWorldModels.buildForestGrove(staticWorldBatch, snap.season, snap.forestCutData, snap.nowMs, fallingTrees, lodReduced = lodReduced)
+            Farm3DWorldModels.buildYardPiles(staticWorldBatch, snap.season, snap.clearedPileIds)
+            Farm3DWorldModels.buildBarn(
+                staticWorldBatch, snap.roofMode, isNight, barnWaterBatch,
+                offsetX = snap.barnOffsetX,
+                offsetZ = snap.barnOffsetZ,
+                isSelected = snap.selectedBuildingKind == "barn"
+            )
+            Farm3DWorldModels.buildFarmFieldAndCrops(staticWorldBatch, snap.plots, snap.nowMs, 0f)
+        }
+
+        // Rebuild static decor/tree/furniture batch ONLY when decor transforms/state/selection/season/trough change
+        val sofaSittingCount = snap.avatars.count { it.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo") } +
+            (if (snap.selfAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) 1 else 0)
+        val sofaOccupiedByTwo = sofaSittingCount >= 2
+        val bathOccupied = snap.avatars.any { it.activeAction == "bath" } || snap.selfAction == "bath"
+        val troughStep = (snap.waterTroughLevel * 20f).toInt()
+
+        var propsDigest = 17
+        for (decor in snap.decorItems) {
+            val plantedMs = decor.plantedAt?.toDate()?.time ?: (snap.nowMs - 86_400_000L * 4)
+            val ageHours = ((snap.nowMs - plantedMs).coerceAtLeast(0L)) / 3_600_000.0
+            val treeStage = when {
+                ageHours >= 18 -> 3
+                ageHours >= 6 -> 2
+                ageHours >= 1 -> 1
+                else -> 3
+            }
+            val lastH = decor.lastHarvestedAt?.toDate()?.time ?: 0L
+            val hasFruit = (snap.nowMs - lastH) >= 120_000L
+            propsDigest = 31 * propsDigest + decor.id.hashCode()
+            propsDigest = 31 * propsDigest + decor.accessoryId.hashCode()
+            propsDigest = 31 * propsDigest + (decor.posX * 1000.0).toInt()
+            propsDigest = 31 * propsDigest + (decor.posY * 1000.0).toInt()
+            propsDigest = 31 * propsDigest + (decor.rotationDeg * 10.0).toInt()
+            propsDigest = 31 * propsDigest + (decor.scale * 100.0).toInt()
+            propsDigest = 31 * propsDigest + (if (decor.flipX) 1 else 0)
+            propsDigest = 31 * propsDigest + decor.level.toInt()
+            propsDigest = 31 * propsDigest + treeStage
+            propsDigest = 31 * propsDigest + (if (hasFruit) 1 else 0)
+        }
+        val wardrobeStep = (wardrobeOpenAmount * 12f).toInt()
+        val feedStep = (snap.cornerFeedBowlLevel * 10f).toInt()
+        val waterBowlStep = (snap.cornerWaterBowlLevel * 10f).toInt()
+        val sofaBlanketStep = (sofaBlanketProgress * 16f).toInt()
+        val bedQuiltStep = (bedQuiltProgress * 16f).toInt()
+        val parkedWheelbarrowLogs = (snap.forestCutData[com.example.data.model.WHEELBARROW_LOGS_KEY] ?: 0L).toInt().coerceIn(0, 8)
+        val yardGrowthBucket = if (snap.decorItems.any { it.plantedAt != null && (snap.nowMs - (it.plantedAt?.toDate()?.time ?: 0L)) < 18 * 3_600_000L }) {
+            snap.nowMs / 60_000L
+        } else 0L
+        val nextPropsKey = arrayOf<Any?>(
+            propsDigest,
+            snap.season,
+            isNight,
+            snap.roofMode,
+            snap.selectedDecorId,
+            snap.isMoveMode,
+            sofaOccupiedByTwo,
+            sofaBlanketStep,
+            bedQuiltStep,
+            bathOccupied,
+            troughStep,
+            snap.woodshedLogCount,
+            snap.fireplaceWoodLevel,
+            snap.kitchenBarrelWater,
+            snap.gardenBarrelWater,
+            feedStep,
+            waterBowlStep,
+            snap.coffeeTableItems,
+            wardrobeStep,
+            snap.isPushingWheelbarrow,
+            parkedWheelbarrowLogs,
+            yardGrowthBucket
+        ).contentHashCode()
+        if (nextPropsKey != propsCacheKey) {
+            propsCacheKey = nextPropsKey
+            staticPropsBatch.reset()
+            staticWaterBatch.reset()
+            cachedSprinklers.clear()
+            for (decor in snap.decorItems) {
+                if (decor.accessoryId == "wheelbarrow" && snap.isPushingWheelbarrow) continue
+                val wx = Farm3DWorld.normToWorldX(decor.posX)
+                val wz = Farm3DWorld.normToWorldZ(decor.posY)
+                if (decor.accessoryId == "sprinkler") {
+                    cachedSprinklers.add(Vec3(wx, Farm3DWorld.floorYAt(wx, wz), wz))
+                }
+                val plantedMs = decor.plantedAt?.toDate()?.time ?: (snap.nowMs - 86_400_000L * 4)
+                val ageHours = ((snap.nowMs - plantedMs).coerceAtLeast(0L)) / 3_600_000.0
+                val treeStage = when {
+                    ageHours >= 18 -> 3
+                    ageHours >= 6 -> 2
+                    ageHours >= 1 -> 1
+                    else -> 3
+                }
+                val treeGrowth01 = if (decor.plantedAt != null) {
+                    (ageHours / 18.0).toFloat().coerceIn(0f, 1f)
+                } else 1f
+                val lastH = decor.lastHarvestedAt?.toDate()?.time ?: 0L
+                val hasFruit = (snap.nowMs - lastH) >= 120_000L
+                Farm3DPropModels.buildDecorProp(
+                    b = staticPropsBatch,
+                    decor = decor,
+                    season = snap.season,
+                    animTime = 0f,
+                    isNight = isNight,
+                    isSelected = decor.id == snap.selectedDecorId,
+                    isMoveMode = snap.isMoveMode && decor.id == snap.selectedDecorId,
+                    isSofaOccupiedByTwo = sofaOccupiedByTwo,
+                    isBathtubOccupied = bathOccupied,
+                    treeStage = treeStage,
+                    treeHasFruit = hasFruit,
+                    roofMode = snap.roofMode,
+                    includeDynamicFx = false,
+                    waterB = staticWaterBatch,
+                    waterTroughLevel = snap.waterTroughLevel,
+                    woodshedLogCount = snap.woodshedLogCount,
+                    fireplaceWoodLevel = snap.fireplaceWoodLevel,
+                    kitchenBarrelWater = snap.kitchenBarrelWater,
+                    cornerFeedBowlLevel = snap.cornerFeedBowlLevel,
+                    cornerWaterBowlLevel = snap.cornerWaterBowlLevel,
+                    coffeeTableItems = snap.coffeeTableItems,
+                    wardrobeOpenAmount = wardrobeOpenAmount,
+                    sofaBlanket = snap.sofaBlanketCovered,
+                    bedQuiltClosed = snap.bedQuiltCovered,
+                    gardenBarrelWater = snap.gardenBarrelWater,
+                    sofaBlanketProgress = sofaBlanketProgress,
+                    bedQuiltProgress = bedQuiltProgress,
+                    parkedWheelbarrowLogs = parkedWheelbarrowLogs,
+                    treeGrowth01 = treeGrowth01
+                )
+            }
+        }
+        val sprinklers = cachedSprinklers
+
+        // Rebuild only lightweight animated actors, pets, dynamic prop FX, and ground contact blob shadows
+        dynamicActorsBatch.reset()
+        dynamicWaterBatch.reset()
+        blobShadowBatch.reset()
+
+        bathFxTimer += dt
+        val emitBathFoam = bathOccupied && bathFxTimer > 0.42f
+        if (emitBathFoam) bathFxTimer = 0f
+
+        for (decor in snap.decorItems) {
+            if (decor.accessoryId == "wheelbarrow" && snap.isPushingWheelbarrow) continue
+            val dwx = Farm3DWorld.normToWorldX(decor.posX)
+            val dwz = Farm3DWorld.normToWorldZ(decor.posY)
+            val dfy = Farm3DWorld.floorYAt(dwx, dwz)
+            if (emitBathFoam && decor.accessoryId == "bathtub") {
+                particles.emitBurst(dwx, dfy + 0.56f, dwz, "bath")
+            }
+            if (!isWorldPointNearView(dwx, dfy + 0.8f, dwz)) continue
+            if (decor.accessoryId == "fireplace" || decor.accessoryId == "sprinkler" || decor.accessoryId == "wishing_well") {
+                Farm3DPropModels.buildDynamicPropFx(
+                    dynamicActorsBatch,
+                    decor,
+                    animTime,
+                    fireplaceWoodLevel = snap.fireplaceWoodLevel,
+                    wellAnimActive = snap.wellAnimActive
+                )
+            }
+            if (decor.accessoryId == "fairy_lights") continue
+            val ds = decor.scale.toFloat().coerceIn(0.45f, 2.0f)
+            val (rx, rz, alpha) = when {
+                decor.accessoryId.startsWith("tree_") || decor.accessoryId in listOf("oak_tree", "apple_tree", "cypress_tree") -> {
+                    val r = if (decor.accessoryId == "cypress_tree") 0.85f else 1.28f
+                    Triple(r * ds, r * ds, 0.25f)
+                }
+                decor.accessoryId in listOf("double_bed", "cozy_sofa", "bathtub", "kitchen_counter", "fireplace", "lounge_set", "patio_sofa_set") ->
+                    Triple(1.05f * ds, 0.78f * ds, 0.18f)
+                decor.accessoryId == "gazebo" ->
+                    Triple(1.65f * ds, 1.45f * ds, 0.22f)
+                decor.accessoryId in listOf("wishing_well", "water_trough", "hay_bale", "wheelbarrow", "birdbath") ->
+                    Triple(0.92f * ds, 0.78f * ds, 0.22f)
+                decor.accessoryId in listOf("bench", "coffee_table", "tv_stand", "blossom_bush", "garden_planter") ->
+                    Triple(0.84f * ds, 0.62f * ds, 0.20f)
+                else -> Triple(0.48f * ds, 0.44f * ds, 0.18f)
+            }
+            blobShadowBatch.addBlobShadow(dwx, dfy, dwz, rx, rz, alpha, segments = 8)
+        }
+
+        // Live translucent wall-drag preview box (green valid / red blocked!)
+        snap.wallDragPreview?.let { prev ->
+            Farm3DWorldModels.buildWallDragPreview(dynamicWaterBatch, prev.x0, prev.z0, prev.x1, prev.z1, prev.isValid)
+        }
+
+        // Self articulated 3D avatar (modular wardrobe + shivering + riding horse + TV remote + water bucket!)
+        Farm3DActorModels.buildAvatar(
+            b = dynamicActorsBatch,
+            wx = selfCurX,
+            wy = fySelf,
+            wz = selfCurZ,
+            yawDeg = selfYawDeg,
+            avatarId = snap.selfAvatarId,
+            action = snap.selfAction,
+            animTime = animTime,
+            isMoving = selfMoving,
+            outfitTop = snap.selfOutfitTop,
+            outfitBottom = snap.selfOutfitBottom,
+            outfitHat = snap.selfOutfitHat,
+            outfitShoes = snap.selfOutfitShoes,
+            isShivering = snap.isShivering,
+            isRidingHorse = isRiding,
+            hasTvRemote = snap.tvRemoteHolderUid == snap.selfUid && snap.selfUid.isNotBlank(),
+            isPushingWheelbarrow = snap.isPushingWheelbarrow && !isRiding,
+            carriedLogsCount = snap.carriedLogsCount,
+            hasWaterBucket = snap.hasWaterBucket,
+            actionPhase01 = snap.selfActionPhase01
+        )
+        if (!isRiding) {
+            blobShadowBatch.addBlobShadow(selfCurX, fySelf, selfCurZ, 0.42f, 0.42f, 0.24f, segments = 10)
+        }
+
+        // Partner/friend synced 3D avatars
+        snap.avatars.filter { it.userId != snap.selfUid }.forEach { other ->
+            val ox = Farm3DWorld.normToWorldX(other.posX)
+            val oz = Farm3DWorld.normToWorldZ(other.posY)
+            val oy = Farm3DWorld.floorYAt(ox, oz)
+            val fallbackYaw = if (other.facingLeft) -90f else 90f
+            val yaw = inferYawForAvatar(ox, oz, other.activeAction, snap.decorItems, fallbackYaw)
+            Farm3DActorModels.buildAvatar(
+                b = dynamicActorsBatch,
+                wx = ox,
+                wy = oy,
+                wz = oz,
+                yawDeg = yaw,
+                avatarId = other.avatarId,
+                action = other.activeAction,
+                animTime = animTime + 0.7f,
+                isMoving = other.activeAction == "walk",
+                outfitTop = other.outfitTop,
+                outfitBottom = other.outfitBottom,
+                outfitHat = other.outfitHat,
+                outfitShoes = other.outfitShoes,
+                isRidingHorse = other.ridingHorse,
+                hasTvRemote = snap.tvRemoteHolderUid == other.userId && other.userId.isNotBlank()
+            )
+            blobShadowBatch.addBlobShadow(ox, oy, oz, 0.42f, 0.42f, 0.22f, segments = 10)
+        }
+
+        // Articulated 3D pets (5 species; horse moves under rider & reveals saddle ONLY when mounted!)
+        for (pet in snap.pets) {
+            val isMountedHorse = snap.ridingHorsePetId == pet.id
+            val st = petWalkStates[pet.id]
+            val px = if (isMountedHorse) selfCurX else st?.first ?: Farm3DWorld.normToWorldX(pet.posX)
+            val pz = if (isMountedHorse) selfCurZ else st?.second ?: Farm3DWorld.normToWorldZ(pet.posY)
+            val py = Farm3DWorld.floorYAt(px, pz)
+            val yaw = if (isMountedHorse) selfYawDeg else st?.third ?: 0f
+            if (isMountedHorse) {
+                petWalkStates[pet.id] = Triple(px, pz, yaw)
+            }
+            val isPaused = if (isMountedHorse) !selfMoving else (snap.activePetId == pet.id || (petAtTarget[pet.id] == true))
+            val isPetted = (snap.activePetId == pet.id) && !selfMoving && snap.selfAction in listOf("pet_animal", "feed_animal")
+            Farm3DActorModels.buildPet(
+                b = dynamicActorsBatch,
+                pet = pet,
+                wx = px,
+                wy = py,
+                wz = pz,
+                yawDeg = yaw,
+                isMoving = !isPaused,
+                animTime = animTime,
+                isBeingPetted = isPetted,
+                showHorseSaddle = isMountedHorse
+            )
+            if (pet.needsClean) {
+                Farm3DActorModels.buildPetMess(dynamicActorsBatch, dynamicWaterBatch, pet, animTime)
+            }
+            val (prx, prz) = when (pet.species) {
+                "horse" -> 0.74f to 0.56f
+                "sheep" -> 0.50f to 0.42f
+                "dog" -> 0.44f to 0.36f
+                "cat" -> 0.34f to 0.30f
+                else -> 0.24f to 0.22f
+            }
+            blobShadowBatch.addBlobShadow(px, py, pz, prx, prz, 0.22f, segments = 8)
+        }
+
+        // Crisp golden focus markers over every door & window opening when in Kapı/Pencere Düzenle mode
+        if (snap.showOpeningHighlights) {
+            val hlWalls = if (snap.useDynamicBaseWalls) {
+                snap.customWalls
+            } else {
+                Farm3DWorld.shiftedDefaultHouseWalls(snap.houseOffsetX, snap.houseOffsetZ) + snap.customWalls
+            }
+            val pulse = 0.85f + 0.15f * sin(animTime * 4.5f)
+            val doorHl = Rgba(1.0f, 0.78f * pulse, 0.20f)
+            val winHl = Rgba(0.32f, 0.84f * pulse, 1.0f)
+            dynamicActorsBatch.setMaterial(Farm3DMaterial.PLAIN)
+            for (seg in hlWalls) {
+                val ops = seg.effectiveOpenings
+                if (ops.isEmpty()) continue
+                val dx = seg.x1 - seg.x0
+                val dz = seg.z1 - seg.z0
+                val isHoriz = kotlin.math.abs(dx) >= kotlin.math.abs(dz)
+                val baseY = if (seg.id.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f
+                for (op in ops) {
+                    val tOff = op.offset.coerceIn(0.08f, 0.92f)
+                    val cx = seg.x0 + dx * tOff
+                    val cz = seg.z0 + dz * tOff
+                    val c = if (op.kind == "door") doorHl else winHl
+                    val span = if (op.kind == "door") 1.24f else 1.32f
+                    val yTop = if (op.kind == "door") baseY + 2.38f else baseY + 2.18f
+                    val wX = if (isHoriz) span else 0.44f
+                    val wZ = if (isHoriz) 0.44f else span
+                    dynamicActorsBatch.addRoundedBoxFromBase(cx, yTop, cz, wX, 0.12f, wZ, c, bevel = 0.03f, snowMask = 0f)
+                    dynamicActorsBatch.addEllipsoid(cx, yTop + 0.24f, cz, 0.16f, 0.16f, 0.16f, c, stacks = 4, slices = 8)
+                }
+            }
+        }
+
+        // --- Render Lit World Pass ---
+        GLES20.glUseProgram(litProgram)
+        GLES20.glUniformMatrix4fv(uMVP, 1, false, vpMatrix, 0)
+        GLES20.glUniformMatrix4fv(uModel, 1, false, identityModel, 0)
+        GLES20.glUniform3f(uSunDir, sunX, sunY, sunZ)
+        GLES20.glUniform3f(uSunColor, sunColor.r, sunColor.g, sunColor.b)
+        val ambScale = if (isNight) 0.36f else 0.56f
+        GLES20.glUniform3f(uAmbientSky, skyColor.r * ambScale + 0.22f, skyColor.g * ambScale + 0.22f, skyColor.b * ambScale + 0.24f)
+        GLES20.glUniform3f(uAmbientGround, 0.32f, 0.29f, 0.26f)
+        GLES20.glUniform3f(uFogColor, skyColor.r, skyColor.g, skyColor.b)
+        GLES20.glUniform1f(uFogStart, 29f)
+        GLES20.glUniform1f(uFogEnd, 64f)
+        GLES20.glUniform1f(uSnowCover, snowCover)
+        if (uTime >= 0) GLES20.glUniform1f(uTime, animTime)
+        if (uThunderFlash >= 0) GLES20.glUniform1f(uThunderFlash, particles.thunderFlash)
+        GLES20.glUniform3f(uCameraPos, eyeX, eyeY, eyeZ)
+
+        // Track live fireplace decor so point light AND chimney smoke move/rotate/scale with it!
+        val fpDecor = snap.decorItems.firstOrNull { it.accessoryId == "fireplace" }
+        val fireplaceLightPos: Vec3?
+        val chimneyTopPos: Vec3?
+        if (fpDecor != null && snap.fireplaceWoodLevel > 0) {
+            val fpScale = fpDecor.scale.toFloat().coerceIn(0.45f, 2.0f)
+            val fpFloorY = Farm3DWorld.floorYAt(Farm3DWorld.normToWorldX(fpDecor.posX), Farm3DWorld.normToWorldZ(fpDecor.posY))
+            val fireFront = Farm3DWorld.interactionAnchor(fpDecor, 0f, 0.55f)
+            val chAnchor = Farm3DWorld.interactionAnchor(fpDecor, 0f, -0.22f)
+            val chTopLocal = when (snap.roofMode) {
+                "closed" -> 5.95f
+                "cutaway" -> 3.75f
+                else -> 2.35f
+            }
+            fireplaceLightPos = Vec3(fireFront.wx, fpFloorY + 0.95f * fpScale, fireFront.wz)
+            chimneyTopPos = Vec3(chAnchor.wx, fpFloorY + (chTopLocal + 0.48f) * fpScale, chAnchor.wz)
+        } else {
+            fireplaceLightPos = null
+            chimneyTopPos = null
+        }
+
+        // Flickering fireplace point light (Point Light 1 — off when wood empty!)
+        val flicker = 0.88f + 0.22f * sin(animTime * 11.2f)
+        if (fireplaceLightPos != null) {
+            GLES20.glUniform3f(uPointLight1Pos, fireplaceLightPos.x, fireplaceLightPos.y, fireplaceLightPos.z)
+            GLES20.glUniform3f(uPointLight1Color, 1.0f, 0.62f, 0.28f)
+            GLES20.glUniform1f(uPointLight1Strength, (if (isNight) 2.2f else 0.95f) * flicker)
+        } else {
+            GLES20.glUniform3f(uPointLight1Pos, 0f, 0f, 0f)
+            GLES20.glUniform3f(uPointLight1Color, 0f, 0f, 0f)
+            GLES20.glUniform1f(uPointLight1Strength, 0f)
+        }
+
+        // Night outdoor lamp glow (Point Light 2)
+        val lampDecor = snap.decorItems.firstOrNull {
+            it.accessoryId in listOf("lamp_post", "fence_lamp", "gazebo", "lantern")
+        }
+        val lampX = lampDecor?.let { Farm3DWorld.normToWorldX(it.posX) } ?: -1.8f
+        val lampZ = lampDecor?.let { Farm3DWorld.normToWorldZ(it.posY) } ?: -0.5f
+        val lampY = Farm3DWorld.floorYAt(lampX, lampZ) + when (lampDecor?.accessoryId) {
+            "lamp_post" -> 2.35f
+            "gazebo" -> 2.10f
+            "fence_lamp" -> 1.15f
+            else -> 1.80f
+        }
+        GLES20.glUniform3f(uPointLight2Pos, lampX, lampY, lampZ)
+        GLES20.glUniform3f(uPointLight2Color, 1.0f, 0.84f, 0.48f)
+        GLES20.glUniform1f(uPointLight2Strength, if (isNight) (if (lampDecor != null) 2.15f else 1.55f) else 0.0f)
+
+        GLES20.glUniform1f(uIsShadowPass, 0f)
+        staticWorldBatch.uploadAndDraw(aPos, aNormal, aColor, aSnowMask, aGloss, aMatId)
+        staticPropsBatch.uploadAndDraw(aPos, aNormal, aColor, aSnowMask, aGloss, aMatId)
+        dynamicActorsBatch.uploadAndDraw(aPos, aNormal, aColor, aSnowMask, aGloss, aMatId)
+
+        // --- Simplified Soft Ground Contact Blob Shadow Pass ---
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glDepthMask(false)
+        GLES20.glUniform1f(uIsShadowPass, 1f)
+        GLES20.glUniformMatrix4fv(uMVP, 1, false, vpMatrix, 0)
+        GLES20.glUniformMatrix4fv(uModel, 1, false, identityModel, 0)
+        blobShadowBatch.uploadAndDraw(aPos, aNormal, aColor, aSnowMask, aGloss, aMatId)
+
+        // --- Translucent Sunlit Water & Wall Preview Pass ---
+        GLES20.glUniform1f(uIsShadowPass, 0f)
+        barnWaterBatch.uploadAndDraw(aPos, aNormal, aColor, aSnowMask, aGloss, aMatId)
+        staticWaterBatch.uploadAndDraw(aPos, aNormal, aColor, aSnowMask, aGloss, aMatId)
+        dynamicWaterBatch.uploadAndDraw(aPos, aNormal, aColor, aSnowMask, aGloss, aMatId)
+
+        GLES20.glDepthMask(true)
+        GLES20.glDisable(GLES20.GL_BLEND)
+
+        // --- World-Space 3D Weather & Action FX Particles (wind-driven + lightning + quality scaled!) ---
+        particles.update(
+            dt = dt,
+            time = animTime,
+            weatherId = snap.weatherId,
+            chimneyTop = chimneyTopPos,
+            sprinklerPositions = sprinklers,
+            windSpeedKmh = snap.windSpeedKmh
+        )
+        GLES20.glUseProgram(unlitProgram)
+        GLES20.glUniformMatrix4fv(uVP, 1, false, vpMatrix, 0)
+        particles.draw(
+            weatherId = snap.weatherId,
+            aPos = pAPos,
+            aColor = pAColor,
+            aPointSize = pAPointSize,
+            uIsPoint = uIsPoint,
+            densityScale = snap.graphicsQuality.particleScale
+        )
+
+        // --- Project active floating bubble anchor to normalized screen coordinates (throttled ~30Hz) ---
+        val anchor = snap.anchorTarget
+        if (anchor != null && nowNs - lastAnchorEmitNs >= 32_000_000L) {
+            lastAnchorEmitNs = nowNs
+            val pos = floatArrayOf(anchor.wx, anchor.wy, anchor.wz, 1f)
+            val clip = FloatArray(4)
+            Matrix.multiplyMV(clip, 0, vpMatrix, 0, pos, 0)
+            if (clip[3] > 0.05f) {
+                val ndcX = clip[0] / clip[3]
+                val ndcY = clip[1] / clip[3]
+                val xNorm = (ndcX * 0.5f + 0.5f).coerceIn(0.05f, 0.95f)
+                val yNorm = (0.5f - ndcY * 0.5f).coerceIn(0.08f, 0.88f)
+                onAnchorProjected(xNorm, yNorm, ndcX in -1.2f..1.2f && ndcY in -1.2f..1.2f)
+            } else {
+                onAnchorProjected(0.5f, 0.5f, false)
+            }
+        }
+    }
+}

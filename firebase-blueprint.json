@@ -1,0 +1,208 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public profile metadata with E2EE public key (no raw PII).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string", "description": "Display name" },
+        "bio": { "type": "string", "description": "Short status bio" },
+        "publicKeyB64": { "type": "string", "description": "ECDH P-256 public key Base64" },
+        "avatarColorHex": { "type": "string", "description": "Avatar tint hex" },
+        "statusText": { "type": "string", "description": "Presence text" },
+        "online": { "type": "boolean", "description": "Online flag" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Owner-only PII record containing email and phone number.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "phoneHash": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "createdAt", "updatedAt"]
+    },
+    "PhoneIndex": {
+      "title": "PhoneIndex",
+      "description": "Hashed phone lookup mapping SHA-256 hash to userId without exposing raw phone.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "avatarColorHex": { "type": "string" },
+        "publicKeyB64": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "updatedAt"]
+    },
+    "Chat": {
+      "title": "Chat",
+      "description": "1:1 or group conversation with shared bidirectional theme and garden metadata.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array" },
+        "title": { "type": "string" },
+        "kind": { "type": "string", "enum": ["direct", "group"] },
+        "createdBy": { "type": "string" },
+        "lastMessagePreview": { "type": "string" },
+        "lastMessageSenderId": { "type": "string" },
+        "lastMessageType": { "type": "string" },
+        "themeId": { "type": "string" },
+        "bubbleStyle": { "type": "string" },
+        "pattern": { "type": "string" },
+        "cornerRadius": { "type": "integer" },
+        "themeUpdatedBy": { "type": "string" },
+        "avatarColorHex": { "type": "string" },
+        "encryptionKeyHint": { "type": "string" },
+        "gardenSparkles": { "type": "integer" },
+        "gardenMood": { "type": "string", "enum": ["day", "night", "auto"] },
+        "gardenLastAction": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberUids", "title", "kind", "createdBy", "themeId", "bubbleStyle", "pattern", "cornerRadius", "createdAt", "updatedAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Encrypted chat message with denormalized memberUids for rule efficiency.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "type": { "type": "string", "enum": ["text", "image", "video", "voice", "sticker", "garden_invite", "system"] },
+        "ciphertext": { "type": "string" },
+        "iv": { "type": "string" },
+        "quality": { "type": "string" },
+        "caption": { "type": "string" },
+        "durationSec": { "type": "integer" },
+        "stickerId": { "type": "string" },
+        "replyToText": { "type": "string" },
+        "reactions": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberUids", "senderId", "type", "ciphertext", "createdAt"]
+    },
+    "GardenPlot": {
+      "title": "GardenPlot",
+      "description": "A 6x6 farm tile supporting grass, tilled, and fertile soil with world-clock watering and crop wilting.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array" },
+        "slotIndex": { "type": "integer" },
+        "soilState": { "type": "string", "enum": ["grass", "tilled", "fertile"] },
+        "species": { "type": "string" },
+        "stage": { "type": "integer" },
+        "hydration": { "type": "integer" },
+        "waterCount": { "type": "integer" },
+        "plantedBy": { "type": "string" },
+        "lastWateredBy": { "type": "string" },
+        "lastWateredAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberUids", "slotIndex", "species", "stage", "hydration", "waterCount", "createdAt", "updatedAt"]
+    },
+    "GardenAvatar": {
+      "title": "GardenAvatar",
+      "description": "User's Sanalika-style avatar state, position, active action, and offline routine synced inside a chat's garden.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array" },
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "avatarId": { "type": "string", "enum": ["cow_girl", "messy_girl", "farm_girl", "cow_boy", "messy_boy", "farm_boy"] },
+        "offlineRoutine": { "type": "string", "enum": ["sleep", "study", "tea", "wander"] },
+        "posX": { "type": "number" },
+        "posY": { "type": "number" },
+        "facingLeft": { "type": "boolean" },
+        "activeAction": { "type": "string", "enum": ["idle", "walk", "dig", "rake", "water", "plant", "harvest", "sleep", "study", "tea"] },
+        "lastActiveAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberUids", "userId", "displayName", "avatarId", "offlineRoutine", "posX", "posY", "facingLeft", "activeAction", "lastActiveAt", "createdAt", "updatedAt"]
+    },
+    "GardenDecor": {
+      "title": "GardenDecor",
+      "description": "Decorative accessory placed in a chat's shared garden.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array" },
+        "accessoryId": { "type": "string" },
+        "posX": { "type": "number" },
+        "posY": { "type": "number" },
+        "placedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberUids", "accessoryId", "posX", "posY", "createdAt", "updatedAt"]
+    },
+    "CallRecord": {
+      "title": "CallRecord",
+      "description": "Firebase-synced voice/video call signaling and history entry.",
+      "type": "object",
+      "properties": {
+        "chatId": { "type": "string" },
+        "chatTitle": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "callerId": { "type": "string" },
+        "callerName": { "type": "string" },
+        "callType": { "type": "string", "enum": ["voice", "video"] },
+        "quality": { "type": "string", "enum": ["hd", "standard"] },
+        "status": { "type": "string", "enum": ["ringing", "active", "ended", "declined"] },
+        "durationSec": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chatId", "chatTitle", "memberUids", "callerId", "callType", "quality", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public user profiles storing E2EE public keys."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Owner-isolated PII including phone number and email."
+    },
+    "/phoneIndex/{phoneHash}": {
+      "schema": { "$ref": "#/entities/PhoneIndex" },
+      "description": "SHA-256 phone lookup table for private contact discovery."
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/Chat" },
+      "description": "1:1 and group chats with shared bidirectional theme config."
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "End-to-end encrypted messages."
+    },
+    "/chats/{chatId}/gardenPlots/{plotId}": {
+      "schema": { "$ref": "#/entities/GardenPlot" },
+      "description": "Collaborative garden plant plots synced across chat members."
+    },
+    "/chats/{chatId}/gardenDecor/{decorId}": {
+      "schema": { "$ref": "#/entities/GardenDecor" },
+      "description": "Collaborative garden accessories synced across chat members."
+    },
+    "/chats/{chatId}/gardenAvatars/{avatarUserId}": {
+      "schema": { "$ref": "#/entities/GardenAvatar" },
+      "description": "Live synced member avatars and offline routines inside a chat's garden."
+    },
+    "/calls/{callId}": {
+      "schema": { "$ref": "#/entities/CallRecord" },
+      "description": "Call signaling and call log records."
+    }
+  }
+}

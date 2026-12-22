@@ -1,0 +1,972 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.RotateLeft
+import androidx.compose.material.icons.automirrored.rounded.RotateRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Flip
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.model.AvatarEmote
+import com.example.data.model.ChatRoom
+import com.example.data.model.FarmCityOption
+import com.example.data.model.FarmLifeCatalog
+import com.example.data.model.GardenCatalog
+import com.example.data.model.GardenDecor
+import com.example.data.model.GardenPet
+import com.example.data.model.KitchenRecipe
+import com.example.data.model.SocialActivity
+
+/**
+ * True 3D Sims-style floating Transform Gizmo bar:
+ * - Smooth 360° Y-axis rotation slider + -45°/+45° quick buttons
+ * - Move toggle (tap floor/yard to reposition!)
+ * - Scale -/+
+ * - Sv.1 -> Sv.2 -> Sv.3 visual 3D upgrade button
+ * - Fruit harvest button for fruiting trees
+ */
+@Composable
+fun SimsDecorTransformBar(
+    decor: GardenDecor,
+    sparkles: Long,
+    isMoveMode: Boolean,
+    onSetRotationDeg: (Double) -> Unit,
+    onScaleDelta: (Double) -> Unit,
+    onToggleMoveMode: () -> Unit,
+    onUpgrade: () -> Unit,
+    onHarvestTree: () -> Unit,
+    onDelete: () -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val prop = FarmLifeCatalog.propById(decor.accessoryId)
+    val upgradeCost = FarmLifeCatalog.upgradeCostForLevel(decor.level)
+    val canUpgrade = prop.upgradeable && decor.level < 3L
+    Surface(
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        shape = RoundedCornerShape(22.dp),
+        tonalElevation = 6.dp,
+        shadowElevation = 8.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "${prop.name} · Sv.${decor.level} · ${decor.rotationDeg.toInt()}°",
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onDelete, modifier = Modifier.testTag("decor_delete_btn")) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Kaldır", tint = MaterialTheme.colorScheme.error)
+                }
+                IconButton(onClick = onDone, modifier = Modifier.testTag("decor_done_btn")) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Kapat")
+                }
+            }
+            androidx.compose.material3.Slider(
+                value = decor.rotationDeg.toFloat().coerceIn(-180f, 180f),
+                onValueChange = { onSetRotationDeg(it.toDouble()) },
+                valueRange = -180f..180f,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(28.dp)
+                    .testTag("decor_rotation_slider")
+            )
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                item {
+                    GizmoChip("−45°", Icons.AutoMirrored.Rounded.RotateLeft) {
+                        val next = ((decor.rotationDeg - 45.0 + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
+                        onSetRotationDeg(next)
+                    }
+                }
+                item {
+                    GizmoChip("+45°", Icons.AutoMirrored.Rounded.RotateRight) {
+                        val next = ((decor.rotationDeg + 45.0 + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
+                        onSetRotationDeg(next)
+                    }
+                }
+                item {
+                    GizmoChip(
+                        label = if (isMoveMode) "Taşınıyor" else "Taşı",
+                        icon = Icons.Rounded.MyLocation,
+                        highlighted = isMoveMode,
+                        onClick = onToggleMoveMode
+                    )
+                }
+                item {
+                    GizmoChip("Küçült", Icons.Rounded.Remove) { onScaleDelta(-0.15) }
+                }
+                item {
+                    GizmoChip("Büyüt", Icons.Rounded.Add) { onScaleDelta(0.15) }
+                }
+                if (canUpgrade) {
+                    item {
+                        GizmoChip(
+                            label = "Sv.${decor.level + 1} ($upgradeCost)",
+                            icon = Icons.Rounded.AutoAwesome,
+                            highlighted = sparkles >= upgradeCost,
+                            onClick = onUpgrade
+                        )
+                    }
+                }
+                if (prop.fruitId != null) {
+                    item {
+                        GizmoChip("Meyve Topla", Icons.Rounded.Favorite, highlighted = true, onClick = onHarvestTree)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GizmoChip(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    highlighted: Boolean = false,
+    onClick: () -> Unit
+) {
+    Surface(
+        color = if (highlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+            .sizeIn(minWidth = 54.dp, minHeight = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(icon, contentDescription = label, modifier = Modifier.size(16.dp))
+            Text(label, fontSize = 10.sp, maxLines = 1)
+        }
+    }
+}
+
+/**
+ * Room Wall Paint & Flooring Picker Strip synced to Firestore!
+ */
+@Composable
+fun RoomStylePickerBar(
+    activeRoomId: String,
+    currentWallId: String,
+    currentFloorId: String,
+    onSelectRoom: (String) -> Unit,
+    onPickWallColor: (String) -> Unit,
+    onPickFloorStyle: (String) -> Unit,
+    onClose: () -> Unit
+) {
+    val houseRooms = remember {
+        FarmLifeCatalog.rooms.filter { it.id in listOf("living", "bedroom", "kitchen", "bathroom") }
+    }
+    Surface(
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        shape = RoundedCornerShape(22.dp),
+        tonalElevation = 6.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text("Oda Boya & Zemin", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, contentDescription = "Kapat") }
+            }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(houseRooms, key = { it.id }) { room ->
+                    FilterChip(
+                        selected = activeRoomId == room.id,
+                        onClick = { onSelectRoom(room.id) },
+                        label = { Text(room.label, fontSize = 12.sp) }
+                    )
+                }
+            }
+            Text("Duvar Rengi", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(FarmLifeCatalog.wallColors, key = { it.id }) { wc ->
+                    val chosen = wc.id == currentWallId
+                    Surface(
+                        color = wc.color,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .sizeIn(minWidth = 56.dp, minHeight = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(if (chosen) 2.5.dp else 1.dp, if (chosen) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
+                            .clickable { onPickWallColor(wc.id) }
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
+                            Text(wc.label, fontSize = 10.sp, color = Color(0xFF231F1B), maxLines = 1)
+                        }
+                    }
+                }
+            }
+            Text("Zemin Parke / Karo", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(FarmLifeCatalog.floorStyles, key = { it.id }) { fl ->
+                    val chosen = fl.id == currentFloorId
+                    Surface(
+                        color = fl.baseColor,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .sizeIn(minWidth = 68.dp, minHeight = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(if (chosen) 2.5.dp else 1.dp, if (chosen) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
+                            .clickable { onPickFloorStyle(fl.id) }
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                            Text(fl.label, fontSize = 10.sp, color = Color(0xFF1F1A16), maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Rich categorized free-placement Decor/Furniture/Nature catalog with level lock indicators.
+ */
+@Composable
+fun IsometricDecorCatalogStrip(
+    atlas: FarmSpriteAtlas?,
+    farmLevel: Long,
+    selectedPropId: String,
+    onSelect: (String) -> Unit,
+    unlockedOutfits: Set<String> = emptySet(),
+    onOpenWardrobe: (() -> Unit)? = null,
+    onUnlockOutfitFromShop: ((String) -> Unit)? = null
+) {
+    var activeCat by remember { mutableStateOf("tree") }
+    val cats = buildList {
+        add("tree" to "Ağaçlar")
+        add("garden" to "Bahçe/Fıskiye")
+        add("house" to "Ev İçi")
+        add("barn" to "Ahır")
+        if (onUnlockOutfitFromShop != null) add("outfit" to "Kıyafetler")
+    }
+    val filtered = remember(activeCat) { FarmLifeCatalog.placeableProps.filter { it.category == activeCat } }
+
+    Column {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(cats) { (id, label) ->
+                FilterChip(
+                    selected = activeCat == id,
+                    onClick = { activeCat = id },
+                    label = { Text(label, fontSize = 12.sp) }
+                )
+            }
+        }
+        if (activeCat == "outfit" && onUnlockOutfitFromShop != null) {
+            val shopItems = remember { com.example.data.model.WardrobeCatalog.items.filter { it.cost > 0 } }
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(shopItems, key = { it.id }) { item ->
+                    val owned = item.id in unlockedOutfits || item.id in com.example.data.model.WardrobeCatalog.defaultUnlockedIds
+                    Surface(
+                        color = if (owned) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .width(104.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable {
+                                if (owned) onOpenWardrobe?.invoke() else onUnlockOutfitFromShop(item.id)
+                            }
+                    ) {
+                        Column(modifier = Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(item.primaryColor),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (!owned) {
+                                    Icon(Icons.Rounded.Lock, contentDescription = "Kilitli", tint = Color.White, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(item.name, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                if (owned) "Gardıropta" else "${item.cost} Parıltı",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (owned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(filtered, key = { it.id }) { prop ->
+                val locked = farmLevel < prop.unlockLevel
+                val selected = selectedPropId == prop.id
+                val bmp = atlas?.resolveProp(prop.id)
+                Surface(
+                    color = when {
+                        selected -> MaterialTheme.colorScheme.primaryContainer
+                        locked -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
+                        else -> MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .width(96.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .border(
+                            width = if (selected) 2.dp else 0.dp,
+                            color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                        .clickable { onSelect(prop.id) }
+                ) {
+                    Column(
+                        modifier = Modifier.padding(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(modifier = Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                            if (bmp != null) {
+                                Image(bitmap = bmp, contentDescription = prop.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                            }
+                            if (locked) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xCC241F1A))
+                                        .align(Alignment.TopEnd),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Rounded.Lock, contentDescription = "Kilitli", tint = Color.White, modifier = Modifier.size(12.dp))
+                                }
+                            }
+                        }
+                        Text(prop.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = if (locked) "Sv. ${prop.unlockLevel}" else if (prop.cost == 0) "Ücretsiz" else "${prop.cost} parıltı",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+        }
+    }
+}
+
+/**
+ * Social Activities & Emotes Sheet (Dans, Battaniye TV, Uyu, Çay, Yemek, Yaprak Süpür + El Salla/Öpücük/Küs/Kız).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SocialEmotesSheet(
+    onSelectActivity: (SocialActivity) -> Unit,
+    onSelectEmote: (AvatarEmote) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("Eylemler & Tepkiler", style = MaterialTheme.typography.headlineMedium)
+            Text("Ortak Aktiviteler (İş Bölümü)", style = MaterialTheme.typography.titleSmall)
+            SocialActivity.entries.chunked(2).forEach { pair ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { act ->
+                        Button(
+                            onClick = { onSelectActivity(act); onDismiss() },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Text(act.label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+            Text("Anlık Tepkiler", style = MaterialTheme.typography.titleSmall)
+            AvatarEmote.entries.chunked(3).forEach { triple ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    triple.forEach { em ->
+                        Surface(
+                            color = em.badgeColor.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .sizeIn(minHeight = 52.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { onSelectEmote(em); onDismiss() }
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(em.symbol, fontSize = 20.sp)
+                                Text(em.label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Pets Adoption & Care Sheet (Horse, Dog, Cat with Color Variants & Custom Names).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PetsManagerSheet(
+    atlas: FarmSpriteAtlas?,
+    pets: List<GardenPet>,
+    onAdoptPet: (species: String, colorVariant: String, name: String) -> Unit,
+    onPetAnimal: (GardenPet) -> Unit,
+    onRemovePet: (GardenPet) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var selectedSpeciesId by remember { mutableStateOf("horse") }
+    val speciesDef = FarmLifeCatalog.petSpeciesById(selectedSpeciesId)
+    var selectedColorId by remember(selectedSpeciesId) { mutableStateOf(speciesDef.variants.first().id) }
+    var petName by remember { mutableStateOf("") }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("Evcil Hayvanlar", style = MaterialTheme.typography.headlineMedium)
+
+            if (pets.isNotEmpty()) {
+                Text("Çiftlikteki Dostların", style = MaterialTheme.typography.titleSmall)
+                pets.forEach { pet ->
+                    val color = FarmLifeCatalog.petColorById(pet.species, pet.colorVariant)
+                    val bmp = atlas?.pets?.get(pet.species)
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(modifier = Modifier.size(48.dp)) {
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp,
+                                        contentDescription = pet.name,
+                                        contentScale = ContentScale.Fit,
+                                        colorFilter = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
+                                            color.rMul, 0f, 0f, 0f, color.brightness,
+                                            0f, color.gMul, 0f, 0f, color.brightness,
+                                            0f, 0f, color.bMul, 0f, color.brightness,
+                                            0f, 0f, 0f, 1f, 0f
+                                        ))),
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(pet.name, style = MaterialTheme.typography.titleSmall)
+                                val routineText = FarmLifeCatalog.petRoutineLabel(pet.routineState) +
+                                    if (pet.needsClean) " · Temizlik gerek" else ""
+                                Text("${color.label} ${FarmLifeCatalog.petSpeciesById(pet.species).label} · $routineText", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(onClick = { onPetAnimal(pet) }, modifier = Modifier.testTag("pet_sheet_love_${pet.id}")) {
+                                Icon(Icons.Rounded.Favorite, contentDescription = "Sev", tint = Color(0xFFD65162))
+                            }
+                            IconButton(onClick = { onRemovePet(pet) }, modifier = Modifier.testTag("pet_sheet_delete_${pet.id}")) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Veda et", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Text("Yeni Dost Sahiplen (5 Tür)", style = MaterialTheme.typography.titleSmall)
+            LazyRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(FarmLifeCatalog.petSpecies, key = { it.id }) { sp ->
+                    val active = selectedSpeciesId == sp.id
+                    Surface(
+                        color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .width(86.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .border(if (active) 2.dp else 0.dp, if (active) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(16.dp))
+                            .clickable { selectedSpeciesId = sp.id }
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            val bmp = atlas?.pets?.get(sp.id)
+                            val c = FarmLifeCatalog.petColorById(sp.id, if (active) selectedColorId else sp.variants.first().id)
+                            Box(modifier = Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp,
+                                        contentDescription = sp.label,
+                                        contentScale = ContentScale.Fit,
+                                        colorFilter = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
+                                            c.rMul, 0f, 0f, 0f, c.brightness,
+                                            0f, c.gMul, 0f, 0f, c.brightness,
+                                            0f, 0f, c.bMul, 0f, c.brightness,
+                                            0f, 0f, 0f, 1f, 0f
+                                        ))),
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    val iconText = when (sp.id) {
+                                        "chicken" -> "🐔"
+                                        "sheep" -> "🐑"
+                                        else -> "🐾"
+                                    }
+                                    Text(iconText, fontSize = 28.sp)
+                                }
+                            }
+                            Text(sp.label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        }
+                    }
+                }
+            }
+
+            Text("Tüy Rengi", style = MaterialTheme.typography.labelLarge)
+            LazyRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(speciesDef.variants, key = { it.id }) { variant ->
+                    val chosen = selectedColorId == variant.id
+                    FilterChip(
+                        selected = chosen,
+                        onClick = { selectedColorId = variant.id },
+                        leadingIcon = {
+                            Box(
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .clip(CircleShape)
+                                    .background(variant.swatch)
+                                    .border(1.dp, Color.Black.copy(alpha = 0.25f), CircleShape)
+                            )
+                        },
+                        label = { Text(variant.label, fontSize = 11.sp, maxLines = 1) }
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = petName,
+                onValueChange = { if (it.length <= 24) petName = it },
+                label = { Text("İsim ver (ör. Rüzgar, Pati, Mıncır)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Button(
+                onClick = {
+                    onAdoptPet(selectedSpeciesId, selectedColorId, petName.ifBlank { speciesDef.label })
+                    petName = ""
+                },
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().height(50.dp)
+            ) {
+                Text("Çiftliğe Ekle (+10 parıltı)")
+            }
+        }
+    }
+}
+
+/**
+ * Kitchen Recipes, Pantry, Daily Co-op Quests, Level Progress & Badges Sheet.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun KitchenQuestsSheet(
+    chat: ChatRoom,
+    onCook: (KitchenRecipe) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var tab by remember { mutableStateOf("kitchen") }
+    val (lvl, progress) = FarmLifeCatalog.levelFromXp(chat.gardenXp)
+    val todayKey = FarmLifeCatalog.todayQuestKey()
+    val qProgress = if (chat.dailyQuestKey == todayKey) chat.dailyQuestProgress else emptyMap()
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Mutfak, Görevler & Rozetler", style = MaterialTheme.typography.headlineSmall)
+                    Text("Çiftlik Sv. $lvl · ${chat.gardenXp} XP", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(8.dp)))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = tab == "kitchen", onClick = { tab = "kitchen" }, label = { Text("Mutfak") }, leadingIcon = { Icon(Icons.Rounded.Restaurant, null, modifier = Modifier.size(16.dp)) })
+                FilterChip(selected = tab == "quests", onClick = { tab = "quests" }, label = { Text("Görevler") }, leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(16.dp)) })
+                FilterChip(selected = tab == "badges", onClick = { tab = "badges" }, label = { Text("Rozetler") }, leadingIcon = { Icon(Icons.Rounded.WorkspacePremium, null, modifier = Modifier.size(16.dp)) })
+            }
+
+            when (tab) {
+                "kitchen" -> {
+                    val pantrySummary = if (chat.gardenPantry.isEmpty()) {
+                        "Kiler boş — olgun ekin hasat ederek malzeme biriktir."
+                    } else {
+                        "Kiler: " + chat.gardenPantry.entries.joinToString(", ") { "${FarmLifeCatalog.ingredientLabel(it.key)}×${it.value}" }
+                    }
+                    val waterInfo = if (chat.kitchenBarrelWater > 0L) {
+                        "Mutfak Su Fıçısı: ${chat.kitchenBarrelWater}/20"
+                    } else {
+                        "Su fıçısı boş — mutfak kovası kullanılır"
+                    }
+                    Text("$waterInfo · $pantrySummary", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                    val activeJobs = chat.activeCookingData.mapNotNull { com.example.data.model.ActiveCookingJob.decode(it) }
+                    if (activeJobs.isNotEmpty()) {
+                        Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Ocakta Pişiyor", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                activeJobs.forEach { j ->
+                                    val secLeft = ((j.finishAtMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
+                                    Text("${j.label} · ~${secLeft} sn kaldı", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+
+                    FarmLifeCatalog.recipes.forEach { recipe ->
+                        val hasLevel = lvl >= recipe.unlockLevel
+                        val hasIngredients = recipe.ingredients.all { (id, qty) -> (chat.gardenPantry[id] ?: 0L) >= qty }
+                        val supportsFallback = recipe.id == "popcorn" || recipe.id == "lavender_tea"
+                        val canCook = hasLevel && (hasIngredients || (supportsFallback && chat.gardenSparkles >= 10L))
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(recipe.name, style = MaterialTheme.typography.titleSmall)
+                                    val ingText = recipe.ingredients.entries.joinToString(" + ") { "${FarmLifeCatalog.ingredientLabel(it.key)}×${it.value}" }
+                                    val fallbackHint = if (!hasIngredients && supportsFallback) " (veya 10 Parıltı)" else ""
+                                    Text(
+                                        text = if (hasLevel) "$ingText$fallbackHint · +${recipe.rewardSparkles} parıltı" else "Çiftlik Sv. ${recipe.unlockLevel} gerekli",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Button(enabled = canCook, onClick = { onCook(recipe) }, shape = RoundedCornerShape(12.dp)) {
+                                    Text("Ocağa Koy", fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+                "quests" -> {
+                    FarmLifeCatalog.todaysQuests().forEach { q ->
+                        val cur = (qProgress[q.id] ?: 0L).coerceAtMost(q.target)
+                        val done = cur >= q.target
+                        Surface(
+                            color = if (done) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(q.title, style = MaterialTheme.typography.titleSmall)
+                                    Text("Ödül: +${q.rewardSparkles} parıltı · +${q.rewardXp} XP", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    LinearProgressIndicator(progress = { (cur.toFloat() / q.target.toFloat()).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(6.dp)))
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                if (done) {
+                                    Icon(Icons.Rounded.CheckCircle, contentDescription = "Tamamlandı", tint = MaterialTheme.colorScheme.primary)
+                                } else {
+                                    Text("$cur/${q.target}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    FarmLifeCatalog.badges.forEach { badge ->
+                        val unlocked = chat.gardenBadges.contains(badge.id)
+                        Surface(
+                            color = if (unlocked) badge.accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = if (unlocked) Icons.Rounded.WorkspacePremium else Icons.Rounded.Lock,
+                                    contentDescription = null,
+                                    tint = if (unlocked) badge.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(badge.title, style = MaterialTheme.typography.titleSmall)
+                                    Text(badge.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Real Location Weather & City Fallback Sheet.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WeatherCitySheet(
+    currentCity: String,
+    weatherLabel: String,
+    tempC: Double?,
+    onUseLocation: () -> Unit,
+    onPickCity: (FarmCityOption) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("Canlı Hava Durumu", style = MaterialTheme.typography.headlineMedium)
+            Text(
+                text = "Şu an: $currentCity · $weatherLabel${tempC?.let { " (${it.toInt()}°C)" } ?: ""}. Yağmur yağdığında canlı ekinler otomatik sulanır!",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Button(
+                onClick = { onUseLocation(); onDismiss() },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) {
+                Icon(Icons.Rounded.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Konumumdan Hava Durumu Çek")
+            }
+            Text("Veya Şehir Seç", style = MaterialTheme.typography.titleSmall)
+            FarmLifeCatalog.cities.chunked(3).forEach { triple ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    triple.forEach { city ->
+                        OutlinedButton(
+                            onClick = { onPickCity(city); onDismiss() },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Text(city.name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PetCareSheet(
+    pet: GardenPet,
+    waterTroughLevel: Double,
+    onPet: () -> Unit,
+    onFeed: () -> Unit,
+    onWater: () -> Unit,
+    onClean: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sp = FarmLifeCatalog.petSpeciesById(pet.species)
+    val color = FarmLifeCatalog.petColorById(pet.species, pet.colorVariant)
+    val routineLabel = FarmLifeCatalog.petRoutineLabel(pet.routineState)
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("${pet.name} · ${color.label} ${sp.label}", style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        text = "Rutin: $routineLabel · Suluk: %${(waterTroughLevel * 100).toInt()}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = onDismiss, modifier = Modifier.testTag("pet_care_close_btn")) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Kapat")
+                }
+            }
+
+            CareMeterRow(label = "Enerji", value = pet.energy.toInt(), color = Color(0xFF5D9A5C))
+            CareMeterRow(label = "Susuzluk Tokluğu", value = pet.thirst.toInt(), color = Color(0xFF4292C6))
+            CareMeterRow(label = "Temizlik", value = pet.hygiene.toInt(), color = if (pet.needsClean) Color(0xFFD6883A) else Color(0xFF7B8E9C))
+
+            if (pet.needsClean) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.72f),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "${pet.name} bahçeye iz bıraktı! Yerden süpürebilir veya hemen buradan temizleyebilirsin.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onPet,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f).height(48.dp).testTag("pet_care_pet_btn")
+                ) {
+                    Text("Sev", fontSize = 12.sp)
+                }
+                OutlinedButton(
+                    onClick = onFeed,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f).height(48.dp).testTag("pet_care_feed_btn")
+                ) {
+                    Text("Besle", fontSize = 12.sp)
+                }
+                OutlinedButton(
+                    onClick = onWater,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f).height(48.dp).testTag("pet_care_water_btn")
+                ) {
+                    Text("Su Ver", fontSize = 12.sp)
+                }
+            }
+
+            if (pet.needsClean) {
+                Button(
+                    onClick = onClean,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("pet_care_clean_btn")
+                ) {
+                    Text("Alanı Temizle (+8 parıltı)")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CareMeterRow(label: String, value: Int, color: Color) {
+    val safeVal = value.coerceIn(0, 100)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = MaterialTheme.typography.labelMedium)
+            Text("%$safeVal", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        }
+        LinearProgressIndicator(
+            progress = { safeVal / 100f },
+            color = color,
+            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(8.dp))
+        )
+    }
+}

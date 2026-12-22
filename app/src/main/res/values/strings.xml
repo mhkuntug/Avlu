@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">Avlu</string>
+    <string name="tagline">Sakin, şifreli ve ortak bir yaşam alanı</string>
+    <string name="sign_in_google">Google ile Giriş Yap</string>
+    <string name="nav_chats">Sohbetler</string>
+    <string name="nav_garden">Bahçe</string>
+    <string name="nav_calls">Aramalar</string>
+    <string name="nav_settings">Ayarlar</string>
+    <string name="e2ee_badge">Uçtan uca şifreli</string>
+    <string name="shared_theme_title">Ortak Sohbet Teması</string>
+    <string name="quality_standard">Standart Kalite</string>
+    <string name="quality_high">Yüksek Kalite</string>
+    <string name="save_sticker">Çıkartmayı Kaydet</string>
+    <string name="garden_invite">Bahçeye Davet Et</string>
+</resources>
