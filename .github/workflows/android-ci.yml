@@ -21,12 +21,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           persist-credentials: false
 
       - name: Set up Java 17 and Gradle cache
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -37,7 +37,21 @@ jobs:
         run: |
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           (yes || true) | "$sdkmanager" --licenses > /dev/null
-          "$sdkmanager" --channel=3 "platforms;android-37" "build-tools;36.0.0" "platform-tools"
+          # API 37 may be published with a minor API suffix (37.0).
+          "$sdkmanager" --list --channel=3 > "$RUNNER_TEMP/avlu-sdk-list.txt"
+          grep -E 'platforms;android-(37|CinnamonBun)|build-tools;37' "$RUNNER_TEMP/avlu-sdk-list.txt" || true
+          platform=""
+          for candidate in "platforms;android-37.0" "platforms;android-37"; do
+            if awk -F'|' -v wanted="$candidate" '{gsub(/^[[:space:]]+|[[:space:]]+$/, "", $1); if ($1 == wanted) found=1} END {exit !found}' "$RUNNER_TEMP/avlu-sdk-list.txt"; then
+              platform="$candidate"
+              break
+            fi
+          done
+          if [[ -z "$platform" ]]; then
+            echo "::error::API 37.0 SDK unavailable in GitHub's SDK repository; no project SDK downgrade applied."
+            exit 1
+          fi
+          "$sdkmanager" --channel=3 "$platform" "build-tools;36.0.0" "platform-tools"
 
       - name: Prepare isolated debug configuration
         shell: bash
@@ -76,7 +90,7 @@ jobs:
 
       - name: Upload unit test reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: avlu-unit-test-results
           path: |
