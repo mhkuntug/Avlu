@@ -55,7 +55,8 @@ object Farm3DPropModels {
         sofaBlanketProgress: Float = if (sofaBlanket) 1f else 0f,
         bedQuiltProgress: Float = if (bedQuiltClosed) 1f else 0f,
         parkedWheelbarrowLogs: Int = 0,
-        treeGrowth01: Float? = null
+        treeGrowth01: Float? = null,
+        onPickGeometryStart: (() -> Unit)? = null
     ) {
         val wx = Farm3DWorld.normToWorldX(decor.posX)
         val wz = Farm3DWorld.normToWorldZ(decor.posY)
@@ -89,10 +90,11 @@ object Farm3DPropModels {
             }
         }
 
+        onPickGeometryStart?.invoke()
         when (decor.accessoryId) {
             "fireplace" -> buildFireplace(b, lvl, animTime, roofMode, includeDynamicFx)
             "tv_stand" -> buildTvStand(b, lvl, isNight, animTime)
-            "cozy_sofa" -> buildSofa(b, lvl, if (isSofaOccupiedByTwo) 1f else sofaBlanketProgress)
+            "cozy_sofa" -> buildSofa(b, lvl, sofaBlanketProgress)
             "coffee_table" -> buildCoffeeTable(b, lvl, coffeeTableItems)
             "double_bed" -> buildDoubleBed(b, lvl, bedQuiltProgress)
             "wardrobe" -> buildWardrobe(b, wardrobeOpenAmount)
@@ -397,20 +399,43 @@ object Farm3DPropModels {
         // Soft round accent throw pillows
         b.addEllipsoid(-w * 0.33f, 0.70f, -0.08f, 0.17f, 0.16f, 0.09f, CREAM, 6, 10)
         b.addEllipsoid(w * 0.33f, 0.70f, -0.08f, 0.17f, 0.16f, 0.09f, Rgba.fromHex(0xF5D07A), 6, 10)
-        // Smooth animated throw blanket drape (0f = folded on armrest, 1f = draped cleanly over lap without clipping)
+        // A thin cloth surface with curved lap contours and a hanging front hem.
         val p = blanketProgress.coerceIn(0f, 1f)
         val e = p * p * (3f - 2f * p)
-        val arch = sin(e * PI.toFloat()) * 0.085f
         val bx = -w * 0.44f * (1f - e)
-        val bz = 0.24f + (0.28f - 0.24f) * e
         val bw = 0.26f + (w * 0.84f - 0.26f) * e
-        val bh = 0.24f + 0.16f * e + arch
-        val bd = 0.48f + (0.70f - 0.48f) * e
+        val bz = 0.04f + 0.06f * e
+        val bd = 0.48f + 0.42f * e
         val throwC = Rgba.fromHex(0xE89B8B)
-        b.addRoundedBoxFromBase(bx, 0.48f + 0.02f * e, bz, bw, bh, bd, throwC, bevel = 0.085f)
-        if (e > 0.25f) {
-            val foldZ = bz - bd * 0.42f
-            b.addRoundedBoxFromBase(bx, 0.50f + bh * 0.72f, foldZ, bw * 0.96f, 0.095f, 0.12f, CREAM.shade(0.98f), bevel = 0.035f)
+        buildDrapedCloth(b, bx, bw, bz, bz+bd, throwC) { x, v ->
+            val bulge = (kotlin.math.exp(-((x-0.44f)*(x-0.44f))/0.09f) +
+                kotlin.math.exp(-((x+0.44f)*(x+0.44f))/0.09f)).coerceAtMost(1f)
+            val hang = ((v-0.53f)/0.47f).coerceIn(0f,1f)
+            val folded = 0.74f + 0.025f * sin(v*PI.toFloat()*3f)
+            val draped = 0.68f + 0.18f*bulge - 0.42f*hang*hang + 0.022f*sin(x*21f+v*5f)
+            folded*(1f-e) + draped*e
+        }
+    }
+
+    /** A lightweight double-sided sheet; tessellated folds rather than a solid box. */
+    private fun buildDrapedCloth(b: Farm3DMeshBuilder, cx: Float, width: Float,
+        z0: Float, z1: Float, color: Rgba, height: (Float, Float) -> Float) {
+        val cols = 24; val rows = 16
+        b.setMaterial(Farm3DMaterial.FABRIC)
+        for (i in 0 until cols) for (j in 0 until rows) {
+            val x0 = cx + width*(i.toFloat()/cols-0.5f)
+            val x1 = cx + width*((i+1f)/cols-0.5f)
+            val v0 = j.toFloat()/rows; val v1 = (j+1f)/rows
+            val za = z0+(z1-z0)*v0; val zb = z0+(z1-z0)*v1
+            val y00=height(x0,v0); val y01=height(x0,v1)
+            val y10=height(x1,v0); val y11=height(x1,v1)
+            val c = if (j==0) color.shade(1.13f) else color
+            b.addQuad(x0,y00,za,x0,y01,zb,x1,y11,zb,x1,y10,za,c)
+            b.addQuad(x1,y10-0.028f,za,x1,y11-0.028f,zb,x0,y01-0.028f,zb,x0,y00-0.028f,za,c.shade(0.90f))
+            if (i==0) b.addQuad(x0,y00-0.028f,za,x0,y01-0.028f,zb,x0,y01,zb,x0,y00,za,c)
+            if (i==cols-1) b.addQuad(x1,y10,za,x1,y11,zb,x1,y11-0.028f,zb,x1,y10-0.028f,za,c)
+            if (j==0) b.addQuad(x0,y00,za,x1,y10,za,x1,y10-0.028f,za,x0,y00-0.028f,za,c)
+            if (j==rows-1) b.addQuad(x0,y01-0.028f,zb,x1,y11-0.028f,zb,x1,y11,zb,x0,y01,zb,c)
         }
     }
 
@@ -471,23 +496,17 @@ object Farm3DPropModels {
         b.setMaterial(Farm3DMaterial.FABRIC)
         b.addRoundedBoxFromBase(0f, 0.46f, -d * 0.38f, w - 0.14f, 0.66f, 0.09f, blanket.shade(1.08f), bevel = 0.04f)
         b.addRoundedBoxFromBase(0f, 0.34f, 0.04f, w - 0.14f, 0.28f, d - 0.22f, CREAM, bevel = 0.07f)
-        // Smooth animated quilt drape (0f = folded at foot, 1f = pulled fully over sleepers with zero clipping!)
+        // Stop the moving cuff below the pillow/face; cloth follows shoulders, torso and legs.
         val p = quiltProgress.coerceIn(0f, 1f)
-        val e = p * p * (3f - 2f * p)
-        val arch = sin(e * PI.toFloat()) * 0.055f
-        val qz = 0.62f + (0.20f - 0.62f) * e
-        val qd = d * (0.36f + (0.72f - 0.36f) * e)
-        val qh = 0.30f + (0.48f - 0.30f) * e + arch
-        val qy = 0.43f + 0.02f * e
-        val qw = w - 0.01f
-        b.addRoundedBoxFromBase(0f, qy, qz, qw, qh, qd, blanket, bevel = 0.095f)
-        val cuffZ = 0.16f + (-0.45f - 0.16f) * e
-        val cuffH = 0.26f + (0.42f - 0.26f) * e + arch * 0.4f
-        val cuffD = 0.20f + 0.02f * e
-        b.addRoundedBoxFromBase(0f, 0.46f + 0.02f * e, cuffZ, w - 0.02f, cuffH, cuffD, CREAM.shade(1.02f), bevel = 0.08f)
-        if (e < 0.85f) {
-            val foldAlpha = 1f - e
-            b.addRoundedBoxFromBase(0f, 0.48f, 0.86f, w, 0.24f + 0.02f * foldAlpha, 0.30f, blanket.shade(0.86f), bevel = 0.07f)
+        val e = p*p*(3f-2f*p)
+        val front = 0.37f - 0.72f*e
+        buildDrapedCloth(b, 0f, w-0.02f, front, 1.10f, blanket) { x, v ->
+            val body = (kotlin.math.exp(-((x-0.46f)*(x-0.46f))/0.095f) +
+                kotlin.math.exp(-((x+0.46f)*(x+0.46f))/0.095f)).coerceAtMost(1f)
+            val lift = 0.16f*body*(1f-0.48f*v)
+            val edge = (kotlin.math.abs(x)/(w/2f)).coerceIn(0f,1f)
+            0.66f + 0.06f*(1f-e) + e*lift - 0.19f*edge*edge*edge*edge +
+                0.016f*sin(x*23f+v*9f)
         }
         b.addEllipsoid(-0.48f, 0.68f, -0.72f, 0.37f, 0.12f, 0.24f, PORCELAIN, 6, 12)
         b.addEllipsoid(0.48f, 0.68f, -0.72f, 0.37f, 0.12f, 0.24f, PORCELAIN, 6, 12)

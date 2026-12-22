@@ -69,7 +69,8 @@ fun Farm3DWorldView(
     ) -> Unit = { _, _, _, _ -> },
     onTransferOpeningToWallTap: (sourceWallId: String, targetWallId: String, targetOffset: Float) -> Unit = { _, _, _ -> },
     onAnchorProjected: (xNorm: Float, yNorm: Float, visible: Boolean) -> Unit = { _, _, _ -> },
-    onWheelbarrowPose: (Float, Float, Float) -> Unit = { _, _, _ -> }
+    onWheelbarrowPose: (Float, Float, Float) -> Unit = { _, _, _ -> },
+    cameraYaw: Float = 0f
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -112,6 +113,8 @@ fun Farm3DWorldView(
         renderer.state = sceneState
         renderer.boostFps(1.8f)
     }
+
+    LaunchedEffect(cameraYaw) { renderer.setCameraYaw(cameraYaw) }
 
     LaunchedEffect(cameraFocusTick) {
         if (cameraFocus != null) {
@@ -264,16 +267,18 @@ fun Farm3DWorldView(
                             return true
                         }
                         if (tool == BuildToolMode.DEMOLISH) {
+                            val opening = renderer.rayCastOpeningHit(e.x, e.y)
+                            if (opening != null) { post { currentOnLongPressStructure(null, opening, null, null) }; return true }
                             val roofHit = renderer.rayCastCustomRoof(e.x, e.y)
                             if (roofHit != null) {
                                 performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                                 post { currentOnDemolishFloorOrRoofTap(null, roofHit.id) }
                                 return true
                             }
-                            val wallId = renderer.rayCastCustomWall(e.x, e.y)
-                            if (wallId != null) {
+                            val wall = renderer.rayCastWallHit(e.x, e.y)
+                            if (wall != null) {
                                 performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                                post { currentOnDemolishWallTap(wallId) }
+                                post { currentOnLongPressStructure(null, wall, null, null) }
                                 return true
                             }
                             val floorCell = renderer.rayCastFloorCell(e.x, e.y)
@@ -287,7 +292,7 @@ fun Farm3DWorldView(
                             val opHit = renderer.rayCastOpeningHit(e.x, e.y)
                             if (opHit != null) {
                                 performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                                post { currentOnEditWallOpeningTap(opHit.wall.id) }
+                                post { currentOnLongPressStructure(null, opHit, null, null) }
                             }
                             return true
                         }

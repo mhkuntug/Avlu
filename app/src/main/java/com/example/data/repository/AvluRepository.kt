@@ -1133,6 +1133,35 @@ class AvluRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    /** Compare persisted values in a transaction; never undo another player's changes. */
+    suspend fun restoreExpansionIfUnchanged(chatId:String, expected:Map<String,Any>, restore:Map<String,Any>): Result<Unit> {
+        return try {
+            requireUserId()
+            val ref = db.collection("chats").document(chatId)
+            db.runTransaction { tx ->
+                val doc=tx.get(ref)
+                check(expected.all { (key,value) -> doc.get(key)==value }) { "Yapı değişmiş" }
+                tx.update(ref, restore + ("updatedAt" to FieldValue.serverTimestamp()))
+            }.await()
+            Result.success(Unit)
+        } catch(e: CancellationException) { throw e } catch(e:Exception) { Result.failure(e) }
+    }
+
+    suspend fun restoreDecorIfUnchanged(chatId:String, expected:GardenDecor, restore:GardenDecor): Result<Unit> {
+        return try {
+            requireUserId()
+            val ref=db.collection("chats").document(chatId).collection("gardenDecor").document(expected.id)
+            fun fields(d:GardenDecor):Map<String,Any> = mapOf("posX" to d.posX,"posY" to d.posY,
+                "rotationDeg" to d.rotationDeg,"scale" to d.scale,"zone" to d.zone,"flipX" to d.flipX,"layerOrder" to d.layerOrder)
+            db.runTransaction { tx ->
+                val current=tx.get(ref).toObject(GardenDecor::class.java) ?: error("Eşya yok")
+                check(fields(current)==fields(expected)) { "Eşya değişmiş" }
+                tx.update(ref, fields(restore) + ("updatedAt" to FieldValue.serverTimestamp()))
+            }.await()
+            Result.success(Unit)
+        } catch(e:CancellationException) { throw e } catch(e:Exception) { Result.failure(e) }
+    }
+
     suspend fun updateRoomExpansionFields(
         chatId: String,
         fields: Map<String, Any>
@@ -1979,7 +2008,7 @@ class AvluRepository(private val db: FirebaseFirestore) {
             requireUserId()
             val prop = FarmLifeCatalog.propById(decor.accessoryId)
             val safeZone = if (decor.zone in listOf("garden", "house", "barn")) decor.zone else "garden"
-            val docId = "std_${decor.accessoryId}"
+            val docId = decor.id.ifBlank { "std_${decor.accessoryId}" }
             val createMap = mutableMapOf<String, Any>(
                 "memberUids" to (chat.memberUids + requireUserId()).distinct().take(50),
                 "accessoryId" to prop.id,
@@ -1996,8 +2025,8 @@ class AvluRepository(private val db: FirebaseFirestore) {
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            if (prop.isTree) {
-                createMap["plantedAt"] = FieldValue.serverTimestamp()
+            if (prop.isTree && decor.plantedAt != null) {
+                createMap["plantedAt"] = decor.plantedAt
             }
             val ref = db.collection("chats").document(chat.id).collection("gardenDecor").document(docId)
             db.runTransaction { tx ->
