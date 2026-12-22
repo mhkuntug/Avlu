@@ -196,6 +196,8 @@ class Farm3DRenderer(
     private val petAtTarget = HashMap<String, Boolean>()
 
     private var wardrobeOpenAmount = 0f
+    private var lastSectionKey: Triple<List<com.example.data.model.HouseWallSegment>, String, Float>? = null
+    private var sectionHeights = emptyMap<String, Float>()
     private val doorProgress = mutableMapOf<String, Float>()
     private var sofaBlanketProgress = 0f
     private var bedQuiltProgress = 0f
@@ -375,6 +377,7 @@ class Farm3DRenderer(
             Farm3DWorld.shiftedDefaultHouseWalls(snap.houseOffsetX, snap.houseOffsetZ) + snap.customWalls
         }
         if (walls.isEmpty()) return null
+        val heights = Farm3DWorld.customCutawayHeights(snap.customWalls, snap.roofMode, cameraYaw)
         var best: WallHitInfo? = null
         var bestT = Float.MAX_VALUE
         for (seg in walls) {
@@ -386,7 +389,7 @@ class Farm3DRenderer(
             val t = Farm3DWorld.intersectRayAABB(
                 ray,
                 minX, baseY, minZ,
-                maxX, baseY + Farm3DWorld.cutawayWallHeight(seg.id, snap.roofMode, cameraYaw), maxZ
+                maxX, baseY + (heights[seg.id] ?: Farm3DWorld.cutawayWallHeight(seg.id, snap.roofMode, cameraYaw)), maxZ
             )
             if (t != null && t < bestT) {
                 bestT = t
@@ -417,6 +420,7 @@ class Farm3DRenderer(
         } else {
             Farm3DWorld.shiftedDefaultHouseWalls(snap.houseOffsetX, snap.houseOffsetZ) + snap.customWalls
         }
+        val heights = Farm3DWorld.customCutawayHeights(snap.customWalls, snap.roofMode, cameraYaw)
         var best: WallHitInfo? = null
         var bestT = Float.MAX_VALUE
         for (seg in walls) {
@@ -438,7 +442,7 @@ class Farm3DRenderer(
                 val y0 = if (op.kind == "door") baseY else baseY + 0.78f
                 val y1 = if (op.kind == "door") baseY + 2.45f else baseY + 2.25f
                 val hitT = Farm3DWorld.intersectRayAABB(ray, minX, y0, minZ, maxX, y1, maxZ)
-                val visibleHeight = Farm3DWorld.cutawayWallHeight(seg.id, snap.roofMode, cameraYaw)
+                val visibleHeight = heights[seg.id] ?: Farm3DWorld.cutawayWallHeight(seg.id, snap.roofMode, cameraYaw)
                 if (visibleHeight < y0-baseY + 0.1f || (op.kind == "door" && visibleHeight < 1f)) continue
                 if (hitT != null && hitT < bestT) {
                     bestT = hitT
@@ -1156,7 +1160,7 @@ class Farm3DRenderer(
                 staticWorldBatch, snap.roofMode, isNight, barnWaterBatch,
                 offsetX = snap.barnOffsetX,
                 offsetZ = snap.barnOffsetZ,
-                isSelected = snap.selectedBuildingKind == "barn"
+                isSelected = snap.selectedBuildingKind == "barn", cameraYaw = yaw
             )
             structurePickMeshes = listOfNotNull(housePickMesh, staticWorldBatch.pickMesh(barnStart))
             Farm3DWorldModels.buildFarmFieldAndCrops(staticWorldBatch, snap.plots, snap.nowMs, 0f)
@@ -1311,9 +1315,14 @@ class Farm3DRenderer(
         dynamicWaterBatch.reset()
         blobShadowBatch.reset()
         val doorWalls = (if (snap.useDynamicBaseWalls) emptyList() else Farm3DWorld.shiftedDefaultHouseWalls(snap.houseOffsetX, snap.houseOffsetZ)) + snap.customWalls
+        val sectionKey = Triple(snap.customWalls, snap.roofMode, yaw)
+        if (sectionKey != lastSectionKey) {
+            lastSectionKey = sectionKey
+            sectionHeights = Farm3DWorld.customCutawayHeights(snap.customWalls, snap.roofMode, yaw)
+        }
         val liveDoors = mutableSetOf<String>()
         for (wall in doorWalls) {
-            if (Farm3DWorld.cutawayWallHeight(wall.id, snap.roofMode, yaw) < 2.1f) continue
+            if ((sectionHeights[wall.id] ?: Farm3DWorld.cutawayWallHeight(wall.id, snap.roofMode, yaw)) < 2.1f) continue
             val horizontal = kotlin.math.abs(wall.x1-wall.x0) >= kotlin.math.abs(wall.z1-wall.z0)
             val len = if (horizontal) kotlin.math.abs(wall.x1-wall.x0) else kotlin.math.abs(wall.z1-wall.z0)
             if (len < 0.35f) continue
@@ -1384,6 +1393,12 @@ class Farm3DRenderer(
         // Live translucent wall-drag preview box (green valid / red blocked!)
         snap.wallDragPreview?.let { prev ->
             Farm3DWorldModels.buildWallDragPreview(dynamicWaterBatch, prev.x0, prev.z0, prev.x1, prev.z1, prev.isValid)
+        }
+
+        for ((key,value) in snap.forestCutData) {
+            if (key.startsWith(com.example.data.model.PARKED_BUCKET_PREFIX)) {
+                com.example.data.model.ParkedWaterBucket.decode(value)?.let { Farm3DActorModels.buildParkedWaterBucket(dynamicActorsBatch,it) }
+            }
         }
 
         // Self articulated 3D avatar (modular wardrobe + shivering + riding horse + TV remote + water bucket!)

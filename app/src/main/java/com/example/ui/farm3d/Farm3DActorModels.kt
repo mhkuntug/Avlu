@@ -158,6 +158,7 @@ object Farm3DActorModels {
         var lArmPitch = 0f; var lElbowBend = -10f
         var rArmPitch = 0f; var rElbowBend = -10f
         var lArmRoll = 0f; var rArmRoll = 0f
+        var rArmYaw = 0f; var lArmYaw = 0f
 
         var headYaw = 0f; var headPitch = 0f
         var heldProp = "none"
@@ -313,7 +314,20 @@ object Farm3DActorModels {
                 lArmRoll = 16f; rArmRoll = -8f; headPitch = 10f + drop * 4f
                 heldProp = "rake"
             }
-            "chop", "chop_tree" -> {
+            "chop_tree" -> {
+                val swing = treeChopSweep((animTime*1.12f)%1f)
+                bodyPitch = 5f
+                bodyTwist = swing*0.62f
+                rArmYaw = swing*0.55f
+                lArmYaw = swing*0.4f
+                rArmPitch = -78f; rElbowBend = -12f
+                lArmPitch = -68f; lElbowBend = -28f
+                rArmRoll = -8f; lArmRoll = 20f
+                lThighPitch = -12f; lKneeBend = 15f; rKneeBend = 12f
+                headYaw = -bodyTwist*0.65f
+                heldProp = "axe"
+            }
+            "chop" -> {
                 // 3-phase weighted axe chop (wind-up -> explosive strike -> recoil)
                 val cyc = (animTime * 1.12f) % 1.0f
                 when {
@@ -527,7 +541,7 @@ object Farm3DActorModels {
             "prep_chop" -> {
                 val chop = abs(sin(animTime * 11.0f))
                 bodyPitch = 12f
-                rArmPitch = -46f - chop * 26f; rElbowBend = -56f + chop * 26f
+                rArmPitch = -58f - chop * 16f; rElbowBend = -19f - chop * 8f
                 lArmPitch = -50f; lElbowBend = -40f; headPitch = 14f
                 heldProp = "chef_knife"
             }
@@ -613,7 +627,7 @@ object Farm3DActorModels {
                 if (effectiveAction == "idle" || (effectiveAction == "walk" && !isPushingWheelbarrow)) {
                     rArmPitch = -22f; rElbowBend = -16f
                 }
-            } else if (leftHeldProp == "none") {
+            } else if (heldProp != "water_bucket" && leftHeldProp == "none") {
                 leftHeldProp = "water_bucket"
                 if (effectiveAction == "walk" && !isPushingWheelbarrow) {
                     lArmPitch = -20f; lElbowBend = -16f
@@ -787,7 +801,7 @@ object Farm3DActorModels {
             // Left realistic 2-segment arm (humerus 0.285 + forearm 0.255 + hand 0.08)
             b.push()
             b.translate(-shoulderX, 0.445f, 0f)
-            b.rotateZ(lArmRoll); b.rotateX(lArmPitch)
+            b.rotateY(lArmYaw); b.rotateZ(lArmRoll); b.rotateX(lArmPitch)
             b.addCapsuleLimb(0.055f, 0.046f, 0.285f, p.shirt.shade(1.02f), 12, gloss = 0.04f, matId = Farm3DMaterial.FABRIC)
             b.translate(0f, -0.285f, 0f)
             b.rotateX(lElbowBend)
@@ -805,7 +819,7 @@ object Farm3DActorModels {
             // Right realistic 2-segment arm + held tool
             b.push()
             b.translate(shoulderX, 0.445f, 0f)
-            b.rotateZ(rArmRoll); b.rotateX(rArmPitch)
+            b.rotateY(rArmYaw); b.rotateZ(rArmRoll); b.rotateX(rArmPitch)
             b.addCapsuleLimb(0.055f, 0.046f, 0.285f, p.shirt.shade(1.02f), 12, gloss = 0.04f, matId = Farm3DMaterial.FABRIC)
             b.translate(0f, -0.285f, 0f)
             b.rotateX(rElbowBend)
@@ -971,6 +985,13 @@ object Farm3DActorModels {
         val hasFoam: Boolean
     )
 
+    fun buildParkedWaterBucket(b: Farm3DMeshBuilder, bucket: com.example.data.model.ParkedWaterBucket) {
+        b.push()
+        b.translate(bucket.x, Farm3DWorld.floorYAt(bucket.x,bucket.z)+0.34f, bucket.z)
+        buildHeldProp(b,"water_bucket",0f,0f)
+        b.pop()
+    }
+
     private fun buildHeldProp(
         b: Farm3DMeshBuilder,
         prop: String,
@@ -1117,11 +1138,13 @@ object Farm3DActorModels {
             }
             "chef_knife" -> {
                 b.push()
-                b.rotateX(-totalArmPitchDeg + 78f)
+                b.rotateX(-totalArmPitchDeg - 65f)
                 b.setMaterial(Farm3DMaterial.WOOD)
-                b.addRoundedBox(0f, -0.06f, 0f, 0.030f, 0.14f, 0.036f, hickory, bevel = 0.008f)
+                b.addRoundedBox(0f, -0.025f, 0f, 0.042f, 0.15f, 0.045f, hickory, bevel = 0.008f)
                 b.setMaterial(Farm3DMaterial.METAL)
-                b.addRoundedBox(0f, -0.26f, -0.01f, 0.013f, 0.28f, 0.056f, brightSteel, bevel = 0.004f, gloss = 0.88f)
+                b.addRoundedBox(0f, -0.10f, 0f, 0.055f, 0.035f, 0.070f, darkSteel, bevel = 0.004f)
+                b.addRoundedBox(0f, -0.25f, 0.025f, 0.025f, 0.27f, 0.090f, brightSteel, bevel = 0.004f, gloss = 0.75f)
+                b.addRoundedBox(0f, -0.25f, -0.018f, 0.018f, 0.26f, 0.012f, Rgba.fromHex(0xDEE7EC), bevel = 0.003f)
                 b.pop()
             }
         }

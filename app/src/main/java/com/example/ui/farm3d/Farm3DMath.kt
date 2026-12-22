@@ -324,6 +324,35 @@ object Farm3DWorld {
         }
     }
 
+    /** Compute front-facing custom walls from each connected structure, not wall ID names. */
+    fun customCutawayHeights(walls: List<com.example.data.model.HouseWallSegment>, mode: String, yaw: Float): Map<String, Float> {
+        if (mode != "cutaway") return walls.associate { it.id to cutawayWallHeight(it.id, mode, yaw) }
+        val custom = walls.filterNot { it.id.startsWith("hw_") }
+        val remaining = custom.map { it.id }.toMutableSet()
+        val heights = mutableMapOf<String, Float>()
+        for (wall in walls.filter { it.id.startsWith("hw_") }) heights[wall.id] = cutawayWallHeight(wall.id, mode, yaw)
+        while (remaining.isNotEmpty()) {
+            val ids = findConnectedWallClusterIds(custom, remaining.first())
+            remaining.removeAll(ids)
+            val bounds = connectedComponentBounds(custom, ids) ?: continue
+            val cx = (bounds.minX+bounds.maxX)*0.5f
+            val cz = (bounds.minZ+bounds.maxZ)*0.5f
+            for (wall in custom.filter { it.id in ids }) {
+                val horizontal = kotlin.math.abs(wall.x1-wall.x0) >= kotlin.math.abs(wall.z1-wall.z0)
+                val offset = if (horizontal) (wall.z0+wall.z1)*0.5f-cz else (wall.x0+wall.x1)*0.5f-cx
+                val span = if (horizontal) bounds.maxZ-bounds.minZ else bounds.maxX-bounds.minX
+                val normal = if (offset < 0f) -1f else 1f
+                val front = if (span < 0.55f) {
+                    sectionFacing(if(horizontal) 0f else 1f,if(horizontal) 1f else 0f,yaw) ||
+                        sectionFacing(if(horizontal) 0f else -1f,if(horizontal) -1f else 0f,yaw)
+                } else sectionFacing(if(horizontal) 0f else normal,if(horizontal) normal else 0f,yaw)
+                heights[wall.id] = if (span >= 0.55f && kotlin.math.abs(offset) < span*0.32f) 0.65f
+                    else if (front) 0.18f else WALL_HEIGHT
+            }
+        }
+        return heights
+    }
+
     fun defaultHouseRoof(hox: Float, hoz: Float) = com.example.data.model.CustomRoofSpec(
         id = com.example.data.model.BASE_HOUSE_ROOF_ID,
         minX = HOUSE_MIN_X + hox, maxX = HOUSE_MAX_X + hox,

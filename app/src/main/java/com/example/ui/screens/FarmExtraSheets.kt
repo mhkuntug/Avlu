@@ -24,6 +24,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.automirrored.rounded.RotateLeft
 import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.material.icons.rounded.Add
@@ -95,6 +99,7 @@ fun SimsDecorTransformBar(
     onSetRotationDeg: (Double) -> Unit,
     onScaleDelta: (Double) -> Unit,
     onToggleMoveMode: () -> Unit,
+    onNudge: (Float,Float) -> Unit = { _,_ -> },
     onUpgrade: () -> Unit,
     onHarvestTree: () -> Unit,
     onDelete: () -> Unit,
@@ -162,6 +167,12 @@ fun SimsDecorTransformBar(
                         highlighted = isMoveMode,
                         onClick = onToggleMoveMode
                     )
+                }
+                if (isMoveMode) {
+                    item { GizmoChip("Sol", Icons.AutoMirrored.Rounded.ArrowBack) { onNudge(-1f,0f) } }
+                    item { GizmoChip("İleri", Icons.Rounded.ArrowUpward) { onNudge(0f,-1f) } }
+                    item { GizmoChip("Geri", Icons.Rounded.ArrowDownward) { onNudge(0f,1f) } }
+                    item { GizmoChip("Sağ", Icons.AutoMirrored.Rounded.ArrowForward) { onNudge(1f,0f) } }
                 }
                 item {
                     GizmoChip("Küçült", Icons.Rounded.Remove) { onScaleDelta(-0.15) }

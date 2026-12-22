@@ -399,3 +399,24 @@ sealed interface AnchoredBubbleTarget {
         override val worldZ: Float
     ) : AnchoredBubbleTarget
 }
+
+/** One signed-position/cargo value per player, using the existing room map schema. */
+data class ParkedWaterBucket(val x: Float, val z: Float, val charges: Long) {
+    fun encode(): Long {
+        val px = kotlin.math.round((x.coerceIn(-30f,30f)+30f)*100f).toLong()
+        val pz = kotlin.math.round((z.coerceIn(-15f,15f)+15f)*100f).toLong()
+        return (px*10000L+pz)*16L+charges.coerceIn(1L,10L)
+    }
+    companion object {
+        fun decode(value: Long?): ParkedWaterBucket? {
+            val v = value ?: return null
+            val c = v%16L
+            val coords = v/16L
+            val px = coords/10000L; val pz = coords%10000L
+            if (c !in 1L..10L || px !in 0L..6000L || pz !in 0L..3000L) return null
+            return ParkedWaterBucket(px/100f-30f,pz/100f-15f,c)
+        }
+    }
+}
+const val PARKED_BUCKET_PREFIX = "__bucket__"
+fun parkedBucketKey(uid: String): String = PARKED_BUCKET_PREFIX + uid.encodeToByteArray().joinToString("") { "%02x".format(it.toInt() and 255) }

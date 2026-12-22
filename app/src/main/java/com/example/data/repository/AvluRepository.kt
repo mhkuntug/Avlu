@@ -1960,6 +1960,29 @@ class AvluRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    /** The bucket cannot exist in the avatar's hand and on the ground at the same time. */
+    suspend fun transferWaterBucket(chat: ChatRoom, bucket: com.example.data.model.ParkedWaterBucket, pickingUp: Boolean): Result<Unit> {
+        return try {
+            val uid = requireUserId()
+            val room = db.collection("chats").document(chat.id)
+            val avatar = room.collection("gardenAvatars").document(uid)
+            val key = com.example.data.model.parkedBucketKey(uid)
+            db.runTransaction { tx ->
+                val roomDoc = tx.get(room)
+                val avatarDoc = tx.get(avatar)
+                val current = avatarDoc.getLong("waterBucketCharges") ?: 0L
+                val parked = roomDoc.getLong("forestCutData.$key")
+                check(if (pickingUp) current == 0L && parked == bucket.encode()
+                    else current == bucket.charges && parked == null) { "Kova durumu değişmiş." }
+                tx.update(room, mapOf("forestCutData.$key" to (if (pickingUp) FieldValue.delete() else bucket.encode()),
+                    "updatedAt" to FieldValue.serverTimestamp()))
+                tx.update(avatar, mapOf("waterBucketCharges" to (if(pickingUp) bucket.charges else 0L),
+                    "activeAction" to "idle", "updatedAt" to FieldValue.serverTimestamp()))
+            }.await()
+            Result.success(Unit)
+        } catch(e: CancellationException) { throw e } catch(e: Exception) { Result.failure(e) }
+    }
+
     /** One room update saves location and cargo, including negative forest coordinates.
      * Does not read or create a missing starter furniture document. */
     suspend fun parkWheelbarrow(chat: ChatRoom, decor: GardenDecor, count: Int): Result<GardenDecor> {
