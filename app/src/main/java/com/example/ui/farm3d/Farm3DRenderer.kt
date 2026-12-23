@@ -1395,12 +1395,6 @@ class Farm3DRenderer(
             Farm3DWorldModels.buildWallDragPreview(dynamicWaterBatch, prev.x0, prev.z0, prev.x1, prev.z1, prev.isValid)
         }
 
-        for ((key,value) in snap.forestCutData) {
-            if (key.startsWith(com.example.data.model.PARKED_BUCKET_PREFIX)) {
-                com.example.data.model.ParkedWaterBucket.decode(value)?.let { Farm3DActorModels.buildParkedWaterBucket(dynamicActorsBatch,it) }
-            }
-        }
-
         // Self articulated 3D avatar (modular wardrobe + shivering + riding horse + TV remote + water bucket!)
         Farm3DActorModels.buildAvatar(
             b = dynamicActorsBatch,

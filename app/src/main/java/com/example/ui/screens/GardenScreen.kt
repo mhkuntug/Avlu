@@ -110,8 +110,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.withWheelbarrowParking
-import com.example.data.model.ParkedWaterBucket
-import com.example.data.model.parkedBucketKey
 import com.example.data.model.AvatarEmote
 import com.example.data.model.ChatRoom
 import com.example.data.model.CropHealthState
@@ -180,6 +178,9 @@ import com.example.viewmodel.moveFloorTileTo
 import com.example.viewmodel.moveHouseBy
 import com.example.viewmodel.paintFloorTile
 import com.example.viewmodel.pickupForestLogs
+import com.example.viewmodel.remainingBucketAfterBarrelPour
+import com.example.viewmodel.KITCHEN_BARREL_CAPACITY
+import com.example.viewmodel.GARDEN_BARREL_CAPACITY
 import com.example.viewmodel.pourWaterBucketInto
 import com.example.viewmodel.refillCornerBowl
 import com.example.viewmodel.refillWateringCanFromBarrel
@@ -852,7 +853,7 @@ fun GardenScreen(
         }
     }
 
-    LaunchedEffect(serverSelfAvatar?.waterBucketCharges) {
+    LaunchedEffect(serverSelfAvatar?.waterBucketCharges, localWaterBucketOverride) {
         if (localWaterBucketOverride != null && serverSelfAvatar?.waterBucketCharges == localWaterBucketOverride) {
             localWaterBucketOverride = null
         }
@@ -863,7 +864,6 @@ fun GardenScreen(
         }
     }
     val effectiveBucketCharges = localWaterBucketOverride ?: (serverSelfAvatar?.waterBucketCharges ?: 0L)
-    val parkedBucket = ParkedWaterBucket.decode(chat?.forestCutData?.get(parkedBucketKey(currentUid)))
     val effectiveWateringCanCharges = (localWateringCanOverride ?: (serverSelfAvatar?.gardenWaterCharges ?: WATERING_CAN_MAX_CHARGES))
         .coerceIn(0L, WATERING_CAN_MAX_CHARGES)
 
@@ -1049,35 +1049,16 @@ fun GardenScreen(
         if (isTransferringBucket || !hasCarriedBucket()) return
         val x = lastStepPos[0].takeUnless { it.isNaN() } ?: selfTargetX
         val z = lastStepPos[1].takeUnless { it.isNaN() } ?: selfTargetZ
-        val bucket = ParkedWaterBucket(x,z,effectiveBucketCharges)
         pendingArrivalAction = null
         oneShotJob?.cancel()
         selfTargetX=x; selfTargetZ=z
         isTransferringBucket=true
-        viewModel.transferWaterBucket(activeChat,currentUid,bucket,false) { ok ->
+        viewModel.discardWaterBucket(activeChat) { ok ->
             isTransferringBucket=false
             if(ok) {
                 localWaterBucketOverride=0L
                 selfAction="idle"; selfActionTick++
-                viewModel.showHint("Su kovası burada bırakıldı; suyu içinde.")
-            }
-        }
-    }
-
-    fun takeParkedWaterBucket(bucket: ParkedWaterBucket) {
-        val activeChat = chat ?: return
-        if (!handsFree()) return
-        val zone = Farm3DWorld.zoneAt(bucket.x,bucket.z)
-        walkAndRunAtArrival(bucket.x,bucket.z,"idle",true,zone) {
-            if (!handsFree()) return@walkAndRunAtArrival
-            isTransferringBucket=true
-            viewModel.transferWaterBucket(activeChat,currentUid,bucket,true) { ok ->
-                isTransferringBucket=false
-                if(ok) {
-                    localWaterBucketOverride=bucket.charges
-                    selfAction="carry_water"; selfActionTick++
-                    viewModel.showHint("Su kovası alındı.")
-                }
+                viewModel.showHint("Su kovası bırakıldı. Kuyudan yeniden alabilirsin.")
             }
         }
     }
@@ -1197,7 +1178,6 @@ fun GardenScreen(
         val bucketCompatible = actionKey in setOf("barrel_pour_kitchen","barrel_pour_garden","bowl_water","trough_fill","pet_water") ||
             target is AnchoredBubbleTarget.CornerBowl && actionKey != "bowl_feed"
         if ((isPushingWheelbarrow && !cartCompatible) || (hasCarriedBucket() && !bucketCompatible)) { handsFree(); return }
-        if (actionKey == "well_take_bucket" && parkedBucket != null) { viewModel.showHint("Önce bıraktığın kovayı al."); return }
         if (selfAction == "cozy_tv" && actionKey != "sofa_tv" && actionKey != "tv_watch") viewModel.releaseTvRemote(activeChat, currentUid)
 
         when (target) {
@@ -1322,7 +1302,7 @@ fun GardenScreen(
                         val a = Farm3DWorld.interactionAnchor(d, 0f, 0.88f, yawOffsetDeg = 180f)
                         walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg) {
                             if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "kitchen_barrel", currentUserName)) {
-                                localWaterBucketOverride = 0L
+                                localWaterBucketOverride = remainingBucketAfterBarrelPour(effectiveBucketCharges, activeChat.kitchenBarrelWater, KITCHEN_BARREL_CAPACITY)
                                 sendAvatarAction(a.wx, a.wz, "pour_water", false, d.zone, facingYawDeg = a.yawDeg)
                                 audioManager.play(FarmSfx.WATER, view, FarmHaptic.CONFIRM)
                             } else {
@@ -1334,7 +1314,7 @@ fun GardenScreen(
                         val a = Farm3DWorld.interactionAnchor(d, 0f, 0.88f, yawOffsetDeg = 180f)
                         walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg) {
                             if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "garden_barrel", currentUserName)) {
-                                localWaterBucketOverride = 0L
+                                localWaterBucketOverride = remainingBucketAfterBarrelPour(effectiveBucketCharges, activeChat.gardenBarrelWater, GARDEN_BARREL_CAPACITY)
                                 sendAvatarAction(a.wx, a.wz, "pour_water", false, d.zone, facingYawDeg = a.yawDeg)
                                 audioManager.play(FarmSfx.WATER, view, FarmHaptic.CONFIRM)
                             } else {
@@ -1595,7 +1575,6 @@ fun GardenScreen(
         if (isParkingWheelbarrow || isTransferringBucket) return
         if ((isPushingWheelbarrow && decor.accessoryId !in setOf("wheelbarrow","woodshed")) ||
             (hasCarriedBucket() && decor.accessoryId !in setOf("kitchen_water_barrel","garden_water_barrel","water_trough","corner_water_bowl"))) { handsFree(); return }
-        if (decor.accessoryId == "wishing_well" && parkedBucket != null) { viewModel.showHint("Önce bıraktığın kovayı al."); return }
         val prop = FarmLifeCatalog.propById(decor.accessoryId)
 
         if (prop.fruitId != null) {
@@ -1646,7 +1625,7 @@ fun GardenScreen(
                 val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.88f, yawOffsetDeg = 180f)
                 walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg) {
                     if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "kitchen_barrel", currentUserName)) {
-                        localWaterBucketOverride = 0L
+                        localWaterBucketOverride = remainingBucketAfterBarrelPour(effectiveBucketCharges, activeChat.kitchenBarrelWater, KITCHEN_BARREL_CAPACITY)
                         sendAvatarAction(anchor.wx, anchor.wz, "pour_water", false, decor.zone, facingYawDeg = anchor.yawDeg)
                         audioManager.play(FarmSfx.WATER, view, FarmHaptic.CONFIRM)
                     } else {
@@ -1659,7 +1638,7 @@ fun GardenScreen(
                 walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg) {
                     if (effectiveBucketCharges > 0L) {
                         if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "garden_barrel", currentUserName)) {
-                            localWaterBucketOverride = 0L
+                            localWaterBucketOverride = remainingBucketAfterBarrelPour(effectiveBucketCharges, activeChat.gardenBarrelWater, GARDEN_BARREL_CAPACITY)
                             sendAvatarAction(anchor.wx, anchor.wz, "pour_water", false, decor.zone, facingYawDeg = anchor.yawDeg)
                             audioManager.play(FarmSfx.WATER, view, FarmHaptic.CONFIRM)
                         } else {
@@ -1796,8 +1775,11 @@ fun GardenScreen(
             }
             "water_trough" -> {
                 val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.90f, yawOffsetDeg = 180f)
-                walkAndRunAtArrival(anchor.wx, anchor.wz, "pour_water", false, decor.zone, anchor.yawDeg) {
-                    viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "water_trough", currentUserName)
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg) {
+                    if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "water_trough", currentUserName)) {
+                        localWaterBucketOverride = (effectiveBucketCharges - 1L).coerceAtLeast(0L)
+                        sendAvatarAction(anchor.wx, anchor.wz, "pour_water", false, decor.zone, facingYawDeg = anchor.yawDeg)
+                    }
                 }
             }
             "gazebo" -> {
@@ -3126,18 +3108,17 @@ fun GardenScreen(
                         )
                     }
                 }
-                if (effectiveBucketCharges > 0L || parkedBucket != null && !isPushingWheelbarrow) {
+                if (effectiveBucketCharges > 0L) {
                     Surface(
                         color = MaterialTheme.colorScheme.tertiaryContainer,
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp)) {
-                            Text(if (effectiveBucketCharges > 0L) "Su kovası: $effectiveBucketCharges/5" else "Kova yerde")
+                            Text("Su kovası: $effectiveBucketCharges/5")
                             TextButton(enabled = !isTransferringBucket, onClick = {
-                                if (effectiveBucketCharges > 0L) dropWaterBucket()
-                                else parkedBucket?.let { takeParkedWaterBucket(it) }
-                            }) { Text(if (effectiveBucketCharges > 0L) "Bırak" else "Kovayı al") }
+                                dropWaterBucket()
+                            }) { Text("Bırak") }
                         }
                     }
                 }

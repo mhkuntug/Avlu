@@ -621,24 +621,18 @@ class GardenViewModel(
         }
     }
 
-    fun transferWaterBucket(chat: ChatRoom, uid: String, bucket: com.example.data.model.ParkedWaterBucket,
-        pickingUp: Boolean, onComplete: (Boolean) -> Unit) {
+    fun discardWaterBucket(chat: ChatRoom, onComplete: (Boolean) -> Unit) {
         if (isTesterMode && localAvatars != null) {
-            val key = com.example.data.model.parkedBucketKey(uid)
             val avatar = localAvatars.value.firstOrNull()
             if (avatar == null) { onComplete(false); return }
-            val data = localChat?.value?.forestCutData.orEmpty()
-            if (pickingUp && (avatar.waterBucketCharges != 0L || data[key] != bucket.encode()) ||
-                !pickingUp && (avatar.waterBucketCharges != bucket.charges || key in data)) { onComplete(false); return }
-            mutateLocalChat { it.copy(forestCutData = if (pickingUp) it.forestCutData - key else it.forestCutData + (key to bucket.encode())) }
-            localAvatars.value = listOf(avatar.copy(waterBucketCharges = if(pickingUp) bucket.charges else 0L, activeAction = "idle"))
+            localAvatars.value = listOf(avatar.copy(waterBucketCharges = 0L, activeAction = "idle"))
             onComplete(true)
             return
         }
         viewModelScope.launch {
-            val result = repository?.transferWaterBucket(chat,bucket,pickingUp)
+            val result = repository?.discardWaterBucket(chat)
             onComplete(result?.isSuccess == true)
-            if(result?.isSuccess != true) _gardenMessage.value = "Kova işlemi kaydedilemedi; su korunuyor."
+            if (result?.isSuccess != true) _gardenMessage.value = "Kova bırakılamadı; su korunuyor."
         }
     }
 

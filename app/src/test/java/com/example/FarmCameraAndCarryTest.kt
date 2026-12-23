@@ -2,6 +2,7 @@ package com.example
 
 import com.example.ui.farm3d.*
 import com.example.data.model.*
+import com.example.viewmodel.remainingBucketAfterBarrelPour
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -42,14 +43,10 @@ class FarmCameraAndCarryTest {
         assertFalse(carriedActionAllowed(false,true,"water","garden"))
         assertTrue(carriedActionAllowed(false,false,"chop_tree","garden"))
     }
-    @Test fun bucketPreservesWaterAndSignedCoordinates() {
-        val b=ParkedWaterBucket(-23.25f,4.14f,3L)
-        val decoded=ParkedWaterBucket.decode(b.encode())!!
-        assertEquals(b.x,decoded.x,0.01f)
-        assertEquals(b.z,decoded.z,0.01f)
-        assertEquals(b.charges,decoded.charges)
-        assertNull(ParkedWaterBucket.decode(null))
-        assertEquals(b.encode(),decoded.encode())
+    @Test fun bucketDisappearsOnlyAfterAllWaterFits() {
+        assertEquals(0L, remainingBucketAfterBarrelPour(5L, 15L, 20L))
+        assertEquals(3L, remainingBucketAfterBarrelPour(5L, 18L, 20L))
+        assertEquals(5L, remainingBucketAfterBarrelPour(5L, 20L, 20L))
     }
     @Test fun sideSwingReturnsSmoothly() {
         assertEquals(treeChopSweep(0f),treeChopSweep(1f),0.001f)

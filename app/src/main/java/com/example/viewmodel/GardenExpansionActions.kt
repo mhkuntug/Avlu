@@ -25,6 +25,10 @@ import kotlinx.coroutines.launch
 const val KITCHEN_BARREL_CAPACITY = 20L
 const val GARDEN_BARREL_CAPACITY = 20L
 const val BUCKET_MAX_CHARGES = 5L
+/** Retain any water that cannot fit in an almost-full barrel. */
+internal fun remainingBucketAfterBarrelPour(carried: Long, barrelWater: Long, capacity: Long): Long =
+    (carried - (capacity - barrelWater).coerceAtLeast(0L)).coerceAtLeast(0L)
+
 const val WATERING_CAN_MAX_CHARGES = 10L
 const val WOODSHED_CAPACITY = 24L
 const val FIREPLACE_MAX_WOOD = 5L
@@ -78,7 +82,7 @@ fun GardenViewModel.pourWaterBucketInto(
                 facingLeft = selfAvatar.facingLeft,
                 activeAction = "pour_water",
                 zone = selfAvatar.zone,
-                waterBucketCharges = 0L
+                waterBucketCharges = remainingBucketAfterBarrelPour(carried, chat.kitchenBarrelWater, KITCHEN_BARREL_CAPACITY)
             )
             if (isTesterMode) {
                 mutateLocalChat { it.copy(kitchenBarrelWater = nextBarrel) }
@@ -114,7 +118,7 @@ fun GardenViewModel.pourWaterBucketInto(
                 facingLeft = selfAvatar.facingLeft,
                 activeAction = "pour_water",
                 zone = selfAvatar.zone,
-                waterBucketCharges = 0L
+                waterBucketCharges = remainingBucketAfterBarrelPour(carried, chat.gardenBarrelWater, GARDEN_BARREL_CAPACITY)
             )
             if (isTesterMode) {
                 mutateLocalChat { it.copy(gardenBarrelWater = nextBarrel) }

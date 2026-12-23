@@ -985,13 +985,6 @@ object Farm3DActorModels {
         val hasFoam: Boolean
     )
 
-    fun buildParkedWaterBucket(b: Farm3DMeshBuilder, bucket: com.example.data.model.ParkedWaterBucket) {
-        b.push()
-        b.translate(bucket.x, Farm3DWorld.floorYAt(bucket.x,bucket.z)+0.34f, bucket.z)
-        buildHeldProp(b,"water_bucket",0f,0f)
-        b.pop()
-    }
-
     private fun buildHeldProp(
         b: Farm3DMeshBuilder,
         prop: String,
