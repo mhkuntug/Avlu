@@ -93,4 +93,43 @@ class FarmInteractionGeometryTest {
         assertEquals(0.62f / 6f, validOpeningOffset(6f, 0f, others)!!, 0.001f)
         assertNull(validOpeningOffset(1f, 0.5f, emptyList()))
     }
+
+    @Test fun wallMountedDecorHidesWhenSupportingWallIsLowered() {
+        val loweredSouthWall = HouseWallSegment(id = "south", x0 = -4f, z0 = 2f, x1 = 4f, z1 = 2f, isExterior = true) to 0.18f
+        val fullNorthWall = HouseWallSegment(id = "north", x0 = -4f, z0 = -2f, x1 = 4f, z1 = -2f, isExterior = true) to Farm3DWorld.WALL_HEIGHT
+        val walls = listOf(loweredSouthWall, fullNorthWall)
+
+        // Non-wall-mounted decor always stays visible even on lowered walls / open mode
+        assertTrue(isWallMountedDecorVisible("sofa", 0f, 1.8f, walls, "cutaway"))
+        assertTrue(isWallMountedDecorVisible("rug_cream", 0f, 1.8f, walls, "open"))
+
+        // Closed roof shows wall-mounted decor everywhere
+        assertTrue(isWallMountedDecorVisible("wall_art_botanical", 0f, 1.8f, walls, "closed"))
+
+        // Open mode hides wall-mounted decor
+        assertFalse(isWallMountedDecorVisible("wall_art_botanical", 0f, -1.8f, walls, "open"))
+        assertFalse(isWallMountedDecorVisible("bathroom_mirror", 0f, 1.8f, walls, "open"))
+
+        // Cutaway hides decor mounted on a lowered wall (< 1.4f), keeps decor on full wall and detached (> 0.95f)
+        assertFalse(isWallMountedDecorVisible("wall_art_botanical", 0f, 1.6f, walls, "cutaway"))
+        assertFalse(isWallMountedDecorVisible("range_hood", 1.5f, 1.5f, walls, "cutaway"))
+        assertTrue(isWallMountedDecorVisible("wall_art_landscape", 0f, -1.6f, walls, "cutaway"))
+        assertTrue(isWallMountedDecorVisible("upper_cabinet", 0f, 0.5f, walls, "cutaway"))
+    }
+
+    @Test fun twoFingerRotationAnglesWrapSmoothly() {
+        assertEquals(330f, normalizeCameraYaw(-30f), 0.001f)
+        assertEquals(30f, normalizeCameraYaw(390f), 0.001f)
+        assertEquals(0f, normalizeCameraYaw(360f), 0.001f)
+
+        assertEquals(10f, shortestAngleDeltaDeg(175f, -175f), 0.001f)
+        assertEquals(-10f, shortestAngleDeltaDeg(-175f, 175f), 0.001f)
+        assertEquals(20f, shortestAngleDeltaDeg(350f, 10f), 0.001f)
+        assertEquals(-20f, shortestAngleDeltaDeg(10f, 350f), 0.001f)
+
+        assertEquals(0f, twoFingerAngleDeg(0f, 0f, 10f, 0f), 0.001f)
+        assertEquals(90f, twoFingerAngleDeg(0f, 0f, 0f, 10f), 0.001f)
+        assertEquals(-90f, twoFingerAngleDeg(0f, 0f, 0f, -10f), 0.001f)
+    }
 }
+

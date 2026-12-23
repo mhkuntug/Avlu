@@ -60,7 +60,6 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Roofing
-import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Spa
@@ -2495,7 +2494,6 @@ fun GardenScreen(
                         modifier = Modifier.testTag("roof_mode_chip")
                     )
                 }
-                item { FilterChip(selected = cameraYaw != 0f, onClick = { cameraYaw = (cameraYaw + 45f) % 360f }, label = { Text("Döndür ${cameraYaw.toInt()}°", fontSize = 11.sp) }, leadingIcon = { Icon(Icons.Rounded.RotateRight, contentDescription = "Haritayı döndür", modifier = Modifier.size(15.dp)) }) }
                 items(FarmLifeCatalog.rooms, key = { it.id }) { room ->
                     FilterChip(
                         selected = activeRoomId == room.id,
@@ -2655,6 +2653,7 @@ fun GardenScreen(
                     cameraFocus = cameraFocus,
                     cameraFocusTick = cameraFocusTick,
                     cameraYaw = cameraYaw,
+                    onCameraYawChanged = { cameraYaw = it },
                     onSingleTap = ::handleSingleTap,
                     onLongPress = ::handleLongPress,
                     onWheelbarrowPose = { x, z, yaw -> liveWheelbarrowPose.set(Triple(x, z, yaw)) },
