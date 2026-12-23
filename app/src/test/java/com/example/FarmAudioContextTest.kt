@@ -220,5 +220,48 @@ class FarmAudioContextTest {
             com.example.data.model.GardenClockEngine.evaluatePlotHealth(fertilizedPlot, nowMs).state
         )
     }
+
+    @Test fun televisionOnlyPlaysWhenWatchedOrRemoteHeldDuringTreats() {
+        assertTrue(hasActiveTvAudio("cozy_tv", "me", ""))
+        assertTrue(hasActiveTvAudio("watch_tv", "me", ""))
+        assertFalse(hasActiveTvAudio("sip_tea", "me", ""))
+        assertFalse(hasActiveTvAudio("eat_popcorn", "me", "other"))
+        assertTrue(hasActiveTvAudio("sip_eat_combo", "me", "me"))
+        assertTrue(hasActiveTvAudio("pull_blanket", "me", "me"))
+        assertFalse(hasActiveTvAudio("idle", "me", "me"))
+        assertFalse(hasActiveTvAudio("sip_tea", "", ""))
+    }
+
+    @Test fun animalAndBeeIntervalsRespectDawnAndFlowers() {
+        assertTrue(roosterIntervalMs(true).last < roosterIntervalMs(false).first)
+        assertTrue(beeIntervalMs(true).last < beeIntervalMs(false).first)
+        assertTrue(beeIntervalMs(false).first > 0L)
+        val state = Farm3DSceneState()
+        assertFalse(hasNearbyFlowers(state, 0f, 0f))
+        val flower = com.example.data.model.GardenDecor(accessoryId = "blossom_bush", posX = 0.5, posY = 0.5)
+        val px = Farm3DWorld.normToWorldX(0.5)
+        val pz = Farm3DWorld.normToWorldZ(0.5)
+        assertTrue(hasNearbyFlowers(state.copy(decorItems = listOf(flower)), px, pz))
+        assertFalse(hasNearbyFlowers(state.copy(decorItems = listOf(flower)), px + 9f, pz))
+    }
+
+    @Test fun animalFeedingFoleyRequiresArrivalAndNoPlayerInteraction() {
+        assertEquals("wander", audiblePetRoutine("drink", atTarget = false, interacting = false))
+        assertEquals("drink", audiblePetRoutine("drink", atTarget = true, interacting = false))
+        assertEquals("wander", audiblePetRoutine("eat", atTarget = true, interacting = true))
+        assertEquals("eat", audiblePetRoutine("eat", atTarget = true, interacting = false))
+    }
+
+    @Test fun proximityLoopFadesToBothTargetsAndSilence() {
+        var volume = 0f
+        val first = loopVolumeStep(volume, 0.34f)
+        assertTrue(first > 0f && first < 0.34f)
+        repeat(40) { volume = loopVolumeStep(volume, 0.34f) }
+        assertEquals(0.34f, volume, 0f)
+        val fade = loopVolumeStep(volume, 0f)
+        assertTrue(fade > 0f && fade < volume)
+        repeat(40) { volume = loopVolumeStep(volume, 0f) }
+        assertEquals(0f, volume, 0f)
+    }
 }
 
