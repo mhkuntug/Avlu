@@ -48,6 +48,7 @@ enum class FarmTool(val id: String, val label: String, val shortHint: String) {
     HAND("hand", "Gezin", "İncele veya olgun ekini hasat et"),
     PICKAXE("pickaxe", "Kazma", "Çimeni kaz veya kurumuş ekini temizle"),
     RAKE("rake", "Tırmık", "Toprağı havalandırıp verimli yap"),
+    FERTILIZER("fertilizer", "Gübre", "Toprağı zenginleştirip büyümeyi hızlandır"),
     WATERING_CAN("watering_can", "İbrik", "Ekinleri sulayıp taze tut"),
     SEED("seed", "Tohum", "Boş toprağa yeni bitki ek"),
     DECOR("decor", "Dekor", "Bahçeye çizimli eşya yerleştir")
@@ -208,7 +209,8 @@ object GardenClockEngine {
             ?: plot.updatedAt?.toDate()?.time
             ?: plot.createdAt?.toDate()?.time
             ?: nowMs
-        val elapsedHours = ((nowMs - lastMs).coerceAtLeast(0L)).toDouble() / HOUR_MS.toDouble()
+        val rawElapsedHours = ((nowMs - lastMs).coerceAtLeast(0L)).toDouble() / HOUR_MS.toDouble()
+        val elapsedHours = if (plot.isFertilized(nowMs)) rawElapsedHours / 1.5 else rawElapsedHours
         val state = when {
             elapsedHours >= 96.0 -> CropHealthState.WITHERED
             elapsedHours >= 72.0 -> CropHealthState.CRITICAL

@@ -445,6 +445,27 @@ fun GardenViewModel.loadFireplaceWood(chat: ChatRoom, actorName: String) {
     }
 }
 
+fun GardenViewModel.toggleHouseLights(chat: ChatRoom, nextOn: Boolean, actorName: String) {
+    val msg = if (nextOn) "Ev ışığı açıldı." else "Ev ışığı kapatıldı."
+    val actionText = if (nextOn) "$actorName ev ışığını açtı" else "$actorName ev ışığını kapattı"
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(houseLightsOn = nextOn) }
+        _gardenMessage.value = msg
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf(
+                "houseLightsOn" to nextOn,
+                "gardenLastAction" to actionText
+            )
+        )?.onSuccess {
+            _gardenMessage.value = msg
+        }
+    }
+}
+
 fun GardenViewModel.clearYardPile(chat: ChatRoom, pileId: String, kindLabel: String, actorName: String) {
     if (pileId in chat.clearedPileIds) return
     val nextCleared = (chat.clearedPileIds + pileId).distinct().takeLast(32)
@@ -774,7 +795,8 @@ private fun editableWallList(chat: ChatRoom): MutableList<String> {
     } else {
         val base = Farm3DWorld.shiftedDefaultHouseWalls(
             chat.houseOffsetX.toFloat(),
-            chat.houseOffsetZ.toFloat()
+            chat.houseOffsetZ.toFloat(),
+            chat.roomWallColors
         )
         mutableListOf(BASE_WALLS_INIT_MARKER).apply {
             addAll(base.map { it.encode() })

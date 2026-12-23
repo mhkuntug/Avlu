@@ -310,6 +310,7 @@ object Farm3DWorld {
     }
 
     fun cutawayWallHeight(id: String, mode: String, yaw: Float): Float {
+        if (mode == "full_cutaway") return 0.18f
         if (mode == "open") return 0.42f
         if (mode != "cutaway") return WALL_HEIGHT
         val rad = Math.toRadians(yaw.toDouble())
@@ -547,12 +548,34 @@ object Farm3DWorld {
         com.example.data.model.HouseWallSegment("hw_mid_h3", 0.6f, HOUSE_MID_Z, HOUSE_MAX_X, HOUSE_MID_Z, opening = "none", colorId = "warm_white", isExterior = false)
     )
 
+    fun defaultRoomIdForHouseWall(wallId: String): String? = when (wallId) {
+        "hw_north_bed", "hw_west_bed", "hw_mid_v1", "hw_mid_h1" -> "bedroom"
+        "hw_north_bath", "hw_east_bath", "hw_mid_h2" -> "bathroom"
+        "hw_west_living", "hw_south_left", "hw_south_door", "hw_mid_v2", "hw_mid_v3" -> "living"
+        "hw_east_kitchen", "hw_south_right", "hw_mid_h3" -> "kitchen"
+        else -> null
+    }
+
     fun shiftedDefaultHouseWalls(
         hox: Float = activeHouseOffsetX,
-        hoz: Float = activeHouseOffsetZ
+        hoz: Float = activeHouseOffsetZ,
+        roomWallColors: Map<String, String> = emptyMap()
     ): List<com.example.data.model.HouseWallSegment> =
-        if (hox == 0f && hoz == 0f) DEFAULT_HOUSE_WALLS
-        else DEFAULT_HOUSE_WALLS.map { it.copy(x0 = it.x0 + hox, z0 = it.z0 + hoz, x1 = it.x1 + hox, z1 = it.z1 + hoz) }
+        DEFAULT_HOUSE_WALLS.map { seg ->
+            val roomId = defaultRoomIdForHouseWall(seg.id)
+            val resolvedColor = if (roomId != null) {
+                roomWallColors[roomId]
+                    ?: com.example.data.model.FarmLifeCatalog.defaultRoomWalls[roomId]
+                    ?: seg.colorId
+            } else seg.colorId
+            seg.copy(
+                x0 = seg.x0 + hox,
+                z0 = seg.z0 + hoz,
+                x1 = seg.x1 + hox,
+                z1 = seg.z1 + hoz,
+                colorId = resolvedColor
+            )
+        }
 
     fun forestLogPileWorldPos(tree: com.example.data.model.ForestTreeDef): Point2D {
         return Point2D(tree.wx + 0.68f, tree.wz + 0.42f)
@@ -739,7 +762,7 @@ object Farm3DWorld {
         if (decor.accessoryId in setOf(
                 "fairy_lights", "rug_living", "rug_bedroom", "rug_bathroom",
                 "wall_art_botanical", "wall_art_landscape", "bathroom_mirror",
-                "shower_head", "towel_shelf", "upper_cabinet", "range_hood"
+                "shower_head", "towel_shelf", "upper_cabinet", "range_hood", "light_switch"
             )
         ) return null
         val (baseHW, baseHD) = when (decor.accessoryId) {
@@ -763,6 +786,7 @@ object Farm3DWorld {
             "water_trough" -> 0.74f to 0.42f
             "hay_bale" -> 0.60f to 0.46f
             "bench" -> 0.76f to 0.34f
+            "kitchen_chair" -> 0.28f to 0.28f
             "wheelbarrow" -> 0.58f to 0.38f
             "kitchen_water_barrel", "garden_water_barrel" -> 0.38f to 0.38f
             "corner_feed_bowl", "corner_water_bowl" -> 0.34f to 0.34f

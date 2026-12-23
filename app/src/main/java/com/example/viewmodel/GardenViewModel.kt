@@ -15,6 +15,7 @@ import com.example.data.model.GardenCatalog
 import com.example.data.model.GardenDecor
 import com.example.data.model.GardenPet
 import com.example.data.model.GardenPlot
+import com.example.data.model.isFertilized
 import com.example.data.model.shouldResetSoil
 import com.example.data.model.KitchenRecipe
 import com.example.data.model.OfflineRoutine
@@ -164,10 +165,26 @@ class GardenViewModel(
         if (!isTesterMode) return
         _testerWeatherOverride.value = weatherId
         val weather = FarmWeather.byId(weatherId ?: "sunny")
-        val wind = if (weather == FarmWeather.STORM) 46.0 else if (weather == FarmWeather.RAIN) 22.0 else 8.0
+        val keepStrongWind = FarmWeather.isStrongWind(_windSpeedKmh.value.toDouble()) && weather != FarmWeather.WINDY
+        val wind = when (weather) {
+            FarmWeather.STORM -> 42.0
+            FarmWeather.WINDY -> 36.0
+            FarmWeather.HEAVY_RAIN -> if (keepStrongWind) 34.0 else 18.0
+            FarmWeather.RAIN -> if (keepStrongWind) 32.0 else 12.0
+            else -> if (keepStrongWind) 32.0 else 8.0
+        }
         _windSpeedKmh.value = wind.toFloat()
         mutateLocalChat { it.copy(gardenWeather = weather.id, windSpeedKmh = wind) }
-        _gardenMessage.value = "Hava: ${weather.label}"
+        _gardenMessage.value = "Hava: ${FarmWeather.displayLabel(weather, wind)}"
+    }
+
+    fun setTesterStrongWind(enabled: Boolean) {
+        if (!isTesterMode) return
+        val currentWeather = FarmWeather.byId(_testerWeatherOverride.value ?: localChat?.value?.gardenWeather ?: "sunny")
+        val wind = if (enabled) 36.0 else if (currentWeather == FarmWeather.WINDY) 32.0 else if (currentWeather == FarmWeather.HEAVY_RAIN) 18.0 else 8.0
+        _windSpeedKmh.value = wind.toFloat()
+        mutateLocalChat { it.copy(windSpeedKmh = wind) }
+        _gardenMessage.value = "Hava: ${FarmWeather.displayLabel(currentWeather, wind)}"
     }
 
     fun setTesterPhase(phase: DayPhase?) {
@@ -563,6 +580,34 @@ class GardenViewModel(
         }
     }
 
+    fun fertilize(chat: ChatRoom, plot: GardenPlot, actorName: String) {
+        if (isTesterMode && localPlots != null) {
+            val now = nowTs()
+            val nextStage = if (plot.species.isNotBlank() && plot.stage < 3L) (plot.stage + 1L).coerceAtMost(3L) else plot.stage
+            val updated = plot.copy(
+                soilState = "fertile",
+                fertilizedAt = now,
+                hydration = (plot.hydration + 15L).coerceAtMost(100L),
+                stage = nextStage,
+                updatedAt = now
+            )
+            localPlots.value = localPlots.value.map { if (it.slotIndex == plot.slotIndex) updated else it }
+            bumpLocalReward(3L, 10L, "$actorName toprağı gübreledi")
+            _gardenMessage.value = "Toprak gübrelendi! Gelişim hızlandı, kuruma yavaşladı."
+            return
+        }
+        viewModelScope.launch {
+            repository?.fertilizePlot(chat, plot, actorName)
+                ?.onSuccess {
+                    _gardenMessage.value = "Toprak gübrelendi! Gelişim hızlandı, kuruma yavaşladı."
+                }
+                ?.onFailure { err ->
+                    val detail = err.localizedMessage?.takeIf { it.isNotBlank() }
+                    _gardenMessage.value = if (detail != null) "Gübreleme başarısız oldu: $detail" else "Gübreleme başarısız oldu"
+                }
+        }
+    }
+
     fun plant(chat: ChatRoom, slotIndex: Int, speciesId: String, actorName: String, existingPlot: GardenPlot?) {
         val species = GardenCatalog.plantById(speciesId)
         if (chat.gardenSparkles < species.seedCost) {
@@ -584,6 +629,7 @@ class GardenViewModel(
                 plantedBy = actorName,
                 lastWateredBy = actorName,
                 lastWateredAt = now,
+                fertilizedAt = existingPlot?.fertilizedAt,
                 createdAt = existingPlot?.createdAt ?: now,
                 updatedAt = now
             )
@@ -606,11 +652,12 @@ class GardenViewModel(
 
     fun water(chat: ChatRoom, plot: GardenPlot, actorName: String) {
         if (isTesterMode && localPlots != null) {
-            val nextStage = (plot.stage + 1L).coerceAtMost(3L)
+            val growthBoost = if (plot.isFertilized()) 2L else 1L
+            val nextStage = (plot.stage + growthBoost).coerceAtMost(3L)
             val updated = plot.copy(
                 stage = nextStage,
                 hydration = 100L,
-                waterCount = plot.waterCount + 1L,
+                waterCount = plot.waterCount + growthBoost,
                 lastWateredBy = actorName,
                 lastWateredAt = nowTs(),
                 updatedAt = nowTs()
@@ -636,7 +683,7 @@ class GardenViewModel(
     fun harvest(chat: ChatRoom, plot: GardenPlot, actorName: String) {
         if (isTesterMode && localPlots != null) {
             val species = GardenCatalog.plantById(plot.species)
-            val bonus = if (plot.soilState == "fertile") 15L else 0L
+            val bonus = (if (plot.soilState == "fertile") 15L else 0L) + (if (plot.isFertilized()) 10L else 0L)
             val reward = species.harvestReward.toLong() + bonus
             val cleared = plot.copy(
                 species = "",

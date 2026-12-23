@@ -145,17 +145,13 @@ class Farm3DParticles {
         val windMul = (windSpeedKmh / 14f).coerceIn(0.4f, 3.8f)
         lastWindDriftX = 1.6f * windMul
 
-        // Thunder / lightning strikes on rainy days (much more frequent during storms!)
-        if (weatherId == "rain" || weatherId == "storm") {
+        // Thunder / lightning strikes strictly during thunderstorms (NOT rain or heavy_rain)
+        if (weatherId == "storm") {
             thunderFlash = (thunderFlash - dt * 3.8f).coerceAtLeast(0f)
             thunderCooldown -= dt
             if (thunderCooldown <= 0f) {
-                thunderFlash = if (weatherId == "storm") 0.95f else 0.58f
-                thunderCooldown = if (weatherId == "storm") {
-                    3.2f + rng.nextFloat() * 3.5f
-                } else {
-                    11.0f + rng.nextFloat() * 9.0f
-                }
+                thunderFlash = 0.95f
+                thunderCooldown = 3.2f + rng.nextFloat() * 3.5f
             }
         } else {
             thunderFlash = 0f
@@ -177,8 +173,13 @@ class Farm3DParticles {
             }
         }
         // World-space wind-angled rain streaks
-        if (weatherId == "rain" || weatherId == "storm") {
-            val speed = if (weatherId == "storm") 20f else 14f
+        val isRainy = weatherId in setOf("rain", "heavy_rain", "storm")
+        if (isRainy) {
+            val speed = when (weatherId) {
+                "storm" -> 22f
+                "heavy_rain" -> 20f
+                else -> 14f
+            }
             for (i in 0 until RAIN_COUNT) {
                 val base = i * 3
                 rainPos[base] -= lastWindDriftX * dt
@@ -186,6 +187,17 @@ class Farm3DParticles {
                 if (rainPos[base + 1] < 0f) rainPos[base + 1] += 16f
                 if (rainPos[base] < -17f) rainPos[base] += 34f
             }
+        }
+        // Subtle drifting wind leaves/dust wisps when strong wind blows
+        if (windSpeedKmh >= 28f && rng.nextFloat() < dt * 7f) {
+            if (fx.size >= MAX_FX) fx.removeAt(0)
+            fx.add(
+                FxParticle(
+                    16f, 0.8f + rng.nextFloat() * 4.5f, (rng.nextFloat() - 0.5f) * 24f,
+                    -(5.5f + windMul * 1.4f), (rng.nextFloat() - 0.5f) * 0.7f, (rng.nextFloat() - 0.5f) * 0.6f,
+                    0.82f, 0.80f, 0.72f, 0.34f, 6f + rng.nextFloat() * 4f, 0f, 2.2f
+                )
+            )
         }
 
         // Continuous chimney smoke puffs following the live movable fireplace!
@@ -299,13 +311,18 @@ class Farm3DParticles {
         }
 
         // 2. Wind-angled 3D rain streaks
-        if (weatherId == "rain" || weatherId == "storm") {
+        if (weatherId in setOf("rain", "heavy_rain", "storm")) {
             GLES20.glUniform1f(uIsPoint, 0f)
             GLES20.glLineWidth(2.4f)
-            val streakLen = if (weatherId == "storm") 1.25f else 0.80f
-            val slantX = -(lastWindDriftX * 0.08f).coerceIn(0.10f, 0.52f)
+            val streakLen = when (weatherId) {
+                "storm" -> 1.30f
+                "heavy_rain" -> 1.20f
+                else -> 0.80f
+            }
+            val drawRainCount = if (weatherId == "rain") (effRain * 0.72f).toInt().coerceAtLeast(60) else effRain
+            val slantX = -(lastWindDriftX * 0.08f).coerceIn(0.10f, 0.56f)
             var vCount = 0
-            for (i in 0 until effRain) {
+            for (i in 0 until drawRainCount) {
                 val x = rainPos[i * 3]
                 val y = rainPos[i * 3 + 1]
                 val z = rainPos[i * 3 + 2]

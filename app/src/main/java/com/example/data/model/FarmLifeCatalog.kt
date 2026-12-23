@@ -73,12 +73,19 @@ enum class FarmWeather(
 ) {
     SUNNY("sunny", "Güneşli", false, Color(0x08FFE28A)),
     CLOUDY("cloudy", "Bulutlu", false, Color(0x2455626E)),
+    WINDY("windy", "Rüzgârlı", false, Color(0x187E90A0)),
     RAIN("rain", "Yağmurlu", true, Color(0x3A2E4459)),
-    STORM("storm", "Sağanak", true, Color(0x521F2D40)),
+    HEAVY_RAIN("heavy_rain", "Sağanak", true, Color(0x4C223244)),
+    STORM("storm", "Fırtına", true, Color(0x5A1C2636)),
     SNOW("snow", "Karlı", false, Color(0x2CCFDCE8));
 
     companion object {
+        const val STRONG_WIND_KMH = 28.0
         fun byId(id: String): FarmWeather = entries.firstOrNull { it.id == id } ?: SUNNY
+        fun isStrongWind(windSpeedKmh: Double): Boolean = windSpeedKmh >= STRONG_WIND_KMH
+        fun displayLabel(weather: FarmWeather, windSpeedKmh: Double): String =
+            if (weather != WINDY && isStrongWind(windSpeedKmh)) "${weather.label} · Rüzgârlı"
+            else weather.label
     }
 }
 
@@ -546,6 +553,8 @@ object FarmLifeCatalog {
         IsometricPropDef("retro_fridge", "Retro Buzdolabı", "furniture", 0, 0, "house", 55, 1, baseSizeDp = 76f, description = "Nane yeşili retro mutfak buzdolabı"),
         IsometricPropDef("upper_cabinet", "Mutfak Üst Dolabı", "furniture", 0, 0, "house", 28, 1, baseSizeDp = 68f, description = "Duvara monte çift kapaklı mutfak dolabı"),
         IsometricPropDef("range_hood", "Davlumbaz", "furniture", 0, 0, "house", 30, 1, baseSizeDp = 66f, description = "Paslanmaz çelik mutfak davlumbazı"),
+        IsometricPropDef("kitchen_chair", "Mutfak Sandalyesi", "furniture", 0, 0, "house", 22, 1, baseSizeDp = 60f, description = "Mutfakta oturulabilen ahşap sandalye"),
+        IsometricPropDef("light_switch", "Işık Anahtarı", "furniture", 0, 0, "house", 10, 1, emitsLightAtNight = true, baseSizeDp = 42f, description = "Ev ışıklarını açıp kapatan duvar anahtarı"),
         IsometricPropDef("bookshelf", "Köşe Kitaplık", "furniture", 0, 0, "house", 32, 1, baseSizeDp = 74f, description = "Raflı ve kitaplı ahşap salon kitaplığı")
     )
 

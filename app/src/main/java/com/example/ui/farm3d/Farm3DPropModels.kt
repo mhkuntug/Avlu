@@ -57,6 +57,7 @@ object Farm3DPropModels {
         coverOccupancy: Int = 0,
         parkedWheelbarrowLogs: Int = 0,
         treeGrowth01: Float? = null,
+        houseLightsOn: Boolean = true,
         onPickGeometryStart: (() -> Unit)? = null
     ) {
         val wx = Farm3DWorld.normToWorldX(decor.posX)
@@ -144,6 +145,8 @@ object Farm3DPropModels {
             "upper_cabinet" -> buildUpperCabinetProp(b)
             "range_hood" -> buildRangeHoodProp(b)
             "bookshelf" -> buildBookshelfProp(b)
+            "kitchen_chair" -> buildKitchenChair(b)
+            "light_switch" -> buildLightSwitch(b, houseLightsOn)
             else -> buildTree(b, "oak", season, treeStage, false, animTime, treeGrowth01)
         }
 
@@ -1701,5 +1704,42 @@ object Farm3DPropModels {
             b.addBoxFromBase(0.03f, sy + 0.05f, 0.09f, 0.12f, 0.22f, 0.22f, Rgba.fromHex(0x527B65), snowMask = 0f, matId = Farm3DMaterial.PLAIN)
             b.addBoxFromBase(0.20f, sy + 0.05f, 0.09f, 0.12f, 0.28f, 0.22f, Rgba.fromHex(0xDFB452), snowMask = 0f, matId = Farm3DMaterial.PLAIN)
         }
+    }
+
+    private fun buildKitchenChair(b: Farm3DMeshBuilder) {
+        b.setMaterial(Farm3DMaterial.WOOD)
+        // Four sturdy wooden legs
+        for (lx in listOf(-0.20f, 0.20f)) {
+            for (lz in listOf(-0.20f, 0.20f)) {
+                b.addBoxFromBase(lx, 0f, lz, 0.07f, 0.46f, 0.07f, WOOD_DARK, snowMask = 0f)
+            }
+        }
+        // Cross stretchers
+        b.addBoxFromBase(0f, 0.16f, -0.20f, 0.36f, 0.04f, 0.04f, WOOD_DARK, snowMask = 0f)
+        b.addBoxFromBase(0f, 0.16f, 0.20f, 0.36f, 0.04f, 0.04f, WOOD_DARK, snowMask = 0f)
+        b.addBoxFromBase(-0.20f, 0.16f, 0f, 0.04f, 0.04f, 0.36f, WOOD_DARK, snowMask = 0f)
+        b.addBoxFromBase(0.20f, 0.16f, 0f, 0.04f, 0.04f, 0.36f, WOOD_DARK, snowMask = 0f)
+        // Seat plank + soft cream cushion
+        b.addRoundedBoxFromBase(0f, 0.46f, 0f, 0.50f, 0.06f, 0.50f, WOOD_LIGHT, bevel = 0.02f, snowMask = 0f)
+        b.addRoundedBoxFromBase(0f, 0.52f, 0.02f, 0.42f, 0.04f, 0.42f, Rgba.fromHex(0xE8DEC8), bevel = 0.015f, snowMask = 0f, matId = Farm3DMaterial.FABRIC)
+        // Backrest posts + horizontal slats (at -Z so avatar faces +Z when seated)
+        b.addBoxFromBase(-0.20f, 0.52f, -0.21f, 0.065f, 0.56f, 0.065f, WOOD_DARK, snowMask = 0f)
+        b.addBoxFromBase(0.20f, 0.52f, -0.21f, 0.065f, 0.56f, 0.065f, WOOD_DARK, snowMask = 0f)
+        b.addRoundedBoxFromBase(0f, 0.96f, -0.21f, 0.48f, 0.12f, 0.055f, WOOD_LIGHT, bevel = 0.015f, snowMask = 0f)
+        b.addBoxFromBase(0f, 0.72f, -0.21f, 0.38f, 0.07f, 0.045f, WOOD_LIGHT, snowMask = 0f)
+    }
+
+    private fun buildLightSwitch(b: Farm3DMeshBuilder, lightsOn: Boolean) {
+        // Wall-mounted ivory faceplate (easy to spot & tap at chest height)
+        b.setMaterial(Farm3DMaterial.PLAIN)
+        b.addRoundedBoxFromBase(0f, 1.18f, 0.04f, 0.32f, 0.44f, 0.08f, CREAM, bevel = 0.02f, snowMask = 0f, gloss = 0.45f)
+        b.addRoundedBoxFromBase(0f, 1.24f, 0.09f, 0.24f, 0.32f, 0.04f, Rgba.fromHex(0xD8D0BE), bevel = 0.01f, snowMask = 0f, gloss = 0.30f)
+        // Rocker paddle tilted up (ON) or down (OFF)
+        val paddleY = if (lightsOn) 1.38f else 1.26f
+        val paddleColor = if (lightsOn) Rgba.fromHex(0xFFF6D6) else Rgba.fromHex(0xB8B0A0)
+        b.addRoundedBoxFromBase(0f, paddleY, 0.115f, 0.14f, 0.14f, 0.06f, paddleColor, bevel = 0.015f, snowMask = 0f, gloss = 0.55f)
+        // Subtle indicator LED dot (warm amber when ON, dark slate when OFF)
+        val ledColor = if (lightsOn) Rgba.fromHex(0xFFD14E) else Rgba.fromHex(0x5B5E63)
+        b.addBoxFromBase(0f, 1.54f, 0.095f, 0.05f, 0.05f, 0.03f, ledColor, snowMask = 0f, gloss = if (lightsOn) 0.9f else 0.1f)
     }
 }

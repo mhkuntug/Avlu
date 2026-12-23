@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.DoorFront
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.LocalCafe
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.OpenWith
@@ -116,6 +117,7 @@ fun FloatingAnchoredBubbleOverlay(
     coffeeTableTea: Int,
     carriedLogsCount: Int = 0,
     isPushingWheelbarrow: Boolean = false,
+    houseLightsOn: Boolean = true,
     selfAction: String = "idle",
     onAction: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -348,6 +350,16 @@ fun FloatingAnchoredBubbleOverlay(
                                     Text("Odun taşımak için gerekli", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     BubbleActionPill("El Arabasını Al", Icons.Rounded.Layers, Modifier.fillMaxWidth()) { onAction("wb_take") }
                                 }
+                            }
+                            "kitchen_chair" -> {
+                                BubbleActionPill("Otur", Icons.Rounded.Check, Modifier.fillMaxWidth()) { onAction("chair_sit") }
+                            }
+                            "light_switch" -> {
+                                BubbleActionPill(
+                                    label = if (houseLightsOn) "Işığı Kapat" else "Işığı Aç",
+                                    icon = Icons.Rounded.Lightbulb,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { onAction("light_toggle") }
                             }
                             else -> {
                                 BubbleActionPill("Kullan", Icons.Rounded.Check, Modifier.fillMaxWidth()) { onAction("decor_default") }

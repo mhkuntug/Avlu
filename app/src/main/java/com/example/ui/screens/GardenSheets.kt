@@ -58,6 +58,7 @@ import com.example.data.model.CropHealthState
 import com.example.data.model.GardenCatalog
 import com.example.data.model.GardenClockEngine
 import com.example.data.model.GardenPlot
+import com.example.data.model.isFertilized
 import com.example.data.model.OfflineRoutine
 import kotlin.math.roundToInt
 
@@ -363,8 +364,12 @@ fun FarmPlotInspectorSheet(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(species.name, style = MaterialTheme.typography.headlineMedium)
+                        val fertileSuffix = buildString {
+                            append(if (plot.soilState == "fertile") "Verimli toprak" else "Normal toprak")
+                            if (plot.isFertilized(nowMs)) append(" · Gübreli")
+                        }
                         Text(
-                            text = "$stageName · ${if (plot.soilState == "fertile") "Verimli toprak" else "Normal toprak"}",
+                            text = "$stageName · $fertileSuffix",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -409,10 +414,13 @@ fun FarmPlotInspectorSheet(
                             }
                         }
                         plot.stage >= 3L -> {
+                            val totalReward = species.harvestReward +
+                                (if (plot.soilState == "fertile") 15 else 0) +
+                                (if (plot.isFertilized(nowMs)) 10 else 0)
                             Button(onClick = { onHarvest(); onDismiss() }, modifier = Modifier.fillMaxWidth()) {
                                 Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Hasat Et (+${species.harvestReward + if (plot.soilState == "fertile") 15 else 0})")
+                                Text("Hasat Et (+$totalReward)")
                             }
                         }
                         else -> {

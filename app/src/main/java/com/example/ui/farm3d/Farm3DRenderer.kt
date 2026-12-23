@@ -99,6 +99,7 @@ data class Farm3DSceneState(
     val anchorTarget: AnchorWorldTarget? = null,
     val showOpeningHighlights: Boolean = false,
     val stoveActive: Boolean = false,
+    val houseLightsOn: Boolean = true,
     val nowMs: Long = System.currentTimeMillis()
 )
 
@@ -179,6 +180,7 @@ class Farm3DRenderer(
     private var uSnowCover = 0; private var uTime = -1; private var uThunderFlash = -1
     private var uPointLight1Pos = 0; private var uPointLight1Color = 0; private var uPointLight1Strength = 0
     private var uPointLight2Pos = 0; private var uPointLight2Color = 0; private var uPointLight2Strength = 0
+    private var uPointLight3Pos = 0; private var uPointLight3Color = 0; private var uPointLight3Strength = 0
     private var uIsShadowPass = 0; private var uCameraPos = 0
 
     private var uVP = 0; private var uIsPoint = 0
@@ -322,6 +324,9 @@ class Farm3DRenderer(
         uPointLight2Pos = GLES20.glGetUniformLocation(litProgram, "uPointLight2Pos")
         uPointLight2Color = GLES20.glGetUniformLocation(litProgram, "uPointLight2Color")
         uPointLight2Strength = GLES20.glGetUniformLocation(litProgram, "uPointLight2Strength")
+        uPointLight3Pos = GLES20.glGetUniformLocation(litProgram, "uPointLight3Pos")
+        uPointLight3Color = GLES20.glGetUniformLocation(litProgram, "uPointLight3Color")
+        uPointLight3Strength = GLES20.glGetUniformLocation(litProgram, "uPointLight3Strength")
         uIsShadowPass = GLES20.glGetUniformLocation(litProgram, "uIsShadowPass")
         uCameraPos = GLES20.glGetUniformLocation(litProgram, "uCameraPos")
 
@@ -488,7 +493,7 @@ class Farm3DRenderer(
     fun rayCastCustomRoof(sx: Float, sy: Float, includeHidden: Boolean = false): com.example.data.model.CustomRoofSpec? {
         val ray = Farm3DWorld.screenToRay(sx, sy, viewportW, viewportH, currentRayInvVP()) ?: return null
         val snap = state
-        if (snap.houseRoofs.isEmpty() || snap.roofMode == "open") return null
+        if (snap.houseRoofs.isEmpty() || snap.roofMode == "open" || snap.roofMode == "full_cutaway") return null
         var visibleLimit = Float.MAX_VALUE
         for (mesh in structurePickMeshes) mesh.hit(ray, visibleLimit)?.let { visibleLimit = it }
         val visible = roofPickMeshes.mapNotNull { (roof, mesh) ->
@@ -711,7 +716,7 @@ class Farm3DRenderer(
     ): Float {
         val targetTypes = when (action) {
             "cozy_tv", "sit_sofa" -> listOf("cozy_sofa", "bench", "lounge_set", "patio_sofa_set")
-            "sit_bench" -> listOf("bench", "lounge_set")
+            "sit_bench" -> listOf("bench", "lounge_set", "kitchen_chair")
             "sit_gazebo" -> listOf("gazebo")
             "sit_patio" -> listOf("patio_sofa_set")
             "watch_tv" -> listOf("tv_stand")
@@ -835,8 +840,8 @@ class Farm3DRenderer(
                     "sleep", "get_up_bed", "pull_quilt" -> listOf("double_bed")
                     "bath", "step_out_tub" -> listOf("bathtub")
                     "sit_toilet" -> listOf("toilet")
-                    "cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo", "stand_up_seat", "pull_blanket" -> listOf("cozy_sofa", "bench", "lounge_set", "patio_sofa_set", "toilet", "gazebo")
-                    "sit_bench" -> listOf("bench", "lounge_set")
+                    "cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo", "stand_up_seat", "pull_blanket" -> listOf("cozy_sofa", "bench", "kitchen_chair", "lounge_set", "patio_sofa_set", "toilet", "gazebo")
+                    "sit_bench" -> listOf("bench", "lounge_set", "kitchen_chair")
                     "sit_gazebo" -> listOf("gazebo")
                     "sit_patio" -> listOf("patio_sofa_set")
                     else -> emptyList()
@@ -958,7 +963,10 @@ class Farm3DRenderer(
                     .map { kotlin.math.floor(it.first).toInt() to kotlin.math.floor(it.second).toInt() }.toSet()
             }
             val cell = kotlin.math.floor(selfCurX).toInt() to kotlin.math.floor(selfCurZ).toInt()
-            onAudioFrame(audioFrameAt(snap,selfCurX,selfCurZ,snowCover,selfMoving,audioStep,cell in audioEnclosedCells))
+            val livePetPositions = if (snap.pets.isEmpty()) emptyMap() else {
+                petWalkStates.mapValues { (_, st) -> st.first to st.second }
+            }
+            onAudioFrame(audioFrameAt(snap,selfCurX,selfCurZ,snowCover,selfMoving,audioStep,cell in audioEnclosedCells,livePetPositions))
         }
 
         if (snap.isPushingWheelbarrow) onWheelbarrowPose(selfCurX, selfCurZ, selfYawDeg)
@@ -1118,8 +1126,10 @@ class Farm3DRenderer(
 
         val skyColor = when {
             isNight -> Rgba(0.09f, 0.13f, 0.24f)
-            snap.weatherId == "storm" -> Rgba(0.32f, 0.39f, 0.48f)
+            snap.weatherId == "storm" -> Rgba(0.30f, 0.36f, 0.45f)
+            snap.weatherId == "heavy_rain" -> Rgba(0.41f, 0.49f, 0.58f)
             snap.weatherId == "rain" -> Rgba(0.52f, 0.61f, 0.70f)
+            snap.weatherId == "windy" -> Rgba(0.64f, 0.75f, 0.84f)
             snap.weatherId == "snow" -> Rgba(0.82f, 0.88f, 0.94f)
             snap.weatherId == "cloudy" -> Rgba(0.72f, 0.79f, 0.85f)
             progress in 0.48f..0.63f -> Rgba(0.95f, 0.73f, 0.56f) // warm peachy sunset
@@ -1128,7 +1138,7 @@ class Farm3DRenderer(
         }
         val sunColor = when {
             isNight -> Rgba(0.48f, 0.58f, 0.82f)
-            snap.weatherId == "rain" || snap.weatherId == "storm" -> Rgba(0.64f, 0.70f, 0.78f)
+            snap.weatherId in setOf("rain", "heavy_rain", "storm") -> Rgba(0.64f, 0.70f, 0.78f)
             progress in 0.48f..0.63f -> Rgba(1.0f, 0.78f, 0.54f)
             else -> Rgba(1.0f, 0.96f, 0.88f)
         }
@@ -1146,6 +1156,8 @@ class Farm3DRenderer(
             plotsDigest = 31 * plotsDigest + p.stage.toInt()
             plotsDigest = 31 * plotsDigest + p.hydration.toInt()
             plotsDigest = 31 * plotsDigest + p.waterCount.toInt()
+            plotsDigest = 31 * plotsDigest + (if (p.fertilizedAt != null) 1 else 0)
+            plotsDigest = 31 * plotsDigest + (p.fertilizedAt?.seconds?.toInt() ?: 0)
         }
         val forestLogsDigest = snap.forestCutData.entries
             .filter { it.key.startsWith(com.example.data.model.FOREST_LOG_KEY_PREFIX) }
@@ -1252,7 +1264,7 @@ class Farm3DRenderer(
             )
             Farm3DWorldModels.buildCustomWallsAndFloors(
                 staticWorldBatch, snap.customWalls, snap.floorOverrides, snap.roofMode, isNight,
-                selectedWallIds = snap.selectedWallIds, cameraYaw = yaw
+                selectedWallIds = snap.selectedWallIds, cameraYaw = yaw, wallColors = snap.wallColors
             )
             val roofs = mutableListOf<Pair<com.example.data.model.CustomRoofSpec, FarmPickMesh>>()
             Farm3DWorldModels.buildCustomRoofs(
@@ -1372,7 +1384,8 @@ class Farm3DRenderer(
             wardrobeStep,
             snap.isPushingWheelbarrow,
             parkedWheelbarrowLogs,
-            yardGrowthBucket
+            yardGrowthBucket,
+            snap.houseLightsOn
         ).contentHashCode()
         if (nextPropsKey != propsCacheKey) {
             propsCacheKey = nextPropsKey
@@ -1429,6 +1442,7 @@ class Farm3DRenderer(
                     coverOccupancy = coverOccupancy[decor.id] ?: 0,
                     parkedWheelbarrowLogs = parkedWheelbarrowLogs,
                     treeGrowth01 = treeGrowth01,
+                    houseLightsOn = snap.houseLightsOn,
                     onPickGeometryStart = { pickStart = staticPropsBatch.vertexCount }
                 )
                 staticPropsBatch.pickMesh(pickStart)?.let { nextPickMeshes.add(DecorPick(decor.id, it)) }
@@ -1443,7 +1457,7 @@ class Farm3DRenderer(
         blobShadowBatch.reset()
         val liveDoors = mutableSetOf<String>()
         for (wall in doorWalls) {
-            if ((sectionHeights[wall.id] ?: Farm3DWorld.cutawayWallHeight(wall.id, snap.roofMode, yaw)) < 2.1f) continue
+            if (!isDoorVisibleInRoofMode(snap.roofMode)) continue
             val horizontal = kotlin.math.abs(wall.x1-wall.x0) >= kotlin.math.abs(wall.z1-wall.z0)
             val len = if (horizontal) kotlin.math.abs(wall.x1-wall.x0) else kotlin.math.abs(wall.z1-wall.z0)
             if (len < 0.35f) continue
@@ -1717,6 +1731,13 @@ class Farm3DRenderer(
         GLES20.glUniform3f(uPointLight2Pos, lampX, lampY, lampZ)
         GLES20.glUniform3f(uPointLight2Color, 1.0f, 0.84f, 0.48f)
         GLES20.glUniform1f(uPointLight2Strength, if (isNight) (if (lampDecor != null) 2.15f else 1.55f) else 0.0f)
+
+        // Warm interior house ceiling light controlled by wall light switch (Point Light 3)
+        val houseLightX = snap.houseOffsetX - 3.2f
+        val houseLightZ = snap.houseOffsetZ - 6.1f
+        GLES20.glUniform3f(uPointLight3Pos, houseLightX, 2.85f, houseLightZ)
+        GLES20.glUniform3f(uPointLight3Color, 1.0f, 0.90f, 0.68f)
+        GLES20.glUniform1f(uPointLight3Strength, if (snap.houseLightsOn) (if (isNight) 2.45f else 0.92f) else 0.0f)
 
         GLES20.glUniform1f(uIsShadowPass, 0f)
         staticWorldBatch.uploadAndDraw(aPos, aNormal, aColor, aSnowMask, aGloss, aMatId)

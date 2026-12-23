@@ -580,7 +580,7 @@ fun Farm3DWorldView(
             override fun doFrame(frameTimeNanos: Long) {
                 if (!isGlResumed) return
                 val targetIntervalNs = renderer.desiredFrameIntervalNs()
-                if (frameTimeNanos - lastPacedNs >= targetIntervalNs - 2_000_000L) {
+                if (glView.width > 0 && glView.height > 0 && frameTimeNanos - lastPacedNs >= targetIntervalNs - 2_000_000L) {
                     lastPacedNs = frameTimeNanos
                     glView.requestRender()
                 }

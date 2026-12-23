@@ -105,7 +105,8 @@ private val WALL_MOUNTED_DECOR_IDS = setOf(
     "shower_head",
     "towel_shelf",
     "upper_cabinet",
-    "range_hood"
+    "range_hood",
+    "light_switch"
 )
 
 internal fun isWallMountedDecor(accessoryId: String): Boolean = accessoryId in WALL_MOUNTED_DECOR_IDS
@@ -128,9 +129,11 @@ internal fun pointToSegmentDistance(
     return hypot(px - cx, pz - cz)
 }
 
+internal fun isDoorVisibleInRoofMode(roofMode: String): Boolean = roofMode != "full_cutaway"
+
 /**
- * Hides wall-mounted decor (paintings, mirrors, cabinets, range hood, shower head, towel shelf)
- * when the nearest supporting wall is lowered in cutaway or open mode.
+ * Keeps wall-mounted decor (paintings, mirrors, cabinets, range hood, shower head, towel shelf)
+ * visible in closed, cutaway, and open modes; hides them only in full_cutaway mode.
  */
 internal fun isWallMountedDecorVisible(
     accessoryId: String,
@@ -140,18 +143,7 @@ internal fun isWallMountedDecorVisible(
     roofMode: String
 ): Boolean {
     if (!isWallMountedDecor(accessoryId)) return true
-    if (roofMode == "closed") return true
-    if (roofMode == "open") return false
-    var bestDist = 0.95f
-    var bestHeight: Float? = null
-    for ((seg, height) in wallsWithHeight) {
-        val d = pointToSegmentDistance(wx, wz, seg.x0, seg.z0, seg.x1, seg.z1)
-        if (d < bestDist) {
-            bestDist = d
-            bestHeight = height
-        }
-    }
-    return (bestHeight ?: Farm3DWorld.WALL_HEIGHT) >= 1.4f
+    return roofMode != "full_cutaway"
 }
 
 internal fun normalizeCameraYaw(deg: Float): Float {
@@ -165,6 +157,16 @@ internal fun shortestAngleDeltaDeg(fromDeg: Float, toDeg: Float): Float {
     if (delta < -180f) delta += 360f
     return delta
 }
+
+internal const val WHEELBARROW_LOAD_RANGE = 5.0f
+
+internal fun isParkedWheelbarrowNearLogPile(
+    cartWx: Float,
+    cartWz: Float,
+    pileWx: Float,
+    pileWz: Float,
+    maxRange: Float = WHEELBARROW_LOAD_RANGE
+): Boolean = hypot(pileWx - cartWx, pileWz - cartWz) <= maxRange
 
 internal fun twoFingerAngleDeg(x0: Float, y0: Float, x1: Float, y1: Float): Float =
     Math.toDegrees(atan2((y1 - y0).toDouble(), (x1 - x0).toDouble())).toFloat()

@@ -928,7 +928,7 @@ fun FarmWorldCanvas(
 
             // Rain streaks (auto-waters crops!)
             if (weather.isRainy) {
-                val dropCount = if (weather == FarmWeather.STORM) 58 else 36
+                val dropCount = if (weather == FarmWeather.STORM || weather == FarmWeather.HEAVY_RAIN) 58 else 36
                 for (i in 0 until dropCount) {
                     val rx = ((i * 67 + particlePhase * 240f) % size.width)
                     val ry = ((i * 89 + particlePhase * size.height) % size.height)

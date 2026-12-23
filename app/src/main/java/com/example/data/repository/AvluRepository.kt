@@ -17,6 +17,7 @@ import com.example.data.model.GardenClockEngine
 import com.example.data.model.GardenDecor
 import com.example.data.model.GardenPet
 import com.example.data.model.GardenPlot
+import com.example.data.model.isFertilized
 import com.example.data.model.shouldResetSoil
 import com.example.data.model.KitchenRecipe
 import com.example.data.model.PhoneIndexEntry
@@ -1488,7 +1489,7 @@ class AvluRepository(private val db: FirebaseFirestore) {
     suspend fun setRoofMode(chatId: String, mode: String): Result<Unit> {
         return try {
             requireUserId()
-            val safe = if (mode in listOf("closed", "cutaway", "open")) mode else "cutaway"
+            val safe = if (mode in listOf("closed", "cutaway", "open", "full_cutaway")) mode else "cutaway"
             db.collection("chats").document(chatId).update(
                 mapOf(
                     "roofMode" to safe,
@@ -1796,6 +1797,67 @@ class AvluRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    suspend fun fertilizePlot(
+        chat: ChatRoom,
+        plot: GardenPlot,
+        actorName: String
+    ): Result<Unit> {
+        val safeSlot = plot.slotIndex.coerceIn(0L, 255L)
+        val plotId = plot.id.ifBlank { "plot_$safeSlot" }
+        return try {
+            val uid = requireUserId()
+            val plotRef = db.collection("chats").document(chat.id)
+                .collection("gardenPlots").document(plotId)
+            val existingSnap = plotRef.get().await()
+            val nextHydration = (plot.hydration + 15L).coerceIn(0L, 100L)
+            val nextStage = if (plot.species.isNotBlank() && plot.stage < 3L) {
+                (plot.stage + 1L).coerceAtMost(3L)
+            } else {
+                plot.stage.coerceIn(0L, 3L)
+            }
+            if (existingSnap.exists()) {
+                plotRef.update(
+                    mapOf(
+                        "soilState" to "fertile",
+                        "fertilizedAt" to FieldValue.serverTimestamp(),
+                        "hydration" to nextHydration,
+                        "stage" to nextStage,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                plotRef.set(
+                    mapOf(
+                        "memberUids" to (chat.memberUids + uid).distinct().take(50),
+                        "slotIndex" to safeSlot,
+                        "soilState" to "fertile",
+                        "fertilizedAt" to FieldValue.serverTimestamp(),
+                        "species" to plot.species.take(40),
+                        "stage" to nextStage,
+                        "hydration" to nextHydration,
+                        "waterCount" to plot.waterCount.coerceIn(0L, 10_000L),
+                        "plantedBy" to plot.plantedBy.ifBlank { actorName }.take(80),
+                        "lastWateredBy" to plot.lastWateredBy.take(80),
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            applyProgressDelta(
+                chat = chat,
+                sparkleDelta = 3L,
+                xpDelta = 10L,
+                lastAction = "$actorName toprağı gübreledi".take(160)
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "chats/${chat.id}/gardenPlots/$plotId")
+            Result.failure(e)
+        }
+    }
+
     suspend fun plantSeed(
         chat: ChatRoom,
         slotIndex: Int,
@@ -1873,7 +1935,11 @@ class AvluRepository(private val db: FirebaseFirestore) {
                 return Result.failure(IllegalStateException("Bu ekin tamamen kurumuş; kazmayla temizleyip yeniden ek."))
             }
             val species = GardenCatalog.plantById(plot.species)
-            val growthBoost = if (plot.soilState == "fertile") 2L else 1L
+            val growthBoost = when {
+                plot.isFertilized() -> 3L
+                plot.soilState == "fertile" -> 2L
+                else -> 1L
+            }
             val newWaterCount = (plot.waterCount + growthBoost).coerceAtMost(10_000L)
             val newHydration = 100L
             val newStage = when {
@@ -1919,7 +1985,7 @@ class AvluRepository(private val db: FirebaseFirestore) {
         return try {
             requireUserId()
             val species = GardenCatalog.plantById(plot.species)
-            val fertilityBonus = if (plot.soilState == "fertile") 15 else 0
+            val fertilityBonus = (if (plot.soilState == "fertile") 15 else 0) + (if (plot.isFertilized()) 10 else 0)
             val reward = species.harvestReward + fertilityBonus
             val updatedPantry = chat.gardenPantry.toMutableMap()
             updatedPantry[species.id] = (updatedPantry[species.id] ?: 0L) + 1L

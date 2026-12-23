@@ -86,6 +86,9 @@ object Farm3DShaders {
         uniform vec3 uPointLight2Pos;
         uniform vec3 uPointLight2Color;
         uniform float uPointLight2Strength;
+        uniform vec3 uPointLight3Pos;
+        uniform vec3 uPointLight3Color;
+        uniform float uPointLight3Strength;
         uniform float uIsShadowPass;
         uniform float uThunderFlash;
         uniform vec3 uCameraPos;
@@ -374,6 +377,17 @@ object Farm3DShaders {
                 light2 = uPointLight2Color * att2 * diff2;
             }
 
+            // Warm interior house ceiling light (toggled by wall light switch)
+            vec3 light3 = vec3(0.0);
+            if (uPointLight3Strength > 0.01) {
+                vec3 toL3 = uPointLight3Pos - vWorldPos;
+                float d3 = length(toL3);
+                float att3 = uPointLight3Strength / (1.0 + d3 * d3 * 0.075);
+                float diff3 = max(dot(n, toL3 / max(d3, 0.001)), 0.34);
+                float interiorMask = 1.0 - smoothstep(6.2, 8.8, d3);
+                light3 = uPointLight3Color * att3 * diff3 * interiorMask;
+            }
+
             // Gradual outdoor snow accumulation ONLY on top-facing outdoor surfaces
             if (uSnowCover > 0.01 && vSnowMask > 0.01) {
                 float snowNoise = vnoise(vWorldPos.xz * 3.5);
@@ -396,7 +410,7 @@ object Farm3DShaders {
             float spec = pow(max(dot(n, halfVec), 0.0001), specPow) * effGloss * 0.48;
 
             vec3 thunderLight = vec3(0.76, 0.84, 1.0) * uThunderFlash * (0.5 + hemi * 0.5);
-            vec3 lightSum = (ambient + uSunColor * sunFactor * 0.88 + thunderLight + light1 + light2) * aoGround * bumpShade;
+            vec3 lightSum = (ambient + uSunColor * sunFactor * 0.88 + thunderLight + light1 + light2 + light3) * aoGround * bumpShade;
 
             vec3 lit = baseColor * lightSum + rimColor + uSunColor * spec;
 

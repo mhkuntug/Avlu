@@ -99,6 +99,7 @@ data class ChatRoom(
     val clearedPileIds: List<String> = emptyList(),
     val activeCookingData: List<String> = emptyList(),
     val windSpeedKmh: Double = 8.0,
+    val houseLightsOn: Boolean = true,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -136,11 +137,18 @@ data class GardenPlot(
     val plantedBy: String = "",
     val lastWateredBy: String = "",
     val lastWateredAt: Timestamp? = null,
+    val fertilizedAt: Timestamp? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
 const val EMPTY_SOIL_RESET_MS = 6L * 60L * 60L * 1000L
+const val FERTILIZER_DURATION_MS = 24L * 60L * 60L * 1000L
+
+fun GardenPlot.isFertilized(nowMs: Long = System.currentTimeMillis()): Boolean {
+    val applied = fertilizedAt?.toDate()?.time ?: return false
+    return nowMs >= applied && nowMs - applied < FERTILIZER_DURATION_MS
+}
 
 /** Only empty cultivated soil expires; timestamps are server-backed in shared gardens. */
 fun GardenPlot.shouldResetSoil(nowMs: Long): Boolean {

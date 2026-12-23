@@ -94,27 +94,70 @@ class FarmInteractionGeometryTest {
         assertNull(validOpeningOffset(1f, 0.5f, emptyList()))
     }
 
-    @Test fun wallMountedDecorHidesWhenSupportingWallIsLowered() {
+    @Test fun wallMountedDecorAndDoorsStayVisibleExceptFullCutaway() {
         val loweredSouthWall = HouseWallSegment(id = "south", x0 = -4f, z0 = 2f, x1 = 4f, z1 = 2f, isExterior = true) to 0.18f
         val fullNorthWall = HouseWallSegment(id = "north", x0 = -4f, z0 = -2f, x1 = 4f, z1 = -2f, isExterior = true) to Farm3DWorld.WALL_HEIGHT
         val walls = listOf(loweredSouthWall, fullNorthWall)
 
-        // Non-wall-mounted decor always stays visible even on lowered walls / open mode
-        assertTrue(isWallMountedDecorVisible("sofa", 0f, 1.8f, walls, "cutaway"))
-        assertTrue(isWallMountedDecorVisible("rug_cream", 0f, 1.8f, walls, "open"))
+        // Doors visible in closed, cutaway, and open; hidden only in full_cutaway
+        assertTrue(isDoorVisibleInRoofMode("closed"))
+        assertTrue(isDoorVisibleInRoofMode("cutaway"))
+        assertTrue(isDoorVisibleInRoofMode("open"))
+        assertFalse(isDoorVisibleInRoofMode("full_cutaway"))
 
-        // Closed roof shows wall-mounted decor everywhere
+        // Non-wall-mounted decor always stays visible
+        assertTrue(isWallMountedDecorVisible("sofa", 0f, 1.8f, walls, "full_cutaway"))
+        assertTrue(isWallMountedDecorVisible("rug_cream", 0f, 1.8f, walls, "full_cutaway"))
+
+        // Wall-mounted decor stays visible in closed, cutaway, and open; hides only in full_cutaway
         assertTrue(isWallMountedDecorVisible("wall_art_botanical", 0f, 1.8f, walls, "closed"))
+        assertTrue(isWallMountedDecorVisible("wall_art_botanical", 0f, 1.6f, walls, "cutaway"))
+        assertTrue(isWallMountedDecorVisible("range_hood", 1.5f, 1.5f, walls, "cutaway"))
+        assertTrue(isWallMountedDecorVisible("wall_art_botanical", 0f, -1.8f, walls, "open"))
+        assertTrue(isWallMountedDecorVisible("bathroom_mirror", 0f, 1.8f, walls, "open"))
 
-        // Open mode hides wall-mounted decor
-        assertFalse(isWallMountedDecorVisible("wall_art_botanical", 0f, -1.8f, walls, "open"))
-        assertFalse(isWallMountedDecorVisible("bathroom_mirror", 0f, 1.8f, walls, "open"))
+        assertFalse(isWallMountedDecorVisible("wall_art_botanical", 0f, -1.8f, walls, "full_cutaway"))
+        assertFalse(isWallMountedDecorVisible("bathroom_mirror", 0f, 1.8f, walls, "full_cutaway"))
+        assertFalse(isWallMountedDecorVisible("upper_cabinet", 0f, 0.5f, walls, "full_cutaway"))
+    }
 
-        // Cutaway hides decor mounted on a lowered wall (< 1.4f), keeps decor on full wall and detached (> 0.95f)
-        assertFalse(isWallMountedDecorVisible("wall_art_botanical", 0f, 1.6f, walls, "cutaway"))
-        assertFalse(isWallMountedDecorVisible("range_hood", 1.5f, 1.5f, walls, "cutaway"))
-        assertTrue(isWallMountedDecorVisible("wall_art_landscape", 0f, -1.6f, walls, "cutaway"))
-        assertTrue(isWallMountedDecorVisible("upper_cabinet", 0f, 0.5f, walls, "cutaway"))
+    @Test fun parkedWheelbarrowProximityAllowsLogLoadingWithinFiveUnits() {
+        assertTrue(isParkedWheelbarrowNearLogPile(0f, 0f, 3f, 4f)) // exact 5.0
+        assertTrue(isParkedWheelbarrowNearLogPile(2f, 2f, 4f, 3f))
+        assertFalse(isParkedWheelbarrowNearLogPile(0f, 0f, 5.1f, 0f))
+    }
+
+    @Test fun shiftedDefaultHouseWallsInheritsPaintedRoomColors() {
+        val painted = mapOf(
+            "living" to "terracotta",
+            "bedroom" to "cream",
+            "kitchen" to "sage",
+            "bathroom" to "dusty_blue"
+        )
+        val walls = Farm3DWorld.shiftedDefaultHouseWalls(0f, 0f, painted)
+        assertEquals("terracotta", walls.first { it.id == "hw_west_living" }.colorId)
+        assertEquals("cream", walls.first { it.id == "hw_north_bed" }.colorId)
+        assertEquals("sage", walls.first { it.id == "hw_east_kitchen" }.colorId)
+        assertEquals("dusty_blue", walls.first { it.id == "hw_north_bath" }.colorId)
+
+        val defaultWalls = Farm3DWorld.shiftedDefaultHouseWalls(0f, 0f, emptyMap())
+        assertEquals(FarmLifeCatalog.defaultRoomWalls["kitchen"], defaultWalls.first { it.id == "hw_east_kitchen" }.colorId)
+        assertEquals(FarmLifeCatalog.defaultRoomWalls["bathroom"], defaultWalls.first { it.id == "hw_north_bath" }.colorId)
+    }
+
+    @Test fun weatherResolutionSeparatesHeavyRainStormAndWind() {
+        assertEquals(FarmWeather.RAIN, com.example.data.repository.WeatherService.resolveWeatherFromWmo(61, 10.0))
+        assertEquals(FarmWeather.HEAVY_RAIN, com.example.data.repository.WeatherService.resolveWeatherFromWmo(65, 10.0))
+        assertEquals(FarmWeather.HEAVY_RAIN, com.example.data.repository.WeatherService.resolveWeatherFromWmo(65, 38.0))
+        assertEquals(FarmWeather.STORM, com.example.data.repository.WeatherService.resolveWeatherFromWmo(95, 18.0))
+        assertEquals(FarmWeather.WINDY, com.example.data.repository.WeatherService.resolveWeatherFromWmo(0, 32.0))
+        assertEquals(FarmWeather.WINDY, com.example.data.repository.WeatherService.resolveWeatherFromWmo(3, 35.0))
+        assertEquals(FarmWeather.SNOW, com.example.data.repository.WeatherService.resolveWeatherFromWmo(73, 40.0))
+
+        assertEquals("Sağanak · Rüzgârlı", FarmWeather.displayLabel(FarmWeather.HEAVY_RAIN, 32.0))
+        assertEquals("Fırtına · Rüzgârlı", FarmWeather.displayLabel(FarmWeather.STORM, 40.0))
+        assertEquals("Rüzgârlı", FarmWeather.displayLabel(FarmWeather.WINDY, 36.0))
+        assertEquals("Sağanak", FarmWeather.displayLabel(FarmWeather.HEAVY_RAIN, 18.0))
     }
 
     @Test fun twoFingerRotationAnglesWrapSmoothly() {

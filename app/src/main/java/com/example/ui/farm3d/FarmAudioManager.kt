@@ -61,9 +61,12 @@ class FarmAudioManager(context: Context) {
     private val recorded = RecordedFarmAudio(context)
     // Legacy procedural ambient hiss stays dormant (not deleted yet) while testing recorded audio.
     @Volatile private var enableLegacyProceduralAmbience: Boolean = false
-    private var lastAmbientRequest: Triple<String, Boolean, Boolean>? = null
+    private var lastAmbientRequest: List<Any>? = null
     private var lastActivityRequest: Pair<String,Long>? = null
     private var lastStoveRequest: Boolean? = null
+    private var lastLoopRequest: Map<String, Int>? = null
+    private var lastPetContext: List<Any>? = null
+    private var lastBeeEligible: Boolean? = null
 
     /** Called by renderer at the actor's real position, including while stationary. */
     @Synchronized fun updateWorldAudio(frame: FarmAudioFrame) {
@@ -72,12 +75,34 @@ class FarmAudioManager(context: Context) {
             weather = ambientWeatherId,
             sheltered = frame.sheltered,
             forest = frame.ambience == "amb_forest",
-            wind = if (frame.ambience in setOf("amb_wind", "amb_indoor_wind")) 40f else 0f
+            wind = if (frame.ambience in setOf("amb_wind", "amb_indoor_wind") || frame.windOverlayVolume > 0f) 32f else 0f
         )
-        val ambient = Triple(frame.ambience, frame.sheltered, allowDogs)
+        val windStep = (frame.windOverlayVolume * 20f).toInt()
+        val ambient = listOf(frame.ambience, frame.sheltered, allowDogs, frame.windOverlayKey, windStep)
         if (ambient != lastAmbientRequest) {
             lastAmbientRequest = ambient
-            recorded.setAmbient(ambient.first, ambient.second, ambient.third)
+            recorded.setAmbient(
+                frame.ambience,
+                frame.sheltered,
+                allowDogs,
+                frame.windOverlayKey,
+                frame.windOverlayVolume
+            )
+        }
+        val quantizedLoops = frame.loopTargets.mapValues { (it.value * 25f).toInt() }
+        if (quantizedLoops != lastLoopRequest) {
+            lastLoopRequest = quantizedLoops
+            recorded.setLoopTargets(frame.loopTargets)
+        }
+        val distBucket = (frame.nearPetDistance * 2f).toInt().coerceAtMost(20)
+        val petCtx = listOf(frame.nearPetSpecies, frame.nearPetRoutine, distBucket, frame.hasChickenCoop, frame.isNight)
+        if (petCtx != lastPetContext) {
+            lastPetContext = petCtx
+            recorded.setPetContext(frame.nearPetSpecies, frame.nearPetRoutine, frame.nearPetDistance, frame.hasChickenCoop, frame.isNight)
+        }
+        if (frame.beeEligible != lastBeeEligible) {
+            lastBeeEligible = frame.beeEligible
+            recorded.setBeeEligible(frame.beeEligible)
         }
         val activity = (if(frame.moving || frame.riding) "idle" else frame.action) to frame.actionTick
         if (activity != lastActivityRequest) {
@@ -89,7 +114,7 @@ class FarmAudioManager(context: Context) {
             recorded.setStove(frame.stoveAudible)
         }
         if (frame.step && !frame.riding) {
-            if (recorded.play(frame.surface, if(frame.wheelbarrow) .48f else .58f) == 0) {
+            if (recorded.play(frame.surface, footstepVolume(frame.wheelbarrow)) == 0) {
                 play(if(frame.surface in setOf("step_wood","step_stone","step_carpet")) FarmSfx.STEP_WOOD else FarmSfx.STEP_GRASS)
             }
         }
@@ -101,9 +126,15 @@ class FarmAudioManager(context: Context) {
         }
     }
 
+    fun playPetVoice(species: String, volume: Float = .46f) {
+        if (isSoundEnabled && isResumed && !isReleased) {
+            recorded.play(petVoiceClip(species), volume)
+        }
+    }
+
     fun onThunderStrike(weatherId: String) {
         if (isSoundEnabled && isResumed && !isReleased) {
-            recorded.playThunder(weatherId, lastAmbientRequest?.second == true)
+            recorded.playThunder(weatherId, lastAmbientRequest?.getOrNull(1) == true)
         }
     }
 
@@ -141,6 +172,7 @@ class FarmAudioManager(context: Context) {
         isSoundEnabled = enabled
         recorded.setEnabled(enabled && isResumed)
         lastAmbientRequest = null; lastActivityRequest = null; lastStoveRequest = null
+        lastLoopRequest = null; lastPetContext = null; lastBeeEligible = null
         prefs.edit().putBoolean(KEY_SOUND_ENABLED, enabled).apply()
         if (enabled && isResumed && !isReleased) {
             startLoopIfNeeded()
@@ -159,7 +191,7 @@ class FarmAudioManager(context: Context) {
         ambientWeatherId = weatherId
         ambientMode = when (weatherId) {
             "storm" -> AmbientMode.STORM
-            "rain" -> AmbientMode.RAIN
+            "rain", "heavy_rain" -> AmbientMode.RAIN
             "snow" -> AmbientMode.SNOW
             else -> if (isNight) AmbientMode.NIGHT else AmbientMode.DAY
         }
@@ -169,6 +201,7 @@ class FarmAudioManager(context: Context) {
         isResumed = true
         recorded.setEnabled(isSoundEnabled)
         lastAmbientRequest = null; lastActivityRequest = null; lastStoveRequest = null
+        lastLoopRequest = null; lastPetContext = null; lastBeeEligible = null
         if (isSoundEnabled && !isReleased) {
             startLoopIfNeeded()
         }

@@ -1,98 +1,230 @@
-clip	source
-step_dirt_1	walking_on_dirt_#1-1798027754068.wav
-step_dirt_2	walking_on_dirt_#1-1798027754068.wav
-step_dirt_3	walking_on_dirt_#1-1798027754068.wav
-step_dirt_4	walking_on_dirt_#2-1798027754069.wav
-step_dirt_5	walking_on_dirt_#2-1798027754069.wav
-step_dirt_6	walking_on_dirt_#2-1798027754069.wav
-step_wet_1	walking_in_wet_dirt_#2-1798026639213.wav
-step_wet_2	walking_in_wet_dirt_#2-1798026639213.wav
-step_wet_3	walking_in_wet_dirt_#2-1798026639213.wav
-step_wet_4	walking_in_wet_dirt_#3-1798026639215.wav
-step_wet_5	walking_in_wet_dirt_#3-1798026639215.wav
-step_wet_6	walking_in_wet_dirt_#3-1798026639215.wav
-step_snow_1	walking_on_snow_#1-1798026753553.wav
-step_snow_2	walking_on_snow_#1-1798026753553.wav
-step_snow_3	walking_on_snow_#1-1798026753553.wav
-step_snow_4	walking_on_snow_#4-1798026753555.wav
-step_snow_5	walking_on_snow_#4-1798026753555.wav
-step_snow_6	walking_on_snow_#4-1798026753555.wav
-step_wood_1	walking_on_wood_#3-1798028189617.wav
-step_wood_2	walking_on_wood_#3-1798028189617.wav
-step_wood_3	walking_on_wood_#3-1798028189617.wav
-step_wood_4	walking_on_wood_#4-1798028189618.wav
-step_wood_5	walking_on_wood_#4-1798028189618.wav
-step_wood_6	walking_on_wood_#4-1798028189618.wav
-step_carpet_1	walking_on_carpet_#1-1798028069499.wav
-step_carpet_2	walking_on_carpet_#1-1798028069499.wav
-step_carpet_3	walking_on_carpet_#1-1798028069499.wav
-step_stone_1	walking_on_concrete_#2-1798027957756.wav
-step_stone_2	walking_on_concrete_#2-1798027957756.wav
-step_stone_3	walking_on_concrete_#2-1798027957756.wav
-apple_drop_1	apples_falling_on_th_#1-1798031067348.wav
-apple_drop_2	apples_falling_on_th_#4-1798031067350.wav
-boil_1	boiling_potpan_#1-1798029466395.wav
-boil_2	boiling_potpan_#2-1798029466396.wav
-cabinet_1	cabinet_opening_#1-1798029778192.wav
-cabinet_2	cabinet_opening_#2-1798029778193.wav
-cabinet_creak_1	cabinet_opening_creak_#1-1798029885806.wav
-cabinet_creak_2	cabinet_opening_creak_#3-1798029828962.wav
-axe_1	chopping_tree_with_a_#1-1798030786053.wav
-axe_2	chopping_tree_with_a_#3-1798030786055.wav
-axe_3	chopping_tree_with_a_#4-1798030786057.wav
-chop_food_1	chopping_vegetables__#1-1798029388146.wav
-chop_food_2	chopping_vegetables__#2-1798029388147.wav
-hood_1	cooker_hood_running_#2-1798029581502.wav
-door_1	door_opening_#1-1798028981555.wav
-door_2	door_opening_#2-1798028981556.wav
-door_3	door_opening_#3-1798028981557.wav
-drawer_1	drawer_opening_#1-1798029677007.wav
-drawer_2	drawer_opening_#2-1798029677008.wav
-well_1	draw_water_from_a_we_#3-1798030386119.wav
-well_2	draw_water_from_a_we_#4-1798030386120.wav
-sip_1	drinking_tea_#1-1798030098538.wav
-sip_2	drinking_tea_#4-1798030098540.wav
-popcorn_1	eating_popcorn_#2-1798030141561.wav
-pour_1	fill_glass_with_wate_#1-1798030486074.wav
-pour_2	fill_glass_with_wate_#2-1798030486074.wav
-hammer_1	Hammer_striking_wood_#1-1798031187961.wav
-hammer_2	Hammer_striking_wood_#2-1798031187962.wav
-hammer_3	Hammer_striking_wood_#3-1798031187963.wav
-kettle_1	kettle_whistle_#1-1798030581307.wav
-kettle_2	kettle_whistle_#2-1798030581308.wav
-chew_1	Mouth_chewing_food_w_#1-1798030176273.wav
-chew_2	Mouth_chewing_food_w_#4-1798030176276.wav
-curtain_1	opening_curtains_#1-1798030036113.wav
-curtain_2	opening_curtains_#2-1798030036114.wav
-tree_shake_1	shaking_tree_brunche_#1-1798030979338.wav
-tree_shake_2	shaking_tree_brunche_#2-1798030979339.wav
-shovel_1	showel_snow_#3-1798030648399.wav
-shovel_2	showel_snow_#4-1798030648400.wav
-fabric_1	Soft_fabric_rustling_#1-1798030282218.wav
-fabric_2	Soft_fabric_rustling_#2-1798030282219.wav
-fabric_3	Soft_fabric_rustling_#3-1798030282220.wav
-hoe_1	to_hoe_the_soil_with_#2-1798030730494.wav
-hoe_2	to_hoe_the_soil_with_#3-1798030730495.wav
-hoe_3	to_hoe_the_soil_with_#4-1798030730496.wav
-tree_fall_1	tree_crushing_down_#1-1798030884542.wav
-tree_fall_2	tree_crushing_down_#2-1798030884543.wav
-window_1	window_opening_#1-1798029135507.wav
-window_2	window_opening_#2-1798029135508.wav
-thunder_far_1	thunder_from_far_distance_#4-1798025619361.wav
-thunder_1	slow_thunder_#1-1798025890330.wav
-thunder_2	slow_thunder_#2-1798025890331.wav
-thunder_near_1	thunder_#4-1798026068461.wav
-amb_day_1	Mediterranean_breeze_#2-1798023811059.wav
-amb_breeze_1	sometimes_Gentle_breeze_#1-1798024107321.wav
-amb_sun_1	Warm,_bright_sunligh_#4-1798024463629.wav
-amb_forest_1	mediterranean_pine_f_#2-1798026437801.wav
-amb_dogs_1	Breeze_and_distant dogs_#2-1798027583787.wav
-amb_night_1	crickets_in_forest_#1-1798028708388.wav
-amb_rain_1	rain_drops_in_forest_#1-1798025395880.wav
-amb_light_rain_1	very_slow_rain_in_fo_#1-1798025193893.wav
-amb_indoor_rain_1	rain_in_home_#4-1798026252017.wav
-amb_roof_rain_1	rain_drops_hitting_on_the_roof_#1-1798024963117.wav
-amb_storm_1	rain_and_thunder_#4-1798025788398.wav
-amb_wind_1	Gusty_storm_wind_forest_#1-1798026992492.wav
-amb_indoor_storm_1	strong_storm_from_inside_the_house_#1-1798027233172.wav
-amb_indoor_wind_1	strong_storm_from_in_#1-1798027481544.wav
+clip	source	status
+step_dirt_1	walking_on_dirt_#1-1798027754068.wav	active
+step_dirt_2	walking_on_dirt_#1-1798027754068.wav	active
+step_dirt_3	walking_on_dirt_#1-1798027754068.wav	active
+step_dirt_4	walking_on_dirt_#2-1798027754069.wav	active
+step_dirt_5	walking_on_dirt_#2-1798027754069.wav	active
+step_dirt_6	walking_on_dirt_#2-1798027754069.wav	active
+step_wet_1	walking_in_wet_dirt_#2-1798026639213.wav	active
+step_wet_2	walking_in_wet_dirt_#2-1798026639213.wav	active
+step_wet_3	walking_in_wet_dirt_#2-1798026639213.wav	active
+step_wet_4	walking_in_wet_dirt_#3-1798026639215.wav	active
+step_wet_5	walking_in_wet_dirt_#3-1798026639215.wav	active
+step_wet_6	walking_in_wet_dirt_#3-1798026639215.wav	active
+step_snow_1	walking_on_snow_#1-1798026753553.wav	active
+step_snow_2	walking_on_snow_#1-1798026753553.wav	active
+step_snow_3	walking_on_snow_#1-1798026753553.wav	active
+step_snow_4	walking_on_snow_#4-1798026753555.wav	active
+step_snow_5	walking_on_snow_#4-1798026753555.wav	active
+step_snow_6	walking_on_snow_#4-1798026753555.wav	active
+step_wood_1	walking_on_wood_#3-1798028189617.wav	active
+step_wood_2	walking_on_wood_#3-1798028189617.wav	active
+step_wood_3	walking_on_wood_#3-1798028189617.wav	active
+step_wood_4	walking_on_wood_#4-1798028189618.wav	active
+step_wood_5	walking_on_wood_#4-1798028189618.wav	active
+step_wood_6	walking_on_wood_#4-1798028189618.wav	active
+step_carpet_1	walking_on_carpet_#1-1798028069499.wav	active
+step_carpet_2	walking_on_carpet_#1-1798028069499.wav	active
+step_carpet_3	walking_on_carpet_#1-1798028069499.wav	active
+step_stone_1	walking_on_concrete_#2-1798027957756.wav	active
+step_stone_2	walking_on_concrete_#2-1798027957756.wav	active
+step_stone_3	walking_on_concrete_#2-1798027957756.wav	active
+apple_drop_1	apples_falling_on_th_#1-1798031067348.wav	active
+apple_drop_2	apples_falling_on_th_#4-1798031067350.wav	active
+boil_1	boiling_potpan_#1-1798029466395.wav	active
+boil_2	boiling_potpan_#2-1798029466396.wav	active
+cabinet_1	cabinet_opening_#1-1798029778192.wav	active
+cabinet_2	cabinet_opening_#2-1798029778193.wav	active
+cabinet_creak_1	cabinet_opening_creak_#1-1798029885806.wav	active
+cabinet_creak_2	cabinet_opening_creak_#3-1798029828962.wav	active
+axe_1	chopping_tree_with_a_#1-1798030786053.wav	active
+axe_2	chopping_tree_with_a_#3-1798030786055.wav	active
+axe_3	chopping_tree_with_a_#4-1798030786057.wav	active
+chop_food_1	chopping_vegetables__#1-1798029388146.wav	active
+chop_food_2	chopping_vegetables__#2-1798029388147.wav	active
+hood_1	cooker_hood_running_#2-1798029581502.wav	active
+door_1	door_opening_#1-1798028981555.wav	active
+door_2	door_opening_#2-1798028981556.wav	active
+door_3	door_opening_#3-1798028981557.wav	active
+drawer_1	drawer_opening_#1-1798029677007.wav	active
+drawer_2	drawer_opening_#2-1798029677008.wav	active
+well_1	draw_water_from_a_we_#3-1798030386119.wav	active
+well_2	draw_water_from_a_we_#4-1798030386120.wav	active
+sip_1	drinking_tea_#1-1798030098538.wav	active
+sip_2	drinking_tea_#4-1798030098540.wav	active
+popcorn_1	eating_popcorn_#2-1798030141561.wav	active
+pour_1	fill_glass_with_wate_#1-1798030486074.wav	active
+pour_2	fill_glass_with_wate_#2-1798030486074.wav	active
+hammer_1	Hammer_striking_wood_#1-1798031187961.wav	active
+hammer_2	Hammer_striking_wood_#2-1798031187962.wav	active
+hammer_3	Hammer_striking_wood_#3-1798031187963.wav	active
+kettle_1	kettle_whistle_#1-1798030581307.wav	active
+kettle_2	kettle_whistle_#2-1798030581308.wav	active
+chew_1	Mouth_chewing_food_w_#1-1798030176273.wav	active
+chew_2	Mouth_chewing_food_w_#4-1798030176276.wav	active
+curtain_1	opening_curtains_#1-1798030036113.wav	active
+curtain_2	opening_curtains_#2-1798030036114.wav	active
+tree_shake_1	shaking_tree_brunche_#1-1798030979338.wav	active
+tree_shake_2	shaking_tree_brunche_#2-1798030979339.wav	active
+shovel_1	showel_snow_#3-1798030648399.wav	active
+shovel_2	showel_snow_#4-1798030648400.wav	active
+fabric_1	Soft_fabric_rustling_#1-1798030282218.wav	active
+fabric_2	Soft_fabric_rustling_#2-1798030282219.wav	active
+fabric_3	Soft_fabric_rustling_#3-1798030282220.wav	active
+hoe_1	to_hoe_the_soil_with_#2-1798030730494.wav	active
+hoe_2	to_hoe_the_soil_with_#3-1798030730495.wav	active
+hoe_3	to_hoe_the_soil_with_#4-1798030730496.wav	active
+tree_fall_1	tree_crushing_down_#1-1798030884542.wav	active
+tree_fall_2	tree_crushing_down_#2-1798030884543.wav	active
+window_1	window_opening_#1-1798029135507.wav	active
+window_2	window_opening_#2-1798029135508.wav	active
+thunder_far_1	thunder_from_far_distance_#4-1798025619361.wav	active
+thunder_1	slow_thunder_#1-1798025890330.wav	active
+thunder_2	slow_thunder_#2-1798025890331.wav	active
+thunder_near_1	thunder_#4-1798026068461.wav	active
+amb_day_1	Mediterranean_breeze_#2-1798023811059.wav	active
+amb_breeze_1	sometimes_Gentle_breeze_#1-1798024107321.wav	active
+amb_sun_1	Warm,_bright_sunligh_#4-1798024463629.wav	active
+amb_forest_1	mediterranean_pine_f_#2-1798026437801.wav	active
+amb_dogs_1	Breeze_and_distant dogs_#2-1798027583787.wav	active
+amb_night_1	crickets_in_forest_#1-1798028708388.wav	active
+amb_rain_1	rain_drops_in_forest_#1-1798025395880.wav	active
+amb_light_rain_1	very_slow_rain_in_fo_#1-1798025193893.wav	active
+amb_indoor_rain_1	rain_in_home_#4-1798026252017.wav	active
+amb_roof_rain_1	rain_drops_hitting_on_the_roof_#1-1798024963117.wav	active
+amb_storm_1	rain_and_thunder_#4-1798025788398.wav	active
+amb_wind_1	Gusty_storm_wind_forest_#1-1798026992492.wav	active
+amb_indoor_storm_1	strong_storm_from_inside_the_house_#1-1798027233172.wav	active
+amb_indoor_wind_1	strong_storm_from_in_#1-1798027481544.wav	active
+step_grass_1	walking_on_grass_#3-1798052318664.wav	active
+step_grass_2	walking_on_grass_#3-1798052318664.wav	active
+step_grass_3	walking_on_grass_#3-1798052318664.wav	active
+step_grass_4	walking_on_grass_#3-1798052318664.wav	active
+step_grass_5	walking_on_grass_#3-1798052318664.wav	active
+step_grass_6	walking_on_grass_#3-1798052318664.wav	active
+step_leaves_1	walking_on_autumn_le_#1-1798052586329.wav	active
+step_leaves_2	walking_on_autumn_le_#1-1798052586329.wav	active
+step_leaves_3	walking_on_autumn_le_#1-1798052586329.wav	active
+step_leaves_4	walking_on_autumn_le_#1-1798052586329.wav	active
+step_leaves_5	walking_on_autumn_le_#1-1798052586329.wav	active
+step_leaves_6	walking_on_autumn_le_#1-1798052586329.wav	active
+pet_horse_1	A_calm_horse_making__#1-1798056418882.wav	active
+pet_horse_2	A_calm_horse_making__#2-1798056418882.wav	active
+pet_horse_3	A_calm_horse_making__#3-1798056418884.wav	active
+pet_horse_4	A_calm_horse_making__#4-1798056418885.wav	active
+pet_horse_breath_1	A_horse_breathing_an_#1-1798056485682.wav	active
+pet_horse_breath_2	A_horse_breathing_an_#2-1798056485683.wav	active
+pet_horse_breath_3	A_horse_breathing_an_#3-1798056485685.wav	active
+pet_horse_breath_4	A_horse_breathing_an_#4-1798056485687.wav	active
+pet_sheep_1	A_calm_sheep_making__#1-1798056889397.wav	active
+pet_sheep_2	A_calm_sheep_making__#2-1798056889398.wav	active
+pet_sheep_3	A_calm_sheep_making__#3-1798056889399.wav	active
+pet_sheep_4	A_calm_sheep_making__#4-1798056889400.wav	active
+pet_cat_1	A_cute_domestic_cat__#1-1798056351093.wav	active
+pet_cat_2	A_cute_domestic_cat__#2-1798056351094.wav	active
+pet_cat_3	A_cute_domestic_cat__#3-1798056351095.wav	active
+pet_cat_4	A_cute_domestic_cat__#4-1798056351097.wav	active
+pet_cat_purr_1	A_domestic_cat_purri_#1-1798056543430.wav	active
+pet_cat_purr_2	A_domestic_cat_purri_#2-1798056543431.wav	active
+pet_cat_purr_3	A_domestic_cat_purri_#3-1798056543432.wav	active
+pet_cat_purr_4	A_domestic_cat_purri_#4-1798056543433.wav	active
+pet_dog_1	domestic_dog_in_garden_#1-1798056230935.wav	active
+pet_dog_2	domestic_dog_in_garden_#2-1798056230936.wav	active
+pet_dog_3	domestic_dog_in_garden_#3-1798056230937.wav	active
+pet_dog_4	domestic_dog_in_garden_#4-1798056230938.wav	active
+pet_dog_pant_1	friendly_dog_panting_#1-1798056623442.wav	active
+pet_dog_pant_2	friendly_dog_panting_#2-1798056623443.wav	active
+pet_dog_pant_3	friendly_dog_panting_#3-1798056623444.wav	active
+pet_dog_pant_4	friendly_dog_panting_#4-1798056623445.wav	active
+pet_chicken_1	chicken_clucking_Gen_#2-1798056792483.wav	active
+pet_chicken_2	chicken_clucking_Gen_#3-1798056792484.wav	active
+pet_chicken_3	chicken_clucking_Gen_#4-1798056792485.wav	active
+pet_rooster_1	A_rooster_crowing_na_#1-1798056844278.wav	active
+pet_rooster_2	A_rooster_crowing_na_#2-1798056844280.wav	active
+pet_rooster_3	A_rooster_crowing_na_#3-1798056844281.wav	active
+pet_rooster_4	A_rooster_crowing_na_#4-1798056844282.wav	active
+pet_drink_1	Gentle_animal_drinking_#1-1798057109759.wav	active
+pet_drink_2	Gentle_animal_drinking_#2-1798057109760.wav	active
+pet_drink_3	Gentle_animal_drinking_#3-1798057109761.wav	active
+pet_drink_4	Gentle_animal_drinking_#4-1798057109761.wav	active
+pet_chew_1	animal_quietly_chewi_#1-1798057068744.wav	active
+pet_chew_2	animal_quietly_chewi_#2-1798057068745.wav	active
+pet_chew_3	animal_quietly_chewi_#4-1798057068747.wav	active
+feed_pour_1	feed_pellets_poured,_#2-1798057014598.wav	active
+feed_pour_2	feed_pellets_poured,_#3-1798057014599.wav	active
+feed_pour_3	feed_pellets_poured,_#4-1798057014600.wav	active
+hay_spread_1	dry_straw_and_hay_being_gathered_and_spread_inside_a_wooden_stable_#1-1798057235321.wav	active
+hay_spread_2	dry_straw_and_hay_being_gathered_and_spread_inside_a_wooden_stable_#4-1798057235324.wav	active
+rake_1	A_metal_garden_rake__#2-1798052802076.wav	active
+rake_2	A_metal_garden_rake__#4-1798052802077.wav	active
+seed_plant_1	Small_seeds_falling__#2-1798053068808.wav	active
+seed_plant_2	Small_seeds_falling__#3-1798053068809.wav	active
+seed_plant_3	Small_seeds_falling__#4-1798053068810.wav	active
+water_can_1	Water_gently_sprinkl_#2-1798053588804.wav	active
+water_can_2	Water_gently_sprinkl_#4-1798053588807.wav	active
+harvest_pull_1	vegetables_pulled_from_soil_#1-1798053138609.wav	active
+harvest_pull_2	vegetables_pulled_from_soil_#2-1798053138611.wav	active
+harvest_pull_3	vegetables_pulled_from_soil_#3-1798053138612.wav	active
+harvest_pull_4	vegetables_pulled_from_soil_#4-1798053138613.wav	active
+wood_pick_1	Picking_up_dry_woode_#1-1798056178934.wav	active
+wood_pick_2	Picking_up_dry_woode_#2-1798056178935.wav	active
+wood_pick_3	Picking_up_dry_woode_#3-1798056178936.wav	active
+wood_pick_4	Picking_up_dry_woode_#4-1798056178937.wav	active
+wood_load_cart_1	wooden_logs_placed_on_wheelbarrow_#1-1798055992565.wav	active
+wood_unload_1	Unloading_firewood_#1-1798056019680.wav	active
+wood_unload_2	Unloading_firewood_#4-1798056019683.wav	active
+cart_lower_1	wheelbarrow_lowered_onto_the_ground_#1-1798055429498.wav	active
+cart_lower_2	wheelbarrow_lowered_onto_the_ground_#2-1798055429499.wav	active
+cart_lower_3	wheelbarrow_lowered_onto_the_ground_#3-1798055429500.wav	active
+cart_lower_4	wheelbarrow_lowered_onto_the_ground_#4-1798055429501.wav	active
+water_barrel_1	water_pored_in_barre_#2-1798058725716.wav	active
+water_barrel_2	water_pored_in_barre_#3-1798058725717.wav	active
+water_barrel_3	water_pored_in_barre_#4-1798058725717.wav	active
+wood_fireplace_1	wood_placed_in_firep_#3-1798057351819.wav	active
+wood_fireplace_2	wood_placed_in_firep_#4-1798057351821.wav	active
+sofa_sit_1	sitting_on_sofa._A_p_#1-1798057443300.wav	active
+sofa_sit_2	sitting_on_sofa._A_p_#2-1798057443301.wav	active
+sofa_sit_3	sitting_on_sofa._A_p_#3-1798057443302.wav	active
+sofa_sit_4	sitting_on_sofa._A_p_#4-1798057443303.wav	active
+bath_enter_1	stepping_into_bathtu_#1-1798057927886.wav	active
+bath_enter_2	stepping_into_bathtu_#2-1798057927887.wav	active
+bath_enter_3	stepping_into_bathtu_#3-1798057927888.wav	active
+bath_enter_4	stepping_into_bathtu_#4-1798057927889.wav	active
+bath_exit_1	step_out_of_bathtub._#3-1798058189904.wav	active
+bath_exit_2	step_out_of_bathtub._#4-1798058189905.wav	active
+wash_hands_1	washing_hands_#1-1798053791087.wav	active
+wash_hands_2	washing_hands_#3-1798053791089.wav	active
+wash_hands_3	washing_hands_#4-1798053791090.wav	active
+soup_stir_1	stirring_soup._A_woo_#1-1798058935498.wav	active
+soup_stir_2	stirring_soup._A_woo_#2-1798058935499.wav	active
+soup_stir_3	stirring_soup._A_woo_#3-1798058935500.wav	active
+soup_stir_4	stirring_soup._A_woo_#4-1798058935501.wav	active
+toilet_flush_1	toilet_flush._no_sil_#1-1798058581429.wav	active
+toilet_flush_2	toilet_flush._no_sil_#4-1798058581432.wav	active
+loop_fireplace_1	fire_place_#4-1798052229051.wav	active
+loop_tv_1	muffled_television_sounds_#1-1798057518785.wav	active
+loop_tv_2	muffled_television_sounds_#2-1798057518786.wav	active
+loop_sprinkler_1	A_rotating_garden_sp_#4-1798054054830.wav	active
+loop_bath_water_1	bathtub_water_and_bu_#1-1798058001733.wav	active
+loop_bath_water_2	bathtub_water_and_bu_#2-1798058001734.wav	active
+loop_cart_empty_1	empty_garden_wheelbarrow_rolling_#1-1798054911361.wav	active
+loop_cart_heavy_1	A_heavy_wheelbarrow__#1-1798055283208.wav	active
+loop_water_slosh_1	carrying_Water_gently_sloshin_#1-1798058780741.wav	active
+loop_water_slosh_2	carrying_Water_gently_sloshin_#2-1798058780742.wav	active
+loop_horse_walk_1	horse_walking_slowly_#1-1798056706464.wav	active
+loop_horse_walk_2	horse_walking_slowly_#3-1798056706465.wav	active
+idle_fertilizer_1	Dry_organic_fertiliz_#1-1798054278135.wav	idle
+idle_fertilizer_2	Dry_organic_fertiliz_#2-1798054278137.wav	idle
+idle_fertilizer_3	Dry_organic_fertiliz_#3-1798054278138.wav	idle
+idle_fertilizer_4	Dry_organic_fertiliz_#4-1798054278139.wav	idle
+idle_bee_1	bee_buzzing._A_singl_#1-1798059155377.wav	idle
+idle_bee_2	bee_buzzing._A_singl_#2-1798059155378.wav	idle
+idle_light_switch_1	light_switch._A_sing_#1-1798057685915.wav	idle
+idle_light_switch_2	light_switch._A_sing_#2-1798057685916.wav	idle
+idle_light_switch_3	light_switch._A_sing_#3-1798057685917.wav	idle
+idle_light_switch_4	light_switch._A_sing_#4-1798057685917.wav	idle
+idle_chair_pull_1	wooden_chair_pulled._#1-1798057796953.wav	idle
+idle_chair_pull_2	wooden_chair_pulled._#2-1798057796954.wav	idle
+idle_chair_pull_3	wooden_chair_pulled._#3-1798057796954.wav	idle
+idle_chair_pull_4	wooden_chair_pulled._#4-1798057796955.wav	idle
+amb_light_rain_1	light_rain_#1-1798052923789.wav	skipped_duplicate

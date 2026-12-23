@@ -9,6 +9,9 @@ import android.os.Looper
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipInputStream
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.random.Random
 
 /** Recorded foley and ambient beds decoded by Android. */
@@ -31,6 +34,8 @@ internal class RecordedFarmAudio(context: Context) {
         private set
     private var desiredAmbient = ""
     private var desiredShelter = false
+    private var desiredWindKey = ""
+    private var desiredWindVolume = 0f
     private var currentKey = ""
     private var currentVolume = 0f
     private var preparingKey = ""
@@ -38,6 +43,14 @@ internal class RecordedFarmAudio(context: Context) {
     private var outgoing: MediaPlayer? = null
     private var outgoingStartVolume = 0f
     private var preparing: MediaPlayer? = null
+    private var loopPreparing: MediaPlayer? = null
+    private var loopCrossfading = false
+    private var loopPollTask: Runnable? = null
+    private var windPlayer: MediaPlayer? = null
+    private var windPreparing: MediaPlayer? = null
+    private var windActiveKey = ""
+    private var windPreparingKey = ""
+    private var windToken = 0
     private var transition = 0
     private var activity = ""
     private var activityTick = -1L
@@ -46,14 +59,35 @@ internal class RecordedFarmAudio(context: Context) {
     private var stoveStreams = listOf<Int>()
     private var stoveWanted = false
     private var repeatTask: Runnable? = null
+    private var soupStirTask: Runnable? = null
     private var dogTask: Runnable? = null
     private var dogsEligible = false
+    private var petAmbientTask: Runnable? = null
+    private var roosterTask: Runnable? = null
+    private var beeTask: Runnable? = null
+    private var beePlayer: MediaPlayer? = null
+    private var beeEligible = false
+    private var nearPetSpecies = ""
+    private var nearPetRoutine = ""
+    private var nearPetDistance = 999f
+    private var hasChickenCoop = false
+    private var isNightAudio = false
+    private var wasOnToilet = false
+    private val loopPlayers = HashMap<String, MediaPlayer>()
+    private val loopPreparingMap = HashMap<String, MediaPlayer>()
+    private val loopDesiredVolumes = HashMap<String, Float>()
+    private val loopTokens = HashMap<String, Int>()
     private var thunderTask: Runnable? = null
     private var delayedTasks = mutableListOf<Runnable>()
 
     private companion object {
         const val CACHE_DIR_NAME = "avlu_recorded_farm_v1"
         const val STAMP_FILE_NAME = ".banks_stamp"
+        const val LOOP_POLL_MS = 250L
+        const val LOOP_CROSSFADE_LEAD_MS = 1400L
+        const val LOOP_CROSSFADE_STEPS = 16
+        const val LOOP_CROSSFADE_STEP_MS = 75L
+        const val MIN_DURATION_FOR_GAPLESS_MS = 4500
         val OGG_ENTRY_REGEX = Regex("[a-z_]+_[0-9]+\\.ogg")
     }
 
@@ -116,15 +150,24 @@ internal class RecordedFarmAudio(context: Context) {
                 hasAssets = pass.isNotEmpty()
                 handler.post {
                     if (!released) {
-                        for ((key, group) in pass) if (!key.startsWith("amb_") || key == "amb_dogs") {
-                            clips[key] = group.mapNotNull { f ->
-                                runCatching { pool.load(f.absolutePath, 1) }.getOrNull()?.takeIf { it > 0 }
+                        for ((key, group) in pass) {
+                            val skipPool = (key.startsWith("amb_") && key != "amb_dogs") ||
+                                key.startsWith("loop_") || key == "idle_bee"
+                            if (!skipPool) {
+                                clips[key] = group.mapNotNull { f ->
+                                    runCatching { pool.load(f.absolutePath, 1) }.getOrNull()?.takeIf { it > 0 }
+                                }
                             }
                         }
                         refreshAmbient()
+                        refreshWindOverlay()
+                        refreshLoops()
                         refreshStove()
                         refreshActivityLoop()
                         scheduleDistantDogsIfNeeded()
+                        schedulePetAmbientIfNeeded()
+                        scheduleRoosterIfNeeded()
+                        scheduleBeeIfNeeded()
                     }
                 }
             }
@@ -159,32 +202,54 @@ internal class RecordedFarmAudio(context: Context) {
         handler.post {
             if (enabled) {
                 refreshAmbient()
+                refreshWindOverlay()
+                refreshLoops()
                 refreshStove()
                 refreshActivityLoop()
                 scheduleDistantDogsIfNeeded()
+                schedulePetAmbientIfNeeded()
+                scheduleRoosterIfNeeded()
+                scheduleBeeIfNeeded()
             } else {
                 transition++
+                windToken++
                 stopActivity()
                 stopStove(); stoveWanted = false
                 cancelDistantDogs()
+                cancelPetAmbient()
+                cancelRooster()
+                cancelBee()
                 cancelDelayedTasks()
-                activity = ""; activityTick = -1
+                activity = ""; activityTick = -1; wasOnToilet = false
                 releasePlayers()
+                releaseAllLoopPlayers()
                 synchronized(this) { streamIds.forEach { runCatching { pool.stop(it) } }; streamIds.clear() }
             }
         }
     }
 
-    fun setAmbient(key: String, sheltered: Boolean, allowDistantDogs: Boolean = false) {
+    fun setAmbient(
+        key: String,
+        sheltered: Boolean,
+        allowDistantDogs: Boolean = false,
+        windOverlayKey: String = "",
+        windOverlayVolume: Float = 0f
+    ) {
         handler.post {
             dogsEligible = allowDistantDogs
-            if (desiredAmbient == key && desiredShelter == sheltered) {
+            val ambientChanged = desiredAmbient != key || desiredShelter != sheltered
+            val windChanged = desiredWindKey != windOverlayKey ||
+                kotlin.math.abs(desiredWindVolume - windOverlayVolume) > 0.01f
+            if (!ambientChanged && !windChanged) {
                 scheduleDistantDogsIfNeeded()
                 return@post
             }
             desiredAmbient = key
             desiredShelter = sheltered
-            refreshAmbient()
+            desiredWindKey = windOverlayKey
+            desiredWindVolume = windOverlayVolume
+            if (ambientChanged) refreshAmbient()
+            if (windChanged) refreshWindOverlay()
             scheduleDistantDogsIfNeeded()
         }
     }
@@ -238,8 +303,13 @@ internal class RecordedFarmAudio(context: Context) {
         try {
             next.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build())
             next.setDataSource(file.absolutePath)
-            next.isLooping = true
+            next.isLooping = false
             next.setVolume(0f, 0f)
+            next.setOnCompletionListener { player ->
+                if (current === player && !loopCrossfading && enabled && !released && currentKey == key) {
+                    runCatching { player.seekTo(0); player.start() }
+                }
+            }
             next.setOnErrorListener { player, _, _ ->
                 if (preparing === player) { preparing = null; preparingKey = "" }
                 if (current === player) { current = null; currentKey = ""; currentVolume = 0f; hasAmbient = false }
@@ -252,12 +322,16 @@ internal class RecordedFarmAudio(context: Context) {
                     return@setOnPreparedListener
                 }
                 preparing = null; preparingKey = ""
+                cancelLoopMonitor()
                 runCatching { outgoing?.release() }
                 outgoing = current
                 outgoingStartVolume = currentVolume
                 current = next; currentKey = key
+                val dur = runCatching { next.duration }.getOrDefault(0)
+                if (dur <= MIN_DURATION_FOR_GAPLESS_MS) next.isLooping = true
                 if (runCatching { next.start() }.isFailure) { releasePlayers(); return@setOnPreparedListener }
                 hasAmbient = true
+                if (dur > MIN_DURATION_FOR_GAPLESS_MS) scheduleLoopMonitor(key, file, token)
                 val old = outgoing
                 val oldStart = outgoingStartVolume
                 val targetVol = ambientClipVolume(key, desiredShelter)
@@ -285,6 +359,157 @@ internal class RecordedFarmAudio(context: Context) {
             runCatching { next.release() }
             if (preparing === next) { preparing = null; preparingKey = "" }
         }
+    }
+
+    private fun scheduleLoopMonitor(key: String, file: File, token: Int) {
+        cancelLoopMonitor()
+        val task = object : Runnable {
+            override fun run() {
+                if (token != transition || !enabled || released || currentKey != key) return
+                val active = current ?: return
+                if (!loopCrossfading && loopPreparing == null) {
+                    val dur = runCatching { active.duration }.getOrDefault(0)
+                    val pos = runCatching { active.currentPosition }.getOrDefault(0)
+                    if (dur > MIN_DURATION_FOR_GAPLESS_MS && dur - pos <= LOOP_CROSSFADE_LEAD_MS) {
+                        startGaplessLoopCrossfade(key, file, token)
+                    }
+                }
+                handler.postDelayed(this, LOOP_POLL_MS)
+            }
+        }
+        loopPollTask = task
+        handler.postDelayed(task, LOOP_POLL_MS)
+    }
+
+    private fun startGaplessLoopCrossfade(key: String, file: File, token: Int) {
+        val next = MediaPlayer()
+        loopPreparing = next
+        try {
+            next.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build())
+            next.setDataSource(file.absolutePath)
+            next.isLooping = false
+            next.setVolume(0f, 0f)
+            next.setOnCompletionListener { player ->
+                if (current === player && !loopCrossfading && enabled && !released && currentKey == key) {
+                    runCatching { player.seekTo(0); player.start() }
+                }
+            }
+            next.setOnErrorListener { player, _, _ ->
+                if (loopPreparing === player) loopPreparing = null
+                if (current === player) { current = null; currentKey = ""; currentVolume = 0f; hasAmbient = false }
+                loopCrossfading = false
+                runCatching { player.release() }; true
+            }
+            next.setOnPreparedListener {
+                if (token != transition || !enabled || released || currentKey != key) {
+                    if (loopPreparing === next) loopPreparing = null
+                    runCatching { next.release() }
+                    return@setOnPreparedListener
+                }
+                loopPreparing = null
+                val old = current
+                if (old == null) {
+                    runCatching { next.release() }
+                    return@setOnPreparedListener
+                }
+                loopCrossfading = true
+                if (runCatching { next.start() }.isFailure) {
+                    loopCrossfading = false
+                    runCatching { next.release() }
+                    return@setOnPreparedListener
+                }
+                val startVol = ambientClipVolume(key, desiredShelter)
+                current = next
+                for (i in 1..LOOP_CROSSFADE_STEPS) handler.postDelayed({
+                    if (token == transition && current === next) {
+                        val t = i / LOOP_CROSSFADE_STEPS.toFloat()
+                        val targetVol = ambientClipVolume(key, desiredShelter)
+                        val fadeIn = targetVol * sin(t * PI * 0.5).toFloat()
+                        val fadeOut = startVol * cos(t * PI * 0.5).toFloat()
+                        currentVolume = fadeIn
+                        runCatching { next.setVolume(fadeIn, fadeIn) }
+                        runCatching { old.setVolume(fadeOut, fadeOut) }
+                        if (i == LOOP_CROSSFADE_STEPS) {
+                            runCatching { old.release() }
+                            loopCrossfading = false
+                        }
+                    } else if (i == LOOP_CROSSFADE_STEPS) {
+                        runCatching { old.release() }
+                        loopCrossfading = false
+                    }
+                }, i * LOOP_CROSSFADE_STEP_MS)
+            }
+            next.prepareAsync()
+        } catch (_: Exception) {
+            runCatching { next.release() }
+            if (loopPreparing === next) loopPreparing = null
+            loopCrossfading = false
+        }
+    }
+
+    private fun cancelLoopMonitor() {
+        loopPollTask?.let { handler.removeCallbacks(it) }
+        loopPollTask = null
+        runCatching { loopPreparing?.release() }
+        loopPreparing = null
+        loopCrossfading = false
+    }
+
+    private fun refreshWindOverlay() {
+        if (!enabled || released) return
+        val key = desiredWindKey
+        val targetVol = desiredWindVolume
+        if (key.isEmpty() || targetVol <= 0.01f) {
+            releaseWindPlayer()
+            return
+        }
+        if (windActiveKey == key && windPlayer != null) {
+            runCatching { windPlayer?.setVolume(targetVol, targetVol) }
+            return
+        }
+        if (windPreparingKey == key && windPreparing != null) return
+        val file = files[key]?.firstOrNull() ?: return
+        windToken++
+        val token = windToken
+        runCatching { windPreparing?.release() }; windPreparing = null; windPreparingKey = ""
+        val next = MediaPlayer()
+        windPreparing = next; windPreparingKey = key
+        try {
+            next.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build())
+            next.setDataSource(file.absolutePath)
+            next.isLooping = true
+            next.setVolume(targetVol, targetVol)
+            next.setOnErrorListener { player, _, _ ->
+                if (windPreparing === player) { windPreparing = null; windPreparingKey = "" }
+                if (windPlayer === player) { windPlayer = null; windActiveKey = "" }
+                runCatching { player.release() }; true
+            }
+            next.setOnPreparedListener {
+                if (token != windToken || !enabled || released || desiredWindVolume <= 0.01f) {
+                    if (windPreparing === next) { windPreparing = null; windPreparingKey = "" }
+                    runCatching { next.release() }
+                    return@setOnPreparedListener
+                }
+                windPreparing = null; windPreparingKey = ""
+                runCatching { windPlayer?.release() }
+                windPlayer = next; windActiveKey = key
+                val v = desiredWindVolume
+                runCatching { next.setVolume(v, v); next.start() }
+            }
+            next.prepareAsync()
+        } catch (_: Exception) {
+            runCatching { next.release() }
+            if (windPreparing === next) { windPreparing = null; windPreparingKey = "" }
+        }
+    }
+
+    private fun releaseWindPlayer() {
+        windToken++
+        listOf(windPlayer, windPreparing).distinct().forEach { runCatching { it?.release() } }
+        windPlayer = null
+        windPreparing = null
+        windActiveKey = ""
+        windPreparingKey = ""
     }
 
     fun setStove(audible: Boolean) {
@@ -348,32 +573,69 @@ internal class RecordedFarmAudio(context: Context) {
     fun setActivity(action: String, tick: Long) {
         handler.post {
             if (!enabled || released || (activity == action && activityTick == tick)) return@post
+            val wasToilet = wasOnToilet
+            wasOnToilet = (action == "sit_toilet")
+            if (wasToilet && action != "sit_toilet") {
+                play("toilet_flush", 0.36f)
+            }
             stopActivity(); activity = action; activityTick = tick
             val loopKey = desiredLoopKeyForActivity(action)
             if (loopKey.isNotEmpty()) {
                 activityLoopKey = loopKey
                 activityStream = play(loopKey, .53f, true)
+                if (action in setOf("prep_pot", "cook")) scheduleSoupStir(action, tick)
                 return@post
             }
             // If cooking next to active stove, stoveStreams already owns boil + hood
             if (action in setOf("prep_pot", "cook")) {
                 activityLoopKey = "boil"
+                scheduleSoupStir(action, tick)
                 return@post
             }
             val key = when (action) {
                 "shovel" -> "shovel"
+                "rake", "clean_mess" -> "rake"
+                "plant" -> "seed_plant"
+                "water" -> "water_can"
+                "harvest" -> "harvest_pull"
+                "wash" -> "wash_hands"
+                "sit_sofa", "cozy_tv" -> "sofa_sit"
+                "bath" -> "bath_enter"
+                "step_out_tub" -> "bath_exit"
+                "fill_corner_bowl" -> "feed_pour"
+                "restock_hay" -> "hay_spread"
+                "take_wood" -> "wood_pick"
+                "load_logs" -> "wood_load_cart"
+                "fertilize" -> "idle_fertilizer"
                 "draw_water" -> "well"
-                "pour_water", "fill_barrel", "fill_trough", "fill_corner_bowl" -> "pour"
+                "pour_water", "fill_barrel", "fill_trough" -> "water_barrel"
                 "harvest_tree" -> "tree_shake"
                 "pull_blanket", "pull_quilt", "sleep", "get_up_bed" -> "fabric"
                 "open_wardrobe" -> "cabinet_creak"
                 "sip_tea" -> "sip"
                 "eat_popcorn" -> "popcorn"
                 "sip_eat_combo" -> "sip"
+                "feed_animal" -> "feed_pour"
                 else -> null
             }
             if (key != null) {
-                play(key, .63f)
+                val vol = when (key) {
+                    "bath_enter", "bath_exit" -> 0.52f
+                    "sofa_sit", "wash_hands" -> 0.48f
+                    "water_barrel" -> 0.50f
+                    else -> 0.60f
+                }
+                play(key, vol)
+                if (action == "feed_animal") {
+                    postCancellable(1100L) {
+                        if (enabled && !released) play("pet_chew", 0.40f)
+                    }
+                }
+                if (action == "fill_trough") {
+                    postCancellable(1200L) {
+                        if (enabled && !released) play("pet_drink", 0.42f)
+                    }
+                }
                 if (action in setOf("sip_tea", "eat_popcorn", "sip_eat_combo")) {
                     var stepIndex = 0
                     val task = object : Runnable {
@@ -409,13 +671,227 @@ internal class RecordedFarmAudio(context: Context) {
         }
     }
 
+    private fun scheduleSoupStir(action: String, tick: Long) {
+        soupStirTask?.let { handler.removeCallbacks(it) }
+        val task = object : Runnable {
+            override fun run() {
+                if (!enabled || released || activity != action || activityTick != tick) return
+                play("soup_stir", 0.36f)
+                handler.postDelayed(this, Random.nextLong(5500L, 8000L))
+            }
+        }
+        soupStirTask = task
+        handler.postDelayed(task, 2200L)
+    }
+
+    fun setLoopTargets(targets: Map<String, Float>) {
+        handler.post {
+            loopDesiredVolumes.clear()
+            loopDesiredVolumes.putAll(targets)
+            refreshLoops()
+        }
+    }
+
+    private fun refreshLoops() {
+        if (!enabled || released) return
+        val activeKeys = (loopPlayers.keys + loopPreparingMap.keys).toList()
+        for (key in activeKeys) {
+            val target = loopDesiredVolumes[key] ?: 0f
+            if (target <= 0.01f) {
+                releaseLoopPlayer(key)
+            } else {
+                loopPlayers[key]?.let { runCatching { it.setVolume(target, target) } }
+            }
+        }
+        for ((key, vol) in loopDesiredVolumes) {
+            if (vol <= 0.01f) continue
+            if (loopPlayers.containsKey(key) || loopPreparingMap.containsKey(key)) continue
+            val file = files[key]?.randomOrNull() ?: continue
+            val token = (loopTokens[key] ?: 0) + 1
+            loopTokens[key] = token
+            val player = MediaPlayer()
+            loopPreparingMap[key] = player
+            try {
+                player.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build())
+                player.setDataSource(file.absolutePath)
+                player.isLooping = true
+                player.setVolume(vol, vol)
+                player.setOnErrorListener { p, _, _ ->
+                    if (loopPreparingMap[key] === p) loopPreparingMap.remove(key)
+                    if (loopPlayers[key] === p) loopPlayers.remove(key)
+                    runCatching { p.release() }; true
+                }
+                player.setOnPreparedListener {
+                    if (loopTokens[key] != token || !enabled || released || (loopDesiredVolumes[key] ?: 0f) <= 0.01f) {
+                        if (loopPreparingMap[key] === player) loopPreparingMap.remove(key)
+                        runCatching { player.release() }
+                        return@setOnPreparedListener
+                    }
+                    loopPreparingMap.remove(key)
+                    loopPlayers.remove(key)?.let { runCatching { it.release() } }
+                    loopPlayers[key] = player
+                    val v = loopDesiredVolumes[key] ?: vol
+                    runCatching { player.setVolume(v, v); player.start() }
+                }
+                player.prepareAsync()
+            } catch (_: Exception) {
+                loopPreparingMap.remove(key)
+                runCatching { player.release() }
+            }
+        }
+    }
+
+    private fun releaseLoopPlayer(key: String) {
+        loopTokens[key] = (loopTokens[key] ?: 0) + 1
+        loopPreparingMap.remove(key)?.let { runCatching { it.release() } }
+        loopPlayers.remove(key)?.let { runCatching { it.release() } }
+    }
+
+    private fun releaseAllLoopPlayers() {
+        val keys = (loopPlayers.keys + loopPreparingMap.keys).toList()
+        for (k in keys) releaseLoopPlayer(k)
+    }
+
+    fun setPetContext(species: String, routine: String, distance: Float, hasChicken: Boolean, isNight: Boolean) {
+        handler.post {
+            nearPetSpecies = species
+            nearPetRoutine = routine
+            nearPetDistance = distance
+            hasChickenCoop = hasChicken
+            isNightAudio = isNight
+            schedulePetAmbientIfNeeded()
+            scheduleRoosterIfNeeded()
+        }
+    }
+
+    private fun schedulePetAmbientIfNeeded() {
+        if (!enabled || released || nearPetSpecies.isEmpty() || nearPetDistance > 5.5f) {
+            cancelPetAmbient()
+            return
+        }
+        if (petAmbientTask != null) return
+        val delayMs = Random.nextLong(10_000L, 22_000L)
+        val task = object : Runnable {
+            override fun run() {
+                petAmbientTask = null
+                if (!enabled || released || nearPetSpecies.isEmpty() || nearPetDistance > 5.5f) return
+                val atten = (1f - nearPetDistance / 6.0f).coerceIn(0.25f, 1f)
+                val clip = when {
+                    nearPetRoutine == "drink" -> "pet_drink"
+                    nearPetRoutine == "eat" -> "pet_chew"
+                    nearPetDistance <= 3.0f && petSoftLoopClip(nearPetSpecies).isNotEmpty() && Random.nextBoolean() ->
+                        petSoftLoopClip(nearPetSpecies)
+                    else -> petVoiceClip(nearPetSpecies)
+                }
+                if (clip.isNotEmpty()) play(clip, 0.28f * atten)
+                schedulePetAmbientIfNeeded()
+            }
+        }
+        petAmbientTask = task
+        handler.postDelayed(task, delayMs)
+    }
+
+    private fun cancelPetAmbient() {
+        petAmbientTask?.let { handler.removeCallbacks(it) }
+        petAmbientTask = null
+    }
+
+    private fun scheduleRoosterIfNeeded() {
+        if (!enabled || released || !hasChickenCoop || isNightAudio) {
+            cancelRooster()
+            return
+        }
+        if (roosterTask != null) return
+        val delayMs = Random.nextLong(38_000L, 72_000L)
+        val task = object : Runnable {
+            override fun run() {
+                roosterTask = null
+                if (!enabled || released || !hasChickenCoop || isNightAudio) return
+                val vol = if (desiredShelter) 0.10f else 0.22f
+                play("pet_rooster", vol)
+                scheduleRoosterIfNeeded()
+            }
+        }
+        roosterTask = task
+        handler.postDelayed(task, delayMs)
+    }
+
+    private fun cancelRooster() {
+        roosterTask?.let { handler.removeCallbacks(it) }
+        roosterTask = null
+    }
+
+    fun setBeeEligible(eligible: Boolean) {
+        handler.post {
+            beeEligible = eligible
+            scheduleBeeIfNeeded()
+        }
+    }
+
+    private fun scheduleBeeIfNeeded() {
+        if (!enabled || released || !beeEligible) {
+            cancelBee()
+            return
+        }
+        if (beeTask != null || beePlayer != null) return
+        val delayMs = Random.nextLong(22_000L, 48_000L)
+        val task = object : Runnable {
+            override fun run() {
+                beeTask = null
+                if (!enabled || released || !beeEligible) return
+                val file = files["idle_bee"]?.randomOrNull() ?: return
+                runCatching { beePlayer?.release() }
+                val player = MediaPlayer()
+                beePlayer = player
+                try {
+                    player.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build())
+                    player.setDataSource(file.absolutePath)
+                    player.setVolume(0.18f, 0.18f)
+                    player.setOnCompletionListener { p ->
+                        if (beePlayer === p) beePlayer = null
+                        runCatching { p.release() }
+                        scheduleBeeIfNeeded()
+                    }
+                    player.setOnErrorListener { p, _, _ ->
+                        if (beePlayer === p) beePlayer = null
+                        runCatching { p.release() }
+                        scheduleBeeIfNeeded()
+                        true
+                    }
+                    player.setOnPreparedListener { p ->
+                        if (!enabled || released || !beeEligible || beePlayer !== p) {
+                            if (beePlayer === p) beePlayer = null
+                            runCatching { p.release() }
+                            return@setOnPreparedListener
+                        }
+                        runCatching { p.start() }
+                    }
+                    player.prepareAsync()
+                } catch (_: Exception) {
+                    if (beePlayer === player) beePlayer = null
+                    runCatching { player.release() }
+                    scheduleBeeIfNeeded()
+                }
+            }
+        }
+        beeTask = task
+        handler.postDelayed(task, delayMs)
+    }
+
+    private fun cancelBee() {
+        beeTask?.let { handler.removeCallbacks(it) }
+        beeTask = null
+        runCatching { beePlayer?.release() }
+        beePlayer = null
+    }
+
     private fun scheduleDistantDogsIfNeeded() {
         if (!enabled || released || !dogsEligible) {
             cancelDistantDogs()
             return
         }
         if (dogTask != null) return
-        val delayMs = Random.nextLong(22_000L, 46_000L)
+        val delayMs = Random.nextLong(26_000L, 54_000L)
         val task = object : Runnable {
             override fun run() {
                 dogTask = null
@@ -451,12 +927,15 @@ internal class RecordedFarmAudio(context: Context) {
 
     private fun stopActivity() {
         repeatTask?.let { handler.removeCallbacks(it) }; repeatTask = null
+        soupStirTask?.let { handler.removeCallbacks(it) }; soupStirTask = null
         if (activityStream != 0) runCatching { pool.stop(activityStream) }
         activityStream = 0
         activityLoopKey = ""
     }
 
     private fun releasePlayers() {
+        cancelLoopMonitor()
+        releaseWindPlayer()
         listOf(current, outgoing, preparing).distinct().forEach { runCatching { it?.release() } }
         current = null
         outgoing = null
@@ -475,8 +954,12 @@ internal class RecordedFarmAudio(context: Context) {
             stopActivity()
             stopStove()
             cancelDistantDogs()
+            cancelPetAmbient()
+            cancelRooster()
+            cancelBee()
             cancelDelayedTasks()
             releasePlayers()
+            releaseAllLoopPlayers()
             pool.release()
         }
     }

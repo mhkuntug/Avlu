@@ -43,12 +43,7 @@ object WeatherService {
                 val wmoCode = current.optInt("weather_code", 0)
                 val tempC = current.optDouble("temperature_2m", 18.0)
                 val windKmh = current.optDouble("wind_speed_10m", 8.0)
-                val baseWeather = mapWmoCode(wmoCode)
-                val effectiveWeather = when {
-                    windKmh >= 42.0 && baseWeather != FarmWeather.SNOW -> FarmWeather.STORM
-                    windKmh >= 28.0 && baseWeather == FarmWeather.RAIN -> FarmWeather.STORM
-                    else -> baseWeather
-                }
+                val effectiveWeather = resolveWeatherFromWmo(wmoCode, windKmh)
                 Result.success(
                     WeatherSnapshot(
                         weather = effectiveWeather,
@@ -82,10 +77,20 @@ object WeatherService {
         }
     }
 
-    private fun mapWmoCode(code: Int): FarmWeather = when (code) {
+    internal fun resolveWeatherFromWmo(code: Int, windKmh: Double): FarmWeather {
+        val baseWeather = mapWmoCode(code)
+        return when {
+            windKmh >= FarmWeather.STRONG_WIND_KMH &&
+                (baseWeather == FarmWeather.SUNNY || baseWeather == FarmWeather.CLOUDY) -> FarmWeather.WINDY
+            else -> baseWeather
+        }
+    }
+
+    internal fun mapWmoCode(code: Int): FarmWeather = when (code) {
         0, 1 -> FarmWeather.SUNNY
         2, 3, 45, 48 -> FarmWeather.CLOUDY
-        51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82 -> FarmWeather.RAIN
+        51, 53, 55, 56, 57, 61, 66, 80 -> FarmWeather.RAIN
+        63, 65, 67, 81, 82 -> FarmWeather.HEAVY_RAIN
         71, 73, 75, 77, 85, 86 -> FarmWeather.SNOW
         95, 96, 99 -> FarmWeather.STORM
         else -> FarmWeather.SUNNY
