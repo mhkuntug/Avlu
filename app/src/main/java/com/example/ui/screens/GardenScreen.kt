@@ -423,6 +423,9 @@ fun GardenScreen(
         }
         lastLocalRoofChangeMs = System.currentTimeMillis()
         roofMode = next
+        if (next == "closed" || next == "cutaway") {
+            audioManager.playRecorded("curtain", 0.36f)
+        }
         viewModel.setRoofMode(next)
     }
 
@@ -920,13 +923,8 @@ fun GardenScreen(
         }
     }
 
-    var previousBuildAudioKey by remember(chat?.id) { mutableStateOf<Int?>(null) }
-    LaunchedEffect(chat?.houseWallsData, chat?.houseFloorsData, chat?.houseRoofsData) {
-        val key = listOf(chat?.houseWallsData, chat?.houseFloorsData, chat?.houseRoofsData).hashCode()
-        if (previousBuildAudioKey != null && previousBuildAudioKey != key && isBuildMode &&
-            buildToolMode != BuildToolMode.MOVE_BUILDING) audioManager.playRecorded("hammer",.62f)
-        previousBuildAudioKey = key
-    }
+    // Build hammer sounds are triggered directly by successful add/build actions,
+    // never on undo, delete, repaint, or remote changes.
 
     // Only completed tea recipes whistle, not every kitchen interaction.
     var previousCookingJobs by remember(chat?.id) { mutableStateOf<List<com.example.data.model.ActiveCookingJob>>(emptyList()) }
@@ -1786,6 +1784,12 @@ fun GardenScreen(
                 audioManager.play(propSfx, view, FarmHaptic.TICK)
                 val anchor = Farm3DWorld.interactionAnchor(decor, -0.52f, 0.12f, yawOffsetDeg = 0f)
                 sendAvatarAction(anchor.wx, anchor.wz, "sit_bench", continuous = true, zone = decor.zone, facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
+            }
+            "upper_cabinet", "retro_fridge" -> {
+                audioManager.playRecorded("cabinet", 0.56f)
+            }
+            "nightstand" -> {
+                audioManager.playRecorded("drawer", 0.56f)
             }
             else -> Unit
         }
@@ -2659,6 +2663,7 @@ fun GardenScreen(
                     onWheelbarrowPose = { x, z, yaw -> liveWheelbarrowPose.set(Triple(x, z, yaw)) },
                     onAudioFrame = { audioManager.updateWorldAudio(it) },
                     onAudioCue = { key, volume -> audioManager.playRecorded(key,volume) },
+                    onThunderStrike = { weatherId -> audioManager.onThunderStrike(weatherId) },
                     onAvatarWalked = { wx, wz, _ ->
                         lastStepPos[0] = wx; lastStepPos[1] = wz
                         pendingArrivalAction?.let { (tx, tz, callback) ->
@@ -2689,15 +2694,33 @@ fun GardenScreen(
                         val activeChat = chat ?: return@Farm3DWorldView
                         wallDragPreview = null
                         buildWarningText = null
-                        viewModel.commitCustomWall(activeChat, x0, z0, x1, z1, buildToolMode, mergedDecorItems, plots, currentUserName)
+                        viewModel.commitCustomWall(
+                            activeChat, x0, z0, x1, z1, buildToolMode, mergedDecorItems, plots, currentUserName,
+                            onCommitted = { audioManager.playRecorded("hammer", 0.62f) }
+                        )
                     },
                     onFloorPaintTap = { cellX, cellZ ->
                         val activeChat = chat ?: return@Farm3DWorldView
-                        viewModel.paintFloorTile(activeChat, cellX, cellZ, selectedFloorStyleId)
+                        viewModel.paintFloorTile(
+                            activeChat, cellX, cellZ, selectedFloorStyleId,
+                            onNewTilePlaced = { audioManager.playRecorded("hammer", 0.58f) }
+                        )
                     },
                     onRoofTap = { wx, wz ->
                         val activeChat = chat ?: return@Farm3DWorldView
-                        viewModel.addCustomRoofAt(activeChat, wx, wz, style = if (buildToolMode == BuildToolMode.FLAT_ROOF) "flat" else "gable_x", actorName = currentUserName)
+                        val existingActiveRoofIds = activeChat.houseRoofsData
+                            .mapNotNull { CustomRoofSpec.decode(it) }
+                            .filter { it.style != "none" }
+                            .map { it.id }
+                            .toSet()
+                        val created = viewModel.addCustomRoofAt(
+                            activeChat, wx, wz,
+                            style = if (buildToolMode == BuildToolMode.FLAT_ROOF) "flat" else "gable_x",
+                            actorName = currentUserName
+                        )
+                        if (created != null && created.id !in existingActiveRoofIds) {
+                            audioManager.playRecorded("hammer", 0.62f)
+                        }
                     },
                     onDemolishWallTap = { wallId ->
                         val activeChat = chat ?: return@Farm3DWorldView
@@ -2714,7 +2737,12 @@ fun GardenScreen(
 
                     onAddWallOpeningAtTap = { wallId, tNorm, kind ->
                         val activeChat = chat ?: return@Farm3DWorldView
-                        viewModel.addOpeningToWall(activeChat, wallId, kind, tNorm)
+                        viewModel.addOpeningToWall(
+                            activeChat, wallId, kind, tNorm,
+                            onAdded = {
+                                audioManager.playRecorded(if (kind == "window") "window" else "hammer", 0.60f)
+                            }
+                        )
                     },
                     onBuildingStructureTap = { bKey ->
                         selectBuildingByKey(bKey)
@@ -3194,7 +3222,14 @@ fun GardenScreen(
                                         if (selectedOpeningWallId == wid) selectedOpeningOffset = saved
                                     }
                                 },
-                                onCycleOpening = { viewModel.cycleWallOpeningById(chat, wid) },
+                                onCycleOpening = {
+                                    viewModel.cycleWallOpeningById(chat, wid) { label ->
+                                        when (label) {
+                                            "pencere" -> audioManager.playRecorded("window", 0.58f)
+                                            "kapı" -> audioManager.playRecorded("door", 0.58f)
+                                        }
+                                    }
+                                },
                                 onDone = { clearStructureSelections() }
                             )
                         }
@@ -3246,7 +3281,14 @@ fun GardenScreen(
                                 canDelete = true,
                                 canPromoteWholeBuilding = true,
                                 onSlideDelta = { d -> viewModel.slideWallOpening(chat, wid, d) },
-                                onCycleOpening = { viewModel.cycleWallOpeningById(chat, wid) },
+                                onCycleOpening = {
+                                    viewModel.cycleWallOpeningById(chat, wid) { label ->
+                                        when (label) {
+                                            "pencere" -> audioManager.playRecorded("window", 0.58f)
+                                            "kapı" -> audioManager.playRecorded("door", 0.58f)
+                                        }
+                                    }
+                                },
                                 onNudge = { dx, dz -> val (x,z) = cameraRelativeStep(dx,dz,cameraYaw); viewModel.moveCustomWallBy(chat, wid, x, z, mergedDecorItems, plots) },
                                 onPromoteWholeBuilding = {
                                     selectedBuildingKind = if (wid.startsWith("hw_")) "house" else "cluster:$wid"
@@ -3708,6 +3750,7 @@ fun GardenScreen(
             equippedHat = effectiveSelfAvatar.outfitHat,
             equippedShoes = effectiveSelfAvatar.outfitShoes,
             onEquipItem = { itemId ->
+                audioManager.playRecorded("drawer", 0.46f)
                 viewModel.equipWardrobeItem(chat, effectiveSelfAvatar, itemId, currentUserName)
             },
             onUnlockItem = { itemId ->

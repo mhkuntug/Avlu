@@ -689,7 +689,8 @@ fun GardenViewModel.commitCustomWall(
     mode: BuildToolMode,
     decorItems: List<GardenDecor>,
     plots: List<GardenPlot>,
-    actorName: String
+    actorName: String,
+    onCommitted: () -> Unit = {}
 ) {
     val hox = chat.houseOffsetX.toFloat()
     val hoz = chat.houseOffsetZ.toFloat()
@@ -748,6 +749,7 @@ fun GardenViewModel.commitCustomWall(
             )
         }
         _gardenMessage.value = note
+        onCommitted()
         return
     }
     viewModelScope.launch {
@@ -759,7 +761,10 @@ fun GardenViewModel.commitCustomWall(
                 "gardenSparkles" to (chat.gardenSparkles - costSparkles).coerceAtLeast(0L),
                 "gardenLastAction" to "$actorName yeni duvar inşa etti"
             )
-        )?.onSuccess { _gardenMessage.value = note }
+        )?.onSuccess {
+            _gardenMessage.value = note
+            onCommitted()
+        }
     }
 }
 
@@ -828,7 +833,8 @@ fun GardenViewModel.addOpeningToWall(
     chat: ChatRoom,
     wallId: String,
     kind: String,
-    tNorm: Float
+    tNorm: Float,
+    onAdded: () -> Unit = {}
 ) {
     if (kind != "door" && kind != "window") return
     val list = editableWallList(chat)
@@ -861,13 +867,17 @@ fun GardenViewModel.addOpeningToWall(
     if (isTesterMode) {
         mutateTrackedStructure { it.copy(houseWallsData = list) }
         _gardenMessage.value = msg
+        onAdded()
         return
     }
     viewModelScope.launch {
         updateTrackedStructure(
             chat,
             mapOf("houseWallsData" to list)
-        )?.onSuccess { _gardenMessage.value = msg }
+        )?.onSuccess {
+            _gardenMessage.value = msg
+            onAdded()
+        }
     }
 }
 
@@ -890,7 +900,11 @@ fun GardenViewModel.removeWallOpeningAt(chat: ChatRoom, wallId: String, offset: 
     }
 }
 
-fun GardenViewModel.cycleWallOpeningById(chat: ChatRoom, wallId: String) {
+fun GardenViewModel.cycleWallOpeningById(
+    chat: ChatRoom,
+    wallId: String,
+    onCycled: (String) -> Unit = {}
+) {
     val list = editableWallList(chat)
     val idx = list.indexOfFirst { encoded ->
         encoded != BASE_WALLS_INIT_MARKER && HouseWallSegment.decode(encoded)?.id == wallId
@@ -922,13 +936,17 @@ fun GardenViewModel.cycleWallOpeningById(chat: ChatRoom, wallId: String) {
     if (isTesterMode) {
         mutateTrackedStructure { it.copy(houseWallsData = list) }
         _gardenMessage.value = msg
+        onCycled(label)
         return
     }
     viewModelScope.launch {
         updateTrackedStructure(
             chat,
             mapOf("houseWallsData" to list)
-        )?.onSuccess { _gardenMessage.value = msg }
+        )?.onSuccess {
+            _gardenMessage.value = msg
+            onCycled(label)
+        }
     }
 }
 
@@ -1028,20 +1046,32 @@ fun GardenViewModel.moveCustomWallBy(
     }
 }
 
-fun GardenViewModel.paintFloorTile(chat: ChatRoom, cellX: Float, cellZ: Float, styleId: String) {
+fun GardenViewModel.paintFloorTile(
+    chat: ChatRoom,
+    cellX: Float,
+    cellZ: Float,
+    styleId: String,
+    onNewTilePlaced: () -> Unit = {}
+) {
     val gx = kotlin.math.floor(cellX).toInt()
     val gz = kotlin.math.floor(cellZ).toInt()
     val key = "${gx}_$gz"
+    val previousStyle = chat.houseFloorsData[key]
+    val isNewPlacement = previousStyle == null || previousStyle == com.example.data.model.REMOVED_FLOOR_STYLE
     val nextFloors = chat.houseFloorsData.toMutableMap().apply { this[key] = styleId }
     val label = FarmLifeCatalog.floorStyleById(styleId).label
     if (isTesterMode) {
         mutateTrackedStructure { it.copy(houseFloorsData = nextFloors) }
         _gardenMessage.value = "Zemin $label olarak döşendi."
+        if (isNewPlacement) onNewTilePlaced()
         return
     }
     viewModelScope.launch {
         updateTrackedStructure(chat, mapOf("houseFloorsData" to nextFloors))
-            ?.onSuccess { _gardenMessage.value = "Zemin $label olarak döşendi." }
+            ?.onSuccess {
+                _gardenMessage.value = "Zemin $label olarak döşendi."
+                if (isNewPlacement) onNewTilePlaced()
+            }
     }
 }
 

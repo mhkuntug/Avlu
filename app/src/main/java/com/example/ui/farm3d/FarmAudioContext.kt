@@ -31,6 +31,24 @@ internal fun ambientClip(weather: String, night: Boolean, sheltered: Boolean, fo
     else -> "amb_day"
 }
 
+internal fun ambientClipVolume(key: String, sheltered: Boolean): Float = when {
+    !sheltered -> 0.34f
+    key.contains("indoor") || key == "amb_roof_rain" -> 0.32f
+    else -> 0.10f
+}
+
+internal fun thunderClipCandidates(weather: String): List<String> = when (weather) {
+    "storm" -> listOf("thunder_near", "thunder")
+    "rain" -> listOf("thunder_far")
+    else -> emptyList()
+}
+
+internal fun shouldPlayActivityBoil(action: String, stoveAudible: Boolean): Boolean =
+    action in setOf("prep_pot", "cook") && !stoveAudible
+
+internal fun shouldPlayDistantDogs(weather: String, sheltered: Boolean, forest: Boolean, wind: Float): Boolean =
+    !sheltered && !forest && weather !in setOf("rain", "storm") && wind < 35f
+
 data class FarmAudioFrame(val surface: String, val ambience: String, val sheltered: Boolean,
     val moving: Boolean, val step: Boolean, val action: String, val actionTick: Long,
     val riding: Boolean, val wheelbarrow: Boolean, val stoveAudible: Boolean)

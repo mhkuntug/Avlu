@@ -73,6 +73,7 @@ fun Farm3DWorldView(
     cameraYaw: Float = 0f,
     onAudioFrame: (FarmAudioFrame) -> Unit = {},
     onAudioCue: (String, Float) -> Unit = { _, _ -> },
+    onThunderStrike: (String) -> Unit = {},
     onCameraYawChanged: (Float) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -105,6 +106,7 @@ fun Farm3DWorldView(
     val currentOnWheelbarrowPose by rememberUpdatedState(onWheelbarrowPose)
     val currentOnAudioFrame by rememberUpdatedState(onAudioFrame)
     val currentOnAudioCue by rememberUpdatedState(onAudioCue)
+    val currentOnThunderStrike by rememberUpdatedState(onThunderStrike)
     val currentOnCameraYawChanged by rememberUpdatedState(onCameraYawChanged)
     val gestureRotating = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
 
@@ -114,7 +116,8 @@ fun Farm3DWorldView(
             onAnchorProjected = { xn, yn, vis -> currentOnAnchorProjected(xn, yn, vis) },
             onWheelbarrowPose = { x, z, yaw -> currentOnWheelbarrowPose(x, z, yaw) },
             onAudioFrame = { currentOnAudioFrame(it) },
-            onAudioCue = { key, volume -> currentOnAudioCue(key,volume) }
+            onAudioCue = { key, volume -> currentOnAudioCue(key,volume) },
+            onThunderStrike = { weatherId -> currentOnThunderStrike(weatherId) }
         )
     }
 

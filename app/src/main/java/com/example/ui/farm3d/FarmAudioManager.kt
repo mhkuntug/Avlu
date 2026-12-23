@@ -59,17 +59,25 @@ class FarmAudioManager(context: Context) {
     )
 
     private val recorded = RecordedFarmAudio(context)
-    private var lastAmbientRequest: Pair<String,Boolean>? = null
+    // Legacy procedural ambient hiss stays dormant (not deleted yet) while testing recorded audio.
+    @Volatile private var enableLegacyProceduralAmbience: Boolean = false
+    private var lastAmbientRequest: Triple<String, Boolean, Boolean>? = null
     private var lastActivityRequest: Pair<String,Long>? = null
     private var lastStoveRequest: Boolean? = null
 
     /** Called by renderer at the actor's real position, including while stationary. */
     @Synchronized fun updateWorldAudio(frame: FarmAudioFrame) {
         if (!isSoundEnabled || !isResumed || isReleased) return
-        val ambient = frame.ambience to frame.sheltered
+        val allowDogs = shouldPlayDistantDogs(
+            weather = ambientWeatherId,
+            sheltered = frame.sheltered,
+            forest = frame.ambience == "amb_forest",
+            wind = if (frame.ambience in setOf("amb_wind", "amb_indoor_wind")) 40f else 0f
+        )
+        val ambient = Triple(frame.ambience, frame.sheltered, allowDogs)
         if (ambient != lastAmbientRequest) {
             lastAmbientRequest = ambient
-            recorded.setAmbient(ambient.first, ambient.second)
+            recorded.setAmbient(ambient.first, ambient.second, ambient.third)
         }
         val activity = (if(frame.moving || frame.riding) "idle" else frame.action) to frame.actionTick
         if (activity != lastActivityRequest) {
@@ -93,6 +101,12 @@ class FarmAudioManager(context: Context) {
         }
     }
 
+    fun onThunderStrike(weatherId: String) {
+        if (isSoundEnabled && isResumed && !isReleased) {
+            recorded.playThunder(weatherId, lastAmbientRequest?.second == true)
+        }
+    }
+
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     @Volatile
@@ -101,6 +115,9 @@ class FarmAudioManager(context: Context) {
 
     @Volatile
     private var ambientMode: AmbientMode = AmbientMode.DAY
+
+    @Volatile
+    private var ambientWeatherId: String = "sunny"
 
     @Volatile
     private var isResumed: Boolean = false
@@ -139,6 +156,7 @@ class FarmAudioManager(context: Context) {
     }
 
     fun updateAtmosphere(weatherId: String, isNight: Boolean) {
+        ambientWeatherId = weatherId
         ambientMode = when (weatherId) {
             "storm" -> AmbientMode.STORM
             "rain" -> AmbientMode.RAIN
@@ -328,63 +346,65 @@ class FarmAudioManager(context: Context) {
                     lp += (white - lp) * 0.08f
 
                     var sample = 0f
-                    if (rainGain > 0.001f) {
-                        val pat = 0.85f + 0.15f * sin(sampleClock * 0.0003f).toFloat()
-                        sample += (pink * 0.72f + white * 0.28f * pat) * rainGain
-                    }
-                    if (mode == AmbientMode.STORM) {
-                        if (sampleClock >= thunderNextSample) {
-                            thunderEnv = 1f
-                            thunderNextSample = sampleClock + SAMPLE_RATE * (10 + rng.nextInt(10)).toLong()
+                    if (enableLegacyProceduralAmbience) {
+                        if (rainGain > 0.001f) {
+                            val pat = 0.85f + 0.15f * sin(sampleClock * 0.0003f).toFloat()
+                            sample += (pink * 0.72f + white * 0.28f * pat) * rainGain
                         }
-                        if (thunderEnv > 0.001f) {
-                            thunderEnv *= 0.99991f
-                            val rumble = lp * thunderEnv * 0.34f * (0.65f + 0.35f * sin(sampleClock * 0.011).toFloat())
-                            sample += rumble
+                        if (mode == AmbientMode.STORM) {
+                            if (sampleClock >= thunderNextSample) {
+                                thunderEnv = 1f
+                                thunderNextSample = sampleClock + SAMPLE_RATE * (10 + rng.nextInt(10)).toLong()
+                            }
+                            if (thunderEnv > 0.001f) {
+                                thunderEnv *= 0.99991f
+                                val rumble = lp * thunderEnv * 0.34f * (0.65f + 0.35f * sin(sampleClock * 0.011).toFloat())
+                                sample += rumble
+                            }
                         }
-                    }
-                    if (breezeGain > 0.001f) {
-                        val gust = 0.55f + 0.45f * sin(sampleClock * 0.00018f).toFloat()
-                        sample += pink * breezeGain * gust
-                        // Occasional soft daytime birdsong chirp
-                        if (sampleClock >= chirpNextSample) {
-                            chirpRemain = (SAMPLE_RATE * 0.16f).toInt()
-                            chirpBaseFreq = 2200.0 + rng.nextDouble() * 900.0
-                            chirpPhase = 0.0
-                            chirpNextSample = sampleClock + SAMPLE_RATE * (5 + rng.nextInt(7)).toLong()
+                        if (breezeGain > 0.001f) {
+                            val gust = 0.55f + 0.45f * sin(sampleClock * 0.00018f).toFloat()
+                            sample += pink * breezeGain * gust
+                            // Occasional soft daytime birdsong chirp
+                            if (sampleClock >= chirpNextSample) {
+                                chirpRemain = (SAMPLE_RATE * 0.16f).toInt()
+                                chirpBaseFreq = 2200.0 + rng.nextDouble() * 900.0
+                                chirpPhase = 0.0
+                                chirpNextSample = sampleClock + SAMPLE_RATE * (5 + rng.nextInt(7)).toLong()
+                            }
+                            if (chirpRemain > 0) {
+                                val total = SAMPLE_RATE * 0.16f
+                                val u = 1f - chirpRemain / total
+                                val env = sin(u * PI).toFloat()
+                                val freq = chirpBaseFreq + sin(u * PI * 2.0) * 420.0
+                                chirpPhase += 2.0 * PI * freq / SAMPLE_RATE
+                                sample += sin(chirpPhase).toFloat() * env * 0.028f
+                                chirpRemain--
+                            }
                         }
-                        if (chirpRemain > 0) {
-                            val total = SAMPLE_RATE * 0.16f
-                            val u = 1f - chirpRemain / total
-                            val env = sin(u * PI).toFloat()
-                            val freq = chirpBaseFreq + sin(u * PI * 2.0) * 420.0
-                            chirpPhase += 2.0 * PI * freq / SAMPLE_RATE
-                            sample += sin(chirpPhase).toFloat() * env * 0.028f
-                            chirpRemain--
+                        if (snowGain > 0.001f) {
+                            val gust = 0.6f + 0.4f * cos(sampleClock * 0.00012f).toFloat()
+                            sample += pink * snowGain * gust
                         }
-                    }
-                    if (snowGain > 0.001f) {
-                        val gust = 0.6f + 0.4f * cos(sampleClock * 0.00012f).toFloat()
-                        sample += pink * snowGain * gust
-                    }
-                    if (nightGain > 0.001f) {
-                        sample += pink * nightGain * 0.55f
-                        if (sampleClock >= cricketNextSample) {
-                            cricketRemain = (SAMPLE_RATE * 0.36f).toInt()
-                            cricketNextSample = sampleClock + SAMPLE_RATE * (2 + rng.nextInt(3)).toLong()
+                        if (nightGain > 0.001f) {
+                            sample += pink * nightGain * 0.55f
+                            if (sampleClock >= cricketNextSample) {
+                                cricketRemain = (SAMPLE_RATE * 0.36f).toInt()
+                                cricketNextSample = sampleClock + SAMPLE_RATE * (2 + rng.nextInt(3)).toLong()
+                            }
+                            if (cricketRemain > 0) {
+                                val total = SAMPLE_RATE * 0.36f
+                                val u = 1f - cricketRemain / total
+                                val pulse = if (sin(u * PI * 14.0) > 0.0) 1f else 0.15f
+                                val env = sin(u * PI).toFloat() * pulse
+                                sample += sin(sampleClock * 2.0 * PI * 3650.0 / SAMPLE_RATE).toFloat() * env * 0.012f
+                                cricketRemain--
+                            }
                         }
-                        if (cricketRemain > 0) {
-                            val total = SAMPLE_RATE * 0.36f
-                            val u = 1f - cricketRemain / total
-                            val pulse = if (sin(u * PI * 14.0) > 0.0) 1f else 0.15f
-                            val env = sin(u * PI).toFloat() * pulse
-                            sample += sin(sampleClock * 2.0 * PI * 3650.0 / SAMPLE_RATE).toFloat() * env * 0.012f
-                            cricketRemain--
-                        }
-                    }
 
-                    proceduralGain += ((if(recorded.hasAmbient) 0f else 1f) - proceduralGain) * 0.0007f
-                    sample *= proceduralGain
+                        proceduralGain += ((if (recorded.hasAmbient) 0f else 1f) - proceduralGain) * 0.0007f
+                        sample *= proceduralGain
+                    }
 
                     // Mix active one-shot foley voices
                     if (activeVoices.isNotEmpty()) {

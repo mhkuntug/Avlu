@@ -123,7 +123,8 @@ class Farm3DRenderer(
     private val onAnchorProjected: (xNorm: Float, yNorm: Float, visible: Boolean) -> Unit = { _, _, _ -> },
     private val onWheelbarrowPose: (Float, Float, Float) -> Unit = { _, _, _ -> },
     private val onAudioFrame: (FarmAudioFrame) -> Unit = {},
-    private val onAudioCue: (String, Float) -> Unit = { _, _ -> }
+    private val onAudioCue: (String, Float) -> Unit = { _, _ -> },
+    private val onThunderStrike: (String) -> Unit = {}
 ) : GLSurfaceView.Renderer {
 
     private data class QuadTarget(
@@ -243,6 +244,7 @@ class Farm3DRenderer(
     private var audioDoorTargets = mutableMapOf<String,Boolean>()
     private var audioImpactAction = ""
     private var audioImpactIndex = -1
+    private var lastThunderFlash = 0f
     private var animTime = 0f
     private var lastFrameNs = 0L
     private var viewportW = 1
@@ -1748,6 +1750,10 @@ class Farm3DRenderer(
             sprinklerPositions = sprinklers,
             windSpeedKmh = snap.windSpeedKmh
         )
+        if (particles.thunderFlash > 0.35f && lastThunderFlash <= 0.1f) {
+            onThunderStrike(snap.weatherId)
+        }
+        lastThunderFlash = particles.thunderFlash
         GLES20.glUseProgram(unlitProgram)
         GLES20.glUniformMatrix4fv(uVP, 1, false, vpMatrix, 0)
         particles.draw(
