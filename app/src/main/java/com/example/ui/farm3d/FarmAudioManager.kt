@@ -66,7 +66,7 @@ class FarmAudioManager(context: Context) {
     private var lastStoveRequest: Boolean? = null
     private var lastLoopRequest: Map<String, Int>? = null
     private var lastPetContext: List<Any>? = null
-    private var lastBeeEligible: Boolean? = null
+    private var lastBeeEligible: Pair<Boolean, Boolean>? = null
 
     /** Called by renderer at the actor's real position, including while stationary. */
     @Synchronized fun updateWorldAudio(frame: FarmAudioFrame) {
@@ -95,14 +95,15 @@ class FarmAudioManager(context: Context) {
             recorded.setLoopTargets(frame.loopTargets)
         }
         val distBucket = (frame.nearPetDistance * 2f).toInt().coerceAtMost(20)
-        val petCtx = listOf(frame.nearPetSpecies, frame.nearPetRoutine, distBucket, frame.hasChickenCoop, frame.isNight)
+        val petCtx = listOf(frame.nearPetId, frame.nearPetSpecies, frame.nearPetRoutine, distBucket, frame.hasChickenCoop, frame.isNight, frame.isDawn)
         if (petCtx != lastPetContext) {
             lastPetContext = petCtx
-            recorded.setPetContext(frame.nearPetSpecies, frame.nearPetRoutine, frame.nearPetDistance, frame.hasChickenCoop, frame.isNight)
+            recorded.setPetContext(frame.nearPetId, frame.nearPetSpecies, frame.nearPetRoutine, frame.nearPetDistance, frame.hasChickenCoop, frame.isNight, frame.isDawn)
         }
-        if (frame.beeEligible != lastBeeEligible) {
-            lastBeeEligible = frame.beeEligible
-            recorded.setBeeEligible(frame.beeEligible)
+        val beeContext = frame.beeEligible to (frame.beeEligible && frame.nearFlowers)
+        if (beeContext != lastBeeEligible) {
+            lastBeeEligible = beeContext
+            recorded.setBeeEligible(beeContext.first, beeContext.second)
         }
         val activity = (if(frame.moving || frame.riding) "idle" else frame.action) to frame.actionTick
         if (activity != lastActivityRequest) {
