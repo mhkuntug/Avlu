@@ -953,21 +953,6 @@ class Farm3DRenderer(
         val stride = if(snap.isPushingWheelbarrow) 1.05f else 1.15f
         val audioStep = audioStride >= stride
         if (audioStep) audioStride -= stride
-        audioElapsed += dt
-        if (audioStep || audioElapsed >= .12f) {
-            audioElapsed = 0f
-            val key = listOf(snap.customWalls,snap.houseOffsetX,snap.houseOffsetZ,snap.barnOffsetX,snap.barnOffsetZ).hashCode()
-            if (key != audioFloorKey) {
-                audioFloorKey = key
-                audioEnclosedCells = Farm3DWorld.computeEnclosedConcreteCells(snap.customWalls,snap.houseOffsetX,snap.houseOffsetZ,snap.barnOffsetX,snap.barnOffsetZ)
-                    .map { kotlin.math.floor(it.first).toInt() to kotlin.math.floor(it.second).toInt() }.toSet()
-            }
-            val cell = kotlin.math.floor(selfCurX).toInt() to kotlin.math.floor(selfCurZ).toInt()
-            val livePetPositions = if (snap.pets.isEmpty()) emptyMap() else {
-                petWalkStates.mapValues { (_, st) -> st.first to st.second }
-            }
-            onAudioFrame(audioFrameAt(snap,selfCurX,selfCurZ,snowCover,selfMoving,audioStep,cell in audioEnclosedCells,livePetPositions))
-        }
 
         if (snap.isPushingWheelbarrow) onWheelbarrowPose(selfCurX, selfCurZ, selfYawDeg)
         // Strike foley follows the same animation phase as the axe/hoe model.
@@ -1030,6 +1015,8 @@ class Farm3DRenderer(
 
         // Autonomous animal routines (sleep in barn straw, drink at trough, potty at edge, or wander)
         val troughDecor = snap.decorItems.firstOrNull { it.accessoryId == "water_trough" }
+        val waterBowl = snap.decorItems.firstOrNull { it.accessoryId == "corner_water_bowl" }
+        val feedBowl = snap.decorItems.firstOrNull { it.accessoryId == "corner_feed_bowl" }
         snap.pets.forEachIndexed { idx, pet ->
             val cur = petWalkStates.getOrPut(pet.id) {
                 Triple(Farm3DWorld.normToWorldX(pet.posX), Farm3DWorld.normToWorldZ(pet.posY), 0f)
@@ -1050,12 +1037,19 @@ class Farm3DRenderer(
                         val sz = -6.1f + (idx / 3) * 0.9f
                         QuadTarget(sx, sz, 0.16f, 0f)
                     }
-                    "drink" -> if (troughDecor != null) {
-                        val anchor = Farm3DWorld.interactionAnchor(troughDecor, 0f, 0.65f, 180f)
-                        QuadTarget(anchor.wx, anchor.wz, 0.16f, anchor.yawDeg)
-                    } else {
-                        QuadTarget(homeX, homeZ, 0.16f, null)
+                    "drink" -> {
+                        val dish = if (pet.species == "horse") troughDecor
+                            else if (snap.cornerWaterBowlLevel > 0.06f) waterBowl ?: troughDecor
+                            else troughDecor ?: waterBowl
+                        if (dish != null) {
+                            val anchor = Farm3DWorld.interactionAnchor(dish, 0f, 0.65f, 180f)
+                            QuadTarget(anchor.wx, anchor.wz, 0.16f, anchor.yawDeg)
+                        } else QuadTarget(homeX, homeZ, 0.16f, null)
                     }
+                    "eat" -> if (feedBowl != null) {
+                        val anchor = Farm3DWorld.interactionAnchor(feedBowl, 0f, 0.65f, 180f)
+                        QuadTarget(anchor.wx, anchor.wz, 0.16f, anchor.yawDeg)
+                    } else QuadTarget(homeX, homeZ, 0.16f, null)
                     "potty" -> {
                         val px = if (pet.messPosX > 0.01) Farm3DWorld.normToWorldX(pet.messPosX) else (homeX + 1.1f).coerceIn(-11.5f, 11.5f)
                         val pz = if (pet.messPosY > 0.01) Farm3DWorld.normToWorldZ(pet.messPosY) else (homeZ + 0.9f).coerceIn(-10.2f, 10.2f)
@@ -1089,7 +1083,12 @@ class Farm3DRenderer(
                     val nextYaw = Farm3DWorld.normalizeYawDeg(cur.third + Farm3DWorld.shortestYawDelta(cur.third, tgtYaw) * (dt * 6f).coerceAtMost(1f))
                     petWalkStates[pet.id] = Triple(nx, nz, nextYaw)
                 } else {
-                    petAtTarget[pet.id] = pet.routineState in listOf("sleep", "drink", "potty")
+                    petAtTarget[pet.id] = when (pet.routineState) {
+                        "sleep", "potty" -> true
+                        "eat" -> feedBowl != null
+                        "drink" -> if (pet.species == "horse") troughDecor != null else troughDecor != null || waterBowl != null
+                        else -> false
+                    }
                     if (fixedLookYaw != null) {
                         val nextYaw = Farm3DWorld.normalizeYawDeg(cur.third + Farm3DWorld.shortestYawDelta(cur.third, fixedLookYaw) * (dt * 6f).coerceAtMost(1f))
                         petWalkStates[pet.id] = Triple(cur.first, cur.second, nextYaw)
@@ -1097,6 +1096,23 @@ class Farm3DRenderer(
                 }
             }
         }
+
+        audioElapsed += dt
+        if (audioStep || audioElapsed >= .12f) {
+            audioElapsed = 0f
+            val key = listOf(snap.customWalls,snap.houseOffsetX,snap.houseOffsetZ,snap.barnOffsetX,snap.barnOffsetZ).hashCode()
+            if (key != audioFloorKey) {
+                audioFloorKey = key
+                audioEnclosedCells = Farm3DWorld.computeEnclosedConcreteCells(snap.customWalls,snap.houseOffsetX,snap.houseOffsetZ,snap.barnOffsetX,snap.barnOffsetZ)
+                    .map { kotlin.math.floor(it.first).toInt() to kotlin.math.floor(it.second).toInt() }.toSet()
+            }
+            val cell = kotlin.math.floor(selfCurX).toInt() to kotlin.math.floor(selfCurZ).toInt()
+            val livePetPositions = if (snap.pets.isEmpty()) emptyMap() else {
+                petWalkStates.mapValues { (_, st) -> st.first to st.second }
+            }
+            onAudioFrame(audioFrameAt(snap,selfCurX,selfCurZ,snowCover,selfMoving,audioStep,cell in audioEnclosedCells,livePetPositions,petAtTarget))
+        }
+
 
         // Camera setup: STRICT parallel 3/4 elevation (~34° pitch looking north)
         val distCam = 24.5f / camZoom.coerceAtLeast(0.55f)

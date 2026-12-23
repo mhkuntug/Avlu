@@ -1,6 +1,7 @@
 package com.example.ui.farm3d
 
 import com.example.data.model.FarmSeason
+import com.example.data.model.DayPhase
 import com.example.data.model.REMOVED_FLOOR_STYLE
 import kotlin.math.*
 
@@ -105,7 +106,37 @@ internal fun proximityGain(distance: Float, maxDist: Float, maxVol: Float): Floa
     return maxVol * t.pow(1.6f)
 }
 
-private val TV_ACTIONS = setOf("cozy_tv", "watch_tv", "sip_tea", "eat_popcorn", "sip_eat_combo")
+private val TV_WATCH_ACTIONS = setOf("cozy_tv", "watch_tv")
+private val TV_TREAT_ACTIONS = setOf("sip_tea", "eat_popcorn", "sip_eat_combo", "pull_blanket")
+
+internal fun hasActiveTvAudio(action: String, userId: String, remoteHolder: String): Boolean =
+    action in TV_WATCH_ACTIONS ||
+        (action in TV_TREAT_ACTIONS && userId.isNotBlank() && userId == remoteHolder)
+
+internal fun roosterIntervalMs(isDawn: Boolean): LongRange =
+    if (isDawn) 45_000L..100_000L else 180_000L..360_000L
+
+internal fun beeIntervalMs(nearFlowers: Boolean): LongRange =
+    if (nearFlowers) 45_000L..90_000L else 180_000L..360_000L
+
+private val BEE_FLOWER_SPECIES = setOf("lavender", "daisy", "cherry_blossom", "sunflower", "rosemary", "strawberry")
+
+internal fun hasNearbyFlowers(s: Farm3DSceneState, x: Float, z: Float): Boolean =
+    s.decorItems.any { it.accessoryId == "blossom_bush" &&
+        hypot(x - Farm3DWorld.normToWorldX(it.posX), z - Farm3DWorld.normToWorldZ(it.posY)) <= 4f } ||
+    s.plots.any { plot ->
+        if (plot.species !in BEE_FLOWER_SPECIES || plot.stage < 2L) return@any false
+        val center = Farm3DWorld.plotWorldCenter(plot.slotIndex.toInt())
+        hypot(x - center.x, z - center.z) <= 4f
+    }
+
+internal fun audiblePetRoutine(routine: String, atTarget: Boolean, interacting: Boolean): String =
+    if (interacting || (routine in setOf("eat", "drink") && !atTarget)) "wander" else routine
+
+internal fun loopVolumeStep(current: Float, target: Float): Float {
+    val delta = target - current
+    return if (abs(delta) <= 0.008f) target else current + delta * 0.22f
+}
 
 internal fun computeLoopTargets(
     s: Farm3DSceneState,
@@ -123,7 +154,8 @@ internal fun computeLoopTargets(
             if (vol > 0.015f) out["loop_fireplace"] = vol
         }
     }
-    val tvOn = s.selfAction in TV_ACTIONS || s.avatars.any { it.userId != s.selfUid && it.activeAction in TV_ACTIONS }
+    val tvOn = hasActiveTvAudio(s.selfAction, s.selfUid, s.tvRemoteHolderUid) ||
+        s.avatars.any { it.userId != s.selfUid && hasActiveTvAudio(it.activeAction, it.userId, s.tvRemoteHolderUid) }
     if (tvOn && inHouse) {
         val tv = s.decorItems.firstOrNull { it.accessoryId == "tv_stand" }
         if (tv != null) {
@@ -184,7 +216,10 @@ data class FarmAudioFrame(
     val nearPetDistance: Float = 999f,
     val hasChickenCoop: Boolean = false,
     val isNight: Boolean = false,
-    val beeEligible: Boolean = false
+    val beeEligible: Boolean = false,
+    val isDawn: Boolean = false,
+    val nearFlowers: Boolean = false,
+    val nearPetId: String = ""
 )
 
 /** Evaluate the current rendered location, not the destination or room label. */
@@ -196,7 +231,8 @@ internal fun audioFrameAt(
     moving: Boolean,
     step: Boolean,
     enclosedFloor: Boolean,
-    petPositions: Map<String, Pair<Float, Float>> = emptyMap()
+    petPositions: Map<String, Pair<Float, Float>> = emptyMap(),
+    petAtTarget: Map<String, Boolean> = emptyMap()
 ): FarmAudioFrame {
     val gx = floor(x).toInt()
     val gz = floor(z).toInt()
@@ -246,6 +282,7 @@ internal fun audioFrameAt(
     val loops = computeLoopTargets(s, x, z, moving, inHouse)
 
     var nearestSpecies = ""
+    var nearestId = ""
     var nearestRoutine = ""
     var nearestDist = 999f
     var hasChicken = false
@@ -258,9 +295,12 @@ internal fun audioFrameAt(
         if (d < nearestDist) {
             nearestDist = d
             nearestSpecies = pet.species
-            nearestRoutine = pet.routineState
+            nearestId = pet.id
+            nearestRoutine = audiblePetRoutine(pet.routineState, petAtTarget[pet.id] == true,
+                s.activePetId == pet.id || s.ridingHorsePetId == pet.id)
         }
     }
+    val beeEligible = shouldPlayBeeBuzz(s.season, s.weatherId, sheltered, isNight, s.windSpeedKmh)
     return FarmAudioFrame(
         surface = surface.clip,
         ambience = amb,
@@ -280,6 +320,9 @@ internal fun audioFrameAt(
         nearPetDistance = nearestDist,
         hasChickenCoop = hasChicken,
         isNight = isNight,
-        beeEligible = shouldPlayBeeBuzz(s.season, s.weatherId, sheltered, isNight, s.windSpeedKmh)
+        beeEligible = beeEligible,
+        isDawn = s.atmosphere?.phase == DayPhase.DAWN,
+        nearFlowers = beeEligible && hasNearbyFlowers(s, x, z),
+        nearPetId = nearestId
     )
 }
