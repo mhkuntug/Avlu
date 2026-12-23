@@ -98,6 +98,7 @@ data class Farm3DSceneState(
     val graphicsQuality: com.example.data.model.GraphicsQuality = com.example.data.model.GraphicsQuality.AUTO,
     val anchorTarget: AnchorWorldTarget? = null,
     val showOpeningHighlights: Boolean = false,
+    val stoveActive: Boolean = false,
     val nowMs: Long = System.currentTimeMillis()
 )
 
@@ -120,7 +121,9 @@ sealed interface Farm3DHitResult {
 class Farm3DRenderer(
     private val onWorldPositionChanged: (wx: Float, wz: Float, facingLeft: Boolean) -> Unit = { _, _, _ -> },
     private val onAnchorProjected: (xNorm: Float, yNorm: Float, visible: Boolean) -> Unit = { _, _, _ -> },
-    private val onWheelbarrowPose: (Float, Float, Float) -> Unit = { _, _, _ -> }
+    private val onWheelbarrowPose: (Float, Float, Float) -> Unit = { _, _, _ -> },
+    private val onAudioFrame: (FarmAudioFrame) -> Unit = {},
+    private val onAudioCue: (String, Float) -> Unit = { _, _ -> }
 ) : GLSurfaceView.Renderer {
 
     private data class QuadTarget(
@@ -218,6 +221,15 @@ class Farm3DRenderer(
 
     // Gradual realistic outdoor snow cover (0..1)
     private var snowCover = 0f
+    private var audioPrevX = Float.NaN
+    private var audioPrevZ = Float.NaN
+    private var audioStride = 0f
+    private var audioElapsed = 1f
+    private var audioFloorKey = 0
+    private var audioEnclosedCells: Set<Pair<Int,Int>> = emptySet()
+    private var audioDoorTargets = mutableMapOf<String,Boolean>()
+    private var audioImpactAction = ""
+    private var audioImpactIndex = -1
     private var animTime = 0f
     private var lastFrameNs = 0L
     private var viewportW = 1
@@ -903,7 +915,43 @@ class Farm3DRenderer(
             selfYawDeg = Farm3DWorld.normalizeYawDeg(selfYawDeg + Farm3DWorld.shortestYawDelta(selfYawDeg, desiredYaw) * turnLerp)
         }
 
+        // A step is emitted only after actual distance travelled; teleport and riding do not sound like shoes.
+        val audioDistance = hypot(selfCurX-audioPrevX,selfCurZ-audioPrevZ)
+        audioPrevX = selfCurX; audioPrevZ = selfCurZ
+        if (!selfMoving || isRiding || !audioDistance.isFinite() || audioDistance > 2f) audioStride = 0f
+        else audioStride += audioDistance
+        val stride = if(snap.isPushingWheelbarrow) 1.05f else 1.15f
+        val audioStep = audioStride >= stride
+        if (audioStep) audioStride -= stride
+        audioElapsed += dt
+        if (audioStep || audioElapsed >= .12f) {
+            audioElapsed = 0f
+            val key = listOf(snap.customWalls,snap.houseOffsetX,snap.houseOffsetZ,snap.barnOffsetX,snap.barnOffsetZ).hashCode()
+            if (key != audioFloorKey) {
+                audioFloorKey = key
+                audioEnclosedCells = Farm3DWorld.computeEnclosedConcreteCells(snap.customWalls,snap.houseOffsetX,snap.houseOffsetZ,snap.barnOffsetX,snap.barnOffsetZ)
+                    .map { kotlin.math.floor(it.first).toInt() to kotlin.math.floor(it.second).toInt() }.toSet()
+            }
+            val cell = kotlin.math.floor(selfCurX).toInt() to kotlin.math.floor(selfCurZ).toInt()
+            onAudioFrame(audioFrameAt(snap,selfCurX,selfCurZ,snowCover,selfMoving,audioStep,cell in audioEnclosedCells))
+        }
+
         if (snap.isPushingWheelbarrow) onWheelbarrowPose(selfCurX, selfCurZ, selfYawDeg)
+        // Strike foley follows the same animation phase as the axe/hoe model.
+        val strikeAction = if (!selfMoving && !isRiding) snap.selfAction else ""
+        val strikePhase = when(strikeAction) {
+            "chop_tree" -> animTime * 1.12f - .65f
+            "dig" -> animTime * .92f - .64f
+            else -> null
+        }
+        if (strikePhase != null) {
+            val strikeIndex = kotlin.math.floor(strikePhase).toInt()
+            if (audioImpactAction == strikeAction && audioImpactIndex != strikeIndex) {
+                onAudioCue(if(strikeAction == "chop_tree") "axe" else "hoe", .7f)
+            }
+            audioImpactIndex = strikeIndex
+        }
+        audioImpactAction = strikeAction
         val fySelf = Farm3DWorld.floorYAt(selfCurX, selfCurZ)
         // Compute world-space spout / hand tip so watering can water pours straight from the rose nozzle!
         val yawRad = selfYawDeg * (PI / 180.0)
@@ -1350,6 +1398,11 @@ class Farm3DRenderer(
                 val near = hypot(selfCurX-cx,selfCurZ-cz) < 1.9f || snap.avatars.any {
                     it.userId != snap.selfUid && hypot(Farm3DWorld.normToWorldX(it.posX)-cx,Farm3DWorld.normToWorldZ(it.posY)-cz) < 1.9f
                 }
+                val priorTarget = audioDoorTargets.put(key, near)
+                if (priorTarget != null && priorTarget != near) {
+                    val distance = hypot(selfCurX-cx,selfCurZ-cz)
+                    if (distance < 7f) onAudioCue("door",(.64f*(1f-distance/8f)).coerceAtLeast(.12f))
+                }
                 val prev = doorProgress[key] ?: 0f
                 val next = advanceDoorProgress(prev, near, dt)
                 doorProgress[key] = next
@@ -1360,6 +1413,7 @@ class Farm3DRenderer(
             }
         }
         doorProgress.keys.retainAll(liveDoors)
+        audioDoorTargets.keys.retainAll(liveDoors)
 
         bathFxTimer += dt
         val emitBathFoam = bathOccupied && bathFxTimer > 0.42f
