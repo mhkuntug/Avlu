@@ -383,7 +383,7 @@ fun GardenScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val audioManager = remember(context) { FarmAudioManager(context) }
     var soundEnabled by remember { mutableStateOf(audioManager.isSoundEnabled) }
-    val lastStepPos = remember { floatArrayOf(Float.NaN, Float.NaN, 0f) } // x, z, accumDist
+    val lastStepPos = remember { floatArrayOf(Float.NaN, Float.NaN) } // live walking position
 
     LaunchedEffect(weather.id, atmosphere.isNightVisual) {
         audioManager.updateAtmosphere(weather.id, atmosphere.isNightVisual)
@@ -919,6 +919,23 @@ fun GardenScreen(
             val gz = parts.getOrNull(1)?.toIntOrNull()
             if (gx != null && gz != null) HouseFloorOverride(gx, gz, style) else null
         }
+    }
+
+    var previousBuildAudioKey by remember(chat?.id) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(chat?.houseWallsData, chat?.houseFloorsData, chat?.houseRoofsData) {
+        val key = listOf(chat?.houseWallsData, chat?.houseFloorsData, chat?.houseRoofsData).hashCode()
+        if (previousBuildAudioKey != null && previousBuildAudioKey != key && isBuildMode &&
+            buildToolMode != BuildToolMode.MOVE_BUILDING) audioManager.playRecorded("hammer",.62f)
+        previousBuildAudioKey = key
+    }
+
+    // Only completed tea recipes whistle, not every kitchen interaction.
+    var previousCookingJobs by remember(chat?.id) { mutableStateOf<List<com.example.data.model.ActiveCookingJob>>(emptyList()) }
+    LaunchedEffect(chat?.activeCookingData) {
+        val jobs = chat?.activeCookingData.orEmpty().mapNotNull { com.example.data.model.ActiveCookingJob.decode(it) }
+        if (previousCookingJobs.any { old -> old.recipeId == "lavender_tea" && old.finishAtMs <= System.currentTimeMillis() && jobs.none { it.id == old.id } }
+            && selfZone == "house") audioManager.playRecorded("kettle",.62f)
+        previousCookingJobs = jobs
     }
 
     fun activeSofaActionForTimers(now: Long = System.currentTimeMillis()): String {
@@ -1464,13 +1481,14 @@ fun GardenScreen(
                         choppingJob = scope.launch {
                             viewModel.showHint("Ağaç kesiliyor...")
                             repeat(5) {
-                                audioManager.play(FarmSfx.DIG, view, FarmHaptic.TICK)
+                                audioManager.performHaptic(view, FarmHaptic.TICK)
                                 delay(900L)
                             }
                             val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
                             localFallTriggers[target.tree.id] = System.currentTimeMillis()
                             viewModel.chopForestTree(liveChat, target.tree.id, currentUserName) { ok ->
                                 if (!ok) localFallTriggers.remove(target.tree.id)
+                                else audioManager.playRecorded("tree_fall",.7f)
                             }
                             sendAvatarAction(stand.wx, stand.wz, "idle", true, "garden", facingYawDeg = stand.yawDeg, cancelTasks = false)
                             choppingJob = null
@@ -1793,7 +1811,7 @@ fun GardenScreen(
             FarmTool.PICKAXE -> {
                 val stand = Farm3DWorld.toolActionStandAnchor(center.x, center.z, "dig", selfTargetX, selfTargetZ)
                 walkAndRunAtArrival(stand.wx, stand.wz, "dig", false, "garden", stand.yawDeg) {
-                    audioManager.play(FarmSfx.DIG, view, FarmHaptic.CONFIRM)
+                    audioManager.performHaptic(view, FarmHaptic.CONFIRM)
                     viewModel.till(activeChat, slotIndex, existing, currentUserName, clearedWithered = health?.state == CropHealthState.WITHERED)
                 }
             }
@@ -2233,10 +2251,11 @@ fun GardenScreen(
         chat?.barnOffsetX, chat?.barnOffsetZ, selectedWallIdsForHighlight, selectedRoofSpec?.id, selectedBuildingKind,
         isPushingWheelbarrow, carriedLogsCount, floorOverrides, wallDragPreview, showWardrobeSheet, wellAnimActive,
         isShiveringNow, graphicsQuality, activeBubble, season, weather.id, windSpeedKmh,
-        atmosphere, selectedDecorId, targetDecorId, isMoveMode, draggingDecorId, nowMs
+        atmosphere, selectedDecorId, targetDecorId, isMoveMode, draggingDecorId, nowMs, chat?.activeCookingData
     ) {
         Farm3DSceneState(
             plots = plots,
+            stoveActive = chat?.activeCookingData.orEmpty().isNotEmpty(),
             decorItems = mergedDecorItems,
             avatars = avatarsList,
             pets = pets,
@@ -2639,30 +2658,17 @@ fun GardenScreen(
                     onSingleTap = ::handleSingleTap,
                     onLongPress = ::handleLongPress,
                     onWheelbarrowPose = { x, z, yaw -> liveWheelbarrowPose.set(Triple(x, z, yaw)) },
+                    onAudioFrame = { audioManager.updateWorldAudio(it) },
+                    onAudioCue = { key, volume -> audioManager.playRecorded(key,volume) },
                     onAvatarWalked = { wx, wz, _ ->
+                        lastStepPos[0] = wx; lastStepPos[1] = wz
                         pendingArrivalAction?.let { (tx, tz, callback) ->
                             if (kotlin.math.hypot(wx - tx, wz - tz) < 0.42f) {
                                 pendingArrivalAction = null
                                 callback()
                             }
                         }
-                        val prevX = lastStepPos[0]
-                        val prevZ = lastStepPos[1]
-                        if (prevX.isNaN() || prevZ.isNaN()) {
-                            lastStepPos[0] = wx; lastStepPos[1] = wz; lastStepPos[2] = 0f
-                        } else {
-                            val d = kotlin.math.hypot(wx - prevX, wz - prevZ)
-                            lastStepPos[0] = wx
-                            lastStepPos[1] = wz
-                            if (d < 2.0f) {
-                                lastStepPos[2] += d
-                                if (lastStepPos[2] >= 1.15f) {
-                                    lastStepPos[2] = 0f
-                                    val inside = Farm3DWorld.isInsideHouse(wx, wz) || Farm3DWorld.zoneAt(wx, wz) == "barn"
-                                    audioManager.play(if (inside) FarmSfx.STEP_WOOD else FarmSfx.STEP_GRASS)
-                                }
-                            }
-                        }
+
                     },
                     isMoveMode = isMoveMode,
                     isEditMode = isEditMode,

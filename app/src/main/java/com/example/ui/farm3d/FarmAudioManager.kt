@@ -58,6 +58,41 @@ class FarmAudioManager(context: Context) {
         var pos: Int = 0
     )
 
+    private val recorded = RecordedFarmAudio(context)
+    private var lastAmbientRequest: Pair<String,Boolean>? = null
+    private var lastActivityRequest: Pair<String,Long>? = null
+    private var lastStoveRequest: Boolean? = null
+
+    /** Called by renderer at the actor's real position, including while stationary. */
+    @Synchronized fun updateWorldAudio(frame: FarmAudioFrame) {
+        if (!isSoundEnabled || !isResumed || isReleased) return
+        val ambient = frame.ambience to frame.sheltered
+        if (ambient != lastAmbientRequest) {
+            lastAmbientRequest = ambient
+            recorded.setAmbient(ambient.first, ambient.second)
+        }
+        val activity = (if(frame.moving || frame.riding) "idle" else frame.action) to frame.actionTick
+        if (activity != lastActivityRequest) {
+            lastActivityRequest = activity
+            recorded.setActivity(activity.first, activity.second)
+        }
+        if(frame.stoveAudible != lastStoveRequest) {
+            lastStoveRequest = frame.stoveAudible
+            recorded.setStove(frame.stoveAudible)
+        }
+        if (frame.step && !frame.riding) {
+            if (recorded.play(frame.surface, if(frame.wheelbarrow) .48f else .58f) == 0) {
+                play(if(frame.surface in setOf("step_wood","step_stone","step_carpet")) FarmSfx.STEP_WOOD else FarmSfx.STEP_GRASS)
+            }
+        }
+    }
+
+    fun playRecorded(key: String, volume: Float = .65f) {
+        if (isSoundEnabled && isResumed && !isReleased) {
+            if (recorded.play(key,volume) == 0 && key in setOf("axe","hoe")) play(FarmSfx.DIG)
+        }
+    }
+
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     @Volatile
@@ -80,13 +115,15 @@ class FarmAudioManager(context: Context) {
     // Pre-synthesized compact PCM foley clips (zero GC churn on tap!)
     private val sfxBank: Map<FarmSfx, ShortArray> by lazy { synthesizeSfxBank() }
 
-    private var audioThread: Thread? = null
+    @Volatile private var audioThread: Thread? = null
     @Volatile
     private var stopRequested: Boolean = false
 
     fun setSoundEnabled(enabled: Boolean) {
         if (isSoundEnabled == enabled) return
         isSoundEnabled = enabled
+        recorded.setEnabled(enabled && isResumed)
+        lastAmbientRequest = null; lastActivityRequest = null; lastStoveRequest = null
         prefs.edit().putBoolean(KEY_SOUND_ENABLED, enabled).apply()
         if (enabled && isResumed && !isReleased) {
             startLoopIfNeeded()
@@ -112,6 +149,8 @@ class FarmAudioManager(context: Context) {
 
     fun onResume() {
         isResumed = true
+        recorded.setEnabled(isSoundEnabled)
+        lastAmbientRequest = null; lastActivityRequest = null; lastStoveRequest = null
         if (isSoundEnabled && !isReleased) {
             startLoopIfNeeded()
         }
@@ -119,12 +158,14 @@ class FarmAudioManager(context: Context) {
 
     fun onPause() {
         isResumed = false
+        recorded.setEnabled(false)
         activeVoices.clear()
         stopLoop()
     }
 
     fun release() {
         isReleased = true
+        recorded.release()
         isResumed = false
         activeVoices.clear()
         stopLoop()
@@ -248,6 +289,7 @@ class FarmAudioManager(context: Context) {
             var breezeGain = 0f
             var snowGain = 0f
             var nightGain = 0f
+            var proceduralGain = 1f
             var thunderEnv = 0f
             var thunderNextSample = SAMPLE_RATE * 9L
             var chirpRemain = 0
@@ -258,7 +300,7 @@ class FarmAudioManager(context: Context) {
             var cricketRemain = 0
             val rng = Random(42)
 
-            while (!stopRequested && isSoundEnabled && isResumed && !isReleased) {
+            while (!stopRequested && Thread.currentThread() === audioThread && isSoundEnabled && isResumed && !isReleased) {
                 val mode = ambientMode
                 val tRain = when (mode) {
                     AmbientMode.STORM -> 0.145f
@@ -340,6 +382,9 @@ class FarmAudioManager(context: Context) {
                             cricketRemain--
                         }
                     }
+
+                    proceduralGain += ((if(recorded.hasAmbient) 0f else 1f) - proceduralGain) * 0.0007f
+                    sample *= proceduralGain
 
                     // Mix active one-shot foley voices
                     if (activeVoices.isNotEmpty()) {

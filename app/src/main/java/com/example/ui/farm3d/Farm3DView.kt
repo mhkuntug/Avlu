@@ -70,7 +70,9 @@ fun Farm3DWorldView(
     onTransferOpeningToWallTap: (sourceWallId: String, targetWallId: String, targetOffset: Float) -> Unit = { _, _, _ -> },
     onAnchorProjected: (xNorm: Float, yNorm: Float, visible: Boolean) -> Unit = { _, _, _ -> },
     onWheelbarrowPose: (Float, Float, Float) -> Unit = { _, _, _ -> },
-    cameraYaw: Float = 0f
+    cameraYaw: Float = 0f,
+    onAudioFrame: (FarmAudioFrame) -> Unit = {},
+    onAudioCue: (String, Float) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -100,12 +102,16 @@ fun Farm3DWorldView(
     val currentOnTransferOpeningToWallTap by rememberUpdatedState(onTransferOpeningToWallTap)
     val currentOnAnchorProjected by rememberUpdatedState(onAnchorProjected)
     val currentOnWheelbarrowPose by rememberUpdatedState(onWheelbarrowPose)
+    val currentOnAudioFrame by rememberUpdatedState(onAudioFrame)
+    val currentOnAudioCue by rememberUpdatedState(onAudioCue)
 
     val renderer = remember {
         Farm3DRenderer(
             onWorldPositionChanged = { wx, wz, left -> currentOnAvatarWalked(wx, wz, left) },
             onAnchorProjected = { xn, yn, vis -> currentOnAnchorProjected(xn, yn, vis) },
-            onWheelbarrowPose = { x, z, yaw -> currentOnWheelbarrowPose(x, z, yaw) }
+            onWheelbarrowPose = { x, z, yaw -> currentOnWheelbarrowPose(x, z, yaw) },
+            onAudioFrame = { currentOnAudioFrame(it) },
+            onAudioCue = { key, volume -> currentOnAudioCue(key,volume) }
         )
     }
 
