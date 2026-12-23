@@ -877,8 +877,7 @@ fun GardenViewModel.removeWallOpeningAt(chat: ChatRoom, wallId: String, offset: 
     if (index < 0) return
     val seg = HouseWallSegment.decode(list[index]) ?: return
     val openings = seg.effectiveOpenings
-    val chosen = openings.indices.minByOrNull { kotlin.math.abs(openings[it].offset - offset) } ?: return
-    if (openings.size > 1 && kotlin.math.abs(openings[chosen].offset - offset) > 0.14f) return
+    val chosen = com.example.ui.farm3d.selectedOpeningIndex(openings, offset) ?: return
     list[index] = seg.withOpenings(openings.filterIndexed { idx, _ -> idx != chosen }).encode()
     if (isTesterMode) {
         mutateTrackedStructure { it.copy(houseWallsData = list) }
@@ -933,103 +932,50 @@ fun GardenViewModel.cycleWallOpeningById(chat: ChatRoom, wallId: String) {
     }
 }
 
-fun GardenViewModel.slideWallOpening(chat: ChatRoom, wallId: String, deltaOffset: Float) {
-    val list = editableWallList(chat)
-    val idx = list.indexOfFirst { encoded ->
-        encoded != BASE_WALLS_INIT_MARKER && HouseWallSegment.decode(encoded)?.id == wallId
-    }
-    if (idx < 0) {
-        _gardenMessage.value = "Duvar bulunamadı."
-        return
-    }
-    val seg = HouseWallSegment.decode(list[idx]) ?: return
-    val existing = seg.effectiveOpenings
-    if (existing.isEmpty()) {
-        _gardenMessage.value = "Bu duvarda taşınacak kapı veya pencere yok."
-        return
-    }
-    val target = existing.last()
-    val nextOffset = (target.offset + deltaOffset).coerceIn(0.12f, 0.88f)
-    list[idx] = seg.withOpenings(existing.dropLast(1) + target.copy(offset = nextOffset)).encode()
-    val label = if (target.kind == "door") "Kapı" else "Pencere"
-    if (isTesterMode) {
-        mutateTrackedStructure { it.copy(houseWallsData = list) }
-        _gardenMessage.value = "$label duvar boyunca kaydırıldı."
-        return
-    }
-    viewModelScope.launch {
-        updateTrackedStructure(chat, mapOf("houseWallsData" to list))
-            ?.onSuccess { _gardenMessage.value = "$label duvar boyunca kaydırıldı." }
-    }
+/** Opening selection uses the picked offset; never implicitly move the last window. */
+fun GardenViewModel.slideWallOpening(
+    chat: ChatRoom, wallId: String, deltaOffset: Float, selectedOffset: Float? = null,
+    onSaved: (Float) -> Unit = {}
+) {
+    val seg = editableWallList(chat).mapNotNull { HouseWallSegment.decode(it) }.firstOrNull { it.id == wallId } ?: return
+    val selected = selectedOffset ?: seg.effectiveOpenings.singleOrNull()?.offset ?: return
+    transferWallOpeningToWall(chat, wallId, wallId, selected + deltaOffset, selected, onSaved)
 }
 
 fun GardenViewModel.transferWallOpeningToWall(
-    chat: ChatRoom,
-    sourceWallId: String,
-    targetWallId: String,
-    targetOffset: Float = 0.5f
+    chat: ChatRoom, sourceWallId: String, targetWallId: String, targetOffset: Float = 0.5f,
+    selectedOffset: Float? = null, onSaved: (Float) -> Unit = {}
 ) {
-    if (sourceWallId == targetWallId) {
-        setWallOpeningOffset(chat, sourceWallId, targetOffset)
-        return
-    }
     val list = editableWallList(chat)
-    val srcIdx = list.indexOfFirst { encoded ->
-        encoded != BASE_WALLS_INIT_MARKER && HouseWallSegment.decode(encoded)?.id == sourceWallId
-    }
-    val dstIdx = list.indexOfFirst { encoded ->
-        encoded != BASE_WALLS_INIT_MARKER && HouseWallSegment.decode(encoded)?.id == targetWallId
-    }
-    if (srcIdx < 0 || dstIdx < 0) {
-        _gardenMessage.value = "Hedef duvar bulunamadı."
-        return
-    }
+    val srcIdx = list.indexOfFirst { HouseWallSegment.decode(it)?.id == sourceWallId }
+    val dstIdx = list.indexOfFirst { HouseWallSegment.decode(it)?.id == targetWallId }
+    if (srcIdx < 0 || dstIdx < 0) return
     val src = HouseWallSegment.decode(list[srcIdx]) ?: return
     val dst = HouseWallSegment.decode(list[dstIdx]) ?: return
-    val srcOpenings = src.effectiveOpenings
-    if (srcOpenings.isEmpty()) {
-        _gardenMessage.value = "Kaynak duvarda taşınacak açıklık yok."
+    val openings = src.effectiveOpenings
+    val selected = selectedOffset ?: openings.singleOrNull()?.offset ?: return
+    val chosen = com.example.ui.farm3d.selectedOpeningIndex(openings, selected) ?: return
+    val moved = openings[chosen]
+    val remaining = openings.filterIndexed { idx, _ -> idx != chosen }
+    val destination = if (srcIdx == dstIdx) remaining else dst.effectiveOpenings
+    val length = kotlin.math.hypot(dst.x1 - dst.x0, dst.z1 - dst.z0)
+    val offset = com.example.ui.farm3d.validOpeningOffset(length, targetOffset, destination)
+    if (offset == null) {
+        _gardenMessage.value = "Kapı/pencere burada başka bir açıklığa veya duvar kenarına denk geliyor."
         return
     }
-    val dstLen = kotlin.math.hypot(dst.x1 - dst.x0, dst.z1 - dst.z0)
-    if (dstLen < 1.25f) {
-        _gardenMessage.value = "Hedef duvar kapı/pencere için çok kısa."
-        return
-    }
-    val moved = srcOpenings.last()
+    if (srcIdx != dstIdx) list[srcIdx] = src.withOpenings(remaining).encode()
+    list[dstIdx] = dst.withOpenings(destination + moved.copy(offset = offset)).encode()
     val label = if (moved.kind == "door") "Kapı" else "Pencere"
-    val edgeMargin = (0.62f / dstLen).coerceIn(0.08f, 0.35f)
-    val nextOffset = targetOffset.coerceIn(edgeMargin, 1f - edgeMargin)
-    list[srcIdx] = src.withOpenings(srcOpenings.dropLast(1)).encode()
-    list[dstIdx] = dst.withOpenings(dst.effectiveOpenings + moved.copy(offset = nextOffset)).encode()
     if (isTesterMode) {
         mutateTrackedStructure { it.copy(houseWallsData = list) }
-        _gardenMessage.value = "$label seçilen yeni duvara taşındı!"
+        onSaved(offset)
+        _gardenMessage.value = "$label taşındı."
         return
     }
     viewModelScope.launch {
         updateTrackedStructure(chat, mapOf("houseWallsData" to list))
-            ?.onSuccess { _gardenMessage.value = "$label seçilen yeni duvara taşındı!" }
-    }
-}
-
-private fun GardenViewModel.setWallOpeningOffset(chat: ChatRoom, wallId: String, newOffset: Float) {
-    val list = editableWallList(chat)
-    val idx = list.indexOfFirst { encoded ->
-        encoded != BASE_WALLS_INIT_MARKER && HouseWallSegment.decode(encoded)?.id == wallId
-    }
-    if (idx < 0) return
-    val seg = HouseWallSegment.decode(list[idx]) ?: return
-    val existing = seg.effectiveOpenings
-    if (existing.isEmpty()) return
-    val last = existing.last()
-    list[idx] = seg.withOpenings(existing.dropLast(1) + last.copy(offset = newOffset.coerceIn(0.12f, 0.88f))).encode()
-    if (isTesterMode) {
-        mutateTrackedStructure { it.copy(houseWallsData = list) }
-        return
-    }
-    viewModelScope.launch {
-        updateTrackedStructure(chat, mapOf("houseWallsData" to list))
+            ?.onSuccess { onSaved(offset); _gardenMessage.value = "$label taşındı." }
     }
 }
 
@@ -1358,16 +1304,8 @@ fun GardenViewModel.moveHouseBy(
             posX = Farm3DWorld.worldToNormX(nwX),
             posY = Farm3DWorld.worldToNormY(nwZ)
         )
-        saveOrPromoteDecorTransform(
-            chat = chat,
-            decor = moved,
-            actorName = actorName
-        )
         d to moved
     }
-    Farm3DWorld.activeHouseOffsetX = nextHox
-    Farm3DWorld.activeHouseOffsetZ = nextHoz
-    val beforeFields = structureFields(chat)
     val afterFields = mapOf(
         "houseOffsetX" to nextHox.toDouble(),
         "houseOffsetZ" to nextHoz.toDouble(),
@@ -1375,35 +1313,7 @@ fun GardenViewModel.moveHouseBy(
         "houseRoofsData" to nextRoofs,
         "houseWallsData" to nextWalls
     )
-    if (isTesterMode) {
-        mutateLocalChat {
-            it.copy(
-                houseOffsetX = nextHox.toDouble(),
-                houseOffsetZ = nextHoz.toDouble(),
-                houseFloorsData = nextFloors,
-                houseRoofsData = nextRoofs,
-                houseWallsData = nextWalls
-            )
-        }
-        rememberStructureUndo(beforeFields, afterFields, decorPairs = shiftedPairs)
-        _gardenMessage.value = "Ev ve içindeki eşyalar bütün olarak taşındı!"
-        return true
-    }
-    val seq = beginTrackedEdit()
-    viewModelScope.launch {
-        try {
-            repository?.updateRoomExpansionFields(
-                chat.id,
-                afterFields + ("gardenLastAction" to "$actorName evi yeni konumuna taşıdı")
-            )?.onSuccess {
-                rememberStructureUndo(beforeFields, afterFields, sequence = seq, decorPairs = shiftedPairs)
-                _gardenMessage.value = "Ev ve içindeki eşyalar bütün olarak taşındı!"
-            }
-        } finally {
-            finishTrackedEdit(seq)
-        }
-    }
-    return true
+    return commitCompositeBuildingMove(chat, afterFields, shiftedPairs, "Ev ve içindeki eşyalar bütün olarak taşındı!")
 }
 
 fun GardenViewModel.moveBarnBy(
@@ -1461,41 +1371,13 @@ fun GardenViewModel.moveBarnBy(
             posX = Farm3DWorld.worldToNormX(nwX),
             posY = Farm3DWorld.worldToNormY(nwZ)
         )
-        saveOrPromoteDecorTransform(
-            chat = chat,
-            decor = moved,
-            actorName = actorName
-        )
         d to moved
     }
-    Farm3DWorld.activeBarnOffsetX = nextBox
-    Farm3DWorld.activeBarnOffsetZ = nextBoz
-    val beforeFields = structureFields(chat)
     val afterFields = mapOf(
         "barnOffsetX" to nextBox.toDouble(),
         "barnOffsetZ" to nextBoz.toDouble()
     )
-    if (isTesterMode) {
-        mutateLocalChat { it.copy(barnOffsetX = nextBox.toDouble(), barnOffsetZ = nextBoz.toDouble()) }
-        rememberStructureUndo(beforeFields, afterFields, decorPairs = shiftedPairs)
-        _gardenMessage.value = "Ahır ve içindeki eşyalar bütün olarak taşındı!"
-        return true
-    }
-    val seq = beginTrackedEdit()
-    viewModelScope.launch {
-        try {
-            repository?.updateRoomExpansionFields(
-                chat.id,
-                afterFields + ("gardenLastAction" to "$actorName ahırı yeni konumuna taşıdı")
-            )?.onSuccess {
-                rememberStructureUndo(beforeFields, afterFields, sequence = seq, decorPairs = shiftedPairs)
-                _gardenMessage.value = "Ahır ve içindeki eşyalar bütün olarak taşındı!"
-            }
-        } finally {
-            finishTrackedEdit(seq)
-        }
-    }
-    return true
+    return commitCompositeBuildingMove(chat, afterFields, shiftedPairs, "Ahır ve içindeki eşyalar bütün olarak taşındı!")
 }
 
 fun GardenViewModel.moveCustomBuildingBy(
@@ -1587,45 +1469,17 @@ fun GardenViewModel.moveCustomBuildingBy(
                     posX = Farm3DWorld.worldToNormX(wx + dx),
                     posY = Farm3DWorld.worldToNormY(wz + dz)
                 )
-                saveOrPromoteDecorTransform(
-                    chat = chat,
-                    decor = moved,
-                    actorName = actorName
-                )
                 shiftedPairs.add(d to moved)
             }
         }
     }
 
-    val beforeFields = structureFields(chat)
     val afterFields = mapOf(
         "houseWallsData" to nextWalls,
         "houseFloorsData" to nextFloors,
         "houseRoofsData" to nextRoofs
     )
-    if (isTesterMode) {
-        mutateLocalChat {
-            it.copy(houseWallsData = nextWalls, houseFloorsData = nextFloors, houseRoofsData = nextRoofs)
-        }
-        rememberStructureUndo(beforeFields, afterFields, decorPairs = shiftedPairs)
-        _gardenMessage.value = "Yapı bütün olarak yeni konumuna taşındı!"
-        return true
-    }
-    val seq = beginTrackedEdit()
-    viewModelScope.launch {
-        try {
-            repository?.updateRoomExpansionFields(
-                chat.id,
-                afterFields + ("gardenLastAction" to "$actorName özel yapıyı taşıdı")
-            )?.onSuccess {
-                rememberStructureUndo(beforeFields, afterFields, sequence = seq, decorPairs = shiftedPairs)
-                _gardenMessage.value = "Yapı bütün olarak yeni konumuna taşındı!"
-            }
-        } finally {
-            finishTrackedEdit(seq)
-        }
-    }
-    return true
+    return commitCompositeBuildingMove(chat, afterFields, shiftedPairs, "Yapı bütün olarak yeni konumuna taşındı!")
 }
 
 fun GardenViewModel.equipWardrobeItem(

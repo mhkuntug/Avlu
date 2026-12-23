@@ -1075,7 +1075,8 @@ object Farm3DWorldModels {
         forestCutData: Map<String, Long>,
         nowMs: Long,
         fallingTrees: Map<String, Float> = emptyMap(),
-        lodReduced: Boolean = false
+        lodReduced: Boolean = false,
+        onPickMesh: ((Farm3DHitResult, FarmPickMesh) -> Unit)? = null
     ) {
         val minX = Farm3DWorld.FOREST_MIN_X
         val maxX = Farm3DWorld.FOREST_MAX_X
@@ -1138,6 +1139,7 @@ object Farm3DWorldModels {
         }
 
         for (tree in Farm3DWorld.FOREST_TREES) {
+            val treePickStart = b.vertexCount
             val regrowAt = forestCutData[tree.id] ?: 0L
             val fallProgress = fallingTrees[tree.id]
             val isFalling = fallProgress != null && fallProgress < 1f
@@ -1242,8 +1244,10 @@ object Farm3DWorldModels {
             }
             b.pop()
 
+            if (onPickMesh != null) b.pickMesh(treePickStart)?.let { onPickMesh(Farm3DHitResult.ForestTreeHit(tree), it) }
             val pileCount = (forestCutData["${com.example.data.model.FOREST_LOG_KEY_PREFIX}${tree.id}"] ?: 0L).toInt().coerceIn(0, 6)
             if (pileCount > 0) {
+                val pilePickStart = b.vertexCount
                 val pPos = Farm3DWorld.forestLogPileWorldPos(tree)
                 b.push()
                 b.translate(pPos.x, 0.02f, pPos.z)
@@ -1262,6 +1266,7 @@ object Farm3DWorldModels {
                     b.pop()
                 }
                 b.pop()
+                if (onPickMesh != null) b.pickMesh(pilePickStart)?.let { onPickMesh(Farm3DHitResult.ForestLogPileHit(tree, pileCount), it) }
             }
         }
     }
@@ -1478,7 +1483,8 @@ object Farm3DWorldModels {
         b: Farm3DMeshBuilder,
         customRoofs: List<com.example.data.model.CustomRoofSpec>,
         roofMode: String,
-        selectedRoofId: String? = null
+        selectedRoofId: String? = null,
+        onPickMesh: ((com.example.data.model.CustomRoofSpec, FarmPickMesh) -> Unit)? = null
     ) {
         if (customRoofs.isEmpty() || roofMode == "open") return
         val baseY = Farm3DWorld.WALL_HEIGHT - 0.04f
@@ -1490,6 +1496,7 @@ object Farm3DWorldModels {
             val ridge = if (isBase) 2.65f else 1.75f
             val isSel = roof.id == selectedRoofId
             if (roofMode == "cutaway" && !isSel) continue
+            val roofPickStart = b.vertexCount
             val cx = (roof.minX + roof.maxX) * 0.5f
             val cz = (roof.minZ + roof.maxZ) * 0.5f
             val w = (roof.maxX - roof.minX).coerceAtLeast(1.2f)
@@ -1517,6 +1524,7 @@ object Farm3DWorldModels {
                     b.addGabledRoof(cx, y, cz, w + overhang, d + overhang, ridgeH = ridge, roofColor = finalColor, gableColor = EXTERIOR_PLASTER, snowMask = 1.0f)
                 }
             }
+            if (onPickMesh != null) b.pickMesh(roofPickStart)?.let { onPickMesh(roof, it) }
         }
     }
 

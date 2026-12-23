@@ -84,3 +84,16 @@ internal fun <T> pickClosestUnoccludedCandidate(
     }
     return best
 }
+
+
+internal fun selectedOpeningIndex(openings: List<com.example.data.model.WallOpening>, selected: Float): Int? =
+    openings.indices.minByOrNull { abs(openings[it].offset - selected) }
+        ?.takeIf { abs(openings[it].offset - selected) <= 0.08f }
+
+internal fun validOpeningOffset(wallLength: Float, requested: Float, others: List<com.example.data.model.WallOpening>): Float? {
+    if (wallLength < 1.25f) return null
+    val margin = (0.62f / wallLength).coerceIn(0.08f, 0.35f)
+    val offset = requested.coerceIn(margin, 1f - margin)
+    val separation = (1.18f / wallLength).coerceAtLeast(0.08f)
+    return offset.takeUnless { candidate -> others.any { abs(it.offset - candidate) < separation } }
+}

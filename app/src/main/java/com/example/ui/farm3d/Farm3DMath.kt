@@ -40,6 +40,7 @@ object Farm3DWorld {
     const val HOUSE_MID_Z = -6.2f  // Interior divider
     const val HOUSE_MAX_Z = -1.6f  // South (front) wall
     const val HOUSE_FLOOR_Y = 0.28f
+    const val BARN_FLOOR_Y = 0.22f
     const val WALL_HEIGHT = 3.25f
     const val WALL_THICKNESS = 0.28f
 
@@ -287,7 +288,7 @@ object Farm3DWorld {
         "${kotlin.math.floor(wx).toInt()}_${kotlin.math.floor(wz).toInt()}" in removedFloorCells -> 0f
         isInsideHouse(wx, wz, hox, hoz) -> HOUSE_FLOOR_Y + (if (isOnRug(wx, wz, hox, hoz)) RUG_TOP_OFFSET else 0.0f)
         hasConcreteFloor -> HOUSE_FLOOR_Y
-        isInsideBarn(wx, wz, box, boz) -> 0.10f
+        isInsideBarn(wx, wz, box, boz) -> BARN_FLOOR_Y
         else -> 0.0f
     }
 

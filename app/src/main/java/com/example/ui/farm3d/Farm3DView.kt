@@ -244,7 +244,7 @@ fun Farm3DWorldView(
                             return true
                         }
                         if (tool == BuildToolMode.ROOF || tool == BuildToolMode.FLAT_ROOF) {
-                            val roof = renderer.rayCastCustomRoof(e.x, e.y)
+                            val roof = renderer.rayCastCustomRoof(e.x, e.y, includeHidden = true)
                             val gHit = renderer.rayCastGroundOnly(e.x, e.y)
                             if (roof != null) {
                                 post { currentOnRoofTap((roof.minX+roof.maxX)/2f, (roof.minZ+roof.maxZ)/2f) }
@@ -255,7 +255,7 @@ fun Farm3DWorldView(
                             return true
                         }
                         if (tool == BuildToolMode.REMOVE_ROOF) {
-                            renderer.rayCastCustomRoof(e.x, e.y)?.let { roof ->
+                            renderer.rayCastCustomRoof(e.x, e.y, includeHidden = true)?.let { roof ->
                                 performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                                 post { currentOnLongPressStructure(null, null, roof, null) }
                             }
@@ -352,7 +352,7 @@ fun Farm3DWorldView(
                                 }
                                 return
                             }
-                            val roof = if (tool in listOf(BuildToolMode.ROOF, BuildToolMode.FLAT_ROOF, BuildToolMode.REMOVE_ROOF, BuildToolMode.DEMOLISH)) renderer.rayCastCustomRoof(e.x, e.y) else null
+                            val roof = if (tool in listOf(BuildToolMode.ROOF, BuildToolMode.FLAT_ROOF, BuildToolMode.REMOVE_ROOF, BuildToolMode.DEMOLISH)) renderer.rayCastCustomRoof(e.x, e.y, includeHidden = tool != BuildToolMode.DEMOLISH) else null
                             val wallHit = if (tool == BuildToolMode.DEMOLISH) {
                                 renderer.rayCastOpeningHit(e.x, e.y) ?: renderer.rayCastWallHit(e.x, e.y)
                             } else null
@@ -360,7 +360,11 @@ fun Farm3DWorldView(
                             val floorCell = if (tool in listOf(BuildToolMode.FLOOR, BuildToolMode.REMOVE_FLOOR, BuildToolMode.DEMOLISH)) renderer.rayCastFloorCell(e.x, e.y) else null
                             if (roof != null || wallHit != null || bKey != null || floorCell != null) {
                                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                post { currentOnLongPressStructure(bKey, wallHit, roof, floorCell) }
+                                post {
+                                    if (tool == BuildToolMode.DEMOLISH && wallHit?.isOpening == true)
+                                        currentOnLongPressStructure(null, wallHit, null, null)
+                                    else currentOnLongPressStructure(bKey, wallHit, roof, floorCell)
+                                }
                             }
                             return
                         }

@@ -357,6 +357,9 @@ class Farm3DRenderer(
                 "house"
             )
         }
+        val barnHit = Farm3DWorld.intersectRayPlaneY(ray, Farm3DWorld.BARN_FLOOR_Y)
+        if (barnHit != null && Farm3DWorld.isInsideBarn(barnHit.x, barnHit.z, snap.barnOffsetX, snap.barnOffsetZ))
+            return Farm3DHitResult.GroundHit(barnHit.x, barnHit.z, "barn")
         val groundHit = Farm3DWorld.intersectRayPlaneY(ray, 0f) ?: return null
         val clampedX = groundHit.x.coerceIn(-25.6f, 13.8f)
         val clampedZ = groundHit.z.coerceIn(-12.4f, 12.6f)
@@ -455,13 +458,21 @@ class Farm3DRenderer(
         return best
     }
 
-    fun rayCastCustomRoof(sx: Float, sy: Float): com.example.data.model.CustomRoofSpec? {
+    fun rayCastCustomRoof(sx: Float, sy: Float, includeHidden: Boolean = false): com.example.data.model.CustomRoofSpec? {
         val ray = Farm3DWorld.screenToRay(sx, sy, viewportW, viewportH, currentRayInvVP()) ?: return null
         val snap = state
         if (snap.houseRoofs.isEmpty() || snap.roofMode == "open") return null
+        var visibleLimit = Float.MAX_VALUE
+        for (mesh in structurePickMeshes) mesh.hit(ray, visibleLimit)?.let { visibleLimit = it }
+        val visible = roofPickMeshes.mapNotNull { (roof, mesh) ->
+            mesh.hit(ray, visibleLimit + 0.03f)?.let { RayCandidate(roof, it) }
+        }
+        val visibleRoof = pickClosestUnoccludedCandidate(visibleLimit + 0.04f, visible)
+        if (visibleRoof != null || !includeHidden || snap.roofMode != "cutaway") return visibleRoof
         var best: com.example.data.model.CustomRoofSpec? = null
         var bestT = Float.MAX_VALUE
         for (roof in snap.houseRoofs) {
+            if (roof.style == "none") continue
             val base = if (roof.id == com.example.data.model.BASE_HOUSE_ROOF_ID) Farm3DWorld.HOUSE_FLOOR_Y + Farm3DWorld.WALL_HEIGHT else Farm3DWorld.WALL_HEIGHT
             val top = base + if (roof.style == "flat") 0.24f else if (roof.id == com.example.data.model.BASE_HOUSE_ROOF_ID) 2.65f else 1.75f
             val t = Farm3DWorld.intersectRayAABB(
@@ -540,6 +551,8 @@ class Farm3DRenderer(
     private data class DecorPick(val id: String, val mesh: FarmPickMesh)
     @Volatile private var decorPickMeshes: List<DecorPick> = emptyList()
     @Volatile private var structurePickMeshes: List<FarmPickMesh> = emptyList()
+    @Volatile private var forestPickMeshes: List<Pair<Farm3DHitResult, FarmPickMesh>> = emptyList()
+    @Volatile private var roofPickMeshes: List<Pair<com.example.data.model.CustomRoofSpec, FarmPickMesh>> = emptyList()
 
     private fun nearestDecorHit(ray: Ray3D, items: List<GardenDecor>): Pair<GardenDecor, Float>? {
         val byId = items.associateBy { it.id }
@@ -617,61 +630,39 @@ class Farm3DRenderer(
             }
         }
 
-        // 5. Felled ground log piles compete on camera ray distance
-        for (tree in Farm3DWorld.FOREST_TREES) {
-            val logCount = (snap.forestCutData["${com.example.data.model.FOREST_LOG_KEY_PREFIX}${tree.id}"] ?: 0L).toInt()
-            if (logCount > 0) {
-                val pPos = Farm3DWorld.forestLogPileWorldPos(tree)
-                val pileHit = Farm3DWorld.intersectRayAABB(
-                    ray,
-                    pPos.x - 0.62f, 0f, pPos.z - 0.62f,
-                    pPos.x + 0.62f, 0.78f, pPos.z + 0.62f
-                )
-                if (pileHit != null && pileHit < bestT) {
-                    bestT = pileHit
-                    bestResult = Farm3DHitResult.ForestLogPileHit(tree, logCount)
-                }
-            }
-        }
-
-        // 6. Side forest grove trees compete on camera ray distance
-        for (tree in Farm3DWorld.FOREST_TREES) {
-            val hitT = Farm3DWorld.intersectRayAABB(
-                ray,
-                tree.wx - 0.85f, 0f, tree.wz - 0.85f,
-                tree.wx + 0.85f, 3.2f, tree.wz + 0.85f
-            )
-            if (hitT != null && hitT < bestT) {
-                bestT = hitT
-                bestResult = Farm3DHitResult.ForestTreeHit(tree)
+        // Match the exact rendered geometry for stumps, regrowing or falling trees and log piles.
+        for ((hit, mesh) in forestPickMeshes) {
+            val t = mesh.hit(ray, bestT) ?: continue
+            if (t < bestT) {
+                bestT = t
+                bestResult = hit
             }
         }
 
         if (bestResult != null) return bestResult
 
-        // 7. Intersect house floor or yard ground only if not occluded behind a solid wall/roof
-        val houseHit = Farm3DWorld.intersectRayPlaneY(ray, Farm3DWorld.HOUSE_FLOOR_Y)
-        val houseT = if (houseHit != null && kotlin.math.abs(ray.dir.y) > 1e-5f) {
-            (Farm3DWorld.HOUSE_FLOOR_Y - ray.origin.y) / ray.dir.y
-        } else Float.MAX_VALUE
-        if (houseHit != null && houseT <= structureLimit + 0.18f &&
-            Farm3DWorld.isInsideHouse(houseHit.x, houseHit.z, snap.houseOffsetX, snap.houseOffsetZ)
-        ) {
-            return Farm3DHitResult.GroundHit(houseHit.x, houseHit.z, "house")
+        // Floor planes compete at their actual rendered height, including the raised barn.
+        val floors = mutableListOf<RayCandidate<Farm3DHitResult>>()
+        fun candidate(y: Float, valid: (Vec3) -> Boolean, hit: (Vec3) -> Farm3DHitResult) {
+            val point = Farm3DWorld.intersectRayPlaneY(ray, y) ?: return
+            if (valid(point)) floors.add(RayCandidate(hit(point), (y - ray.origin.y) / ray.dir.y))
         }
-
-        val groundHit = Farm3DWorld.intersectRayPlaneY(ray, 0f) ?: return null
-        val groundT = if (kotlin.math.abs(ray.dir.y) > 1e-5f) {
-            (0f - ray.origin.y) / ray.dir.y
-        } else Float.MAX_VALUE
-        if (groundT > structureLimit + 0.18f) return null
-        val clampedX = groundHit.x.coerceIn(-25.6f, 13.8f)
-        val clampedZ = groundHit.z.coerceIn(-12.4f, 12.6f)
-        val plotSlot = Farm3DWorld.plotIndexAt(clampedX, clampedZ, snap.houseOffsetX, snap.houseOffsetZ, snap.barnOffsetX, snap.barnOffsetZ)
-        if (plotSlot != null) {
-            return Farm3DHitResult.PlotHit(plotSlot)
+        candidate(Farm3DWorld.HOUSE_FLOOR_Y, { p ->
+            Farm3DWorld.isInsideHouse(p.x, p.z, snap.houseOffsetX, snap.houseOffsetZ) ||
+                rayCastFloorCell(sx, sy) != null
+        }) { p -> Farm3DHitResult.GroundHit(p.x, p.z, Farm3DWorld.zoneAt(p.x, p.z,
+            snap.houseOffsetX, snap.houseOffsetZ, snap.barnOffsetX, snap.barnOffsetZ)) }
+        candidate(Farm3DWorld.BARN_FLOOR_Y, { p ->
+            Farm3DWorld.isInsideBarn(p.x, p.z, snap.barnOffsetX, snap.barnOffsetZ)
+        }) { p -> Farm3DHitResult.GroundHit(p.x, p.z, "barn") }
+        candidate(0f, { true }) { p ->
+            val x = p.x.coerceIn(-25.6f, 13.8f)
+            val z = p.z.coerceIn(-12.4f, 12.6f)
+            val slot = Farm3DWorld.plotIndexAt(x, z, snap.houseOffsetX, snap.houseOffsetZ, snap.barnOffsetX, snap.barnOffsetZ)
+            if (slot != null) Farm3DHitResult.PlotHit(slot)
+            else Farm3DHitResult.GroundHit(x, z, Farm3DWorld.zoneAt(x, z, snap.houseOffsetX, snap.houseOffsetZ, snap.barnOffsetX, snap.barnOffsetZ))
         }
-        return Farm3DHitResult.GroundHit(clampedX, clampedZ, Farm3DWorld.zoneAt(clampedX, clampedZ, snap.houseOffsetX, snap.houseOffsetZ, snap.barnOffsetX, snap.barnOffsetZ))
+        return pickClosestUnoccludedCandidate(structureLimit + 0.18f, floors)
     }
 
     private fun inferYawForAvatar(
@@ -1171,12 +1162,17 @@ class Farm3DRenderer(
                 staticWorldBatch, snap.customWalls, snap.floorOverrides, snap.roofMode, isNight,
                 selectedWallIds = snap.selectedWallIds, cameraYaw = yaw
             )
+            val roofs = mutableListOf<Pair<com.example.data.model.CustomRoofSpec, FarmPickMesh>>()
             Farm3DWorldModels.buildCustomRoofs(
                 staticWorldBatch, snap.houseRoofs, snap.roofMode,
-                selectedRoofId = snap.selectedRoofId
+                selectedRoofId = snap.selectedRoofId, onPickMesh = { roof, mesh -> roofs.add(roof to mesh) }
             )
+            roofPickMeshes = roofs
             val housePickMesh = staticWorldBatch.pickMesh(structureStart)
-            Farm3DWorldModels.buildForestGrove(staticWorldBatch, snap.season, snap.forestCutData, snap.nowMs, fallingTrees, lodReduced = lodReduced)
+            val forest = mutableListOf<Pair<Farm3DHitResult, FarmPickMesh>>()
+            Farm3DWorldModels.buildForestGrove(staticWorldBatch, snap.season, snap.forestCutData, snap.nowMs, fallingTrees,
+                lodReduced = lodReduced, onPickMesh = { hit, mesh -> forest.add(hit to mesh) })
+            forestPickMeshes = forest
             Farm3DWorldModels.buildYardPiles(staticWorldBatch, snap.season, snap.clearedPileIds)
             val barnStart = staticWorldBatch.vertexCount
             Farm3DWorldModels.buildBarn(
