@@ -1142,63 +1142,74 @@ class AvluRepository(private val db: FirebaseFirestore) {
         return false
     }
 
-    /** Compare persisted values in a transaction; never undo another player's changes. */
+    private fun decorTransform(d: GardenDecor): Map<String, Any> = mapOf(
+        "posX" to d.posX, "posY" to d.posY, "rotationDeg" to d.rotationDeg,
+        "scale" to d.scale, "zone" to d.zone, "flipX" to d.flipX,
+        "layerOrder" to d.layerOrder, "level" to d.level
+    )
+
+    private fun matchesDecor(actual: GardenDecor, expected: GardenDecor): Boolean =
+        actual.accessoryId == expected.accessoryId && actual.variant == expected.variant &&
+            decorTransform(expected).all { (k, v) -> sameFirestoreValue(decorTransform(actual)[k], v) }
+
+    private fun roomValue(doc: DocumentSnapshot, key: String): Any? = doc.get(key) ?: when (key) {
+        "houseWallsData", "houseRoofsData" -> emptyList<String>()
+        "houseFloorsData", "forestCutData" -> emptyMap<String, Any>()
+        "houseOffsetX", "houseOffsetZ", "barnOffsetX", "barnOffsetZ" -> 0.0
+        else -> null
+    }
+
+    private fun progressUpdates(doc: DocumentSnapshot, sparkleDelta: Long, xpDelta: Long): Map<String, Any> {
+        val sparkles = (doc.getLong("gardenSparkles") ?: ChatRoom().gardenSparkles) + sparkleDelta
+        val xp = (doc.getLong("gardenXp") ?: 0L) + xpDelta
+        check(sparkles >= 0L && xp >= 0L) { "Yetersiz parıltı veya XP" }
+        return mapOf("gardenSparkles" to sparkles, "gardenXp" to xp,
+            "gardenLevel" to FarmLifeCatalog.levelFromXp(xp).first,
+            "updatedAt" to FieldValue.serverTimestamp())
+    }
+
+    private fun decorDocument(d: GardenDecor, members: List<String>): Map<String, Any> =
+        (decorTransform(d) + mapOf(
+            "memberUids" to members, "accessoryId" to d.accessoryId,
+            "placedBy" to d.placedBy, "variant" to d.variant,
+            "createdAt" to (d.createdAt ?: FieldValue.serverTimestamp()),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )).toMutableMap().apply {
+            d.plantedAt?.let { put("plantedAt", it) }
+            d.lastHarvestedAt?.let { put("lastHarvestedAt", it) }
+        }
+
+    /** Compare all persisted state before writing. Used in both directions for composite moves. */
     suspend fun restoreExpansionIfUnchanged(
         chatId: String,
         expected: Map<String, Any>,
         restore: Map<String, Any>,
         sparkleDelta: Long = 0L,
-        decorPairs: List<Pair<GardenDecor, GardenDecor>> = emptyList()
+        decorPairs: List<Pair<GardenDecor, GardenDecor>> = emptyList(),
+        createMissingStarters: Boolean = false
     ): Result<Unit> {
         return try {
-            requireUserId()
+            val uid = requireUserId()
             val ref = db.collection("chats").document(chatId)
-            fun decorFields(d: GardenDecor): Map<String, Any> = mapOf(
-                "posX" to d.posX, "posY" to d.posY, "rotationDeg" to d.rotationDeg,
-                "scale" to d.scale, "zone" to d.zone, "flipX" to d.flipX,
-                "layerOrder" to d.layerOrder, "level" to d.level
-            )
             db.runTransaction { tx ->
                 val doc = tx.get(ref)
-                check(expected.all { (key, value) -> sameFirestoreValue(doc.get(key), value) }) { "Yapı değişmiş" }
-                val decorRefs = decorPairs.map { (before, after) ->
-                    val dRef = ref.collection("gardenDecor").document(after.id)
-                    val cur = tx.get(dRef).toObject(GardenDecor::class.java)
-                    Triple(dRef, before, cur to after)
-                }
-                for ((_, _, pair) in decorRefs) {
-                    val (cur, after) = pair
-                    check(cur != null && decorFields(cur) == decorFields(after)) { "Eşya değişmiş" }
+                check(expected.all { (key, value) -> sameFirestoreValue(roomValue(doc, key), value) }) { "Yapı değişmiş" }
+                val members = (doc.toObject(ChatRoom::class.java)?.memberUids.orEmpty() + uid).distinct()
+                val entries = decorPairs.map { (desired, before) ->
+                    val dRef = ref.collection("gardenDecor").document(before.id)
+                    val current = tx.get(dRef).toObject(GardenDecor::class.java)
+                    check(if (current == null) createMissingStarters && before.id.startsWith("std_")
+                        else matchesDecor(current, before)) { "Eşya değişmiş" }
+                    Triple(dRef, desired, current == null)
                 }
                 val finalRestore = restore.toMutableMap()
-                if (sparkleDelta != 0L) {
-                    val curSparkles = doc.getLong("gardenSparkles") ?: 0L
-                    finalRestore["gardenSparkles"] = (curSparkles + sparkleDelta).coerceAtLeast(0L)
-                }
+                if (sparkleDelta != 0L) finalRestore.putAll(progressUpdates(doc, sparkleDelta, 0L))
                 finalRestore["updatedAt"] = FieldValue.serverTimestamp()
                 tx.update(ref, finalRestore)
-                for ((dRef, before, _) in decorRefs) {
-                    tx.update(dRef, decorFields(before) + ("updatedAt" to FieldValue.serverTimestamp()))
+                for ((dRef, desired, missing) in entries) {
+                    if (missing) tx.set(dRef, decorDocument(desired, members))
+                    else tx.update(dRef, decorTransform(desired) + ("updatedAt" to FieldValue.serverTimestamp()))
                 }
-            }.await()
-            Result.success(Unit)
-        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
-    }
-
-    suspend fun adjustSparkles(chatId: String, delta: Long): Result<Unit> {
-        if (delta == 0L) return Result.success(Unit)
-        return try {
-            requireUserId()
-            val ref = db.collection("chats").document(chatId)
-            db.runTransaction { tx ->
-                val cur = tx.get(ref).getLong("gardenSparkles") ?: 0L
-                tx.update(
-                    ref,
-                    mapOf(
-                        "gardenSparkles" to (cur + delta).coerceAtLeast(0L),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
             }.await()
             Result.success(Unit)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
@@ -1208,34 +1219,41 @@ class AvluRepository(private val db: FirebaseFirestore) {
         chatId: String,
         expected: GardenDecor,
         restore: GardenDecor,
-        sparkleDelta: Long = 0L
+        sparkleDelta: Long = 0L,
+        xpDelta: Long = 0L
     ): Result<Unit> {
         return try {
             requireUserId()
             val chatRef = db.collection("chats").document(chatId)
             val ref = chatRef.collection("gardenDecor").document(expected.id)
-            fun fields(d: GardenDecor): Map<String, Any> = mapOf(
-                "posX" to d.posX, "posY" to d.posY,
-                "rotationDeg" to d.rotationDeg, "scale" to d.scale, "zone" to d.zone,
-                "flipX" to d.flipX, "layerOrder" to d.layerOrder, "level" to d.level
-            )
             db.runTransaction { tx ->
                 val current = tx.get(ref).toObject(GardenDecor::class.java) ?: error("Eşya yok")
-                check(fields(current) == fields(expected)) { "Eşya değişmiş" }
-                val chatDoc = if (sparkleDelta != 0L) tx.get(chatRef) else null
-                tx.update(ref, fields(restore) + ("updatedAt" to FieldValue.serverTimestamp()))
-                if (chatDoc != null) {
-                    val curSparkles = chatDoc.getLong("gardenSparkles") ?: 0L
-                    tx.update(
-                        chatRef,
-                        mapOf(
-                            "gardenSparkles" to (curSparkles + sparkleDelta).coerceAtLeast(0L),
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    )
-                }
+                check(matchesDecor(current, expected)) { "Eşya değişmiş" }
+                val progress = if (sparkleDelta != 0L || xpDelta != 0L)
+                    progressUpdates(tx.get(chatRef), sparkleDelta, xpDelta) else null
+                tx.update(ref, decorTransform(restore) + ("updatedAt" to FieldValue.serverTimestamp()))
+                if (progress != null) tx.update(chatRef, progress)
             }.await()
             Result.success(Unit)
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
+    }
+
+    /** Delete only an unchanged object and refund in the same commit, never as two writes. */
+    suspend fun removeDecorIfUnchanged(chatId: String, expected: GardenDecor, refund: Long = 0L): Result<GardenDecor> {
+        return try {
+            requireUserId()
+            val room = db.collection("chats").document(chatId)
+            val ref = room.collection("gardenDecor").document(expected.id)
+            val removed = db.runTransaction { tx ->
+                val current = tx.get(ref).toObject(GardenDecor::class.java) ?: error("Eşya yok")
+                check(matchesDecor(current, expected) && current.lastHarvestedAt == expected.lastHarvestedAt &&
+                    (expected.createdAt == null || current.createdAt == expected.createdAt)) { "Eşya değişmiş" }
+                val progress = if (refund != 0L) progressUpdates(tx.get(room), refund, 0L) else null
+                tx.delete(ref)
+                if (progress != null) tx.update(room, progress)
+                current
+            }.await()
+            Result.success(removed)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
 
@@ -1512,29 +1530,18 @@ class AvluRepository(private val db: FirebaseFirestore) {
     ): Result<Long> {
         return try {
             requireUserId()
-            val nextLevel = (decor.level + 1L).coerceAtMost(3L)
-            val cost = FarmLifeCatalog.upgradeCostForLevel(decor.level).toLong()
-            if (decor.level >= 3L) {
-                return Result.failure(IllegalStateException("Bu eşya zaten en yüksek seviyede (Sv.3)."))
-            }
-            if (chat.gardenSparkles < cost) {
-                return Result.failure(IllegalStateException("Yükseltme için $cost parıltı gerekli."))
-            }
-            db.collection("chats").document(chat.id)
-                .collection("gardenDecor").document(decor.id)
-                .update(
-                    mapOf(
-                        "level" to nextLevel,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            val prop = FarmLifeCatalog.propById(decor.accessoryId)
-            applyProgressDelta(
-                chat = chat,
-                sparkleDelta = -cost,
-                xpDelta = 30L,
-                lastAction = "$actorName ${prop.name} eşyasını Sv.$nextLevel seviyesine yükseltti"
-            )
+            val room = db.collection("chats").document(chat.id)
+            val ref = room.collection("gardenDecor").document(decor.id)
+            val nextLevel = db.runTransaction { tx ->
+                val live = tx.get(ref).toObject(GardenDecor::class.java) ?: error("Eşya yok")
+                check(matchesDecor(live, decor) && live.level < 3L) { "Eşya seviyesi değişmiş" }
+                val cost = FarmLifeCatalog.upgradeCostForLevel(live.level).toLong()
+                val progress = progressUpdates(tx.get(room), -cost, 30L)
+                val next = live.level + 1L
+                tx.update(ref, mapOf("level" to next, "updatedAt" to FieldValue.serverTimestamp()))
+                tx.update(room, progress + ("gardenLastAction" to "$actorName eşyayı yükseltti".take(160)))
+                next
+            }.await()
             Result.success(nextLevel)
         } catch (e: CancellationException) {
             throw e
@@ -1592,48 +1599,52 @@ class AvluRepository(private val db: FirebaseFirestore) {
         pantryOverride: Map<String, Long>? = null,
         extraChatUpdates: Map<String, Any>? = null
     ) {
-        val todayKey = FarmLifeCatalog.todayQuestKey()
-        val progress = if (chat.dailyQuestKey == todayKey) {
-            chat.dailyQuestProgress.toMutableMap()
-        } else {
-            mutableMapOf()
-        }
-        var bonusSparkles = 0L
-        var bonusXp = 0L
-        if (questId != null) {
-            val def = FarmLifeCatalog.todaysQuests().firstOrNull { it.id == questId }
-            if (def != null) {
-                val prev = progress[questId] ?: 0L
-                val next = (prev + 1L).coerceAtMost(def.target)
-                progress[questId] = next
-                if (prev < def.target && next >= def.target) {
-                    bonusSparkles += def.rewardSparkles
-                    bonusXp += def.rewardXp
+        val room = db.collection("chats").document(chat.id)
+        db.runTransaction { tx ->
+            val live = tx.get(room).toObject(ChatRoom::class.java) ?: error("Bahçe bulunamadı")
+            val todayKey = FarmLifeCatalog.todayQuestKey()
+            val progress = if (live.dailyQuestKey == todayKey) {
+                live.dailyQuestProgress.toMutableMap()
+            } else {
+                mutableMapOf()
+            }
+            var bonusSparkles = 0L
+            var bonusXp = 0L
+            if (questId != null) {
+                val def = FarmLifeCatalog.todaysQuests().firstOrNull { it.id == questId }
+                if (def != null) {
+                    val prev = progress[questId] ?: 0L
+                    val next = (prev + 1L).coerceAtMost(def.target)
+                    progress[questId] = next
+                    if (prev < def.target && next >= def.target) {
+                        bonusSparkles += def.rewardSparkles
+                        bonusXp += def.rewardXp
+                    }
                 }
             }
-        }
-        val newSparkles = (chat.gardenSparkles + sparkleDelta + bonusSparkles).coerceAtLeast(0L)
-        val newXp = (chat.gardenXp + xpDelta + bonusXp).coerceAtLeast(0L)
-        val (newLevel, _) = FarmLifeCatalog.levelFromXp(newXp)
-        val updates = mutableMapOf<String, Any>(
-            "gardenSparkles" to newSparkles,
-            "gardenXp" to newXp,
-            "gardenLevel" to newLevel,
-            "dailyQuestKey" to todayKey,
-            "dailyQuestProgress" to progress,
-            "gardenLastAction" to lastAction.take(160),
-            "updatedAt" to FieldValue.serverTimestamp()
-        )
-        if (pantryOverride != null) {
-            updates["gardenPantry"] = pantryOverride
-        }
-        if (unlockBadge != null && !chat.gardenBadges.contains(unlockBadge)) {
-            updates["gardenBadges"] = (chat.gardenBadges + unlockBadge).distinct().take(40)
-        }
-        if (extraChatUpdates != null) {
-            updates.putAll(extraChatUpdates)
-        }
-        db.collection("chats").document(chat.id).update(updates).await()
+            val newSparkles = (live.gardenSparkles + sparkleDelta + bonusSparkles).coerceAtLeast(0L)
+            val newXp = (live.gardenXp + xpDelta + bonusXp).coerceAtLeast(0L)
+            val (newLevel, _) = FarmLifeCatalog.levelFromXp(newXp)
+            val updates = mutableMapOf<String, Any>(
+                "gardenSparkles" to newSparkles,
+                "gardenXp" to newXp,
+                "gardenLevel" to newLevel,
+                "dailyQuestKey" to todayKey,
+                "dailyQuestProgress" to progress,
+                "gardenLastAction" to lastAction.take(160),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (pantryOverride != null) {
+                updates["gardenPantry"] = pantryOverride
+            }
+            if (unlockBadge != null && !live.gardenBadges.contains(unlockBadge)) {
+                updates["gardenBadges"] = (live.gardenBadges + unlockBadge).distinct().take(40)
+            }
+            if (extraChatUpdates != null) {
+                updates.putAll(extraChatUpdates)
+            }
+            tx.update(room, updates)
+        }.await()
     }
 
     /** Recheck the latest document inside a transaction so a newly planted crop is never reset. */
@@ -1940,12 +1951,11 @@ class AvluRepository(private val db: FirebaseFirestore) {
         actorName: String,
         zone: String = "garden",
         decorIdOverride: String? = null
-    ): Result<String> {
+    ): Result<GardenDecor> {
         return try {
             requireUserId()
             val prop = FarmLifeCatalog.propById(accessoryId)
             val safeZone = if (zone in listOf("garden", "house", "barn")) zone else "garden"
-            val newSparkles = (chat.gardenSparkles - prop.cost).coerceAtLeast(0L)
             val decorId = decorIdOverride?.takeIf { it.isNotBlank() }
                 ?: "d_${UUID.randomUUID().toString().replace("-", "").take(12)}"
             val createMap = mutableMapOf<String, Any>(
@@ -1967,17 +1977,19 @@ class AvluRepository(private val db: FirebaseFirestore) {
             if (prop.isTree) {
                 createMap["plantedAt"] = FieldValue.serverTimestamp()
             }
-            db.collection("chats").document(chat.id)
-                .collection("gardenDecor").document(decorId)
-                .set(createMap).await()
-            db.collection("chats").document(chat.id).update(
-                mapOf(
-                    "gardenSparkles" to newSparkles,
-                    "gardenLastAction" to "$actorName ${prop.name} yerleştirdi",
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-            Result.success(decorId)
+            val room = db.collection("chats").document(chat.id)
+            val ref = room.collection("gardenDecor").document(decorId)
+            db.runTransaction { tx ->
+                val live = tx.get(room)
+                check(!tx.get(ref).exists()) { "Eşya zaten var" }
+                check(FarmLifeCatalog.levelFromXp(live.getLong("gardenXp") ?: 0L).first >= prop.unlockLevel) { "Seviye yetersiz" }
+                val progress = progressUpdates(live, -prop.cost.toLong(), 0L)
+                tx.set(ref, createMap)
+                tx.update(room, progress + ("gardenLastAction" to "$actorName ${prop.name} yerleştirdi".take(160)))
+            }.await()
+            Result.success(GardenDecor(id = decorId, memberUids = chat.memberUids,
+                accessoryId = prop.id, posX = posX.coerceIn(0.05, 0.95),
+                posY = posY.coerceIn(0.10, 0.94), placedBy = actorName.take(80), zone = safeZone))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -2045,33 +2057,14 @@ class AvluRepository(private val db: FirebaseFirestore) {
     ): Result<Unit> {
         return try {
             val uid = requireUserId()
-            val safeZone = if (decor.zone in listOf("garden", "house", "barn")) decor.zone else "garden"
-            val docId = decor.id.takeIf { it.isNotBlank() } ?: return Result.failure(IllegalArgumentException("Geçersiz eşya kimliği"))
-            val map = mutableMapOf<String, Any>(
-                "memberUids" to (memberUids + uid).distinct().take(50),
-                "accessoryId" to decor.accessoryId,
-                "posX" to decor.posX.coerceIn(0.04, 0.96),
-                "posY" to decor.posY.coerceIn(0.08, 0.96),
-                "placedBy" to decor.placedBy.take(80),
-                "zone" to safeZone,
-                "rotationDeg" to decor.rotationDeg.coerceIn(-180.0, 180.0),
-                "scale" to decor.scale.coerceIn(0.5, 2.0),
-                "flipX" to decor.flipX,
-                "layerOrder" to decor.layerOrder.coerceIn(-5L, 5L),
-                "level" to decor.level.coerceIn(1L, 3L),
-                "variant" to decor.variant.ifBlank { "standard" },
-                "createdAt" to (decor.createdAt ?: FieldValue.serverTimestamp()),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            if (decor.plantedAt != null) {
-                map["plantedAt"] = decor.plantedAt
-            }
-            if (decor.lastHarvestedAt != null) {
-                map["lastHarvestedAt"] = decor.lastHarvestedAt
-            }
-            db.collection("chats").document(chatId)
-                .collection("gardenDecor").document(docId)
-                .set(map).await()
+            val docId = decor.id.takeIf { it.isNotBlank() } ?: error("Geçersiz eşya kimliği")
+            val room = db.collection("chats").document(chatId)
+            val ref = room.collection("gardenDecor").document(docId)
+            db.runTransaction { tx ->
+                val members = (tx.get(room).toObject(ChatRoom::class.java)?.memberUids.orEmpty() + uid).distinct()
+                check(!tx.get(ref).exists()) { "Eşya zaten geri yüklenmiş" }
+                tx.set(ref, decorDocument(decor, members))
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

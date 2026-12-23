@@ -2435,7 +2435,8 @@ fun GardenScreen(
             ) {
                 AnimatedVisibility(visible = isBuildMode || isEditMode) {
                     FilterChip(
-                        selected = canUndo,
+                        selected = false,
+                        enabled = canUndo,
                         onClick = {
                             audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
                             viewModel.undoLastEdit()
@@ -2748,15 +2749,19 @@ fun GardenScreen(
                             activeBubble = null
                             selectedOpeningWallId = wallHit.wall.id
                             selectedOpeningOffset = wallHit.hitTNorm
-                            val lastOp = wallHit.wall.effectiveOpenings.last()
+                            val lastOp = wallHit.wall.effectiveOpenings.minByOrNull { kotlin.math.abs(it.offset - wallHit.hitTNorm) } ?: wallHit.wall.effectiveOpenings.last()
                             val lbl = if (lastOp.kind == "door") "Kapı" else "Pencere"
                             viewModel.showHint("$lbl seçildi · Kaydır butonlarıyla duvar üstünde kaydır veya başka duvara dokun!")
                         }
                     },
                     onTransferOpeningToWallTap = { sourceWallId, targetWallId, targetOffset ->
                         val activeChat = chat ?: return@Farm3DWorldView
-                        viewModel.transferWallOpeningToWall(activeChat, sourceWallId, targetWallId, targetOffset)
-                        selectedOpeningWallId = targetWallId
+                        viewModel.transferWallOpeningToWall(activeChat, sourceWallId, targetWallId, targetOffset, selectedOpeningOffset) { saved ->
+                            if (selectedOpeningWallId == sourceWallId) {
+                                selectedOpeningWallId = targetWallId
+                                selectedOpeningOffset = saved
+                            }
+                        }
                     },
                     onAnchorProjected = { xn, yn, vis ->
                         anchorXNorm = xn
@@ -3174,14 +3179,15 @@ fun GardenScreen(
                             StructureEditTransformBar(
                                 title = "$openingName Konumu",
                                 subtitle = "Seçilen kapı veya pencereyi kaldırabilirsin.",
-                                canSlideOpening = !isBuildMode && wallSeg?.effectiveOpenings?.size == 1,
+                                canSlideOpening = !isBuildMode && selectedOp != null,
                                 canCycleOpening = false,
                                 canNudge = false,
                                 canDelete = true,
                                 onDelete = { selectedOpeningOffset?.let { viewModel.removeWallOpeningAt(chat, wid, it) }; clearStructureSelections() },
                                 onSlideDelta = { d ->
-                                    viewModel.slideWallOpening(chat, wid, d)
-                                    selectedOpeningOffset = ((selectedOpeningOffset ?: 0.5f) + d).coerceIn(0.12f, 0.88f)
+                                    viewModel.slideWallOpening(chat, wid, d, selectedOpeningOffset) { saved ->
+                                        if (selectedOpeningWallId == wid) selectedOpeningOffset = saved
+                                    }
                                 },
                                 onCycleOpening = { viewModel.cycleWallOpeningById(chat, wid) },
                                 onDone = { clearStructureSelections() }
@@ -3229,7 +3235,7 @@ fun GardenScreen(
                             StructureEditTransformBar(
                                 title = if (wid.startsWith("hw_")) "Ev Duvarı" else "Özel Duvar",
                                 subtitle = "Duvarı taşı, sil, açılır kapı/pencereyi düzenle veya 'Tüm Bina' seç.",
-                                canSlideOpening = seg?.opening != "none",
+                                canSlideOpening = seg?.effectiveOpenings?.size == 1,
                                 canCycleOpening = true,
                                 canNudge = true,
                                 canDelete = true,

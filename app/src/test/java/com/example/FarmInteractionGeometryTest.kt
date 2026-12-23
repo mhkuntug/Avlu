@@ -76,4 +76,21 @@ class FarmInteractionGeometryTest {
         )
         assertNull(occludedByWall)
     }
+    @Test fun openingSelectionUsesSpecificOffsetNotLastOpening() {
+        val openings = listOf(WallOpening("window", 0.2f), WallOpening("door", 0.5f),
+            WallOpening("window", 0.8f))
+        assertEquals(0, selectedOpeningIndex(openings, 0.21f))
+        assertEquals(1, selectedOpeningIndex(openings, 0.50f))
+        assertEquals(2, selectedOpeningIndex(openings, 0.79f))
+        assertNull(selectedOpeningIndex(openings, 0.35f))
+        assertNull(selectedOpeningIndex(emptyList(), 0.5f))
+    }
+
+    @Test fun movingOpeningRespectsWallEdgesAndOtherOpenings() {
+        val others = listOf(WallOpening("door", 0.5f))
+        assertNull(validOpeningOffset(6f, 0.55f, others))
+        assertEquals(0.8f, validOpeningOffset(6f, 0.8f, others)!!, 0.001f)
+        assertEquals(0.62f / 6f, validOpeningOffset(6f, 0f, others)!!, 0.001f)
+        assertNull(validOpeningOffset(1f, 0.5f, emptyList()))
+    }
 }
