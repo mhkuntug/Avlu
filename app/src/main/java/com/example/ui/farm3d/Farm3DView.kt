@@ -72,7 +72,8 @@ fun Farm3DWorldView(
     onWheelbarrowPose: (Float, Float, Float) -> Unit = { _, _, _ -> },
     cameraYaw: Float = 0f,
     onAudioFrame: (FarmAudioFrame) -> Unit = {},
-    onAudioCue: (String, Float) -> Unit = { _, _ -> }
+    onAudioCue: (String, Float) -> Unit = { _, _ -> },
+    onCameraYawChanged: (Float) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -104,6 +105,8 @@ fun Farm3DWorldView(
     val currentOnWheelbarrowPose by rememberUpdatedState(onWheelbarrowPose)
     val currentOnAudioFrame by rememberUpdatedState(onAudioFrame)
     val currentOnAudioCue by rememberUpdatedState(onAudioCue)
+    val currentOnCameraYawChanged by rememberUpdatedState(onCameraYawChanged)
+    val gestureRotating = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
 
     val renderer = remember {
         Farm3DRenderer(
@@ -120,7 +123,11 @@ fun Farm3DWorldView(
         renderer.boostFps(1.8f)
     }
 
-    LaunchedEffect(cameraYaw) { renderer.setCameraYaw(cameraYaw) }
+    LaunchedEffect(cameraYaw) {
+        if (!gestureRotating.get() && kotlin.math.abs(shortestAngleDeltaDeg(renderer.getCameraYaw(), cameraYaw)) > 0.5f) {
+            renderer.setCameraYaw(cameraYaw)
+        }
+    }
 
     LaunchedEffect(cameraFocusTick) {
         if (cameraFocus != null) {
@@ -134,6 +141,11 @@ fun Farm3DWorldView(
     val glView = remember {
         object : GLSurfaceView(context) {
             private var isScaling = false
+            private var isTwoFingerRotating = false
+            private var rotatePointerId0 = MotionEvent.INVALID_POINTER_ID
+            private var rotatePointerId1 = MotionEvent.INVALID_POINTER_ID
+            private var lastTwoFingerAngleDeg = Float.NaN
+            private var lastYawEmitMs = 0L
             private var isDraggingDecor = false
             private var downOnSelectedDecor = false
             private var isDraggingWall = false
@@ -412,7 +424,7 @@ fun Farm3DWorldView(
                         distanceX: Float,
                         distanceY: Float
                     ): Boolean {
-                        if (isDraggingDecor || isScaling || isDraggingWall) return true
+                        if (isDraggingDecor || isScaling || isDraggingWall || isTwoFingerRotating || e2.pointerCount > 1) return true
                         renderer.panByScreenPixels(-distanceX, -distanceY)
                         renderer.boostFps(1.6f)
                         return true
@@ -433,12 +445,71 @@ fun Farm3DWorldView(
                         post { currentOnWallDragUpdate(0f, 0f, 0f, 0f, false) }
                     }
                 }
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_POINTER_DOWN -> {
+                        if (event.pointerCount >= 2 && !isTwoFingerRotating) {
+                            rotatePointerId0 = event.getPointerId(0)
+                            rotatePointerId1 = event.getPointerId(1)
+                            lastTwoFingerAngleDeg = twoFingerAngleDeg(
+                                event.getX(0), event.getY(0),
+                                event.getX(1), event.getY(1)
+                            )
+                            isTwoFingerRotating = true
+                            gestureRotating.set(true)
+                            renderer.boostFps(1.6f)
+                        }
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (isTwoFingerRotating && event.pointerCount >= 2) {
+                            val idx0 = event.findPointerIndex(rotatePointerId0)
+                            val idx1 = event.findPointerIndex(rotatePointerId1)
+                            if (idx0 >= 0 && idx1 >= 0 && !lastTwoFingerAngleDeg.isNaN()) {
+                                val angle = twoFingerAngleDeg(
+                                    event.getX(idx0), event.getY(idx0),
+                                    event.getX(idx1), event.getY(idx1)
+                                )
+                                val delta = shortestAngleDeltaDeg(lastTwoFingerAngleDeg, angle)
+                                lastTwoFingerAngleDeg = angle
+                                if (kotlin.math.abs(delta) > 0.05f && kotlin.math.abs(delta) < 45f) {
+                                    val nextYaw = renderer.rotateByDegrees(-delta)
+                                    val nowMs = System.currentTimeMillis()
+                                    if (nowMs - lastYawEmitMs >= 60L) {
+                                        lastYawEmitMs = nowMs
+                                        currentOnCameraYawChanged(nextYaw)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    MotionEvent.ACTION_POINTER_UP -> {
+                        if (isTwoFingerRotating && (event.pointerCount <= 2 || event.getPointerId(event.actionIndex) == rotatePointerId0 || event.getPointerId(event.actionIndex) == rotatePointerId1)) {
+                            isTwoFingerRotating = false
+                            rotatePointerId0 = MotionEvent.INVALID_POINTER_ID
+                            rotatePointerId1 = MotionEvent.INVALID_POINTER_ID
+                            lastTwoFingerAngleDeg = Float.NaN
+                            val finalYaw = renderer.getCameraYaw()
+                            currentOnCameraYawChanged(finalYaw)
+                            gestureRotating.set(false)
+                        }
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (isTwoFingerRotating) {
+                            isTwoFingerRotating = false
+                            rotatePointerId0 = MotionEvent.INVALID_POINTER_ID
+                            rotatePointerId1 = MotionEvent.INVALID_POINTER_ID
+                            lastTwoFingerAngleDeg = Float.NaN
+                            val finalYaw = renderer.getCameraYaw()
+                            currentOnCameraYawChanged(finalYaw)
+                            gestureRotating.set(false)
+                        }
+                    }
+                }
                 scaleDetector.onTouchEvent(event)
                 gestureDetector.onTouchEvent(event)
 
                 when (event.actionMasked) {
                     MotionEvent.ACTION_MOVE -> {
-                        if (isDraggingWall && !isScaling) {
+                        if (isDraggingWall && !isScaling && !isTwoFingerRotating) {
                             val gHit = renderer.rayCastGroundOnly(event.x, event.y)
                             if (gHit != null) {
                                 // Axis-lock straight wall lines along dominant drag direction
@@ -453,7 +524,7 @@ fun Farm3DWorldView(
                                 }
                                 post { currentOnWallDragUpdate(wallStartX, wallStartZ, wallEndX, wallEndZ, true) }
                             }
-                        } else if (isDraggingDecor && !isScaling) {
+                        } else if (isDraggingDecor && !isScaling && !isTwoFingerRotating) {
                             lastDragScreenX = event.x
                             lastDragScreenY = event.y
                             startEdgeAutoPan()

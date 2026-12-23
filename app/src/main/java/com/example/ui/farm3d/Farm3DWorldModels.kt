@@ -428,7 +428,7 @@ object Farm3DWorldModels {
         }
 
         if (roofMode != "open") {
-            buildInteriorWallFixtures(b, fy, isNight)
+            buildInteriorWallFixtures(b, fy, isNight, eastWallH, westWallH)
         }
 
         if (!useDynamicBaseWalls) {
@@ -564,11 +564,21 @@ object Farm3DWorldModels {
         }
     }
 
-    private fun buildInteriorWallFixtures(b: Farm3DMeshBuilder, fy: Float, @Suppress("UNUSED_PARAMETER") isNight: Boolean) {
+    private fun buildInteriorWallFixtures(
+        b: Farm3DMeshBuilder,
+        fy: Float,
+        @Suppress("UNUSED_PARAMETER") isNight: Boolean,
+        eastWallH: Float = Farm3DWorld.WALL_HEIGHT,
+        westWallH: Float = Farm3DWorld.WALL_HEIGHT
+    ) {
         // Architectural wall finish strips only — all rugs, nightstands, art, mirrors, shelves,
         // fridge, upper cabinets, range hood, shower head & bookshelf are now movable GardenDecor items.
-        b.addBoxFromBase(3.86f, fy + 0.86f, -4.35f, 0.08f, 1.02f, 3.60f, Rgba.fromHex(0xB86A50), snowMask = 0f, matId = Farm3DMaterial.BRICK)
-        b.addBoxFromBase(-10.18f, fy + 0.16f, -5.25f, 0.08f, 2.85f, 1.65f, STONE_TRIM.shade(0.92f), snowMask = 0f, matId = Farm3DMaterial.STONE)
+        if (eastWallH >= 1.9f) {
+            b.addBoxFromBase(3.86f, fy + 0.86f, -4.35f, 0.08f, 1.02f, 3.60f, Rgba.fromHex(0xB86A50), snowMask = 0f, matId = Farm3DMaterial.BRICK)
+        }
+        if (westWallH >= 2.0f) {
+            b.addBoxFromBase(-10.18f, fy + 0.16f, -5.25f, 0.08f, 2.85f, 1.65f, STONE_TRIM.shade(0.92f), snowMask = 0f, matId = Farm3DMaterial.STONE)
+        }
     }
 
     private fun buildRoomFloor(

@@ -97,3 +97,74 @@ internal fun validOpeningOffset(wallLength: Float, requested: Float, others: Lis
     val separation = (1.18f / wallLength).coerceAtLeast(0.08f)
     return offset.takeUnless { candidate -> others.any { abs(it.offset - candidate) < separation } }
 }
+
+private val WALL_MOUNTED_DECOR_IDS = setOf(
+    "wall_art_botanical",
+    "wall_art_landscape",
+    "bathroom_mirror",
+    "shower_head",
+    "towel_shelf",
+    "upper_cabinet",
+    "range_hood"
+)
+
+internal fun isWallMountedDecor(accessoryId: String): Boolean = accessoryId in WALL_MOUNTED_DECOR_IDS
+
+internal fun pointToSegmentDistance(
+    px: Float,
+    pz: Float,
+    x0: Float,
+    z0: Float,
+    x1: Float,
+    z1: Float
+): Float {
+    val dx = x1 - x0
+    val dz = z1 - z0
+    val lenSq = dx * dx + dz * dz
+    if (lenSq < 1e-6f) return hypot(px - x0, pz - z0)
+    val t = (((px - x0) * dx + (pz - z0) * dz) / lenSq).coerceIn(0f, 1f)
+    val cx = x0 + t * dx
+    val cz = z0 + t * dz
+    return hypot(px - cx, pz - cz)
+}
+
+/**
+ * Hides wall-mounted decor (paintings, mirrors, cabinets, range hood, shower head, towel shelf)
+ * when the nearest supporting wall is lowered in cutaway or open mode.
+ */
+internal fun isWallMountedDecorVisible(
+    accessoryId: String,
+    wx: Float,
+    wz: Float,
+    wallsWithHeight: List<Pair<com.example.data.model.HouseWallSegment, Float>>,
+    roofMode: String
+): Boolean {
+    if (!isWallMountedDecor(accessoryId)) return true
+    if (roofMode == "closed") return true
+    if (roofMode == "open") return false
+    var bestDist = 0.95f
+    var bestHeight: Float? = null
+    for ((seg, height) in wallsWithHeight) {
+        val d = pointToSegmentDistance(wx, wz, seg.x0, seg.z0, seg.x1, seg.z1)
+        if (d < bestDist) {
+            bestDist = d
+            bestHeight = height
+        }
+    }
+    return (bestHeight ?: Farm3DWorld.WALL_HEIGHT) >= 1.4f
+}
+
+internal fun normalizeCameraYaw(deg: Float): Float {
+    val m = deg % 360f
+    return if (m < 0f) m + 360f else m
+}
+
+internal fun shortestAngleDeltaDeg(fromDeg: Float, toDeg: Float): Float {
+    var delta = (toDeg - fromDeg) % 360f
+    if (delta > 180f) delta -= 360f
+    if (delta < -180f) delta += 360f
+    return delta
+}
+
+internal fun twoFingerAngleDeg(x0: Float, y0: Float, x1: Float, y1: Float): Float =
+    Math.toDegrees(atan2((y1 - y0).toDouble(), (x1 - x0).toDouble())).toFloat()

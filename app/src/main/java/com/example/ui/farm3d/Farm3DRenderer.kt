@@ -141,7 +141,20 @@ class Farm3DRenderer(
     @Volatile private var desiredCamX = 0f
     @Volatile private var desiredCamZ = 1.6f
     @Volatile private var cameraYaw = 0f
-    fun setCameraYaw(degrees: Float) { cameraYaw = degrees; boostFps(1.0f) }
+    fun getCameraYaw(): Float = cameraYaw
+    fun setCameraYaw(degrees: Float) {
+        val next = normalizeCameraYaw(degrees)
+        if (shortestAngleDeltaDeg(cameraYaw, next) != 0f) {
+            cameraYaw = next
+            boostFps(1.0f)
+        }
+    }
+    fun rotateByDegrees(deltaDeg: Float): Float {
+        val next = normalizeCameraYaw(cameraYaw + deltaDeg)
+        cameraYaw = next
+        boostFps(1.4f)
+        return next
+    }
     @Volatile private var camZoom = 1.0f
     @Volatile private var desiredZoom = 1.0f
 
@@ -226,7 +239,7 @@ class Farm3DRenderer(
     private var audioStride = 0f
     private var audioElapsed = 1f
     private var audioFloorKey = 0
-    private var audioEnclosedCells: Set<Pair<Int,Int>> = emptySet()
+    @Volatile private var audioEnclosedCells: Set<Pair<Int,Int>> = emptySet()
     private var audioDoorTargets = mutableMapOf<String,Boolean>()
     private var audioImpactAction = ""
     private var audioImpactIndex = -1
@@ -514,6 +527,17 @@ class Farm3DRenderer(
         return if (exists) gx to gz else null
     }
 
+    private fun hasCustomFloorCellAt(wx: Float, wz: Float, snap: Farm3DSceneState): Boolean {
+        val gx = kotlin.math.floor(wx).toInt()
+        val gz = kotlin.math.floor(wz).toInt()
+        val key = "${gx}_${gz}"
+        val override = snap.floorOverrides.firstOrNull { it.key() == key }
+        return override?.let { it.styleId != com.example.data.model.REMOVED_FLOOR_STYLE }
+            ?: ((Farm3DWorld.isInsideHouse(wx, wz, snap.houseOffsetX, snap.houseOffsetZ) &&
+                Farm3DWorld.defaultFloorStyle(gx, gz, snap.houseOffsetX, snap.houseOffsetZ, snap.floorStyles) != null) ||
+                (gx to gz) in audioEnclosedCells)
+    }
+
     fun rayCastBuildingStructure(sx: Float, sy: Float): String? {
         val ray = Farm3DWorld.screenToRay(sx, sy, viewportW, viewportH, currentRayInvVP()) ?: return null
         val snap = state
@@ -660,8 +684,7 @@ class Farm3DRenderer(
             if (valid(point)) floors.add(RayCandidate(hit(point), (y - ray.origin.y) / ray.dir.y))
         }
         candidate(Farm3DWorld.HOUSE_FLOOR_Y, { p ->
-            Farm3DWorld.isInsideHouse(p.x, p.z, snap.houseOffsetX, snap.houseOffsetZ) ||
-                rayCastFloorCell(sx, sy) != null
+            hasCustomFloorCellAt(p.x, p.z, snap)
         }) { p -> Farm3DHitResult.GroundHit(p.x, p.z, Farm3DWorld.zoneAt(p.x, p.z,
             snap.houseOffsetX, snap.houseOffsetZ, snap.barnOffsetX, snap.barnOffsetZ)) }
         candidate(Farm3DWorld.BARN_FLOOR_Y, { p ->
@@ -1163,10 +1186,29 @@ class Farm3DRenderer(
             .joinToString(",") { "${it.key}:${(it.value * 30f).toInt()}" }
             .hashCode()
 
+        val sectionKey = Triple(snap.customWalls, snap.roofMode, if (snap.roofMode == "cutaway") yaw else 0f)
+        if (sectionKey != lastSectionKey) {
+            lastSectionKey = sectionKey
+            sectionHeights = Farm3DWorld.customCutawayHeights(snap.customWalls, snap.roofMode, yaw)
+        }
+        val cutawayDigest = if (snap.roofMode == "cutaway") {
+            var h = 17
+            for (id in listOf("hw_south", "hw_north", "hw_east", "hw_west")) {
+                h = 31 * h + (Farm3DWorld.cutawayWallHeight(id, "cutaway", yaw) * 100f).toInt()
+            }
+            for ((nx, nz) in listOf(0f to -1f, -1f to 0f, 1f to 0f)) {
+                h = 31 * h + (if (sectionFacing(nx, nz, yaw)) 1 else 0)
+            }
+            for (seg in snap.customWalls) {
+                h = 31 * h + seg.id.hashCode()
+                h = 31 * h + ((sectionHeights[seg.id] ?: Farm3DWorld.WALL_HEIGHT) * 100f).toInt()
+            }
+            h
+        } else 0
         val nextWorldKey = arrayOf<Any?>(
             plotsDigest,
             snap.roofMode,
-            if (snap.roofMode == "cutaway") yaw else 0f,
+            cutawayDigest,
             snap.wallColors,
             snap.floorStyles,
             snap.season,
@@ -1281,7 +1323,27 @@ class Farm3DRenderer(
         val sofaBlanketStep = (sofaBlanketProgress * 16f).toInt()
         val bedQuiltStep = (bedQuiltProgress * 16f).toInt()
         val parkedWheelbarrowLogs = (snap.forestCutData[com.example.data.model.WHEELBARROW_LOGS_KEY] ?: 0L).toInt().coerceIn(0, 8)
-        val yardGrowthBucket = if (snap.decorItems.any { !it.id.startsWith("std_") && it.plantedAt != null && (snap.nowMs - (it.plantedAt?.toDate()?.time ?: 0L)) < 18 * 3_600_000L }) {
+        val doorWalls = (if (snap.useDynamicBaseWalls) emptyList() else Farm3DWorld.shiftedDefaultHouseWalls(snap.houseOffsetX, snap.houseOffsetZ)) + snap.customWalls
+        val wallsWithHeight = doorWalls.map { w ->
+            w to (sectionHeights[w.id] ?: Farm3DWorld.cutawayWallHeight(w.id, snap.roofMode, yaw))
+        }
+        val hiddenWallDecorIds = snap.decorItems
+            .filter { decor ->
+                isWallMountedDecor(decor.accessoryId) && !isWallMountedDecorVisible(
+                    accessoryId = decor.accessoryId,
+                    wx = Farm3DWorld.normToWorldX(decor.posX),
+                    wz = Farm3DWorld.normToWorldZ(decor.posY),
+                    wallsWithHeight = wallsWithHeight,
+                    roofMode = snap.roofMode
+                )
+            }
+            .map { it.id }
+            .toSet()
+        val yardGrowthBucket = if (snap.decorItems.any {
+                val p = it.plantedAt
+                !it.id.startsWith("std_") && p != null && (snap.nowMs - p.toDate().time) < 18 * 3_600_000L
+            }
+        ) {
             snap.nowMs / 60_000L
         } else 0L
         val nextPropsKey = arrayOf<Any?>(
@@ -1289,6 +1351,7 @@ class Farm3DRenderer(
             snap.season,
             isNight,
             snap.roofMode,
+            hiddenWallDecorIds,
             snap.selectedDecorId,
             snap.isMoveMode,
             sofaOccupiedByTwo,
@@ -1317,6 +1380,7 @@ class Farm3DRenderer(
             val nextPickMeshes = mutableListOf<DecorPick>()
             for (decor in snap.decorItems) {
                 if (decor.accessoryId == "wheelbarrow" && snap.isPushingWheelbarrow) continue
+                if (decor.id in hiddenWallDecorIds) continue
                 val wx = Farm3DWorld.normToWorldX(decor.posX)
                 val wz = Farm3DWorld.normToWorldZ(decor.posY)
                 if (decor.accessoryId == "sprinkler") {
@@ -1375,12 +1439,6 @@ class Farm3DRenderer(
         dynamicActorsBatch.reset()
         dynamicWaterBatch.reset()
         blobShadowBatch.reset()
-        val doorWalls = (if (snap.useDynamicBaseWalls) emptyList() else Farm3DWorld.shiftedDefaultHouseWalls(snap.houseOffsetX, snap.houseOffsetZ)) + snap.customWalls
-        val sectionKey = Triple(snap.customWalls, snap.roofMode, yaw)
-        if (sectionKey != lastSectionKey) {
-            lastSectionKey = sectionKey
-            sectionHeights = Farm3DWorld.customCutawayHeights(snap.customWalls, snap.roofMode, yaw)
-        }
         val liveDoors = mutableSetOf<String>()
         for (wall in doorWalls) {
             if ((sectionHeights[wall.id] ?: Farm3DWorld.cutawayWallHeight(wall.id, snap.roofMode, yaw)) < 2.1f) continue
@@ -1421,6 +1479,7 @@ class Farm3DRenderer(
 
         for (decor in snap.decorItems) {
             if (decor.accessoryId == "wheelbarrow" && snap.isPushingWheelbarrow) continue
+            if (decor.id in hiddenWallDecorIds) continue
             val dwx = Farm3DWorld.normToWorldX(decor.posX)
             val dwz = Farm3DWorld.normToWorldZ(decor.posY)
             val dfy = Farm3DWorld.floorYAt(dwx, dwz)
@@ -1437,7 +1496,10 @@ class Farm3DRenderer(
                     wellAnimActive = snap.wellAnimActive
                 )
             }
-            if (decor.accessoryId == "fairy_lights") continue
+            if (decor.accessoryId == "fairy_lights" ||
+                decor.accessoryId.startsWith("rug_") ||
+                isWallMountedDecor(decor.accessoryId)
+            ) continue
             val ds = decor.scale.toFloat().coerceIn(0.45f, 2.0f)
             val (rx, rz, alpha) = when {
                 decor.accessoryId.startsWith("tree_") || decor.accessoryId in listOf("oak_tree", "apple_tree", "cypress_tree") -> {

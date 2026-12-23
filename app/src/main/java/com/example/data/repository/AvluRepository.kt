@@ -1152,11 +1152,22 @@ class AvluRepository(private val db: FirebaseFirestore) {
         actual.accessoryId == expected.accessoryId && actual.variant == expected.variant &&
             decorTransform(expected).all { (k, v) -> sameFirestoreValue(decorTransform(actual)[k], v) }
 
-    private fun roomValue(doc: DocumentSnapshot, key: String): Any? = doc.get(key) ?: when (key) {
-        "houseWallsData", "houseRoofsData" -> emptyList<String>()
-        "houseFloorsData", "forestCutData" -> emptyMap<String, Any>()
-        "houseOffsetX", "houseOffsetZ", "barnOffsetX", "barnOffsetZ" -> 0.0
-        else -> null
+    private fun roomValue(doc: DocumentSnapshot, key: String): Any? {
+        val raw = doc.get(key)
+        return when (key) {
+            "houseWallsData", "houseRoofsData" -> raw ?: emptyList<String>()
+            "houseFloorsData", "forestCutData" -> raw ?: emptyMap<String, Any>()
+            "houseOffsetX", "houseOffsetZ", "barnOffsetX", "barnOffsetZ" -> raw ?: 0.0
+            "roomWallColors" -> FarmLifeCatalog.defaultRoomWalls +
+                (raw as? Map<*, *>)?.entries
+                    ?.mapNotNull { (k, v) -> (k as? String)?.let { ks -> (v as? String)?.let { ks to it } } }
+                    .orEmpty().toMap()
+            "roomFloorStyles" -> FarmLifeCatalog.defaultRoomFloors +
+                (raw as? Map<*, *>)?.entries
+                    ?.mapNotNull { (k, v) -> (k as? String)?.let { ks -> (v as? String)?.let { ks to it } } }
+                    .orEmpty().toMap()
+            else -> raw
+        }
     }
 
     private fun progressUpdates(doc: DocumentSnapshot, sparkleDelta: Long, xpDelta: Long): Map<String, Any> {
