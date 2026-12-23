@@ -122,7 +122,7 @@ fun SimsDecorTransformBar(
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "${prop.name} · Sv.${decor.level} · ${decor.rotationDeg.toInt()}°",
+                    text = "${prop.name} · Sv.${decor.level} · ${(decor.scale * 100).toInt()}% · ${decor.rotationDeg.toInt()}°",
                     style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

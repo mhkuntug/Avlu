@@ -270,6 +270,7 @@ fun GardenScreen(
     val weatherTempC by viewModel.weatherTempC.collectAsStateWithLifecycle()
     val windSpeedKmh by viewModel.windSpeedKmh.collectAsStateWithLifecycle()
     val readyMealNotification by viewModel.readyMealNotification.collectAsStateWithLifecycle()
+    val canUndo by viewModel.canUndo.collectAsStateWithLifecycle()
     val testerSeasonOverride by viewModel.testerSeasonOverride.collectAsStateWithLifecycle()
     val testerWeatherOverride by viewModel.testerWeatherOverride.collectAsStateWithLifecycle()
     val testerPhaseOverride by viewModel.testerPhaseOverride.collectAsStateWithLifecycle()
@@ -1590,38 +1591,39 @@ fun GardenScreen(
         }
 
         val propSfx = when (decor.accessoryId) {
-            "wishing_well", "birdbath", "water_trough", "sprinkler", "bathtub", "bathroom_sink" -> FarmSfx.WATER
+            "wishing_well", "water_trough", "sprinkler", "bathtub", "bathroom_sink" -> FarmSfx.WATER
             else -> FarmSfx.INTERACT
         }
-        audioManager.play(propSfx, view, FarmHaptic.TICK)
 
         // Rotation-aware dual seating & exact local-to-world furniture orientation!
         val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
         when (decor.accessoryId) {
             "cozy_sofa" -> {
+                audioManager.play(propSfx, view, FarmHaptic.TICK)
                 val seatOffset = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) 0.46f else -0.46f
                 val anchor = Farm3DWorld.interactionAnchor(decor, seatOffset, 0.16f, yawOffsetDeg = 0f)
                 sofaBlanketCovered = false
                 sendAvatarAction(anchor.wx, anchor.wz, "sit_sofa", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
             }
             "double_bed" -> {
-                val sideOffset = if (partnerAction?.activeAction == "sleep") 0.46f else -0.46f
-                val anchor = Farm3DWorld.interactionAnchor(decor, sideOffset, 0.0f, yawOffsetDeg = 0f)
+                audioManager.play(propSfx, view, FarmHaptic.TICK)
                 bedQuiltCovered = false
-                sendAvatarAction(anchor.wx, anchor.wz, "sleep", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
-                viewModel.performSocialActivity(activeChat, SocialActivity.SLEEP, currentUserName)
+                enterBedWithPajamas(decor, activeChat, coverAfterArrival = false)
             }
             "fireplace" -> {
+                audioManager.play(propSfx, view, FarmHaptic.TICK)
                 val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 1.08f, yawOffsetDeg = 180f)
                 sendAvatarAction(anchor.wx, anchor.wz, "warm_fire", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg)
                 viewModel.performSocialActivity(activeChat, SocialActivity.WARM_FIRE, currentUserName)
             }
             "kitchen_counter" -> {
+                audioManager.play(propSfx, view, FarmHaptic.TICK)
                 val anchor = Farm3DWorld.interactionAnchor(decor, -0.20f, 0.88f, yawOffsetDeg = 180f)
                 sendAvatarAction(anchor.wx, anchor.wz, "cook", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg)
                 viewModel.performSocialActivity(activeChat, SocialActivity.COOK, currentUserName)
             }
             "kitchen_water_barrel" -> {
+                audioManager.play(propSfx, view, FarmHaptic.TICK)
                 val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.88f, yawOffsetDeg = 180f)
                 walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg) {
                     if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "kitchen_barrel", currentUserName)) {
@@ -1634,6 +1636,7 @@ fun GardenScreen(
                 }
             }
             "garden_water_barrel" -> {
+                audioManager.play(propSfx, view, FarmHaptic.TICK)
                 val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.88f, yawOffsetDeg = 180f)
                 walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg) {
                     if (effectiveBucketCharges > 0L) {
@@ -1659,16 +1662,19 @@ fun GardenScreen(
                 }
             }
             "bathroom_sink" -> {
+                audioManager.play(propSfx, view, FarmHaptic.TICK)
                 val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.78f, yawOffsetDeg = 180f)
                 sendAvatarAction(anchor.wx, anchor.wz, "wash", continuous = false, zone = "house", facingYawDeg = anchor.yawDeg)
                 viewModel.performSocialActivity(activeChat, SocialActivity.WASH, currentUserName)
             }
             "coffee_table" -> {
+                audioManager.play(propSfx, view, FarmHaptic.TICK)
                 val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.82f, yawOffsetDeg = 180f)
                 sendAvatarAction(anchor.wx, anchor.wz, "tea", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg)
                 viewModel.performSocialActivity(activeChat, SocialActivity.TEA, currentUserName)
             }
             "bathtub" -> {
+                audioManager.play(propSfx, view, FarmHaptic.TICK)
                 // Walk cleanly inside tub first so foam & particles only trigger once inside!
                 val preEntryPt = Farm3DWorld.Point2D(selfTargetX, selfTargetZ)
                 val anchor = Farm3DWorld.interactionAnchor(decor, -0.28f, 0.0f, yawOffsetDeg = 90f)
@@ -1680,22 +1686,24 @@ fun GardenScreen(
                 }
             }
             "toilet" -> {
+                audioManager.play(propSfx, view, FarmHaptic.TICK)
                 // Sit directly on the porcelain bowl center facing outward away from cistern!
                 val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.14f, yawOffsetDeg = 0f)
                 sendAvatarAction(anchor.wx, anchor.wz, "sit_toilet", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
                 viewModel.performSocialActivity(activeChat, SocialActivity.SIT_TOILET, currentUserName)
             }
             "bench" -> {
+                audioManager.play(propSfx, view, FarmHaptic.TICK)
                 val anchor = Farm3DWorld.interactionAnchor(decor, -0.34f, 0.14f, yawOffsetDeg = 0f)
                 sendAvatarAction(anchor.wx, anchor.wz, "sit_bench", continuous = true, zone = decor.zone, facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
-                viewModel.recordActivityHint(activeChat, currentUserName, "Ahşap bankta oturup dinleniyor")
             }
             "tv_stand" -> {
+                audioManager.play(propSfx, view, FarmHaptic.TICK)
                 val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 1.05f, yawOffsetDeg = 180f)
                 sendAvatarAction(anchor.wx, anchor.wz, "watch_tv", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg)
-                viewModel.recordActivityHint(activeChat, currentUserName, "Televizyon izliyor")
             }
             "wishing_well" -> {
+                audioManager.play(propSfx, view, FarmHaptic.TICK)
                 val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 1.18f, yawOffsetDeg = 180f)
                 walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg) {
                     wellAnimActive = true
@@ -1706,6 +1714,7 @@ fun GardenScreen(
                 }
             }
             "wheelbarrow" -> {
+                audioManager.play(propSfx, view, FarmHaptic.TICK)
                 val anchor = Farm3DWorld.interactionAnchor(decor, -0.82f, 0.0f, yawOffsetDeg = 90f)
                 if (isPushingWheelbarrow) {
                     dropWheelbarrowInFront()
@@ -1719,15 +1728,7 @@ fun GardenScreen(
                     }
                 }
             }
-            "birdbath" -> {
-                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.85f, yawOffsetDeg = 180f)
-                sendAvatarAction(anchor.wx, anchor.wz, "watch_birds", continuous = false, zone = decor.zone, facingYawDeg = anchor.yawDeg)
-                viewModel.recordActivityHint(activeChat, currentUserName, "Kuş banyosuna taze su eklendi, serçeler sevindi!")
-            }
             "sprinkler" -> {
-                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.88f, yawOffsetDeg = 180f)
-                sendAvatarAction(anchor.wx, anchor.wz, "tend_prop", continuous = false, zone = decor.zone, facingYawDeg = anchor.yawDeg)
-                // Also immediately check nearby dry plots to water
                 val sx = Farm3DWorld.normToWorldX(decor.posX)
                 val sz = Farm3DWorld.normToWorldZ(decor.posY)
                 val dryNearby = plots.firstOrNull { plot ->
@@ -1738,42 +1739,14 @@ fun GardenScreen(
                     kotlin.math.hypot(pc.x - sx, pc.z - sz) <= (3.8f + decor.level * 0.9f)
                 }
                 if (dryNearby != null) {
+                    audioManager.play(propSfx, view, FarmHaptic.TICK)
+                    val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.88f, yawOffsetDeg = 180f)
+                    sendAvatarAction(anchor.wx, anchor.wz, "tend_prop", continuous = false, zone = decor.zone, facingYawDeg = anchor.yawDeg)
                     viewModel.water(activeChat, dryNearby, "Fıskiye")
-                } else {
-                    viewModel.recordActivityHint(activeChat, currentUserName, "Otomatik fıskiye kontrol edildi")
                 }
             }
-            "lantern" -> {
-                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.78f, yawOffsetDeg = 180f)
-                sendAvatarAction(anchor.wx, anchor.wz, "inspect_prop", continuous = false, zone = decor.zone, facingYawDeg = anchor.yawDeg)
-                viewModel.recordActivityHint(activeChat, currentUserName, "Taş fener parlatıldı, sıcak ışık yayıyor")
-            }
-            "fairy_lights" -> {
-                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.88f, yawOffsetDeg = 180f)
-                sendAvatarAction(anchor.wx, anchor.wz, "inspect_prop", continuous = false, zone = decor.zone, facingYawDeg = anchor.yawDeg)
-                viewModel.recordActivityHint(activeChat, currentUserName, "Peri ışıkları kontrol edildi, pırıl pırıl!")
-            }
-            "ceramic_pot" -> {
-                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.72f, yawOffsetDeg = 180f)
-                sendAvatarAction(anchor.wx, anchor.wz, "tend_prop", continuous = false, zone = decor.zone, facingYawDeg = anchor.yawDeg)
-                viewModel.recordActivityHint(activeChat, currentUserName, "Terracotta saksıdaki çiçekler bakımlandı")
-            }
-            "fence" -> {
-                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.78f, yawOffsetDeg = 180f)
-                sendAvatarAction(anchor.wx, anchor.wz, "inspect_prop", continuous = false, zone = decor.zone, facingYawDeg = anchor.yawDeg)
-                viewModel.recordActivityHint(activeChat, currentUserName, "Ahşap çit kontrol edildi, sağlam!")
-            }
-            "blossom_bush" -> {
-                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.90f, yawOffsetDeg = 180f)
-                sendAvatarAction(anchor.wx, anchor.wz, "tend_prop", continuous = false, zone = decor.zone, facingYawDeg = anchor.yawDeg)
-                viewModel.recordActivityHint(activeChat, currentUserName, "Çiçekli çalı koklandı, mis gibi bahar kokusu!")
-            }
-            "hay_bale" -> {
-                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.92f, yawOffsetDeg = 180f)
-                sendAvatarAction(anchor.wx, anchor.wz, "restock_hay", continuous = false, zone = decor.zone, facingYawDeg = anchor.yawDeg)
-                viewModel.recordActivityHint(activeChat, currentUserName, "Saman balyaları havalandırıldı!")
-            }
             "water_trough" -> {
+                audioManager.play(propSfx, view, FarmHaptic.TICK)
                 val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.90f, yawOffsetDeg = 180f)
                 walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg) {
                     if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "water_trough", currentUserName)) {
@@ -1783,40 +1756,21 @@ fun GardenScreen(
                 }
             }
             "gazebo" -> {
+                audioManager.play(propSfx, view, FarmHaptic.TICK)
                 val anchor = Farm3DWorld.interactionAnchor(decor, -0.55f, 0.0f, yawOffsetDeg = 0f)
                 sendAvatarAction(anchor.wx, anchor.wz, "sit_gazebo", continuous = true, zone = decor.zone, facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
-                viewModel.recordActivityHint(activeChat, currentUserName, "Ahşap kamelyada gölgelenip dinleniyor")
             }
             "patio_sofa_set" -> {
+                audioManager.play(propSfx, view, FarmHaptic.TICK)
                 val anchor = Farm3DWorld.interactionAnchor(decor, -0.20f, -0.45f, yawOffsetDeg = 0f)
                 sendAvatarAction(anchor.wx, anchor.wz, "sit_patio", continuous = true, zone = decor.zone, facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
-                viewModel.recordActivityHint(activeChat, currentUserName, "Veranda oturma setinde keyif yapıyor")
             }
             "lounge_set" -> {
+                audioManager.play(propSfx, view, FarmHaptic.TICK)
                 val anchor = Farm3DWorld.interactionAnchor(decor, -0.52f, 0.12f, yawOffsetDeg = 0f)
                 sendAvatarAction(anchor.wx, anchor.wz, "sit_bench", continuous = true, zone = decor.zone, facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
-                viewModel.recordActivityHint(activeChat, currentUserName, "Koltuk takımında dinleniyor")
             }
-            "lamp_post", "fence_lamp" -> {
-                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.72f, yawOffsetDeg = 180f)
-                sendAvatarAction(anchor.wx, anchor.wz, "inspect_prop", continuous = false, zone = decor.zone, facingYawDeg = anchor.yawDeg)
-                viewModel.recordActivityHint(activeChat, currentUserName, "${prop.name} bahçeye sıcak ışık yayıyor")
-            }
-            "garden_planter" -> {
-                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.76f, yawOffsetDeg = 180f)
-                sendAvatarAction(anchor.wx, anchor.wz, "tend_prop", continuous = false, zone = decor.zone, facingYawDeg = anchor.yawDeg)
-                viewModel.recordActivityHint(activeChat, currentUserName, "Çiçeklik sandığındaki çiçekler bakımlandı")
-            }
-            "oak_tree", "cypress_tree" -> {
-                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 1.05f, yawOffsetDeg = 180f)
-                sendAvatarAction(anchor.wx, anchor.wz, "harvest_tree", continuous = false, zone = "garden", facingYawDeg = anchor.yawDeg)
-                val msg = if (decor.accessoryId == "oak_tree") "Meşe ağacının serin gölgesinde dinleniyor" else "Selvi ağacı hafifçe sallandı"
-                viewModel.recordActivityHint(activeChat, currentUserName, msg)
-            }
-            else -> {
-                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.85f, yawOffsetDeg = 180f)
-                sendAvatarAction(anchor.wx, anchor.wz, "inspect_prop", continuous = false, zone = decor.zone, facingYawDeg = anchor.yawDeg)
-            }
+            else -> Unit
         }
     }
 
@@ -2475,11 +2429,38 @@ fun GardenScreen(
 
         // --- Room Focus + Roof Mode + Weather Strip ---
         Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 1.dp) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                AnimatedVisibility(visible = isBuildMode || isEditMode) {
+                    FilterChip(
+                        selected = canUndo,
+                        onClick = {
+                            audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                            viewModel.undoLastEdit()
+                            clearStructureSelections()
+                            selectedDecorId = null
+                        },
+                        label = { Text("Geri Al", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Rounded.Undo,
+                                contentDescription = "Son düzenlemeyi geri al",
+                                modifier = Modifier.size(15.dp)
+                            )
+                        },
+                        modifier = Modifier
+                            .padding(start = 8.dp, top = 4.dp, bottom = 4.dp)
+                            .testTag("top_undo_btn")
+                    )
+                }
+                LazyRow(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                 item {
                     val viewLabel = when (roofMode) {
                         "closed" -> "Görünüm: Kapalı"
@@ -2545,6 +2526,7 @@ fun GardenScreen(
                         }
                     }
                 }
+            }
             }
         }
 
@@ -3196,8 +3178,11 @@ fun GardenScreen(
                                 canCycleOpening = false,
                                 canNudge = false,
                                 canDelete = true,
-                                onDelete = { selectedOpeningOffset?.let { viewModel.removeWallOpeningAt(chat,wid,it) }; clearStructureSelections() },
-                                onSlideDelta = { d -> viewModel.slideWallOpening(chat, wid, d) },
+                                onDelete = { selectedOpeningOffset?.let { viewModel.removeWallOpeningAt(chat, wid, it) }; clearStructureSelections() },
+                                onSlideDelta = { d ->
+                                    viewModel.slideWallOpening(chat, wid, d)
+                                    selectedOpeningOffset = ((selectedOpeningOffset ?: 0.5f) + d).coerceIn(0.12f, 0.88f)
+                                },
                                 onCycleOpening = { viewModel.cycleWallOpeningById(chat, wid) },
                                 onDone = { clearStructureSelections() }
                             )
@@ -3429,7 +3414,7 @@ fun GardenScreen(
                     decorToDelete = null
                     selectedDecorId = null
                     if (!d.id.startsWith("std_")) {
-                        viewModel.removeDecor(d)
+                        viewModel.removeDecor(d, chat?.memberUids.orEmpty())
                     } else {
                         localDecorEdits.remove(d.id)
                     }

@@ -30,4 +30,50 @@ class FarmInteractionGeometryTest {
         assertEquals(cart.rotationDeg,restored.rotationDeg,0.001)
         assertEquals(6L,data[WHEELBARROW_LOGS_KEY] ?: -1L)
     }
+    @Test fun treeGrowthStartsSmallAndMaturesIn18Hours() {
+        val now = 2_000_000_000L
+        val starter = computeTreeGrowthVisual(isStarter = true, plantedMs = now, nowMs = now)
+        assertEquals(3, starter.stage)
+        assertEquals(1f, starter.growth01, 0.0001f)
+
+        val noTimestamp = computeTreeGrowthVisual(isStarter = false, plantedMs = null, nowMs = now)
+        assertEquals(3, noTimestamp.stage)
+        assertEquals(1f, noTimestamp.growth01, 0.0001f)
+
+        val fresh = computeTreeGrowthVisual(isStarter = false, plantedMs = now, nowMs = now)
+        assertEquals(0, fresh.stage)
+        assertEquals(0f, fresh.growth01, 0.0001f)
+
+        val oneHour = computeTreeGrowthVisual(isStarter = false, plantedMs = now - 3_600_000L, nowMs = now)
+        assertEquals(1, oneHour.stage)
+        assertEquals(1f / 18f, oneHour.growth01, 0.001f)
+
+        val sixHours = computeTreeGrowthVisual(isStarter = false, plantedMs = now - 6L * 3_600_000L, nowMs = now)
+        assertEquals(2, sixHours.stage)
+        assertEquals(6f / 18f, sixHours.growth01, 0.001f)
+
+        val mature = computeTreeGrowthVisual(isStarter = false, plantedMs = now - 18L * 3_600_000L, nowMs = now)
+        assertEquals(3, mature.stage)
+        assertEquals(1f, mature.growth01, 0.0001f)
+    }
+    @Test fun frontMostUnoccludedCandidateWins() {
+        val frontMost = pickClosestUnoccludedCandidate(
+            structureLimit = 10f,
+            candidates = listOf(
+                RayCandidate("rug", 8.5f),
+                RayCandidate("bed", 5.2f),
+                RayCandidate("wall_art_behind", 11.4f)
+            )
+        )
+        assertEquals("bed", frontMost)
+
+        val occludedByWall = pickClosestUnoccludedCandidate(
+            structureLimit = 4.0f,
+            candidates = listOf(
+                RayCandidate("forest_tree", 6.5f),
+                RayCandidate("yard_pile", 5.0f)
+            )
+        )
+        assertNull(occludedByWall)
+    }
 }

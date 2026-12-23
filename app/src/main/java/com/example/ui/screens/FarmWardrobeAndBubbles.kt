@@ -799,16 +799,16 @@ fun BuildToolsOverlayBar(
             val hintText = when (activeMode) {
                 BuildToolMode.FLOOR -> "Zemin desenini seçip döşemek istediğin hücreye dokun."
                 BuildToolMode.ROOF, BuildToolMode.FLAT_ROOF -> "Çatıya dokunarak türünü değiştir veya boş alana yeni çatı ekle."
-                BuildToolMode.REMOVE_ROOF -> "Kaldırmak istediğin çatının üzerine dokun."
-                BuildToolMode.REMOVE_FLOOR -> "Kaldırmak istediğin zemine dokun."
+                BuildToolMode.REMOVE_ROOF -> "Çatıyı seçmek için dokun, ardından üstteki çöp kutusuna bas."
+                BuildToolMode.REMOVE_FLOOR -> "Zemini seçmek için dokun, ardından üstteki çöp kutusuna bas."
                 BuildToolMode.ADD_DOOR -> "Kapı eklemek istediğin duvarın tam o noktasına dokun (aynı duvarda birden fazla olabilir)."
                 BuildToolMode.ADD_WINDOW -> "Pencere eklemek istediğin duvarın tam o noktasına dokun (aynı duvarda birden fazla olabilir)."
-                BuildToolMode.EDIT_OPENING -> "Yalnızca işaretli kapı/pencereler seçilir — düz duvar yanlışlıkla seçilmez."
+                BuildToolMode.EDIT_OPENING -> "Yalnızca kapı/pencereyi seç; seçince üstteki çöp kutusuyla silebilirsin."
                 BuildToolMode.MOVE_BUILDING -> "Ev, Ahır veya birleşik yapının üzerine dokunup yeni yerine taşı."
                 BuildToolMode.DEMOLISH -> if (activeCategory == BuildCategory.ROOF) {
-                    "Kaldırmak istediğin çatının üzerine dokun."
+                    "Kaldırmak istediğin çatıyı seç, sonra çöp kutusuna bas."
                 } else {
-                    "Kaldırmak istediğin duvar, zemin karosu veya çatının üzerine dokun."
+                    "Kapı, pencere, duvar, zemin veya çatıyı seçmek için dokun; ardından çöp kutusuna bas."
                 }
                 else -> "Sürükleyerek duvar çek; aynı duvarı seçmeden kapı/pencere için üst sekmeye geç."
             }

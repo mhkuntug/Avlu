@@ -496,10 +496,10 @@ object Farm3DPropModels {
         b.setMaterial(Farm3DMaterial.FABRIC)
         b.addRoundedBoxFromBase(0f, 0.46f, -d * 0.38f, w - 0.14f, 0.66f, 0.09f, blanket.shade(1.08f), bevel = 0.04f)
         b.addRoundedBoxFromBase(0f, 0.34f, 0.04f, w - 0.14f, 0.28f, d - 0.22f, CREAM, bevel = 0.07f)
-        // Stop the moving cuff below the pillow/face; cloth follows shoulders, torso and legs.
+        // Stop the moving cuff cleanly at shoulder level (-0.38f), well below the pillow/face (-0.72f).
         val p = quiltProgress.coerceIn(0f, 1f)
         val e = p*p*(3f-2f*p)
-        val front = 0.37f - 0.72f*e
+        val front = 0.37f - 0.75f*e
         buildDrapedCloth(b, 0f, w-0.02f, front, 1.10f, blanket) { x, v ->
             val body = coverBodyLift(x, 0.46f, 0.095f, occupancy)
             val lift = 0.16f*body*(1f-0.48f*v)

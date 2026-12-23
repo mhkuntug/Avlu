@@ -49,3 +49,38 @@ internal fun carriedActionAllowed(cart: Boolean, bucket: Boolean, action: String
     if (bucket && action !in setOf("idle","walk","carry_water","draw_water","pour_water","fill_trough","fill_corner_bowl")) return false
     return true
 }
+
+internal data class TreeGrowthVisual(val stage: Int, val growth01: Float)
+
+/** Computes tree stage (0..3) and smooth 18-hour growth curve while keeping starter or timestamp-less trees full size. */
+internal fun computeTreeGrowthVisual(isStarter: Boolean, plantedMs: Long?, nowMs: Long): TreeGrowthVisual {
+    if (isStarter || plantedMs == null) {
+        return TreeGrowthVisual(stage = 3, growth01 = 1f)
+    }
+    val ageHours = ((nowMs - plantedMs).coerceAtLeast(0L)) / 3_600_000.0
+    val stage = when {
+        ageHours >= 18.0 -> 3
+        ageHours >= 6.0 -> 2
+        ageHours >= 1.0 -> 1
+        else -> 0
+    }
+    val growth01 = (ageHours / 18.0).toFloat().coerceIn(0f, 1f)
+    return TreeGrowthVisual(stage = stage, growth01 = growth01)
+}
+
+internal data class RayCandidate<T>(val value: T, val t: Float)
+
+internal fun <T> pickClosestUnoccludedCandidate(
+    structureLimit: Float,
+    candidates: Iterable<RayCandidate<T>>
+): T? {
+    var bestT = structureLimit
+    var best: T? = null
+    for (candidate in candidates) {
+        if (candidate.t < bestT) {
+            bestT = candidate.t
+            best = candidate.value
+        }
+    }
+    return best
+}

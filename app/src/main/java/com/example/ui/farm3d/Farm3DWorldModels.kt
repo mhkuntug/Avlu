@@ -444,7 +444,7 @@ object Farm3DWorldModels {
                 b.addBoxFromBase((minX + maxX) * 0.5f, fy, maxZ, maxX - minX, frontWallH, wt, STONE_TRIM, snowMask = 0f, matId = Farm3DMaterial.STONE)
                 val doorX = -3.20f
                 val doorHalf = 0.88f
-                val jambH = if (roofMode == "cutaway") 1.92f else 0.72f
+                val jambH = if (roofMode == "cutaway") 0.36f else 0.30f
                 b.addRoundedBoxFromBase(doorX, fy + 0.01f, maxZ, 1.96f, 0.17f, wt + 0.12f, WOOD_WARM, bevel = 0.025f, snowMask = 0f, matId = Farm3DMaterial.WOOD)
                 b.addBoxFromBase(doorX, fy + 0.16f, maxZ, 1.62f, 0.03f, wt + 0.16f, STONE_TRIM.shade(1.04f), snowMask = 0f, matId = Farm3DMaterial.FLAGSTONE)
                 for (side in listOf(-1f, 1f)) {
@@ -453,7 +453,9 @@ object Farm3DWorldModels {
                     b.addRoundedBoxFromBase(jx + side * 0.08f, fy + 0.16f, maxZ, 0.09f, jambH + 0.03f, wt + 0.14f, WOOD_DARK, bevel = 0.015f, snowMask = 0f, matId = Farm3DMaterial.WOOD)
                     b.addBoxFromBase(jx, fy + 0.16f + jambH, maxZ, 0.23f, 0.055f, wt + 0.16f, WOOD_WARM, snowMask = 0f, matId = Farm3DMaterial.WOOD)
                 }
-                b.addEllipsoid(doorX + doorHalf - 0.10f, fy + 1.00f, maxZ + 0.04f, 0.042f, 0.042f, 0.05f, GOLD, 4, 8, gloss = 0.80f, matId = Farm3DMaterial.METAL)
+                if (jambH >= 1.15f) {
+                    b.addEllipsoid(doorX + doorHalf - 0.10f, fy + 1.00f, maxZ + 0.04f, 0.042f, 0.042f, 0.05f, GOLD, 4, 8, gloss = 0.80f, matId = Farm3DMaterial.METAL)
+                }
             }
         }
 
@@ -483,11 +485,19 @@ object Farm3DWorldModels {
                 snowMask = 1.0f
             )
         } else if (roofMode != "closed" && !useDynamicBaseWalls) {
-            val capY = fy + fullWallH
             val capColor = if (isSelected) GOLD else WOOD_DARK
-            b.addBoxFromBase((minX + maxX) * 0.5f, capY, minZ, maxX - minX + wt, 0.14f, wt + 0.05f, capColor, snowMask = 0.5f)
-            b.addBoxFromBase(minX, capY, (minZ + maxZ) * 0.5f, wt + 0.05f, 0.14f, maxZ - minZ + wt, capColor, snowMask = 0.5f)
-            b.addBoxFromBase(maxX, capY, (minZ + maxZ) * 0.5f, wt + 0.05f, 0.14f, maxZ - minZ + wt, capColor, snowMask = 0.5f)
+            if (northWallH > 2.0f) {
+                b.addBoxFromBase((minX + maxX) * 0.5f, fy + northWallH, minZ, maxX - minX + wt, 0.14f, wt + 0.05f, capColor, snowMask = 0.5f)
+            }
+            if (westWallH > 2.0f) {
+                b.addBoxFromBase(minX, fy + westWallH, (minZ + maxZ) * 0.5f, wt + 0.05f, 0.14f, maxZ - minZ + wt, capColor, snowMask = 0.5f)
+            }
+            if (eastWallH > 2.0f) {
+                b.addBoxFromBase(maxX, fy + eastWallH, (minZ + maxZ) * 0.5f, wt + 0.05f, 0.14f, maxZ - minZ + wt, capColor, snowMask = 0.5f)
+            }
+            if (frontWallH > 2.2f) {
+                b.addBoxFromBase((minX + maxX) * 0.5f, fy + frontWallH, maxZ, maxX - minX + wt, 0.14f, wt + 0.05f, capColor, snowMask = 0.5f)
+            }
         }
 
         if (isSelected) {
@@ -1332,9 +1342,12 @@ object Farm3DWorldModels {
             val doorOpenings = allOpenings.filter { it.kind == "door" }.sortedBy { it.offset }
             val windowOpenings = allOpenings.filter { it.kind == "window" }.sortedBy { it.offset }
 
+            val wallTint = if (isSel) Rgba.lerp(wallC, GOLD, 0.35f) else wallC.shade(0.98f)
+            val upperMatId = if (hasWainscot) Farm3DMaterial.WALLPAPER else Farm3DMaterial.PLASTER
+
             if (doorOpenings.isNotEmpty() && len < 1.95f) {
                 if (roofMode != "open" && effectiveH > 0.5f) {
-                    val jambH = effectiveH.coerceAtMost(2.25f)
+                    val jambH = (effectiveH - 0.16f).coerceAtMost(2.09f)
                     b.addRoundedBoxFromBase(cx, baseY + 0.01f, cz, if (isHoriz) len else thickness + 0.10f, 0.17f, if (isHoriz) thickness + 0.10f else len, if (isSel) GOLD else WOOD_WARM, bevel = 0.02f, snowMask = 0f, matId = Farm3DMaterial.WOOD)
                     val dx = if (isHoriz) len * 0.45f else 0f
                     val dz = if (isHoriz) 0f else len * 0.45f
@@ -1342,10 +1355,17 @@ object Farm3DWorldModels {
                         b.addRoundedBoxFromBase(cx + side * dx, baseY + 0.16f, cz + side * dz, 0.15f, jambH, thickness + 0.08f, if (isSel) GOLD else CREAM.shade(0.96f), bevel = 0.02f, snowMask = 0f, matId = Farm3DMaterial.PAINTED_WOOD)
                     }
                     if (effectiveH >= 2.1f) {
-                        // Draw closed wooden door leaf + glass pane + lintel header + porch awning on main front door!
-                        val lintelH = (effectiveH - jambH - 0.16f).coerceAtLeast(0f)
-                        if (lintelH > 0.08f) {
-                            b.addBoxFromBase(cx, baseY + jambH + 0.16f, cz, if (isHoriz) len else thickness, lintelH, if (isHoriz) thickness else len, wallC, snowMask = 0f, matId = Farm3DMaterial.PLASTER)
+                        val headerBase = baseY + 2.25f
+                        b.addBoxFromBase(cx, headerBase - 0.09f, cz, if (isHoriz) len + 0.08f else thickness + 0.10f, 0.09f, if (isHoriz) thickness + 0.10f else len + 0.08f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                        val lintelH = (effectiveH - 2.25f).coerceAtLeast(0f)
+                        if (lintelH > 0.02f) {
+                            b.addBoxFromBase(cx, headerBase, cz, if (isHoriz) len + thickness else thickness, lintelH, if (isHoriz) thickness else len + thickness, wallTint, snowMask = 0f, matId = upperMatId)
+                        }
+                        b.addBoxFromBase(cx, baseY + effectiveH - 0.16f, cz, if (isHoriz) len + 0.05f else thickness + 0.05f, 0.13f, if (isHoriz) thickness + 0.05f else len + 0.05f, EXTERIOR_PLASTER.shade(0.90f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                        if (isSel) {
+                            b.addBoxFromBase(cx, baseY + effectiveH, cz, if (isHoriz) len + 0.06f else thickness + 0.06f, 0.10f, if (isHoriz) thickness + 0.06f else len + 0.06f, GOLD, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+                        } else if (roofMode != "closed") {
+                            b.addBoxFromBase(cx, baseY + effectiveH, cz, if (isHoriz) len + 0.03f else thickness + 0.03f, 0.07f, if (isHoriz) thickness + 0.03f else len + 0.03f, WOOD_WARM.shade(0.95f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
                         }
                         if (w.id == "hw_south_door") {
                             b.addBoxFromBase(cx, baseY + 2.55f, cz + 0.85f, 3.6f, 0.14f, 1.5f, ROOF_TERRA.shade(0.95f), snowMask = 1.0f)
@@ -1371,12 +1391,22 @@ object Farm3DWorldModels {
                             buildThickWall(b, cursor, cz, g0, cz, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && roofMode != "open", winColor, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel, windowOffsets = if (roofMode != "open") spanWins else emptyList())
                         }
                         if (roofMode != "open" && effectiveH > 0.5f) {
-                            b.addBoxFromBase(g0, baseY, cz, 0.12f, effectiveH.coerceAtMost(2.1f), thickness + 0.08f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f)
-                            b.addBoxFromBase(g1, baseY, cz, 0.12f, effectiveH.coerceAtMost(2.1f), thickness + 0.08f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f)
+                            b.addBoxFromBase(g0, baseY, cz, 0.12f, effectiveH.coerceAtMost(2.1f), thickness + 0.08f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                            b.addBoxFromBase(g1, baseY, cz, 0.12f, effectiveH.coerceAtMost(2.1f), thickness + 0.08f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
                         }
                         if (effectiveH >= 2.1f) {
+                            val spanW = (g1 - g0).coerceAtLeast(0.2f)
+                            b.addBoxFromBase(doorCx, baseY + 2.02f, cz, spanW + 0.12f, 0.09f, thickness + 0.10f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
                             val lintelH = (effectiveH - 2.1f).coerceAtLeast(0f)
-                            if (lintelH > 0.08f) b.addBoxFromBase(doorCx, baseY + 2.1f, cz, g1 - g0 + 0.12f, lintelH, thickness, wallC, snowMask = 0f)
+                            if (lintelH > 0.02f) {
+                                b.addBoxFromBase(doorCx, baseY + 2.1f, cz, spanW + 0.12f, lintelH, thickness, wallTint, snowMask = 0f, matId = upperMatId)
+                            }
+                            b.addBoxFromBase(doorCx, baseY + effectiveH - 0.16f, cz, spanW + 0.14f, 0.13f, thickness + 0.05f, EXTERIOR_PLASTER.shade(0.90f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                            if (isSel) {
+                                b.addBoxFromBase(doorCx, baseY + effectiveH, cz, spanW + 0.14f, 0.10f, thickness + 0.06f, GOLD, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+                            } else if (roofMode != "closed") {
+                                b.addBoxFromBase(doorCx, baseY + effectiveH, cz, spanW + 0.12f, 0.07f, thickness + 0.03f, WOOD_WARM.shade(0.95f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                            }
                         }
                         cursor = kotlin.math.max(cursor, g1)
                     }
@@ -1399,12 +1429,22 @@ object Farm3DWorldModels {
                             buildThickWall(b, cx, cursor, cx, g0, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && roofMode != "open", winColor, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel, windowOffsets = if (roofMode != "open") spanWins else emptyList())
                         }
                         if (roofMode != "open" && effectiveH > 0.5f) {
-                            b.addBoxFromBase(cx, baseY, g0, thickness + 0.08f, effectiveH.coerceAtMost(2.1f), 0.12f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f)
-                            b.addBoxFromBase(cx, baseY, g1, thickness + 0.08f, effectiveH.coerceAtMost(2.1f), 0.12f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f)
+                            b.addBoxFromBase(cx, baseY, g0, thickness + 0.08f, effectiveH.coerceAtMost(2.1f), 0.12f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                            b.addBoxFromBase(cx, baseY, g1, thickness + 0.08f, effectiveH.coerceAtMost(2.1f), 0.12f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
                         }
                         if (effectiveH >= 2.1f) {
+                            val spanD = (g1 - g0).coerceAtLeast(0.2f)
+                            b.addBoxFromBase(cx, baseY + 2.02f, doorCz, thickness + 0.10f, 0.09f, spanD + 0.12f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
                             val lintelH = (effectiveH - 2.1f).coerceAtLeast(0f)
-                            if (lintelH > 0.08f) b.addBoxFromBase(cx, baseY + 2.1f, doorCz, thickness, lintelH, g1 - g0 + 0.12f, wallC, snowMask = 0f)
+                            if (lintelH > 0.02f) {
+                                b.addBoxFromBase(cx, baseY + 2.1f, doorCz, thickness, lintelH, spanD + 0.12f, wallTint, snowMask = 0f, matId = upperMatId)
+                            }
+                            b.addBoxFromBase(cx, baseY + effectiveH - 0.16f, doorCz, thickness + 0.05f, 0.13f, spanD + 0.14f, EXTERIOR_PLASTER.shade(0.90f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                            if (isSel) {
+                                b.addBoxFromBase(cx, baseY + effectiveH, doorCz, thickness + 0.06f, 0.10f, spanD + 0.14f, GOLD, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+                            } else if (roofMode != "closed") {
+                                b.addBoxFromBase(cx, baseY + effectiveH, doorCz, thickness + 0.03f, 0.07f, spanD + 0.12f, WOOD_WARM.shade(0.95f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                            }
                         }
                         cursor = kotlin.math.max(cursor, g1)
                     }

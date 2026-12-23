@@ -421,6 +421,8 @@ class Farm3DRenderer(
             Farm3DWorld.shiftedDefaultHouseWalls(snap.houseOffsetX, snap.houseOffsetZ) + snap.customWalls
         }
         val heights = Farm3DWorld.customCutawayHeights(snap.customWalls, snap.roofMode, cameraYaw)
+        var structureLimit = Float.MAX_VALUE
+        for (mesh in structurePickMeshes) mesh.hit(ray, structureLimit)?.let { structureLimit = it }
         var best: WallHitInfo? = null
         var bestT = Float.MAX_VALUE
         for (seg in walls) {
@@ -443,8 +445,8 @@ class Farm3DRenderer(
                 val y1 = if (op.kind == "door") baseY + 2.45f else baseY + 2.25f
                 val hitT = Farm3DWorld.intersectRayAABB(ray, minX, y0, minZ, maxX, y1, maxZ)
                 val visibleHeight = heights[seg.id] ?: Farm3DWorld.cutawayWallHeight(seg.id, snap.roofMode, cameraYaw)
-                if (visibleHeight < y0-baseY + 0.1f || (op.kind == "door" && visibleHeight < 1f)) continue
-                if (hitT != null && hitT < bestT) {
+                if (visibleHeight < y0 - baseY + 0.1f || (op.kind == "door" && visibleHeight < 1f)) continue
+                if (hitT != null && hitT <= structureLimit + 0.28f && hitT < bestT) {
                     bestT = hitT
                     best = WallHitInfo(seg, tOff, true)
                 }
@@ -560,45 +562,46 @@ class Farm3DRenderer(
         val ray = Farm3DWorld.screenToRay(sx, sy, viewportW, viewportH, currentRayInvVP()) ?: return null
         val snap = state
 
-        // 1. Check pets first if overlapping directly so pets near sofas are super easy to tap!
-        var bestPet: Farm3DHitResult.PetHit? = null
-        var bestPetT = Float.MAX_VALUE
+        var structureLimit = Float.MAX_VALUE
+        for (mesh in structurePickMeshes) mesh.hit(ray, structureLimit)?.let { structureLimit = it }
+
+        var bestT = structureLimit
+        var bestResult: Farm3DHitResult? = null
+
+        // 1. Exact triangle mesh picking for placed furniture, rugs, wall art & yard trees
+        val nearestDecor = nearestDecorHit(ray, snap.decorItems)
+        if (nearestDecor != null && nearestDecor.second < bestT) {
+            bestT = nearestDecor.second
+            bestResult = Farm3DHitResult.DecorHit(nearestDecor.first)
+        }
+
+        // 2. Pets compete directly on camera ray distance
         for (pet in snap.pets) {
             val st = petWalkStates[pet.id]
             val wx = st?.first ?: Farm3DWorld.normToWorldX(pet.posX)
             val wz = st?.second ?: Farm3DWorld.normToWorldZ(pet.posY)
             val fy = Farm3DWorld.floorYAt(wx, wz)
-            val hitT = Farm3DWorld.intersectRayAABB(ray, wx - 0.65f, fy, wz - 0.65f, wx + 0.65f, fy + 1.25f, wz + 0.65f)
-            if (hitT != null && hitT < bestPetT) {
-                bestPetT = hitT
-                bestPet = Farm3DHitResult.PetHit(pet, wx, wz)
+            val hitT = Farm3DWorld.intersectRayAABB(ray, wx - 0.56f, fy, wz - 0.56f, wx + 0.56f, fy + 1.18f, wz + 0.56f)
+            if (hitT != null && hitT < bestT) {
+                bestT = hitT
+                bestResult = Farm3DHitResult.PetHit(pet, wx, wz)
             }
         }
-        val nearestDecor = nearestDecorHit(ray, snap.decorItems)
-        var objectLimit = nearestDecor?.second ?: Float.MAX_VALUE
-        for (mesh in structurePickMeshes) mesh.hit(ray, objectLimit)?.let { objectLimit = it }
-        if (bestPet != null && bestPetT < objectLimit) return bestPet
 
-        // 1b. Check active pet potty/mess puddles before decor & plots so cleaning is effortless!
-        var bestMess: Farm3DHitResult.PetMessHit? = null
-        var bestMessT = Float.MAX_VALUE
+        // 3. Active pet potty/mess puddles compete on camera ray distance
         for (pet in snap.pets) {
             if (!pet.needsClean) continue
             val mx = Farm3DWorld.normToWorldX(pet.messPosX)
             val mz = Farm3DWorld.normToWorldZ(pet.messPosY)
             val my = Farm3DWorld.floorYAt(mx, mz)
-            val hitT = Farm3DWorld.intersectRayAABB(ray, mx - 0.52f, my, mz - 0.52f, mx + 0.52f, my + 0.34f, mz + 0.52f)
-            if (hitT != null && hitT < bestMessT) {
-                bestMessT = hitT
-                bestMess = Farm3DHitResult.PetMessHit(pet, mx, mz)
+            val hitT = Farm3DWorld.intersectRayAABB(ray, mx - 0.48f, my, mz - 0.48f, mx + 0.48f, my + 0.36f, mz + 0.48f)
+            if (hitT != null && hitT < bestT) {
+                bestT = hitT
+                bestResult = Farm3DHitResult.PetMessHit(pet, mx, mz)
             }
         }
-        if (bestMess != null && bestMessT < objectLimit) return bestMess
 
-        // 2. Check placed decor/trees/furniture AABBs
-        nearestDecor?.let { return Farm3DHitResult.DecorHit(it.first) }
-
-        // 2b. Check seasonal yard snow/leaf piles (winter/autumn)
+        // 4. Seasonal yard snow/leaf piles compete on camera ray distance
         if (snap.season == FarmSeason.WINTER || snap.season == FarmSeason.AUTUMN) {
             for (pile in Farm3DWorld.YARD_PILES) {
                 if (pile.id in snap.clearedPileIds) continue
@@ -607,11 +610,14 @@ class Farm3DRenderer(
                     pile.wx - pile.radius, 0f, pile.wz - pile.radius,
                     pile.wx + pile.radius, 0.52f, pile.wz + pile.radius
                 )
-                if (hitT != null) return Farm3DHitResult.YardPileHit(pile)
+                if (hitT != null && hitT < bestT) {
+                    bestT = hitT
+                    bestResult = Farm3DHitResult.YardPileHit(pile)
+                }
             }
         }
 
-        // 2c. Check felled ground log piles first so loading into wheelbarrow is effortless
+        // 5. Felled ground log piles compete on camera ray distance
         for (tree in Farm3DWorld.FOREST_TREES) {
             val logCount = (snap.forestCutData["${com.example.data.model.FOREST_LOG_KEY_PREFIX}${tree.id}"] ?: 0L).toInt()
             if (logCount > 0) {
@@ -621,27 +627,44 @@ class Farm3DRenderer(
                     pPos.x - 0.62f, 0f, pPos.z - 0.62f,
                     pPos.x + 0.62f, 0.78f, pPos.z + 0.62f
                 )
-                if (pileHit != null) return Farm3DHitResult.ForestLogPileHit(tree, logCount)
+                if (pileHit != null && pileHit < bestT) {
+                    bestT = pileHit
+                    bestResult = Farm3DHitResult.ForestLogPileHit(tree, logCount)
+                }
             }
         }
 
-        // 2d. Check side forest grove trees
+        // 6. Side forest grove trees compete on camera ray distance
         for (tree in Farm3DWorld.FOREST_TREES) {
             val hitT = Farm3DWorld.intersectRayAABB(
                 ray,
                 tree.wx - 0.85f, 0f, tree.wz - 0.85f,
                 tree.wx + 0.85f, 3.2f, tree.wz + 0.85f
             )
-            if (hitT != null) return Farm3DHitResult.ForestTreeHit(tree)
+            if (hitT != null && hitT < bestT) {
+                bestT = hitT
+                bestResult = Farm3DHitResult.ForestTreeHit(tree)
+            }
         }
 
-        // 3. Intersect house floor or yard ground
+        if (bestResult != null) return bestResult
+
+        // 7. Intersect house floor or yard ground only if not occluded behind a solid wall/roof
         val houseHit = Farm3DWorld.intersectRayPlaneY(ray, Farm3DWorld.HOUSE_FLOOR_Y)
-        if (houseHit != null && Farm3DWorld.isInsideHouse(houseHit.x, houseHit.z, snap.houseOffsetX, snap.houseOffsetZ)) {
+        val houseT = if (houseHit != null && kotlin.math.abs(ray.dir.y) > 1e-5f) {
+            (Farm3DWorld.HOUSE_FLOOR_Y - ray.origin.y) / ray.dir.y
+        } else Float.MAX_VALUE
+        if (houseHit != null && houseT <= structureLimit + 0.18f &&
+            Farm3DWorld.isInsideHouse(houseHit.x, houseHit.z, snap.houseOffsetX, snap.houseOffsetZ)
+        ) {
             return Farm3DHitResult.GroundHit(houseHit.x, houseHit.z, "house")
         }
 
         val groundHit = Farm3DWorld.intersectRayPlaneY(ray, 0f) ?: return null
+        val groundT = if (kotlin.math.abs(ray.dir.y) > 1e-5f) {
+            (0f - ray.origin.y) / ray.dir.y
+        } else Float.MAX_VALUE
+        if (groundT > structureLimit + 0.18f) return null
         val clampedX = groundHit.x.coerceIn(-25.6f, 13.8f)
         val clampedZ = groundHit.z.coerceIn(-12.4f, 12.6f)
         val plotSlot = Farm3DWorld.plotIndexAt(clampedX, clampedZ, snap.houseOffsetX, snap.houseOffsetZ, snap.barnOffsetX, snap.barnOffsetZ)
@@ -1189,14 +1212,12 @@ class Farm3DRenderer(
 
         var propsDigest = 17
         for (decor in snap.decorItems) {
-            val plantedMs = if (decor.id.startsWith("std_")) snap.nowMs - 86_400_000L * 4 else decor.plantedAt?.toDate()?.time ?: (snap.nowMs - 86_400_000L * 4)
-            val ageHours = ((snap.nowMs - plantedMs).coerceAtLeast(0L)) / 3_600_000.0
-            val treeStage = when {
-                ageHours >= 18 -> 3
-                ageHours >= 6 -> 2
-                ageHours >= 1 -> 1
-                else -> 3
-            }
+            val treeGrowth = computeTreeGrowthVisual(
+                isStarter = decor.id.startsWith("std_"),
+                plantedMs = decor.plantedAt?.toDate()?.time,
+                nowMs = snap.nowMs
+            )
+            val treeStage = treeGrowth.stage
             val lastH = decor.lastHarvestedAt?.toDate()?.time ?: 0L
             val hasFruit = (snap.nowMs - lastH) >= 120_000L
             propsDigest = 31 * propsDigest + decor.id.hashCode()
@@ -1216,7 +1237,7 @@ class Farm3DRenderer(
         val sofaBlanketStep = (sofaBlanketProgress * 16f).toInt()
         val bedQuiltStep = (bedQuiltProgress * 16f).toInt()
         val parkedWheelbarrowLogs = (snap.forestCutData[com.example.data.model.WHEELBARROW_LOGS_KEY] ?: 0L).toInt().coerceIn(0, 8)
-        val yardGrowthBucket = if (snap.decorItems.any { it.plantedAt != null && (snap.nowMs - (it.plantedAt?.toDate()?.time ?: 0L)) < 18 * 3_600_000L }) {
+        val yardGrowthBucket = if (snap.decorItems.any { !it.id.startsWith("std_") && it.plantedAt != null && (snap.nowMs - (it.plantedAt?.toDate()?.time ?: 0L)) < 18 * 3_600_000L }) {
             snap.nowMs / 60_000L
         } else 0L
         val nextPropsKey = arrayOf<Any?>(
@@ -1257,17 +1278,13 @@ class Farm3DRenderer(
                 if (decor.accessoryId == "sprinkler") {
                     cachedSprinklers.add(Vec3(wx, Farm3DWorld.floorYAt(wx, wz), wz))
                 }
-                val plantedMs = if (decor.id.startsWith("std_")) snap.nowMs - 86_400_000L * 4 else decor.plantedAt?.toDate()?.time ?: (snap.nowMs - 86_400_000L * 4)
-                val ageHours = ((snap.nowMs - plantedMs).coerceAtLeast(0L)) / 3_600_000.0
-                val treeStage = when {
-                    ageHours >= 18 -> 3
-                    ageHours >= 6 -> 2
-                    ageHours >= 1 -> 1
-                    else -> 3
-                }
-                val treeGrowth01 = if (decor.plantedAt != null && !decor.id.startsWith("std_")) {
-                    (ageHours / 18.0).toFloat().coerceIn(0f, 1f)
-                } else 1f
+                val treeGrowth = computeTreeGrowthVisual(
+                    isStarter = decor.id.startsWith("std_"),
+                    plantedMs = decor.plantedAt?.toDate()?.time,
+                    nowMs = snap.nowMs
+                )
+                val treeStage = treeGrowth.stage
+                val treeGrowth01 = treeGrowth.growth01
                 val lastH = decor.lastHarvestedAt?.toDate()?.time ?: 0L
                 val hasFruit = (snap.nowMs - lastH) >= 120_000L
                 var pickStart = staticPropsBatch.vertexCount

@@ -185,68 +185,153 @@ class GardenViewModel(
     }
 
     private val editUndo = sortedMapOf<Long, suspend () -> Boolean>()
+    private val _canUndo = MutableStateFlow(false)
+    val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
     private var editSequence = 0L
     private val pendingEdits = mutableSetOf<Long>()
     fun beginTrackedEdit(): Long = (++editSequence).also { pendingEdits.add(it) }
     fun finishTrackedEdit(sequence: Long) { pendingEdits.remove(sequence) }
     private var undoRunning = false
 
-    private fun pushEditUndo(sequence: Long = ++editSequence, action: suspend () -> Boolean) {
+    internal fun pushEditUndo(sequence: Long = ++editSequence, action: suspend () -> Boolean) {
         editUndo[sequence] = action
         if (editUndo.size > 24) editUndo.remove(editUndo.firstKey())
+        _canUndo.value = editUndo.isNotEmpty()
     }
 
-    private fun structureFields(chat: ChatRoom): Map<String, Any> = mapOf(
-        "houseWallsData" to chat.houseWallsData, "houseFloorsData" to chat.houseFloorsData,
-        "houseRoofsData" to chat.houseRoofsData, "gardenSparkles" to chat.gardenSparkles
+    internal fun structureFields(chat: ChatRoom): Map<String, Any> = mapOf(
+        "houseWallsData" to chat.houseWallsData,
+        "houseFloorsData" to chat.houseFloorsData,
+        "houseRoofsData" to chat.houseRoofsData,
+        "houseOffsetX" to chat.houseOffsetX,
+        "houseOffsetZ" to chat.houseOffsetZ,
+        "barnOffsetX" to chat.barnOffsetX,
+        "barnOffsetZ" to chat.barnOffsetZ,
+        "roomWallColors" to (FarmLifeCatalog.defaultRoomWalls + chat.roomWallColors),
+        "roomFloorStyles" to (FarmLifeCatalog.defaultRoomFloors + chat.roomFloorStyles)
     )
 
     @Suppress("UNCHECKED_CAST")
-    private fun applyStructureFields(chat: ChatRoom, values: Map<String, Any>) = chat.copy(
+    internal fun applyStructureFields(chat: ChatRoom, values: Map<String, Any>): ChatRoom = chat.copy(
         houseWallsData = values["houseWallsData"] as? List<String> ?: chat.houseWallsData,
         houseFloorsData = values["houseFloorsData"] as? Map<String, String> ?: chat.houseFloorsData,
         houseRoofsData = values["houseRoofsData"] as? List<String> ?: chat.houseRoofsData,
-        gardenSparkles = values["gardenSparkles"] as? Long ?: chat.gardenSparkles
+        houseOffsetX = (values["houseOffsetX"] as? Number)?.toDouble() ?: chat.houseOffsetX,
+        houseOffsetZ = (values["houseOffsetZ"] as? Number)?.toDouble() ?: chat.houseOffsetZ,
+        barnOffsetX = (values["barnOffsetX"] as? Number)?.toDouble() ?: chat.barnOffsetX,
+        barnOffsetZ = (values["barnOffsetZ"] as? Number)?.toDouble() ?: chat.barnOffsetZ,
+        roomWallColors = values["roomWallColors"] as? Map<String, String> ?: chat.roomWallColors,
+        roomFloorStyles = values["roomFloorStyles"] as? Map<String, String> ?: chat.roomFloorStyles,
+        gardenSparkles = (values["gardenSparkles"] as? Number)?.toLong() ?: chat.gardenSparkles
     )
 
-    private fun rememberStructureUndo(before: Map<String, Any>, after: Map<String, Any>, sequence: Long = ++editSequence) {
-        val changed = before.keys.filter { it in after && before[it] != after[it] }
-        if (changed.isEmpty()) return
+    private fun sameStructureValue(a: Any?, b: Any?): Boolean {
+        if (a == b) return true
+        if (a is Number && b is Number) {
+            return kotlin.math.abs(a.toDouble() - b.toDouble()) < 1e-6
+        }
+        return false
+    }
+
+    internal fun rememberStructureUndo(
+        before: Map<String, Any>,
+        after: Map<String, Any>,
+        sequence: Long = ++editSequence,
+        sparkleDeltaOnUndo: Long = 0L,
+        decorPairs: List<Pair<GardenDecor, GardenDecor>> = emptyList()
+    ) {
+        val changed = before.keys.filter { it in after && !sameStructureValue(before[it], after[it]) }
+        if (changed.isEmpty() && decorPairs.isEmpty()) return
         val restore = before.filterKeys { it in changed }
         val expected = after.filterKeys { it in changed }
         pushEditUndo(sequence) {
             if (isTesterMode) {
-                val current = localChat?.value
-                if (current == null || expected.any { (key,value) -> structureFields(current)[key] != value }) false
-                else { mutateLocalChat { applyStructureFields(it, restore) }; true }
-            } else repository?.restoreExpansionIfUnchanged(chatId, expected, restore)?.isSuccess == true
+                val current = localChat?.value ?: return@pushEditUndo false
+                val curFields = structureFields(current)
+                if (expected.any { (key, value) -> !sameStructureValue(curFields[key], value) }) return@pushEditUndo false
+                val curDecors = localDecor?.value.orEmpty()
+                for ((_, afterDecor) in decorPairs) {
+                    val live = curDecors.firstOrNull { it.id == afterDecor.id } ?: return@pushEditUndo false
+                    if (!sameDecorTransform(live, afterDecor)) return@pushEditUndo false
+                }
+                val restoreById = decorPairs.associate { (b, a) -> a.id to b.copy(id = a.id) }
+                if (localDecor != null && restoreById.isNotEmpty()) {
+                    localDecor.value = curDecors.map { restoreById[it.id] ?: it }
+                }
+                mutateLocalChat {
+                    val updated = applyStructureFields(it, restore)
+                    if (sparkleDeltaOnUndo != 0L) {
+                        updated.copy(gardenSparkles = (updated.gardenSparkles + sparkleDeltaOnUndo).coerceAtLeast(0L))
+                    } else updated
+                }
+                true
+            } else {
+                repository?.restoreExpansionIfUnchanged(
+                    chatId = chatId,
+                    expected = expected,
+                    restore = restore,
+                    sparkleDelta = sparkleDeltaOnUndo,
+                    decorPairs = decorPairs
+                )?.isSuccess == true
+            }
         }
     }
 
-    internal fun mutateTrackedStructure(transform: (ChatRoom) -> ChatRoom) {
+    internal fun mutateTrackedStructure(
+        sparkleDeltaOnUndo: Long? = null,
+        transform: (ChatRoom) -> ChatRoom
+    ) {
         val before = localChat?.value ?: return
         mutateLocalChat(transform)
         val after = localChat?.value ?: return
-        rememberStructureUndo(structureFields(before), structureFields(after))
+        val computedDelta = sparkleDeltaOnUndo ?: (before.gardenSparkles - after.gardenSparkles)
+        rememberStructureUndo(
+            before = structureFields(before),
+            after = structureFields(after),
+            sparkleDeltaOnUndo = computedDelta
+        )
     }
 
     internal suspend fun updateTrackedStructure(chat: ChatRoom, fields: Map<String, Any>): Result<Unit>? {
         val sequence = beginTrackedEdit()
         try {
             val result = repository?.updateRoomExpansionFields(chat.id, fields)
-            if (result?.isSuccess == true) rememberStructureUndo(structureFields(chat), fields, sequence)
+            if (result?.isSuccess == true) {
+                val afterSparkles = (fields["gardenSparkles"] as? Number)?.toLong() ?: chat.gardenSparkles
+                val deltaOnUndo = chat.gardenSparkles - afterSparkles
+                rememberStructureUndo(
+                    before = structureFields(chat),
+                    after = fields,
+                    sequence = sequence,
+                    sparkleDeltaOnUndo = deltaOnUndo
+                )
+            }
             return result
         } finally { finishTrackedEdit(sequence) }
     }
 
-    fun rememberDecorUndo(before: GardenDecor, after: GardenDecor, sequence: Long = ++editSequence, onRestored: (GardenDecor) -> Unit = {}) {
-        if (sameDecorTransform(before, after)) return
+    fun rememberDecorUndo(
+        before: GardenDecor,
+        after: GardenDecor,
+        sequence: Long = ++editSequence,
+        sparkleDeltaOnUndo: Long = 0L,
+        onRestored: (GardenDecor) -> Unit = {}
+    ) {
+        if (sameDecorTransform(before, after) && sparkleDeltaOnUndo == 0L) return
         pushEditUndo(sequence) {
             val success = if (isTesterMode && localDecor != null) {
                 val current = localDecor.value.firstOrNull { it.id == after.id }
                 if (current == null || !sameDecorTransform(current, after)) false
-                else { localDecor.value = localDecor.value.map { if(it.id == after.id) before.copy(id=after.id) else it }; true }
-            } else repository?.restoreDecorIfUnchanged(chatId, after, before)?.isSuccess == true
+                else {
+                    localDecor.value = localDecor.value.map { if (it.id == after.id) before.copy(id = after.id) else it }
+                    if (sparkleDeltaOnUndo != 0L) {
+                        mutateLocalChat { it.copy(gardenSparkles = (it.gardenSparkles + sparkleDeltaOnUndo).coerceAtLeast(0L)) }
+                    }
+                    true
+                }
+            } else {
+                repository?.restoreDecorIfUnchanged(chatId, after, before, sparkleDeltaOnUndo)?.isSuccess == true
+            }
             if (success) onRestored(before.copy(id = after.id))
             success
         }
@@ -269,7 +354,7 @@ class GardenViewModel(
         }
     }
 
-    private fun sameDecorTransform(a: GardenDecor, b: GardenDecor) =
+    internal fun sameDecorTransform(a: GardenDecor, b: GardenDecor) =
         a.posX == b.posX && a.posY == b.posY && a.rotationDeg == b.rotationDeg &&
             a.scale == b.scale && a.level == b.level && a.zone == b.zone && a.flipX == b.flipX && a.layerOrder == b.layerOrder
 
@@ -277,15 +362,22 @@ class GardenViewModel(
         if (undoRunning) return
         if (pendingEdits.isNotEmpty()) { _gardenMessage.value = "Düzenleme kaydediliyor; biraz bekle."; return }
         val sequence = editUndo.keys.lastOrNull()
-        if (sequence == null) { _gardenMessage.value = "Geri alınacak düzenleme yok."; return }
+        if (sequence == null) {
+            _canUndo.value = false
+            _gardenMessage.value = "Geri alınacak düzenleme yok."
+            return
+        }
         val action = editUndo.getValue(sequence)
         undoRunning = true
         viewModelScope.launch {
             try {
                 if (action()) {
                     editUndo.remove(sequence)
+                    _canUndo.value = editUndo.isNotEmpty()
                     _gardenMessage.value = "Son düzenleme geri alındı."
                 } else {
+                    editUndo.remove(sequence)
+                    _canUndo.value = editUndo.isNotEmpty()
                     _gardenMessage.value = "Eşya veya yapı başka bir işlemle değişmiş; güvenlik için geri alınmadı."
                 }
             } finally { undoRunning = false }
@@ -527,10 +619,12 @@ class GardenViewModel(
             _gardenMessage.value = "${prop.name} için ${prop.cost} parıltı gerekli"
             return
         }
+        val refundCost = prop.cost.toLong()
         if (isTesterMode && localDecor != null) {
             val now = nowTs()
+            val decorId = "test_decor_${UUID.randomUUID().toString().take(8)}"
             val item = GardenDecor(
-                id = "test_decor_${UUID.randomUUID().toString().take(8)}",
+                id = decorId,
                 memberUids = listOf(TesterGardenSeed.TESTER_UID),
                 accessoryId = accessoryId,
                 posX = posX,
@@ -543,16 +637,35 @@ class GardenViewModel(
                 updatedAt = now
             )
             localDecor.value = localDecor.value + item
-            bumpLocalReward(-prop.cost.toLong(), 8L, "$actorName ${prop.name} yerleştirdi")
+            bumpLocalReward(-refundCost, 8L, "$actorName ${prop.name} yerleştirdi")
+            pushEditUndo {
+                val cur = localDecor.value
+                if (cur.none { it.id == decorId }) return@pushEditUndo false
+                localDecor.value = cur.filterNot { it.id == decorId }
+                mutateLocalChat { it.copy(gardenSparkles = (it.gardenSparkles + refundCost).coerceAtLeast(0L)) }
+                true
+            }
             _gardenMessage.value = "${prop.name} yerleştirildi. Üzerine dokunup döndür/ölçekle!"
             return
         }
+        val seq = beginTrackedEdit()
         viewModelScope.launch {
-            repository?.placeDecor(chat, accessoryId, posX, posY, actorName, zone)
-                ?.onSuccess {
-                    _gardenMessage.value = "${prop.name} yerleştirildi. Üzerine dokunup döndür/ölçekle!"
-                }
-                ?.onFailure { _gardenMessage.value = "Eşya yerleştirilemedi" }
+            try {
+                repository?.placeDecor(chat, accessoryId, posX, posY, actorName, zone)
+                    ?.onSuccess { decorId ->
+                        pushEditUndo(seq) {
+                            val del = repository.removeDecor(chatId, decorId)
+                            if (del.isSuccess && refundCost > 0L) {
+                                repository.adjustSparkles(chatId, refundCost)
+                            }
+                            del.isSuccess
+                        }
+                        _gardenMessage.value = "${prop.name} yerleştirildi. Üzerine dokunup döndür/ölçekle!"
+                    }
+                    ?.onFailure { _gardenMessage.value = "Eşya yerleştirilemedi" }
+            } finally {
+                finishTrackedEdit(seq)
+            }
         }
     }
 
@@ -652,15 +765,31 @@ class GardenViewModel(
         }
     }
 
-    fun removeDecor(decor: GardenDecor) {
+    fun removeDecor(decor: GardenDecor, memberUids: List<String> = emptyList()) {
         if (isTesterMode && localDecor != null) {
+            val before = localDecor.value.firstOrNull { it.id == decor.id } ?: decor
             localDecor.value = localDecor.value.filterNot { it.id == decor.id }
+            pushEditUndo {
+                if (localDecor.value.any { it.id == before.id }) return@pushEditUndo false
+                localDecor.value = localDecor.value + before
+                true
+            }
             _gardenMessage.value = "Eşya kaldırıldı"
             return
         }
+        val seq = beginTrackedEdit()
         viewModelScope.launch {
-            repository?.removeDecor(chatId, decor.id)
-                ?.onSuccess { _gardenMessage.value = "Eşya kaldırıldı" }
+            try {
+                repository?.removeDecor(chatId, decor.id)
+                    ?.onSuccess {
+                        pushEditUndo(seq) {
+                            repository.restoreDecorDocument(chatId, memberUids, decor).isSuccess
+                        }
+                        _gardenMessage.value = "Eşya kaldırıldı"
+                    }
+            } finally {
+                finishTrackedEdit(seq)
+            }
         }
     }
 
@@ -1042,25 +1171,46 @@ class GardenViewModel(
     }
 
     fun updateRoomStyle(chat: ChatRoom, roomId: String, wallColorId: String? = null, floorStyleId: String? = null) {
+        val beforeWalls = FarmLifeCatalog.defaultRoomWalls + chat.roomWallColors
+        val beforeFloors = FarmLifeCatalog.defaultRoomFloors + chat.roomFloorStyles
+        val afterWalls = beforeWalls.toMutableMap().apply { if (wallColorId != null) this[roomId] = wallColorId }
+        val afterFloors = beforeFloors.toMutableMap().apply { if (floorStyleId != null) this[roomId] = floorStyleId }
         if (isTesterMode) {
-            mutateLocalChat { cur ->
-                val walls = cur.roomWallColors.toMutableMap()
-                val floors = cur.roomFloorStyles.toMutableMap()
-                if (wallColorId != null) walls[roomId] = wallColorId
-                if (floorStyleId != null) floors[roomId] = floorStyleId
-                cur.copy(roomWallColors = walls, roomFloorStyles = floors)
-            }
+            mutateTrackedStructure(
+                transform = { cur ->
+                    val walls = (FarmLifeCatalog.defaultRoomWalls + cur.roomWallColors).toMutableMap()
+                    val floors = (FarmLifeCatalog.defaultRoomFloors + cur.roomFloorStyles).toMutableMap()
+                    if (wallColorId != null) walls[roomId] = wallColorId
+                    if (floorStyleId != null) floors[roomId] = floorStyleId
+                    cur.copy(roomWallColors = walls, roomFloorStyles = floors)
+                },
+                sparkleDeltaOnUndo = 0L
+            )
             _gardenMessage.value = "Oda tasarımı güncellendi (Test modu)"
             return
         }
+        val seq = beginTrackedEdit()
         viewModelScope.launch {
-            repository?.updateRoomStyle(chat, roomId, wallColorId, floorStyleId)
-                ?.onSuccess {
-                    _gardenMessage.value = "Oda tasarımı güncellendi ve arkadaşına eşitlendi!"
-                }
-                ?.onFailure {
-                    _gardenMessage.value = "Oda rengi kaydedilemedi"
-                }
+            try {
+                repository?.updateRoomStyle(chat, roomId, wallColorId, floorStyleId)
+                    ?.onSuccess {
+                        val beforeMap = buildMap<String, Any> {
+                            if (wallColorId != null) put("roomWallColors", beforeWalls)
+                            if (floorStyleId != null) put("roomFloorStyles", beforeFloors)
+                        }
+                        val afterMap = buildMap<String, Any> {
+                            if (wallColorId != null) put("roomWallColors", afterWalls)
+                            if (floorStyleId != null) put("roomFloorStyles", afterFloors)
+                        }
+                        rememberStructureUndo(beforeMap, afterMap, seq, sparkleDeltaOnUndo = 0L)
+                        _gardenMessage.value = "Oda tasarımı güncellendi ve arkadaşına eşitlendi!"
+                    }
+                    ?.onFailure {
+                        _gardenMessage.value = "Oda rengi kaydedilemedi"
+                    }
+            } finally {
+                finishTrackedEdit(seq)
+            }
         }
     }
 
@@ -1076,23 +1226,33 @@ class GardenViewModel(
                 return
             }
             val newLevel = decor.level + 1L
+            val upgraded = decor.copy(level = newLevel, updatedAt = nowTs())
             localDecor.value = localDecor.value.map {
-                if (it.id == decor.id) it.copy(level = newLevel, updatedAt = nowTs()) else it
+                if (it.id == decor.id) upgraded else it
             }
             val prop = FarmLifeCatalog.propById(decor.accessoryId)
             bumpLocalReward(-cost.toLong(), 30L, "$actorName ${prop.name} yükseltti")
+            rememberDecorUndo(decor, upgraded, sparkleDeltaOnUndo = cost.toLong())
             _gardenMessage.value = "${prop.name} Sv.$newLevel seviyesine yükseltildi! (+30 XP)"
             return
         }
+        val seq = beginTrackedEdit()
         viewModelScope.launch {
-            repository?.upgradeDecorLevel(chat, decor, actorName)
-                ?.onSuccess { newLevel ->
-                    val prop = FarmLifeCatalog.propById(decor.accessoryId)
-                    _gardenMessage.value = "${prop.name} Sv.$newLevel seviyesine yükseltildi! (+30 XP)"
-                }
-                ?.onFailure { err ->
-                    _gardenMessage.value = err.localizedMessage ?: "Yükseltilemedi"
-                }
+            try {
+                val cost = FarmLifeCatalog.upgradeCostForLevel(decor.level).toLong()
+                repository?.upgradeDecorLevel(chat, decor, actorName)
+                    ?.onSuccess { newLevel ->
+                        val upgraded = decor.copy(level = newLevel)
+                        rememberDecorUndo(decor, upgraded, seq, sparkleDeltaOnUndo = cost)
+                        val prop = FarmLifeCatalog.propById(decor.accessoryId)
+                        _gardenMessage.value = "${prop.name} Sv.$newLevel seviyesine yükseltildi! (+30 XP)"
+                    }
+                    ?.onFailure { err ->
+                        _gardenMessage.value = err.localizedMessage ?: "Yükseltilemedi"
+                    }
+            } finally {
+                finishTrackedEdit(seq)
+            }
         }
     }
 
