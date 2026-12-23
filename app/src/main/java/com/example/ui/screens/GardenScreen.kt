@@ -695,7 +695,7 @@ fun GardenScreen(
         }
         val durationMs = if (exitAnim == "stand_up_seat") 500L else 640L
         oneShotJob?.cancel()
-        if (selfAction == "cozy_tv" && activeChat != null) {
+        if (activeChat != null && activeChat.tvRemoteHolderUid == currentUid && currentUid.isNotBlank()) {
             viewModel.releaseTvRemote(activeChat, currentUid)
         }
         sofaBlanketCovered = false
@@ -790,6 +790,11 @@ fun GardenScreen(
             choppingJob?.cancel(); choppingJob = null
             prepJob?.cancel(); prepJob = null
             activePrepLabel = null
+        }
+        val liveRoom = (viewModel.chatState.value as? UiState.Success)?.data ?: chat
+        if (liveRoom != null && currentUid.isNotBlank() && liveRoom.tvRemoteHolderUid == currentUid &&
+            action !in setOf("cozy_tv", "watch_tv", "sip_tea", "eat_popcorn", "sip_eat_combo", "pull_blanket")) {
+            viewModel.releaseTvRemote(liveRoom, currentUid)
         }
         val prevDecor = activeFurnitureDecor
         if (action in furnitureSeatedActions) {
@@ -952,7 +957,10 @@ fun GardenScreen(
             teaActive && popActive -> "sip_eat_combo"
             teaActive -> "sip_tea"
             popActive -> "eat_popcorn"
-            else -> if (selfAction == "cozy_tv") "cozy_tv" else "sit_sofa"
+            else -> {
+                val liveRoom = (viewModel.chatState.value as? UiState.Success)?.data ?: chat
+                if (selfAction == "cozy_tv" || (currentUid.isNotBlank() && liveRoom?.tvRemoteHolderUid == currentUid)) "cozy_tv" else "sit_sofa"
+            }
         }
     }
 
@@ -1204,7 +1212,6 @@ fun GardenScreen(
         val bucketCompatible = actionKey in setOf("barrel_pour_kitchen","barrel_pour_garden","bowl_water","trough_fill","pet_water") ||
             target is AnchoredBubbleTarget.CornerBowl && actionKey != "bowl_feed"
         if ((isPushingWheelbarrow && !cartCompatible) || (hasCarriedBucket() && !bucketCompatible)) { handsFree(); return }
-        if (selfAction == "cozy_tv" && actionKey != "sofa_tv" && actionKey != "tv_watch") viewModel.releaseTvRemote(activeChat, currentUid)
 
         when (target) {
             is AnchoredBubbleTarget.Pet -> {
@@ -1218,6 +1225,7 @@ fun GardenScreen(
                     "pet_water" -> walkAndRunAtArrival(stand.wx, stand.wz, "fill_trough", false, p.zone, stand.yawDeg, p.id) {
                         audioManager.performHaptic(view, FarmHaptic.CONFIRM)
                         viewModel.waterPet(activeChat, p, currentUserName)
+                        audioManager.playRecorded("pour", 0.44f)
                     }
                     "pet_love" -> walkAndRunAtArrival(stand.wx, stand.wz, "pet_animal", false, p.zone, stand.yawDeg, p.id) {
                         audioManager.playPetVoice(p.species, 0.48f)
@@ -1241,12 +1249,13 @@ fun GardenScreen(
                     "well_take_bucket" -> {
                         val a = Farm3DWorld.interactionAnchor(d, 0f, 1.18f, yawOffsetDeg = 180f)
                         walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg) {
-                            audioManager.play(FarmSfx.WATER, view, FarmHaptic.CONFIRM)
+                            audioManager.performHaptic(view, FarmHaptic.CONFIRM)
                             wellAnimActive = true
                             scope.launch { delay(2200L); wellAnimActive = false }
                             localWaterBucketOverride = 5L
                             viewModel.takeWaterBucketFromWell(activeChat, effectiveSelfAvatar, currentUserName)
                             sendAvatarAction(a.wx, a.wz, "draw_water", false, d.zone, facingYawDeg = a.yawDeg)
+                            audioManager.playRecorded("well", 0.60f)
                         }
                     }
                     "sofa_tv" -> {
@@ -1382,7 +1391,7 @@ fun GardenScreen(
                                 val nextBucket = (effectiveBucketCharges - 1L).coerceAtLeast(0L)
                                 localWaterBucketOverride = nextBucket
                                 sendAvatarAction(a.wx, a.wz, if (nextBucket > 0L) "carry_water" else "pour_water", nextBucket > 0L, d.zone, facingYawDeg = a.yawDeg)
-                                audioManager.playRecorded("water_barrel", 0.50f)
+                                audioManager.playRecorded("pour", 0.50f)
                                 audioManager.performHaptic(view, FarmHaptic.CONFIRM)
                             } else {
                                 audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
@@ -1602,7 +1611,7 @@ fun GardenScreen(
                             val nextBucket = (effectiveBucketCharges - 1L).coerceAtLeast(0L)
                             localWaterBucketOverride = nextBucket
                             sendAvatarAction(stand.wx, stand.wz, if (nextBucket > 0L) "carry_water" else "pour_water", nextBucket > 0L, "garden", facingYawDeg = stand.yawDeg)
-                            audioManager.playRecorded("water_barrel", 0.50f)
+                            audioManager.playRecorded("pour", 0.50f)
                             audioManager.performHaptic(view, FarmHaptic.CONFIRM)
                         } else {
                             audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
@@ -1626,7 +1635,7 @@ fun GardenScreen(
                     }
                 } else {
                     walkAndRunAtArrival(stand.wx, stand.wz, "take_wood", false, "garden", stand.yawDeg) {
-                        audioManager.playRecorded("wood_fireplace", 0.54f)
+                        audioManager.playRecorded("wood_pick", 0.54f)
                         viewModel.loadFireplaceWood(activeChat, currentUserName)
                     }
                 }
@@ -1675,7 +1684,7 @@ fun GardenScreen(
         }
 
         val propSfx = when (decor.accessoryId) {
-            "wishing_well", "water_trough", "sprinkler", "bathtub", "bathroom_sink" -> FarmSfx.WATER
+            "sprinkler" -> FarmSfx.WATER
             else -> FarmSfx.INTERACT
         }
 
@@ -1713,6 +1722,7 @@ fun GardenScreen(
                     if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "kitchen_barrel", currentUserName)) {
                         localWaterBucketOverride = remainingBucketAfterBarrelPour(effectiveBucketCharges, activeChat.kitchenBarrelWater, KITCHEN_BARREL_CAPACITY)
                         sendAvatarAction(anchor.wx, anchor.wz, "pour_water", false, decor.zone, facingYawDeg = anchor.yawDeg)
+                        audioManager.playRecorded("water_barrel", 0.52f)
                         audioManager.performHaptic(view, FarmHaptic.CONFIRM)
                     } else {
                         audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
@@ -1727,6 +1737,7 @@ fun GardenScreen(
                         if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "garden_barrel", currentUserName)) {
                             localWaterBucketOverride = remainingBucketAfterBarrelPour(effectiveBucketCharges, activeChat.gardenBarrelWater, GARDEN_BARREL_CAPACITY)
                             sendAvatarAction(anchor.wx, anchor.wz, "pour_water", false, decor.zone, facingYawDeg = anchor.yawDeg)
+                            audioManager.playRecorded("water_barrel", 0.52f)
                             audioManager.performHaptic(view, FarmHaptic.CONFIRM)
                         } else {
                             audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
@@ -1738,6 +1749,7 @@ fun GardenScreen(
                         if (viewModel.refillWateringCanFromBarrel(activeChat, effectiveSelfAvatar, currentUserName)) {
                             localWateringCanOverride = (currentCan + drawn).coerceIn(0L, WATERING_CAN_MAX_CHARGES)
                             sendAvatarAction(anchor.wx, anchor.wz, "draw_water", false, decor.zone, facingYawDeg = anchor.yawDeg)
+                            audioManager.playRecorded("water_barrel", 0.52f)
                             audioManager.performHaptic(view, FarmHaptic.CONFIRM)
                         } else {
                             audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
@@ -1796,6 +1808,7 @@ fun GardenScreen(
                 audioManager.play(propSfx, view, FarmHaptic.TICK)
                 val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 1.05f, yawOffsetDeg = 180f)
                 sendAvatarAction(anchor.wx, anchor.wz, "watch_tv", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg)
+                viewModel.claimTvRemote(activeChat, currentUid)
             }
             "wishing_well" -> {
                 audioManager.play(propSfx, view, FarmHaptic.TICK)
@@ -1806,6 +1819,7 @@ fun GardenScreen(
                     localWaterBucketOverride = 5L
                     viewModel.takeWaterBucketFromWell(activeChat, effectiveSelfAvatar, currentUserName)
                     sendAvatarAction(anchor.wx, anchor.wz, "draw_water", false, decor.zone, facingYawDeg = anchor.yawDeg)
+                    audioManager.playRecorded("well", 0.52f)
                 }
             }
             "wheelbarrow" -> {
@@ -1847,6 +1861,7 @@ fun GardenScreen(
                     if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "water_trough", currentUserName)) {
                         localWaterBucketOverride = (effectiveBucketCharges - 1L).coerceAtLeast(0L)
                         sendAvatarAction(anchor.wx, anchor.wz, "pour_water", false, decor.zone, facingYawDeg = anchor.yawDeg)
+                        audioManager.playRecorded("water_barrel", 0.52f)
                     }
                 }
             }
@@ -1902,7 +1917,7 @@ fun GardenScreen(
                 if (existing != null && existing.soilState != "grass") {
                     val stand = Farm3DWorld.toolActionStandAnchor(center.x, center.z, "rake", selfTargetX, selfTargetZ)
                     walkAndRunAtArrival(stand.wx, stand.wz, "rake", false, "garden", stand.yawDeg) {
-                        audioManager.play(FarmSfx.RAKE, view, FarmHaptic.TICK)
+                        audioManager.performHaptic(view, FarmHaptic.TICK)
                         viewModel.rake(activeChat, existing, currentUserName)
                     }
                 } else {
@@ -2263,7 +2278,7 @@ fun GardenScreen(
                 leaveActiveFurnitureIfNeeded {
                     val stand = Farm3DWorld.toolActionStandAnchor(hit.worldX, hit.worldZ, "clean_mess", selfTargetX, selfTargetZ)
                     walkAndRunAtArrival(stand.wx, stand.wz, "clean_mess", false, hit.pet.zone, stand.yawDeg, hit.pet.id) {
-                        audioManager.play(FarmSfx.RAKE, view, FarmHaptic.CONFIRM)
+                        audioManager.performHaptic(view, FarmHaptic.CONFIRM)
                         viewModel.cleanPetMess(activeChat, hit.pet, currentUserName)
                     }
                 }
@@ -3866,7 +3881,7 @@ fun GardenScreen(
                 viewModel.feedPet(chat, activePetForCare, currentUserName)
             },
             onWater = {
-                audioManager.playRecorded("water_barrel", 0.48f)
+                audioManager.playRecorded("pour", 0.48f)
                 audioManager.performHaptic(view, FarmHaptic.CONFIRM)
                 viewModel.waterPet(chat, activePetForCare, currentUserName)
             },
