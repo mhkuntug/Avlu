@@ -757,7 +757,8 @@ object Farm3DWorldModels {
         waterB: Farm3DMeshBuilder? = null,
         offsetX: Float = 0f,
         offsetZ: Float = 0f,
-        isSelected: Boolean = false
+        isSelected: Boolean = false,
+        cameraYaw: Float = 0f
     ) {
         val minX = Farm3DWorld.BARN_MIN_X
         val maxX = Farm3DWorld.BARN_MAX_X
@@ -783,15 +784,21 @@ object Farm3DWorldModels {
         b.addBoxFromBase(cx, 0.14f, cz, w, 0.08f, d, WOOD_WARM.shade(0.84f), snowMask = 0f)
         b.addBoxFromBase(cx + 0.8f, 0.22f, cz - 0.8f, 2.3f, 0.05f, 1.9f, Rgba.fromHex(0xDFBD68), snowMask = 0f, matId = Farm3DMaterial.WICKER_STRAW)
 
-        // Back & side painted red timber walls
-        b.addBoxFromBase(cx, 0.16f, minZ, w, wh, 0.26f, BARN_RED, snowMask = 0f)
-        b.addBoxFromBase(minX, 0.16f, cz, 0.26f, wh, d, BARN_RED.shade(0.92f), snowMask = 0f)
-        b.addBoxFromBase(maxX, 0.16f, cz, 0.26f, wh, d, BARN_RED.shade(0.92f), snowMask = 0f)
+        // The barn has an open south face. Lower only existing camera-facing walls.
+        fun sideHeight(nx: Float, nz: Float) = if (roofMode == "cutaway" && sectionFacing(nx,nz,cameraYaw)) 0.18f else wh
+        val backH = sideHeight(0f,-1f)
+        val leftH = sideHeight(-1f,0f)
+        val rightH = sideHeight(1f,0f)
+        b.addBoxFromBase(cx, 0.16f, minZ, w, backH, 0.26f, BARN_RED, snowMask = 0f)
+        b.addBoxFromBase(minX, 0.16f, cz, 0.26f, leftH, d, BARN_RED.shade(0.92f), snowMask = 0f)
+        b.addBoxFromBase(maxX, 0.16f, cz, 0.26f, rightH, d, BARN_RED.shade(0.92f), snowMask = 0f)
+        for ((px,pz) in listOf(minX to minZ,maxX to minZ,minX to maxZ,maxX to maxZ)) {
+            val sideH = if(px==minX) leftH else rightH
+            val cornerH = if(pz==minZ) minOf(sideH,backH) else sideH
+            b.addBoxFromBase(px,0.16f,pz,0.34f,cornerH,0.34f,CREAM,snowMask=0f)
+        }
 
-        if (wh > 1.5f) {
-            listOf(minX to minZ, maxX to minZ, minX to maxZ, maxX to maxZ).forEach { (px, pz) ->
-                b.addBoxFromBase(px, 0.16f, pz, 0.34f, wh, 0.34f, CREAM, snowMask = 0f)
-            }
+        if (backH > 1.5f) {
             b.addBoxFromBase(cx, 0.16f + wh - 0.14f, minZ + 0.05f, w, 0.16f, 0.32f, CREAM, snowMask = 0f)
             b.addBoxFromBase(cx - 0.75f, 0.20f, minZ + 0.18f, 1.38f, 2.05f, 0.09f, BARN_RED.shade(0.76f), snowMask = 0f)
             b.addBoxFromBase(cx + 0.75f, 0.20f, minZ + 0.18f, 1.38f, 2.05f, 0.09f, BARN_RED.shade(0.76f), snowMask = 0f)
@@ -803,6 +810,8 @@ object Farm3DWorldModels {
                 b.push(); b.translate(cx + side, 1.22f, minZ + 0.23f); b.rotateZ(42f); b.addBox(0f, 0f, 0f, 0.09f, 1.68f, 0.05f, CREAM); b.pop()
                 b.push(); b.translate(cx + side, 1.22f, minZ + 0.23f); b.rotateZ(-42f); b.addBox(0f, 0f, 0f, 0.09f, 1.68f, 0.05f, CREAM); b.pop()
             }
+        }
+        if (leftH > 1.5f) {
             val winGlow = if (isNight) WINDOW_NIGHT else WINDOW_DAY
             b.addBoxFromBase(minX + 0.16f, 1.48f, cz + 0.85f, 0.10f, 0.92f, 1.12f, CREAM, snowMask = 0f)
             b.addBoxFromBase(minX + 0.18f, 1.56f, cz + 0.85f, 0.08f, 0.76f, 0.96f, winGlow, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
@@ -1302,6 +1311,7 @@ object Farm3DWorldModels {
             b.addBoxFromBase(wx, baseH - 0.04f, wz, 1.0f, 0.04f, 1.0f, Rgba.fromCompose(style.baseColor), snowMask = 0f, matId = mat)
         }
 
+        val sectionHeights = Farm3DWorld.customCutawayHeights(customWalls, roofMode, cameraYaw)
         for (w in customWalls) {
             val isHoriz = kotlin.math.abs(w.x1 - w.x0) >= kotlin.math.abs(w.z1 - w.z0)
             val len = kotlin.math.hypot(w.x1 - w.x0, w.z1 - w.z0)
@@ -1309,7 +1319,7 @@ object Farm3DWorldModels {
             val isBaseHouse = w.id.startsWith("hw_")
             val isInteriorMid = w.id.startsWith("hw_mid_")
             val baseY = if (isBaseHouse) fy else 0f
-            val effectiveH = Farm3DWorld.cutawayWallHeight(w.id, roofMode, cameraYaw)
+            val effectiveH = sectionHeights[w.id] ?: Farm3DWorld.cutawayWallHeight(w.id, roofMode, cameraYaw)
             val cx = (w.x0 + w.x1) * 0.5f
             val cz = (w.z0 + w.z1) * 0.5f
             val wallC = Rgba.fromCompose(FarmLifeCatalog.wallColorById(w.colorId))

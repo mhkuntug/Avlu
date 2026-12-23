@@ -127,6 +127,8 @@ import com.example.data.model.shouldResetSoil
 import com.example.data.model.OfflineRoutine
 import com.example.data.model.SocialActivity
 import com.example.data.model.UiState
+import com.example.ui.farm3d.cameraRelativeStep
+import com.example.ui.farm3d.carriedActionAllowed
 import com.example.ui.farm3d.Farm3DHitResult
 import com.example.ui.farm3d.Farm3DSceneState
 import com.example.ui.farm3d.Farm3DWorld
@@ -176,6 +178,9 @@ import com.example.viewmodel.moveFloorTileTo
 import com.example.viewmodel.moveHouseBy
 import com.example.viewmodel.paintFloorTile
 import com.example.viewmodel.pickupForestLogs
+import com.example.viewmodel.remainingBucketAfterBarrelPour
+import com.example.viewmodel.KITCHEN_BARREL_CAPACITY
+import com.example.viewmodel.GARDEN_BARREL_CAPACITY
 import com.example.viewmodel.pourWaterBucketInto
 import com.example.viewmodel.refillCornerBowl
 import com.example.viewmodel.refillWateringCanFromBarrel
@@ -504,6 +509,7 @@ fun GardenScreen(
     var exitingJob by remember { mutableStateOf<Job?>(null) }
     var pendingExitCallback by remember { mutableStateOf<(() -> Unit)?>(null) }
     var isPushingWheelbarrow by remember { mutableStateOf(false) }
+    var isHandlingCartCargo by remember { mutableStateOf(false) }
     var carriedLogsCount by remember { mutableIntStateOf(0) }
     var isParkingWheelbarrow by remember { mutableStateOf(false) }
     val liveWheelbarrowPose = remember { java.util.concurrent.atomic.AtomicReference<Triple<Float, Float, Float>?>(null) }
@@ -520,6 +526,7 @@ fun GardenScreen(
     var popcornEndsAtMs by remember { mutableLongStateOf(0L) }
     var targetDecorId by remember { mutableStateOf<String?>(null) }
     var localWaterBucketOverride by remember { mutableStateOf<Long?>(null) }
+    var isTransferringBucket by remember { mutableStateOf(false) }
     var localWateringCanOverride by remember { mutableStateOf<Long?>(null) }
     val localFallTriggers = remember { mutableStateMapOf<String, Long>() }
 
@@ -733,6 +740,24 @@ fun GardenScreen(
         }
     }
 
+    fun hasCarriedBucket() = (localWaterBucketOverride ?: serverSelfAvatar?.waterBucketCharges ?: 0L) > 0L
+    fun handsFree(): Boolean {
+        if (isParkingWheelbarrow || isTransferringBucket) return false
+        if (isPushingWheelbarrow || hasCarriedBucket()) {
+            viewModel.showHint(if (isPushingWheelbarrow) "Önce el arabasını bırak." else "Önce su kovasını bırak.")
+            return false
+        }
+        return true
+    }
+    fun canPerformHeldAction(action: String, zone: String): Boolean {
+        if (isParkingWheelbarrow || isTransferringBucket) return false
+        if (!carriedActionAllowed(isPushingWheelbarrow,hasCarriedBucket(),action,zone)) {
+            viewModel.showHint(if (isPushingWheelbarrow) "Önce el arabasını bırak." else "Önce su kovasını bırak.")
+            return false
+        }
+        return true
+    }
+
     fun sendAvatarAction(
         wx: Float,
         wz: Float,
@@ -745,11 +770,8 @@ fun GardenScreen(
         cancelTasks: Boolean = true,
         pendingDecorId: String? = null
     ) {
-        if (isParkingWheelbarrow) return
-        if (isPushingWheelbarrow && (zone == "house" || action in furnitureSeatedActions)) {
-            viewModel.showHint("Önce el arabasını avluya bırak.")
-            return
-        }
+        if (!canPerformHeldAction(action,zone)) return
+        pendingArrivalAction = null
         oneShotJob?.cancel()
         if (cancelTasks) {
             choppingJob?.cancel(); choppingJob = null
@@ -774,19 +796,6 @@ fun GardenScreen(
                 selfActionPhase01 = 0.5f
             }
             targetDecorId = pendingDecorId
-        }
-
-        // Clear carried water bucket immediately when performing any unrelated action
-        val keepBucketActions = setOf(
-            "idle", "walk", "carry_water", "draw_water", "pour_water", "water",
-            "fill_trough", "fill_corner_bowl"
-        )
-        val currentBucket = localWaterBucketOverride ?: (serverSelfAvatar?.waterBucketCharges ?: 0L)
-        val clearedBucket: Long? = if (action !in keepBucketActions && currentBucket > 0L) {
-            localWaterBucketOverride = 0L
-            0L
-        } else {
-            null
         }
 
         if (action !in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) {
@@ -818,8 +827,7 @@ fun GardenScreen(
                 facingLeft = selfFacingLeft,
                 activeAction = action,
                 zone = zone,
-                emote = emote,
-                waterBucketCharges = clearedBucket
+                emote = emote
             )
         }
         if (!continuous) {
@@ -845,7 +853,7 @@ fun GardenScreen(
         }
     }
 
-    LaunchedEffect(serverSelfAvatar?.waterBucketCharges) {
+    LaunchedEffect(serverSelfAvatar?.waterBucketCharges, localWaterBucketOverride) {
         if (localWaterBucketOverride != null && serverSelfAvatar?.waterBucketCharges == localWaterBucketOverride) {
             localWaterBucketOverride = null
         }
@@ -951,13 +959,11 @@ fun GardenScreen(
         targetDecorIdOverride: String? = null,
         onArrive: () -> Unit
     ) {
-        if (isParkingWheelbarrow) return
-        if (isPushingWheelbarrow && (zone == "house" || action in furnitureSeatedActions)) {
-            viewModel.showHint("Önce el arabasını avluya bırak.")
-            return
-        }
+        if (!canPerformHeldAction(action,zone)) return
         val runWalk: () -> Unit = {
-            val alreadyNear = kotlin.math.hypot(tx - selfTargetX, tz - selfTargetZ) < 0.48f
+            val liveX = lastStepPos[0].takeUnless { it.isNaN() } ?: selfTargetX
+            val liveZ = lastStepPos[1].takeUnless { it.isNaN() } ?: selfTargetZ
+            val alreadyNear = kotlin.math.hypot(tx - liveX, tz - liveZ) < 0.42f
             if (alreadyNear) {
                 pendingArrivalAction = null
                 sendAvatarAction(
@@ -967,12 +973,12 @@ fun GardenScreen(
                 )
                 onArrive()
             } else {
-                pendingArrivalAction = Triple(tx, tz, onArrive)
                 sendAvatarAction(
                     tx, tz, action, continuous, zone,
                     facingYawDeg = facingYawDeg, targetPetId = targetPetId,
                     pendingDecorId = targetDecorIdOverride
                 )
+                pendingArrivalAction = Triple(tx, tz, onArrive)
             }
         }
         if (activeFurnitureDecor != null && targetDecorIdOverride != activeFurnitureDecor?.id && selfAction in furnitureSeatedActions) {
@@ -1038,9 +1044,31 @@ fun GardenScreen(
         }
     }
 
+    fun dropWaterBucket() {
+        val activeChat = chat ?: return
+        if (isTransferringBucket || !hasCarriedBucket()) return
+        val x = lastStepPos[0].takeUnless { it.isNaN() } ?: selfTargetX
+        val z = lastStepPos[1].takeUnless { it.isNaN() } ?: selfTargetZ
+        pendingArrivalAction = null
+        oneShotJob?.cancel()
+        selfTargetX=x; selfTargetZ=z
+        isTransferringBucket=true
+        viewModel.discardWaterBucket(activeChat) { ok ->
+            isTransferringBucket=false
+            if(ok) {
+                localWaterBucketOverride=0L
+                selfAction="idle"; selfActionTick++
+                viewModel.showHint("Su kovası bırakıldı. Kuyudan yeniden alabilirsin.")
+            }
+        }
+    }
+
     fun dropWheelbarrowInFront(): Boolean {
         val activeChat = chat ?: return false
-        if (isParkingWheelbarrow) return false
+        if (isParkingWheelbarrow || isHandlingCartCargo) {
+            viewModel.showHint("El arabasının işlemi tamamlanıyor.")
+            return false
+        }
         val cart = mergedDecorItems.firstOrNull { it.accessoryId == "wheelbarrow" } ?: return false
         val pose = liveWheelbarrowPose.get() ?: Triple(selfTargetX, selfTargetZ, selfFacingYawDeg ?: 0f)
         val yaw = pose.third
@@ -1057,12 +1085,15 @@ fun GardenScreen(
         val parked = cart.copy(posX = Farm3DWorld.wheelbarrowWorldToNormX(wx),
             posY = Farm3DWorld.worldToNormY(wz), rotationDeg = Farm3DWorld.normalizeYawDeg(yaw - 90f).toDouble(), zone = zone)
         isParkingWheelbarrow = true
+        pendingArrivalAction = null
+        oneShotJob?.cancel()
         selfTargetX = pose.first; selfTargetZ = pose.second; selfFacingYawDeg = yaw
         viewModel.parkWheelbarrow(activeChat, parked, logs) { saved ->
             isParkingWheelbarrow = false
             if (saved != null) {
                 localDecorEdits[cart.id] = saved
                 isPushingWheelbarrow = false
+                selfAction = "idle"; selfActionTick++
                 carriedLogsCount = 0
                 liveWheelbarrowPose.set(null)
                 viewModel.showHint("El arabası $logs odunla buraya bırakıldı.")
@@ -1072,7 +1103,7 @@ fun GardenScreen(
     }
 
     fun playCoverPullAnimation(pullAction: String, settleAction: String, onCoverFlip: () -> Unit) {
-        if (isPushingWheelbarrow) { viewModel.showHint("Önce el arabasını avluya bırak."); return }
+        if (!handsFree()) return
         pullCoverJob?.cancel()
         pullCoverJob = scope.launch {
             selfAction = pullAction
@@ -1100,7 +1131,7 @@ fun GardenScreen(
     }
 
     fun enterBedWithPajamas(d: GardenDecor, activeChat: ChatRoom, coverAfterArrival: Boolean = false) {
-        if (isPushingWheelbarrow) { viewModel.showHint("Önce el arabasını avluya bırak."); return }
+        if (!handsFree()) return
         val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
         val sideOffset = if (partnerAction?.activeAction == "sleep") 0.46f else -0.46f
         val a = Farm3DWorld.interactionAnchor(d, sideOffset, 0.0f, yawOffsetDeg = 0f)
@@ -1142,6 +1173,11 @@ fun GardenScreen(
         val target = activeBubble ?: return
         val activeChat = chat ?: return
         activeBubble = null // Always close immediately on picking an action!
+        if (isParkingWheelbarrow || isTransferringBucket) return
+        val cartCompatible = actionKey in setOf("wb_drop", "woodshed_unload") || target is AnchoredBubbleTarget.ForestLogPile
+        val bucketCompatible = actionKey in setOf("barrel_pour_kitchen","barrel_pour_garden","bowl_water","trough_fill","pet_water") ||
+            target is AnchoredBubbleTarget.CornerBowl && actionKey != "bowl_feed"
+        if ((isPushingWheelbarrow && !cartCompatible) || (hasCarriedBucket() && !bucketCompatible)) { handsFree(); return }
         if (selfAction == "cozy_tv" && actionKey != "sofa_tv" && actionKey != "tv_watch") viewModel.releaseTvRemote(activeChat, currentUid)
 
         when (target) {
@@ -1266,7 +1302,7 @@ fun GardenScreen(
                         val a = Farm3DWorld.interactionAnchor(d, 0f, 0.88f, yawOffsetDeg = 180f)
                         walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg) {
                             if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "kitchen_barrel", currentUserName)) {
-                                localWaterBucketOverride = 0L
+                                localWaterBucketOverride = remainingBucketAfterBarrelPour(effectiveBucketCharges, activeChat.kitchenBarrelWater, KITCHEN_BARREL_CAPACITY)
                                 sendAvatarAction(a.wx, a.wz, "pour_water", false, d.zone, facingYawDeg = a.yawDeg)
                                 audioManager.play(FarmSfx.WATER, view, FarmHaptic.CONFIRM)
                             } else {
@@ -1278,7 +1314,7 @@ fun GardenScreen(
                         val a = Farm3DWorld.interactionAnchor(d, 0f, 0.88f, yawOffsetDeg = 180f)
                         walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg) {
                             if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "garden_barrel", currentUserName)) {
-                                localWaterBucketOverride = 0L
+                                localWaterBucketOverride = remainingBucketAfterBarrelPour(effectiveBucketCharges, activeChat.gardenBarrelWater, GARDEN_BARREL_CAPACITY)
                                 sendAvatarAction(a.wx, a.wz, "pour_water", false, d.zone, facingYawDeg = a.yawDeg)
                                 audioManager.play(FarmSfx.WATER, view, FarmHaptic.CONFIRM)
                             } else {
@@ -1400,10 +1436,14 @@ fun GardenScreen(
                         dropWheelbarrowInFront()
                     }
                     "woodshed_unload" -> {
+                        if (isHandlingCartCargo) return
                         val a = Farm3DWorld.interactionAnchor(d, 0f, 0.95f, yawOffsetDeg = 180f)
                         walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg) {
                             val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+                            if (isHandlingCartCargo || !isPushingWheelbarrow) return@walkAndRunAtArrival
+                            isHandlingCartCargo = true
                             viewModel.depositLogsToWoodshed(liveChat, carriedLogsCount, currentUserName) { stored ->
+                                isHandlingCartCargo = false
                                 carriedLogsCount = (carriedLogsCount - stored).coerceAtLeast(0)
                                 audioManager.play(FarmSfx.INTERACT, view, FarmHaptic.CONFIRM)
                             }
@@ -1443,11 +1483,15 @@ fun GardenScreen(
                     viewModel.showHint("Önce el arabasını almalısın!")
                 } else {
                     val stand = Farm3DWorld.toolActionStandAnchor(target.worldX, target.worldZ, "sweep", selfTargetX, selfTargetZ)
+                    if (isHandlingCartCargo) return
                     walkAndRunAtArrival(stand.wx, stand.wz, "load_logs", false, "garden", stand.yawDeg) {
+                        if (isHandlingCartCargo || !isPushingWheelbarrow) return@walkAndRunAtArrival
+                        isHandlingCartCargo = true
                         scope.launch {
                             delay(650L)
                             val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
                             viewModel.pickupForestLogs(liveChat, target.tree.id, 8 - carriedLogsCount, currentUserName) { loaded ->
+                                isHandlingCartCargo = false
                                 carriedLogsCount = (carriedLogsCount + loaded).coerceAtMost(8)
                                 audioManager.play(FarmSfx.INTERACT, view, FarmHaptic.CONFIRM)
                             }
@@ -1488,7 +1532,10 @@ fun GardenScreen(
                 if (actionKey == "woodshed_unload") {
                     walkAndRunAtArrival(stand.wx, stand.wz, "idle", true, "garden", stand.yawDeg) {
                         val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+                        if (isHandlingCartCargo || !isPushingWheelbarrow) return@walkAndRunAtArrival
+                        isHandlingCartCargo = true
                         viewModel.depositLogsToWoodshed(liveChat, carriedLogsCount, currentUserName) { stored ->
+                            isHandlingCartCargo = false
                             carriedLogsCount = (carriedLogsCount - stored).coerceAtLeast(0)
                             audioManager.play(FarmSfx.INTERACT, view, FarmHaptic.CONFIRM)
                         }
@@ -1525,6 +1572,9 @@ fun GardenScreen(
 
     fun handleFurnitureInteraction(decor: GardenDecor) {
         val activeChat = chat ?: return
+        if (isParkingWheelbarrow || isTransferringBucket) return
+        if ((isPushingWheelbarrow && decor.accessoryId !in setOf("wheelbarrow","woodshed")) ||
+            (hasCarriedBucket() && decor.accessoryId !in setOf("kitchen_water_barrel","garden_water_barrel","water_trough","corner_water_bowl"))) { handsFree(); return }
         val prop = FarmLifeCatalog.propById(decor.accessoryId)
 
         if (prop.fruitId != null) {
@@ -1575,7 +1625,7 @@ fun GardenScreen(
                 val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.88f, yawOffsetDeg = 180f)
                 walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg) {
                     if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "kitchen_barrel", currentUserName)) {
-                        localWaterBucketOverride = 0L
+                        localWaterBucketOverride = remainingBucketAfterBarrelPour(effectiveBucketCharges, activeChat.kitchenBarrelWater, KITCHEN_BARREL_CAPACITY)
                         sendAvatarAction(anchor.wx, anchor.wz, "pour_water", false, decor.zone, facingYawDeg = anchor.yawDeg)
                         audioManager.play(FarmSfx.WATER, view, FarmHaptic.CONFIRM)
                     } else {
@@ -1588,7 +1638,7 @@ fun GardenScreen(
                 walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg) {
                     if (effectiveBucketCharges > 0L) {
                         if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "garden_barrel", currentUserName)) {
-                            localWaterBucketOverride = 0L
+                            localWaterBucketOverride = remainingBucketAfterBarrelPour(effectiveBucketCharges, activeChat.gardenBarrelWater, GARDEN_BARREL_CAPACITY)
                             sendAvatarAction(anchor.wx, anchor.wz, "pour_water", false, decor.zone, facingYawDeg = anchor.yawDeg)
                             audioManager.play(FarmSfx.WATER, view, FarmHaptic.CONFIRM)
                         } else {
@@ -1725,8 +1775,11 @@ fun GardenScreen(
             }
             "water_trough" -> {
                 val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.90f, yawOffsetDeg = 180f)
-                walkAndRunAtArrival(anchor.wx, anchor.wz, "pour_water", false, decor.zone, anchor.yawDeg) {
-                    viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "water_trough", currentUserName)
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg) {
+                    if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "water_trough", currentUserName)) {
+                        localWaterBucketOverride = (effectiveBucketCharges - 1L).coerceAtLeast(0L)
+                        sendAvatarAction(anchor.wx, anchor.wz, "pour_water", false, decor.zone, facingYawDeg = anchor.yawDeg)
+                    }
                 }
             }
             "gazebo" -> {
@@ -1769,6 +1822,13 @@ fun GardenScreen(
 
     fun handlePlotTap(slotIndex: Int) {
         val activeChat = chat ?: return
+        if (!handsFree()) {
+            if (selectedTool == FarmTool.HAND) {
+                val point = Farm3DWorld.plotWorldCenter(slotIndex)
+                sendAvatarAction(point.x,point.z,"idle",true,"garden")
+            }
+            return
+        }
         val existing = plots.firstOrNull { it.slotIndex.toInt() == slotIndex }
         val center = Farm3DWorld.plotWorldCenter(slotIndex)
         val health = existing?.let {
@@ -1959,7 +2019,7 @@ fun GardenScreen(
     }
 
     fun handleSingleTap(hit: Farm3DHitResult) {
-        if (isParkingWheelbarrow) return
+        if (isParkingWheelbarrow || isTransferringBucket) return
         val activeChat = chat ?: return
         if (isBuildMode && (hit is Farm3DHitResult.GroundHit || hit is Farm3DHitResult.PlotHit)) {
             val tx = when (hit) {
@@ -2149,6 +2209,7 @@ fun GardenScreen(
                 activeBubble = null
                 selectedOpeningWallId = null
                 if (selectedTool == FarmTool.DECOR) {
+                    if (!handsFree()) return
                     val prop = FarmLifeCatalog.propById(selectedPropId)
                     if (!Farm3DWorld.isZoneAllowedForProp(prop.id, hit.zone)) {
                         audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
@@ -3047,6 +3108,20 @@ fun GardenScreen(
                         )
                     }
                 }
+                if (effectiveBucketCharges > 0L) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp)) {
+                            Text("Su kovası: $effectiveBucketCharges/5")
+                            TextButton(enabled = !isTransferringBucket, onClick = {
+                                dropWaterBucket()
+                            }) { Text("Bırak") }
+                        }
+                    }
+                }
                 if (isPushingWheelbarrow) {
                     Surface(
                         color = MaterialTheme.colorScheme.tertiaryContainer,
@@ -3069,7 +3144,7 @@ fun GardenScreen(
                             )
                             TextButton(
                                 onClick = { dropWheelbarrowInFront() },
-                                enabled = !isParkingWheelbarrow,
+                                enabled = !isParkingWheelbarrow && !isHandlingCartCargo,
                                 modifier = Modifier
                                     .sizeIn(minHeight = 48.dp)
                                     .testTag("drop_wheelbarrow_btn")
@@ -3137,7 +3212,7 @@ fun GardenScreen(
                                 title = bName,
                                 subtitle = "Yön oklarıyla kaydır veya taşımak istediğin yeni noktaya dokun.",
                                 canNudge = true,
-                                onNudge = { dx, dz -> moveSelectedBuilding(dx, dz) },
+                                onNudge = { dx, dz -> val (x,z) = cameraRelativeStep(dx,dz,cameraYaw); moveSelectedBuilding(x,z) },
                                 onDone = { clearStructureSelections() }
                             )
                         }
@@ -3148,7 +3223,8 @@ fun GardenScreen(
                                 subtitle = "Yön oklarıyla/dokunarak taşı veya çöp kutusuyla kaldır.",
                                 canNudge = true,
                                 canDelete = true,
-                                onNudge = { dx, dz ->
+                                onNudge = { right, back ->
+                                    val (dx,dz) = cameraRelativeStep(right,back,cameraYaw)
                                     viewModel.moveCustomRoofBy(chat, rf.id, dx, dz)
                                     selectedRoofSpec = rf.copy(
                                         minX = rf.minX + dx, maxX = rf.maxX + dx,
@@ -3175,7 +3251,7 @@ fun GardenScreen(
                                 canPromoteWholeBuilding = true,
                                 onSlideDelta = { d -> viewModel.slideWallOpening(chat, wid, d) },
                                 onCycleOpening = { viewModel.cycleWallOpeningById(chat, wid) },
-                                onNudge = { dx, dz -> viewModel.moveCustomWallBy(chat, wid, dx, dz, mergedDecorItems, plots) },
+                                onNudge = { dx, dz -> val (x,z) = cameraRelativeStep(dx,dz,cameraYaw); viewModel.moveCustomWallBy(chat, wid, x, z, mergedDecorItems, plots) },
                                 onPromoteWholeBuilding = {
                                     selectedBuildingKind = if (wid.startsWith("hw_")) "house" else "cluster:$wid"
                                     selectedWallId = null
@@ -3194,7 +3270,8 @@ fun GardenScreen(
                                 subtitle = "Yön oklarıyla kaydır, hedef yere dokun veya kaldır.",
                                 canNudge = true,
                                 canDelete = true,
-                                onNudge = { dx, dz ->
+                                onNudge = { right, back ->
+                                    val (dx,dz) = cameraRelativeStep(right,back,cameraYaw)
                                     val toGx = cell.first + dx.toInt()
                                     val toGz = cell.second + dz.toInt()
                                     viewModel.moveFloorTileTo(chat, cell.first, cell.second, toGx, toGz)
@@ -3241,6 +3318,18 @@ fun GardenScreen(
                         },
                         onScaleDelta = { delta ->
                             commitDecorTransform(selectedDecor.copy(scale = (selectedDecor.scale + delta).coerceIn(0.5, 2.0)))
+                        },
+                        onNudge = { right, back ->
+                            val (dx,dz) = cameraRelativeStep(right,back,cameraYaw)
+                            val wx = Farm3DWorld.normToWorldX(selectedDecor.posX)+dx*0.5f
+                            val wz = Farm3DWorld.normToWorldZ(selectedDecor.posY)+dz*0.5f
+                            val slot = Farm3DWorld.plotIndexAt(wx,wz)
+                            if (selectedDecor.accessoryId != "sprinkler" && plots.any { it.slotIndex.toInt() == slot && it.soilState != "grass" }) {
+                                viewModel.showHint("Ekili tarla üzerine taşınamaz.")
+                                return@SimsDecorTransformBar
+                            }
+                            commitDecorTransform(selectedDecor.copy(posX = if(selectedDecor.accessoryId=="wheelbarrow") Farm3DWorld.wheelbarrowWorldToNormX(wx) else Farm3DWorld.worldToNormX(wx),
+                                posY=Farm3DWorld.worldToNormY(wz)),showMovedHint=true)
                         },
                         onToggleMoveMode = {
                             isMoveMode = !isMoveMode
@@ -3356,6 +3445,7 @@ fun GardenScreen(
             atlas = atlas,
             sparkles = chat.gardenSparkles,
             onPick = { speciesId ->
+                if (!handsFree()) return@SeedPickerDialog
                 seedPickerSlot = null
                 val c = Farm3DWorld.plotWorldCenter(slotIdx)
                 audioManager.play(FarmSfx.PLANT, view, FarmHaptic.CONFIRM)
@@ -3373,12 +3463,14 @@ fun GardenScreen(
                 plot = plot,
                 nowMs = nowMs,
                 onWater = {
+                    if (!handsFree()) return@PlotInspectorDialog
                     inspectorSlot = null
                     val c = Farm3DWorld.plotWorldCenter(plot.slotIndex.toInt())
                     sendAvatarAction(c.x, c.z + 0.65f, "water", continuous = false, zone = "garden")
                     viewModel.water(chat, plot, currentUserName)
                 },
                 onHarvest = {
+                    if (!handsFree()) return@PlotInspectorDialog
                     inspectorSlot = null
                     val c = Farm3DWorld.plotWorldCenter(plot.slotIndex.toInt())
                     sendAvatarAction(c.x, c.z + 0.65f, "harvest", continuous = false, zone = "garden")
@@ -3416,6 +3508,7 @@ fun GardenScreen(
     if (showSocialSheet && chat != null) {
         SocialEmotesSheet(
             onSelectActivity = { act ->
+                if (!handsFree()) return@SocialEmotesSheet
                 val linkedPropId = when (act) {
                     SocialActivity.COZY_TV, SocialActivity.SIT_SOFA -> "cozy_sofa"
                     SocialActivity.SLEEP -> "double_bed"
@@ -3442,6 +3535,7 @@ fun GardenScreen(
                 }
             },
             onSelectEmote = { em ->
+                if (!handsFree()) return@SocialEmotesSheet
                 sendAvatarAction(selfTargetX, selfTargetZ, em.id, continuous = em.isContinuous, zone = selfZone, emote = em.id)
                 viewModel.sendEmote(
                     chat = chat,
@@ -3466,6 +3560,7 @@ fun GardenScreen(
             pets = pets,
             onAdoptPet = { sp, col, name -> viewModel.addPet(chat, sp, col, name) },
             onPetAnimal = { pet ->
+                if (!handsFree()) return@PetsManagerSheet
                 val px = Farm3DWorld.normToWorldX(pet.posX)
                 val pz = Farm3DWorld.normToWorldZ(pet.posY)
                 val faceYaw = 180f
@@ -3481,6 +3576,7 @@ fun GardenScreen(
         KitchenQuestsSheet(
             chat = chat,
             onCook = { recipe ->
+                if (!handsFree()) return@KitchenQuestsSheet
                 val curLevel = FarmLifeCatalog.levelFromXp(chat.gardenXp).first
                 if (curLevel < recipe.unlockLevel) {
                     viewModel.showHint("Bu tarif için Çiftlik Sv. ${recipe.unlockLevel} gerekli.")
@@ -3526,30 +3622,30 @@ fun GardenScreen(
                 }
                 val prepStyle = FarmLifeCatalog.recipePrepStyle(recipe.id)
                 val initialPrepAction = if (prepStyle == "pot_only") "prep_pot" else "prep_chop"
-                walkAndRunAtArrival(targetWx, targetWz, initialPrepAction, true, "house", targetYaw) {
+                walkAndRunAtArrival(targetWx, targetWz, initialPrepAction, true, "house", targetYaw, targetDecorIdOverride = counter?.id) {
                     prepJob?.cancel()
                     activePrepLabel = recipe.name
                     prepJob = scope.launch {
                         when (prepStyle) {
                             "pot_only" -> {
-                                sendAvatarAction(targetWx, targetWz, "prep_pot", true, "house", facingYawDeg = targetYaw, cancelTasks = false)
+                                sendAvatarAction(targetWx, targetWz, "prep_pot", true, "house", facingYawDeg = targetYaw, cancelTasks = false, pendingDecorId = counter?.id)
                                 delay(2500L)
                             }
                             "kettle_prep" -> {
-                                sendAvatarAction(targetWx, targetWz, "prep_chop", true, "house", facingYawDeg = targetYaw, cancelTasks = false)
+                                sendAvatarAction(targetWx, targetWz, "prep_chop", true, "house", facingYawDeg = targetYaw, cancelTasks = false, pendingDecorId = counter?.id)
                                 delay(1800L)
-                                sendAvatarAction(targetWx, targetWz, "prep_pot", true, "house", facingYawDeg = targetYaw, cancelTasks = false)
+                                sendAvatarAction(targetWx, targetWz, "prep_pot", true, "house", facingYawDeg = targetYaw, cancelTasks = false, pendingDecorId = counter?.id)
                                 delay(2200L)
                             }
                             else -> {
-                                sendAvatarAction(targetWx, targetWz, "prep_chop", true, "house", facingYawDeg = targetYaw, cancelTasks = false)
+                                sendAvatarAction(targetWx, targetWz, "prep_chop", true, "house", facingYawDeg = targetYaw, cancelTasks = false, pendingDecorId = counter?.id)
                                 delay(2600L)
-                                sendAvatarAction(targetWx, targetWz, "prep_pot", true, "house", facingYawDeg = targetYaw, cancelTasks = false)
+                                sendAvatarAction(targetWx, targetWz, "prep_pot", true, "house", facingYawDeg = targetYaw, cancelTasks = false, pendingDecorId = counter?.id)
                                 delay(2400L)
                             }
                         }
                         activePrepLabel = null
-                        sendAvatarAction(targetWx, targetWz, "idle", true, "house", facingYawDeg = targetYaw, cancelTasks = false)
+                        sendAvatarAction(targetWx, targetWz, "idle", true, "house", facingYawDeg = targetYaw, cancelTasks = false, pendingDecorId = counter?.id)
                         val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: chat
                         val liveAv = avatarsList.firstOrNull { it.userId == currentUid } ?: effectiveSelfAvatar
                         viewModel.startCookingJob(liveChat, recipe, liveAv, currentUserName)

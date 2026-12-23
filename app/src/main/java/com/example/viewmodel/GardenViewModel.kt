@@ -621,6 +621,21 @@ class GardenViewModel(
         }
     }
 
+    fun discardWaterBucket(chat: ChatRoom, onComplete: (Boolean) -> Unit) {
+        if (isTesterMode && localAvatars != null) {
+            val avatar = localAvatars.value.firstOrNull()
+            if (avatar == null) { onComplete(false); return }
+            localAvatars.value = listOf(avatar.copy(waterBucketCharges = 0L, activeAction = "idle"))
+            onComplete(true)
+            return
+        }
+        viewModelScope.launch {
+            val result = repository?.discardWaterBucket(chat)
+            onComplete(result?.isSuccess == true)
+            if (result?.isSuccess != true) _gardenMessage.value = "Kova bırakılamadı; su korunuyor."
+        }
+    }
+
     fun parkWheelbarrow(chat: ChatRoom, decor: GardenDecor, logs: Int, onComplete: (GardenDecor?) -> Unit) {
         if (isTesterMode && localDecor != null) {
             val saved = decor.copy(updatedAt = nowTs())

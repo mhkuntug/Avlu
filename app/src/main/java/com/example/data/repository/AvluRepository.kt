@@ -1960,6 +1960,18 @@ class AvluRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    /** Discard the carried water; no ground object or room write is needed. */
+    suspend fun discardWaterBucket(chat: ChatRoom): Result<Unit> {
+        return try {
+            val uid = requireUserId()
+            val avatar = db.collection("chats").document(chat.id)
+                .collection("gardenAvatars").document(uid)
+            avatar.update(mapOf("waterBucketCharges" to 0L,
+                "activeAction" to "idle", "updatedAt" to FieldValue.serverTimestamp())).await()
+            Result.success(Unit)
+        } catch(e: CancellationException) { throw e } catch(e: Exception) { Result.failure(e) }
+    }
+
     /** One room update saves location and cargo, including negative forest coordinates.
      * Does not read or create a missing starter furniture document. */
     suspend fun parkWheelbarrow(chat: ChatRoom, decor: GardenDecor, count: Int): Result<GardenDecor> {

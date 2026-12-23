@@ -25,6 +25,10 @@ import kotlinx.coroutines.launch
 const val KITCHEN_BARREL_CAPACITY = 20L
 const val GARDEN_BARREL_CAPACITY = 20L
 const val BUCKET_MAX_CHARGES = 5L
+/** Retain any water that cannot fit in an almost-full barrel. */
+internal fun remainingBucketAfterBarrelPour(carried: Long, barrelWater: Long, capacity: Long): Long =
+    (carried - (capacity - barrelWater).coerceAtLeast(0L)).coerceAtLeast(0L)
+
 const val WATERING_CAN_MAX_CHARGES = 10L
 const val WOODSHED_CAPACITY = 24L
 const val FIREPLACE_MAX_WOOD = 5L
@@ -78,7 +82,7 @@ fun GardenViewModel.pourWaterBucketInto(
                 facingLeft = selfAvatar.facingLeft,
                 activeAction = "pour_water",
                 zone = selfAvatar.zone,
-                waterBucketCharges = 0L
+                waterBucketCharges = remainingBucketAfterBarrelPour(carried, chat.kitchenBarrelWater, KITCHEN_BARREL_CAPACITY)
             )
             if (isTesterMode) {
                 mutateLocalChat { it.copy(kitchenBarrelWater = nextBarrel) }
@@ -114,7 +118,7 @@ fun GardenViewModel.pourWaterBucketInto(
                 facingLeft = selfAvatar.facingLeft,
                 activeAction = "pour_water",
                 zone = selfAvatar.zone,
-                waterBucketCharges = 0L
+                waterBucketCharges = remainingBucketAfterBarrelPour(carried, chat.gardenBarrelWater, GARDEN_BARREL_CAPACITY)
             )
             if (isTesterMode) {
                 mutateLocalChat { it.copy(gardenBarrelWater = nextBarrel) }
@@ -319,12 +323,14 @@ fun GardenViewModel.pickupForestLogs(
 ) {
     if (maxToLoad <= 0) {
         _gardenMessage.value = "El arabası dolu! Önce odunluğa boşalt."
+        onLoaded(0)
         return
     }
     val logKey = "$FOREST_LOG_KEY_PREFIX$treeId"
     val onGround = (chat.forestCutData[logKey] ?: 0L).toInt()
     if (onGround <= 0) {
         _gardenMessage.value = "Burada yüklenecek odun kalmadı."
+        onLoaded(0)
         return
     }
     val loaded = minOf(onGround, maxToLoad)
@@ -339,16 +345,17 @@ fun GardenViewModel.pickupForestLogs(
         return
     }
     viewModelScope.launch {
-        repository?.updateRoomExpansionFields(
+        val result = repository?.updateRoomExpansionFields(
             chat.id,
             mapOf(
                 "forestCutData.$logKey" to remaining.toLong(),
                 "gardenLastAction" to "$actorName $loaded odunu el arabasına yükledi"
             )
-        )?.onSuccess {
+        )
+        if (result?.isSuccess == true) {
             onLoaded(loaded)
             _gardenMessage.value = "$loaded odun el arabasına yüklendi!"
-        }
+        } else { onLoaded(0); _gardenMessage.value = "Odun yüklenemedi." }
     }
 }
 
@@ -358,10 +365,11 @@ fun GardenViewModel.depositLogsToWoodshed(
     actorName: String,
     onDeposited: (Int) -> Unit
 ) {
-    if (count <= 0) return
+    if (count <= 0) { onDeposited(0); return }
     val space = (WOODSHED_CAPACITY - chat.woodshedLogCount).toInt().coerceAtLeast(0)
     if (space <= 0) {
         _gardenMessage.value = "Odunluk zaten tamamen dolu ($WOODSHED_CAPACITY/$WOODSHED_CAPACITY)."
+        onDeposited(0)
         return
     }
     val stored = minOf(count, space)
@@ -374,16 +382,17 @@ fun GardenViewModel.depositLogsToWoodshed(
         return
     }
     viewModelScope.launch {
-        repository?.updateRoomExpansionFields(
+        val result = repository?.updateRoomExpansionFields(
             chat.id,
             mapOf(
                 "woodshedLogCount" to nextLogs,
                 "gardenLastAction" to "$actorName $stored odun odunluğa boşalttı"
             )
-        )?.onSuccess {
+        )
+        if (result?.isSuccess == true) {
             onDeposited(stored)
             _gardenMessage.value = "$stored odun odunluğa boşaltıldı! ($nextLogs/$WOODSHED_CAPACITY)"
-        }
+        } else { onDeposited(0); _gardenMessage.value = "Odunlar boşaltılamadı." }
     }
 }
 
