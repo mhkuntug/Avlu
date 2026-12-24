@@ -1499,7 +1499,9 @@ class Farm3DRenderer(
                 liveDoors.add(key)
                 val short = len < 1.95f
                 val lo = if (horizontal) minOf(wall.x0,wall.x1) else minOf(wall.z0,wall.z1)
-                val center = if (short) lo + len/2f else (lo + len*opening.offset.coerceIn(0.08f,0.92f)).coerceIn(lo+0.64f,lo+len-0.64f)
+                val reversed = if (horizontal) wall.x0>wall.x1 else wall.z0>wall.z1
+                val along = if (reversed) 1f-opening.offset else opening.offset
+                val center = if (short) lo + len/2f else (lo + len*along.coerceIn(0.08f,0.92f)).coerceIn(lo+0.64f,lo+len-0.64f)
                 val cx = if (horizontal) center else (wall.x0+wall.x1)/2f
                 val cz = if (horizontal) (wall.z0+wall.z1)/2f else center
                 val near = hypot(selfCurX-cx,selfCurZ-cz) < 1.9f || snap.avatars.any {
