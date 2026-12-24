@@ -1212,15 +1212,17 @@ class AvluRepository(private val db: FirebaseFirestore) {
                     val current = tx.get(dRef).toObject(GardenDecor::class.java)
                     check(if (current == null) createMissingStarters && before.id.startsWith("std_")
                         else matchesDecor(current, before)) { "Eşya değişmiş" }
-                    Triple(dRef, desired, current == null)
+                    Triple(dRef, desired, current?.wallMount)
                 }
                 val finalRestore = restore.toMutableMap()
                 if (sparkleDelta != 0L) finalRestore.putAll(progressUpdates(doc, sparkleDelta, 0L))
                 finalRestore["updatedAt"] = FieldValue.serverTimestamp()
                 tx.update(ref, finalRestore)
-                for ((dRef, desired, missing) in entries) {
-                    if (missing) tx.set(dRef, decorDocument(desired, members))
-                    else tx.update(dRef, decorTransform(desired) + ("updatedAt" to FieldValue.serverTimestamp()))
+                for ((dRef, desired, previousMount) in entries) {
+                    if (previousMount == null) tx.set(dRef, decorDocument(desired, members))
+                    else tx.update(dRef, decorTransform(desired) +
+                        (if (desired.wallMount.isEmpty() && previousMount.isNotEmpty()) mapOf("wallMount" to "") else emptyMap()) +
+                        ("updatedAt" to FieldValue.serverTimestamp()))
                 }
             }.await()
             Result.success(Unit)
