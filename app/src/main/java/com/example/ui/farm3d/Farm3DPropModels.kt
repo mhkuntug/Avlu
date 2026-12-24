@@ -1827,7 +1827,12 @@ object Farm3DPropModels {
     ) {
         b.setMaterial(if (isGoldFrame) Farm3DMaterial.METAL else Farm3DMaterial.WOOD)
         b.addBoxFromBase(0f, 1.62f, 0f, width, height, 0.07f, frameColor, snowMask = 0f)
-        b.addBoxFromBase(0f, 1.70f, 0.04f, width - 0.16f, height - 0.16f, 0.03f, canvasColor, snowMask = 0f, matId = Farm3DMaterial.PLASTER)
+        b.addBoxFromBase(
+            0f, 1.70f, 0.04f,
+            (width - 0.16f).coerceAtLeast(0.12f),
+            (height - 0.16f).coerceAtLeast(0.12f),
+            0.03f, canvasColor, snowMask = 0f, matId = Farm3DMaterial.PLASTER
+        )
     }
 
     private fun buildBathroomMirrorProp(b: Farm3DMeshBuilder, ws: Float = 1f, hs: Float = 1f) {

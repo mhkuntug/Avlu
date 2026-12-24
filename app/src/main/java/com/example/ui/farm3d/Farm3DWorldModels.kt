@@ -778,9 +778,15 @@ object Farm3DWorldModels {
             else -> 1.48f
         }
         fun resolvedWinW(idx: Int): Float =
-            (windowWidths.getOrNull(idx) ?: defaultOpeningWidth).coerceIn(0.45f, (len - 0.14f).coerceAtLeast(0.45f))
+            (windowWidths.getOrNull(idx) ?: defaultOpeningWidth).coerceIn(
+                0.45f,
+                (len - 2f * com.example.data.model.WallOpeningGeometry.EDGE_MARGIN_M).coerceAtLeast(0.45f)
+            )
         fun resolvedWinH(idx: Int, sill: Float): Float =
-            (windowHeights.getOrNull(idx) ?: 1.18f).coerceIn(0.45f, (height - sill - 0.06f).coerceAtLeast(0.45f))
+            (windowHeights.getOrNull(idx) ?: com.example.data.model.WallOpeningGeometry.DEFAULT_WINDOW_HEIGHT_M).coerceIn(
+                0.45f,
+                (height - sill - com.example.data.model.WallOpeningGeometry.CEILING_CLEARANCE).coerceAtLeast(0.45f)
+            )
         if (!cutWindows) {
             b.addBoxFromBase(cx, baseY, cz, sx, height, sz, wallTint, snowMask = 0f, matId = upperMatId)
         } else {
@@ -795,9 +801,10 @@ object Farm3DWorldModels {
             var cursor = lo-thickness/2f
             for (i in windowOffsets.indices.sortedBy { windowOffsets[it] }) {
                 val opW = resolvedWinW(i)
-                val sill = windowSills.getOrElse(i) { 1.15f }.coerceIn(0f, height - 0.45f)
+                val maxSill = (height - com.example.data.model.WallOpeningGeometry.CEILING_CLEARANCE - 0.45f).coerceAtLeast(0f)
+                val sill = windowSills.getOrElse(i) { com.example.data.model.WallOpeningGeometry.DEFAULT_WINDOW_SILL }.coerceIn(0f, maxSill)
                 val opH = resolvedWinH(i, sill)
-                val c = (lo+len*windowOffsets[i].coerceIn(0.08f,0.92f)).coerceIn(lo+opW/2f+0.04f,hi-opW/2f-0.04f)
+                val c = com.example.data.model.WallOpeningGeometry.clampedCenterAlong(lo, hi, windowOffsets[i], opW * 0.5f)
                 val left = maxOf(cursor,c-opW/2f)
                 val right = c+opW/2f
                 slab(cursor,left,0f,height)
@@ -814,9 +821,10 @@ object Farm3DWorldModels {
             var pieces = listOf(floatArrayOf(lo - thickness/2f, hi + thickness/2f, y, y+h))
             if (cutWindows) for (i in windowOffsets.indices) {
                 val w = resolvedWinW(i)
-                val sill = windowSills.getOrElse(i) { 1.15f }.coerceIn(0f, height - 0.45f)
+                val maxSill = (height - com.example.data.model.WallOpeningGeometry.CEILING_CLEARANCE - 0.45f).coerceAtLeast(0f)
+                val sill = windowSills.getOrElse(i) { com.example.data.model.WallOpeningGeometry.DEFAULT_WINDOW_SILL }.coerceIn(0f, maxSill)
                 val top = sill + resolvedWinH(i, sill)
-                val center = (lo + len * windowOffsets[i].coerceIn(0.08f,0.92f)).coerceIn(lo+w/2f+0.04f, hi-w/2f-0.04f)
+                val center = com.example.data.model.WallOpeningGeometry.clampedCenterAlong(lo, hi, windowOffsets[i], w * 0.5f)
                 pieces = pieces.flatMap { p ->
                     val l = maxOf(p[0], center-w/2f); val rr = minOf(p[1], center+w/2f)
                     val bot = maxOf(p[2], sill); val t = minOf(p[3], top)
@@ -853,17 +861,17 @@ object Farm3DWorldModels {
         // Framed glowing window panes supporting multiple parametrically sized windows per wall!
         if (windowOffsets.isNotEmpty() && height > 2.35f && len >= 1.25f) {
             for ((index, rawT) in windowOffsets.withIndex()) {
-                val sill = windowSills.getOrElse(index) { 1.15f }.coerceIn(0f, height - 0.45f)
+                val maxSill = (height - com.example.data.model.WallOpeningGeometry.CEILING_CLEARANCE - 0.45f).coerceAtLeast(0f)
+                val sill = windowSills.getOrElse(index) { com.example.data.model.WallOpeningGeometry.DEFAULT_WINDOW_SILL }.coerceIn(0f, maxSill)
                 val winW = resolvedWinW(index)
                 val winH = resolvedWinH(index, sill)
                 val wy = baseY + sill
-                val t = rawT.coerceIn(0.08f, 0.92f)
                 val columns = (winW / 0.62f).toInt().coerceIn(2, 24)
                 val rows = (winH / 0.59f).toInt().coerceIn(2, 8)
                 if (isHorizontal) {
                     val xMin = kotlin.math.min(x0, x1)
                     val xMax = kotlin.math.max(x0, x1)
-                    val wx = (xMin + (xMax - xMin) * t).coerceIn(xMin + winW/2f + 0.04f, xMax - winW/2f - 0.04f)
+                    val wx = com.example.data.model.WallOpeningGeometry.clampedCenterAlong(xMin, xMax, rawT, winW * 0.5f)
                     b.addBoxFromBase(wx, wy, cz, winW, winH, thickness + 0.10f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
                     b.addBoxFromBase(wx, maxOf(baseY, wy - 0.06f), cz, winW + 0.17f, 0.08f, thickness + 0.24f, WOOD_WARM, snowMask = 0f, matId = Farm3DMaterial.WOOD)
                     b.addBoxFromBase(wx, wy + 0.10f, cz, (winW - 0.22f).coerceAtLeast(0.20f), (winH - 0.20f).coerceAtLeast(0.20f), thickness + 0.14f, winColor, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
@@ -883,7 +891,7 @@ object Farm3DWorldModels {
                 } else {
                     val zMin = kotlin.math.min(z0, z1)
                     val zMax = kotlin.math.max(z0, z1)
-                    val wz = (zMin + (zMax - zMin) * t).coerceIn(zMin + winW/2f + 0.04f, zMax - winW/2f - 0.04f)
+                    val wz = com.example.data.model.WallOpeningGeometry.clampedCenterAlong(zMin, zMax, rawT, winW * 0.5f)
                     b.addBoxFromBase(cx, wy, wz, thickness + 0.10f, winH, winW, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
                     b.addBoxFromBase(cx, maxOf(baseY, wy - 0.06f), wz, thickness + 0.24f, 0.08f, winW + 0.17f, WOOD_WARM, snowMask = 0f, matId = Farm3DMaterial.WOOD)
                     b.addBoxFromBase(cx, wy + 0.10f, wz, thickness + 0.14f, (winH - 0.20f).coerceAtLeast(0.20f), (winW - 0.22f).coerceAtLeast(0.20f), winColor, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
@@ -1561,10 +1569,10 @@ object Farm3DWorldModels {
                         }
                     }
                 }
-            } else if (doorOpenings.isNotEmpty() && len >= 1.95f) {
+            } else if (doorOpenings.isNotEmpty() && len >= com.example.data.model.WallOpeningGeometry.SHORT_DOOR_WALL_THRESHOLD_M) {
                 val winInfos = windowOpenings.map { op ->
-                    val wd = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(op)
-                    Triple(op.offset.coerceIn(0.08f, 0.92f), op.sillHeight, wd.width to wd.height)
+                    val wd = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(op, wallLength = len, maxWallHeight = effectiveH)
+                    Triple(com.example.data.model.WallOpeningGeometry.clampRawOffset(op.offset), op.sillHeight, wd.width to wd.height)
                 }
                 if (isHoriz) {
                     val xMin = kotlin.math.min(w.x0, w.x1)
@@ -1573,10 +1581,10 @@ object Farm3DWorldModels {
                     val winWorlds = winInfos.map { (off, sill, wh) -> Triple(xMin + total * off, sill, wh) }
                     var cursor = xMin
                     for (dOp in doorOpenings) {
-                        val dDims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(dOp)
-                        val doorHalf = (dDims.width * 0.5f).coerceIn(0.32f, (total * 0.42f).coerceAtLeast(0.32f))
-                        val doorH = dDims.height.coerceIn(1.50f, (effectiveH - 0.06f).coerceAtLeast(1.50f))
-                        val doorCx = (xMin + total * dOp.offset.coerceIn(0.08f, 0.92f)).coerceIn(xMin + doorHalf + 0.06f, xMax - doorHalf - 0.06f)
+                        val dDims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(dOp, wallLength = total, maxWallHeight = effectiveH)
+                        val doorHalf = (dDims.width * 0.5f).coerceAtLeast(0.225f)
+                        val doorH = dDims.height.coerceIn(1.50f, (effectiveH - com.example.data.model.WallOpeningGeometry.CEILING_CLEARANCE).coerceAtLeast(1.50f))
+                        val doorCx = com.example.data.model.WallOpeningGeometry.clampedCenterAlong(xMin, xMax, dOp.offset, doorHalf)
                         val g0 = (doorCx - doorHalf).coerceAtLeast(cursor)
                         val g1 = (doorCx + doorHalf).coerceAtMost(xMax)
                         if (g0 - cursor > 0.12f) {
@@ -1622,10 +1630,10 @@ object Farm3DWorldModels {
                     val winWorlds = winInfos.map { (off, sill, wh) -> Triple(zMin + total * off, sill, wh) }
                     var cursor = zMin
                     for (dOp in doorOpenings) {
-                        val dDims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(dOp)
-                        val doorHalf = (dDims.width * 0.5f).coerceIn(0.32f, (total * 0.42f).coerceAtLeast(0.32f))
-                        val doorH = dDims.height.coerceIn(1.50f, (effectiveH - 0.06f).coerceAtLeast(1.50f))
-                        val doorCz = (zMin + total * dOp.offset.coerceIn(0.08f, 0.92f)).coerceIn(zMin + doorHalf + 0.06f, zMax - doorHalf - 0.06f)
+                        val dDims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(dOp, wallLength = total, maxWallHeight = effectiveH)
+                        val doorHalf = (dDims.width * 0.5f).coerceAtLeast(0.225f)
+                        val doorH = dDims.height.coerceIn(1.50f, (effectiveH - com.example.data.model.WallOpeningGeometry.CEILING_CLEARANCE).coerceAtLeast(1.50f))
+                        val doorCz = com.example.data.model.WallOpeningGeometry.clampedCenterAlong(zMin, zMax, dOp.offset, doorHalf)
                         val g0 = (doorCz - doorHalf).coerceAtLeast(cursor)
                         val g1 = (doorCz + doorHalf).coerceAtMost(zMax)
                         if (g0 - cursor > 0.12f) {
@@ -1666,7 +1674,7 @@ object Farm3DWorldModels {
                     }
                 }
             } else {
-                val winDims = windowOpenings.map { com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(it) }
+                val winDims = windowOpenings.map { com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(it, wallLength = len, maxWallHeight = effectiveH) }
                 buildThickWall(
                     b, w.x0, w.z0, w.x1, w.z1, effectiveH, thickness,
                     wallC, EXTERIOR_PLASTER, baseY,

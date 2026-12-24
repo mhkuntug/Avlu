@@ -1261,7 +1261,8 @@ fun GardenScreen(
             initialSpecRaw = cleanSpec,
             draftSpecRaw = cleanSpec,
             savedCamera = savedPose,
-            framing = framing
+            framing = framing,
+            initialSillHeight = op.sillHeight
         )
         cameraYaw = framing.yawDeg
         customizeTick++
@@ -3097,7 +3098,16 @@ fun GardenScreen(
                                 val valid = com.example.ui.farm3d.validOpeningOffset(len,offset,others,ops[chosen])
                                 if (valid != null) {
                                     val op = ops[chosen]
-                                    openingPreview = wall.withOpenings(others + op.copy(offset=valid,sillHeight=if (op.kind=="door") 0f else sill.coerceIn(0f,(3.10f - ModelCustomizationCatalog.resolvedOpeningDimensions(op).height).coerceAtLeast(0f))))
+                                    val opH = ModelCustomizationCatalog.resolvedOpeningDimensions(op, wallLength = len).height
+                                    openingPreview = wall.withOpenings(
+                                        others + op.copy(
+                                            offset = valid,
+                                            sillHeight = if (op.kind == "door") 0f else sill.coerceIn(
+                                                0f,
+                                                com.example.data.model.WallOpeningGeometry.maxSillForHeight(op.kind, opH)
+                                            )
+                                        )
+                                    )
                                 }
                             }
                         }
@@ -4407,19 +4417,30 @@ private fun GardenCustomizeBarHost(
         }
         is CustomizeSession.Opening -> {
             val cap = ModelCustomizationCatalog.capabilityForOpening(activeSession.openingKind)
-            val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(
-                com.example.data.model.WallOpening(
-                    kind = activeSession.openingKind,
-                    offset = activeSession.openingOffset,
-                    customSpec = activeSession.draftSpecRaw
-                )
+            val baseOpening = com.example.data.model.WallOpening(
+                kind = activeSession.openingKind,
+                offset = activeSession.openingOffset,
+                sillHeight = activeSession.initialSillHeight,
+                customSpec = activeSession.initialSpecRaw
             )
-            ModelCustomizationCatalog.formatDimensionSummary(dims, cap, specDecoded)
+            val appliedOpening = ModelCustomizationCatalog.applyOpeningDraft(baseOpening, activeSession.draftSpecRaw)
+            val appliedSpec = ModelCustomSpec.decode(appliedOpening.customSpec)
+            val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(appliedOpening)
+            ModelCustomizationCatalog.formatDimensionSummary(dims, cap, appliedSpec)
         }
     }
     val canReset = when (activeSession) {
         is CustomizeSession.Decor -> !specDecoded.isDefault || kotlin.math.abs(activeSession.draftScale - 1.0) >= 0.01
-        is CustomizeSession.Opening -> !specDecoded.isDefault
+        is CustomizeSession.Opening -> {
+            val baseOpening = com.example.data.model.WallOpening(
+                kind = activeSession.openingKind,
+                offset = activeSession.openingOffset,
+                sillHeight = activeSession.initialSillHeight,
+                customSpec = activeSession.initialSpecRaw
+            )
+            val applied = ModelCustomizationCatalog.applyOpeningDraft(baseOpening, activeSession.draftSpecRaw)
+            !ModelCustomSpec.decode(applied.customSpec).isDefault
+        }
     }
     CustomizeModeOverlayBar(
         modeTitle = activeSession.modeTitle,

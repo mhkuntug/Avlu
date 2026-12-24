@@ -41,8 +41,8 @@ object Farm3DWorld {
     const val HOUSE_MAX_Z = -1.6f  // South (front) wall
     const val HOUSE_FLOOR_Y = 0.28f
     const val BARN_FLOOR_Y = 0.22f
-    const val WALL_HEIGHT = 3.25f
-    const val WALL_THICKNESS = 0.28f
+    const val WALL_HEIGHT = com.example.data.model.WallOpeningGeometry.WALL_HEIGHT
+    const val WALL_THICKNESS = com.example.data.model.WallOpeningGeometry.WALL_THICKNESS
 
     // Barn bounds (East of farmhouse — slightly enlarged!)
     const val BARN_MIN_X = 5.8f
@@ -667,17 +667,16 @@ object Farm3DWorld {
             val reversed = if (isHoriz) w.x0>w.x1 else w.z0>w.z1
             val doors = w.effectiveOpenings.filter { it.kind == "door" }.map { if (reversed) it.copy(offset=1f-it.offset) else it }.sortedBy { it.offset }
             val len = kotlin.math.hypot(w.x1 - w.x0, w.z1 - w.z0)
-            if (doors.isNotEmpty() && len >= 1.95f) {
+            if (doors.isNotEmpty() && len >= com.example.data.model.WallOpeningGeometry.SHORT_DOOR_WALL_THRESHOLD_M) {
                 if (isHoriz) {
                     val xMin = min(w.x0, w.x1); val xMax = max(w.x0, w.x1)
                     val total = (xMax - xMin).coerceAtLeast(0.01f)
                     val cz = (w.z0 + w.z1) * 0.5f
                     var cursor = xMin
                     for (d in doors) {
-                        val doorHalf = (com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(d).width * 0.5f)
-                            .coerceIn(0.32f, (total * 0.42f).coerceAtLeast(0.32f))
-                        val cx = (xMin + total * d.offset.coerceIn(0.08f, 0.92f))
-                            .coerceIn(xMin + doorHalf + 0.06f, xMax - doorHalf - 0.06f)
+                        val doorHalf = (com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(d, wallLength = total).width * 0.5f)
+                            .coerceAtLeast(0.225f)
+                        val cx = com.example.data.model.WallOpeningGeometry.clampedCenterAlong(xMin, xMax, d.offset, doorHalf)
                         val gapStart = (cx - doorHalf).coerceAtLeast(cursor)
                         val gapEnd = (cx + doorHalf).coerceAtMost(xMax)
                         if (gapStart > cursor + 0.08f) {
@@ -694,10 +693,9 @@ object Farm3DWorld {
                     val cx = (w.x0 + w.x1) * 0.5f
                     var cursor = zMin
                     for (d in doors) {
-                        val doorHalf = (com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(d).width * 0.5f)
-                            .coerceIn(0.32f, (total * 0.42f).coerceAtLeast(0.32f))
-                        val cz = (zMin + total * d.offset.coerceIn(0.08f, 0.92f))
-                            .coerceIn(zMin + doorHalf + 0.06f, zMax - doorHalf - 0.06f)
+                        val doorHalf = (com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(d, wallLength = total).width * 0.5f)
+                            .coerceAtLeast(0.225f)
+                        val cz = com.example.data.model.WallOpeningGeometry.clampedCenterAlong(zMin, zMax, d.offset, doorHalf)
                         val gapStart = (cz - doorHalf).coerceAtLeast(cursor)
                         val gapEnd = (cz + doorHalf).coerceAtMost(zMax)
                         if (gapStart > cursor + 0.08f) {
@@ -709,7 +707,7 @@ object Farm3DWorld {
                         out.add(WallBox(cx - halfT, cx + halfT, cursor, zMax + halfT))
                     }
                 }
-            } else if (doors.isNotEmpty() && len < 1.95f) {
+            } else if (doors.isNotEmpty() && len < com.example.data.model.WallOpeningGeometry.SHORT_DOOR_WALL_THRESHOLD_M) {
                 continue // Short doorway segment stays walkable
             } else {
                 out.add(

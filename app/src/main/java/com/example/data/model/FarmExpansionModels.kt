@@ -179,10 +179,52 @@ fun GardenDecor.withWheelbarrowParking(data: Map<String, Long>): GardenDecor {
 }
 
 
+/**
+ * Shared physical geometry constants for walls, doors, and windows.
+ * Keeps persistence, collision, raycasting, gizmos, and rendering aligned on one contract.
+ */
+object WallOpeningGeometry {
+    const val WALL_HEIGHT = 3.25f
+    const val WALL_THICKNESS = 0.28f
+    const val CEILING_CLEARANCE = 0.15f
+    const val MAX_OPENING_TOP_Y = WALL_HEIGHT - CEILING_CLEARANCE // 3.10f (clears cornice beam)
+    const val EDGE_MARGIN_M = 0.06f
+    const val MIN_GAP_M = 0.08f
+    const val MIN_WALL_LENGTH_M = 1.25f
+    const val DEFAULT_WINDOW_SILL = 1.15f
+    const val DEFAULT_OPENING_WIDTH_M = 1.24f
+    const val DEFAULT_WINDOW_HEIGHT_M = 1.18f
+    const val SHORT_DOOR_WALL_THRESHOLD_M = 1.95f
+    const val SHORT_DOOR_HEIGHT_M = 2.25f
+    const val MIN_RAW_OFFSET = 0.001f
+    const val MAX_RAW_OFFSET = 0.999f
+
+    fun clampRawOffset(offset: Float): Float =
+        if (offset.isFinite()) offset.coerceIn(MIN_RAW_OFFSET, MAX_RAW_OFFSET) else 0.5f
+
+    fun maxSillForHeight(kind: String, height: Float): Float =
+        if (kind == "door") 0f else (MAX_OPENING_TOP_Y - height).coerceAtLeast(0f)
+
+    fun clampedCenterAlong(
+        lo: Float,
+        hi: Float,
+        rawOffset: Float,
+        halfWidth: Float,
+        edgeMargin: Float = EDGE_MARGIN_M
+    ): Float {
+        val total = (hi - lo).coerceAtLeast(0.01f)
+        val safeHalf = halfWidth.coerceAtMost((total * 0.5f - edgeMargin).coerceAtLeast(0f))
+        val minCenter = lo + safeHalf + edgeMargin
+        val maxCenter = hi - safeHalf - edgeMargin
+        val target = lo + total * clampRawOffset(rawOffset)
+        return if (minCenter <= maxCenter) target.coerceIn(minCenter, maxCenter) else (lo + hi) * 0.5f
+    }
+}
+
 data class WallOpening(
     val kind: String, // "door" | "window"
-    val offset: Float, // 0.08f..0.92f along wall length
-    val sillHeight: Float = if (kind == "door") 0f else 1.15f,
+    val offset: Float, // normalized 0..1 along wall length (physical margin enforced by wall length)
+    val sillHeight: Float = if (kind == "door") 0f else WallOpeningGeometry.DEFAULT_WINDOW_SILL,
     val customSpec: String = ""
 )
 
@@ -198,10 +240,12 @@ data class HouseWallSegment(
     val openingOffset: Float = 0.5f,
     val openings: List<WallOpening> = emptyList()
 ) {
+    val wallLength: Float get() = kotlin.math.hypot(x1 - x0, z1 - z0)
+
     val effectiveOpenings: List<WallOpening>
         get() = when {
             openings.isNotEmpty() -> openings
-            opening == "door" || opening == "window" -> listOf(WallOpening(opening, openingOffset.coerceIn(0.08f, 0.92f)))
+            opening == "door" || opening == "window" -> listOf(WallOpening(opening, WallOpeningGeometry.clampRawOffset(openingOffset)))
             else -> emptyList()
         }
 
@@ -212,8 +256,8 @@ data class HouseWallSegment(
         val sorted = next.map {
             WallOpening(
                 kind = if (it.kind == "door") "door" else "window",
-                offset = it.offset.coerceIn(0.08f, 0.92f),
-                sillHeight = if (it.kind == "door") 0f else it.sillHeight.coerceIn(0f, 2.5f),
+                offset = WallOpeningGeometry.clampRawOffset(it.offset),
+                sillHeight = if (it.kind == "door") 0f else it.sillHeight.coerceIn(0f, WallOpeningGeometry.MAX_OPENING_TOP_Y),
                 customSpec = it.customSpec.trim()
             )
         }.sortedBy { it.offset }
@@ -232,7 +276,7 @@ data class HouseWallSegment(
         val legOff = first?.offset ?: 0.5f
         val base = "$id|$x0|$z0|$x1|$z1|$legOp|$colorId|${if (isExterior) 1 else 0}|$legOff"
         val hasCustomSpec = list.any { it.customSpec.isNotBlank() }
-        if (list.isEmpty() || (!hasCustomSpec && list.size == 1 && (first?.kind == "door" || first?.sillHeight == 1.15f))) return base
+        if (list.isEmpty() || (!hasCustomSpec && list.size == 1 && (first?.kind == "door" || first?.sillHeight == WallOpeningGeometry.DEFAULT_WINDOW_SILL))) return base
         val extra = list.joinToString(",") { op ->
             val head = "${op.kind}:${String.format(java.util.Locale.US, "%.3f", op.offset)}:${String.format(java.util.Locale.US, "%.3f", op.sillHeight)}"
             if (op.customSpec.isNotBlank()) "$head:${op.customSpec.trim()}" else head
@@ -249,15 +293,15 @@ data class HouseWallSegment(
             val x1 = parts[3].toFloatOrNull() ?: return null
             val z1 = parts[4].toFloatOrNull() ?: return null
             val legOpening = parts[5].takeIf { it in listOf("none", "door", "window") } ?: "none"
-            val legOffset = parts.getOrNull(8)?.toFloatOrNull()?.coerceIn(0.08f, 0.92f) ?: 0.5f
+            val legOffset = parts.getOrNull(8)?.toFloatOrNull()?.let(WallOpeningGeometry::clampRawOffset) ?: 0.5f
             val parsedOpenings = parts.getOrNull(9)
                 ?.takeIf { it.isNotBlank() }
                 ?.split(",")
                 ?.mapNotNull { entry ->
                     val kv = entry.split(":", limit = 4)
                     val kind = kv.getOrNull(0)?.takeIf { it == "door" || it == "window" } ?: return@mapNotNull null
-                    val off = kv.getOrNull(1)?.toFloatOrNull()?.coerceIn(0.08f, 0.92f) ?: return@mapNotNull null
-                    val sill = if (kind == "door") 0f else kv.getOrNull(2)?.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(0f, 2.5f) ?: 1.15f
+                    val off = kv.getOrNull(1)?.toFloatOrNull()?.let(WallOpeningGeometry::clampRawOffset) ?: return@mapNotNull null
+                    val sill = if (kind == "door") 0f else kv.getOrNull(2)?.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(0f, WallOpeningGeometry.MAX_OPENING_TOP_Y) ?: WallOpeningGeometry.DEFAULT_WINDOW_SILL
                     val spec = kv.getOrNull(3)?.trim().orEmpty()
                     WallOpening(kind, off, sill, spec)
                 }

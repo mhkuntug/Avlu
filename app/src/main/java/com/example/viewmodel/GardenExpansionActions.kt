@@ -1087,21 +1087,19 @@ fun GardenViewModel.addOpeningToWall(
         return
     }
     val seg = HouseWallSegment.decode(list[idx]) ?: return
-    val wallLen = kotlin.math.hypot(seg.x1 - seg.x0, seg.z1 - seg.z0)
-    if (wallLen < 1.25f) {
+    val wallLen = seg.wallLength
+    if (wallLen < com.example.data.model.WallOpeningGeometry.MIN_WALL_LENGTH_M) {
         _gardenMessage.value = "Bu duvar kapı veya pencere için çok kısa."
         return
     }
-    val edgeMargin = (0.62f / wallLen).coerceIn(0.08f, 0.35f)
-    val clampedT = tNorm.coerceIn(edgeMargin, 1f - edgeMargin)
     val existing = seg.effectiveOpenings
-    val minDistNorm = (1.18f / wallLen).coerceAtLeast(0.08f)
-    val tooClose = existing.any { kotlin.math.abs(it.offset - clampedT) < minDistNorm }
-    if (tooClose) {
+    val candidate = com.example.data.model.WallOpening(kind, tNorm)
+    val validOffset = com.example.ui.farm3d.validOpeningOffset(wallLen, tNorm, existing, candidate)
+    if (validOffset == null) {
         _gardenMessage.value = "Bu noktada zaten bir kapı veya pencere var."
         return
     }
-    val updated = seg.withOpenings(existing + com.example.data.model.WallOpening(kind, clampedT))
+    val updated = seg.withOpenings(existing + candidate.copy(offset = validOffset))
     list[idx] = updated.encode()
     val label = if (kind == "door") "Kapı" else "Pencere"
     val msg = "$label duvara eklendi! (Bu duvarda toplam ${updated.effectiveOpenings.size})"
@@ -1223,7 +1221,15 @@ fun GardenViewModel.transferWallOpeningToWall(
         _gardenMessage.value = "Kapı/pencere burada başka bir açıklığa veya duvar kenarına denk geliyor."
         return
     }
-    val nextSill = if (moved.kind == "door") 0f else (targetSill ?: moved.sillHeight).coerceIn(0f, (3.10f - com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(moved).height).coerceAtLeast(0f))
+    val movedDims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(moved, wallLength = length)
+    val nextSill = if (moved.kind == "door") {
+        0f
+    } else {
+        (targetSill ?: moved.sillHeight).coerceIn(
+            0f,
+            com.example.data.model.WallOpeningGeometry.maxSillForHeight(moved.kind, movedDims.height)
+        )
+    }
     if (srcIdx == dstIdx && kotlin.math.abs(offset-moved.offset) < .001f && kotlin.math.abs(nextSill-moved.sillHeight) < .001f) return
     if (srcIdx != dstIdx) list[srcIdx] = src.withOpenings(remaining).encode()
     list[dstIdx] = dst.withOpenings(destination + moved.copy(offset = offset, sillHeight = nextSill)).encode()

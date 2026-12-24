@@ -90,17 +90,28 @@ internal fun selectedOpeningIndex(openings: List<com.example.data.model.WallOpen
     openings.indices.minByOrNull { abs(openings[it].offset - selected) }
         ?.takeIf { abs(openings[it].offset - selected) <= 0.08f }
 
-internal fun validOpeningOffset(wallLength: Float, requested: Float, others: List<com.example.data.model.WallOpening>, moving: com.example.data.model.WallOpening? = null): Float? {
-    if (wallLength < 1.25f) return null
-    val width = moving?.let { com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(it).width } ?: 1.24f
-    val margin = if (moving == null) (0.62f / wallLength).coerceIn(0.08f, 0.35f) else ((width/2f + 0.04f) / wallLength).coerceAtLeast(0.08f)
-    if (margin > 0.5f) return null
+internal fun validOpeningOffset(
+    wallLength: Float,
+    requested: Float,
+    others: List<com.example.data.model.WallOpening>,
+    moving: com.example.data.model.WallOpening? = null
+): Float? {
+    val geo = com.example.data.model.WallOpeningGeometry
+    if (wallLength < geo.MIN_WALL_LENGTH_M) return null
+    val width = moving?.let {
+        com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(it, wallLength = wallLength).width
+    } ?: geo.DEFAULT_OPENING_WIDTH_M
+    val margin = (width * 0.5f + geo.EDGE_MARGIN_M) / wallLength
+    if (!margin.isFinite() || margin > 0.5f) return null
     val offset = requested.coerceIn(margin, 1f - margin)
-    return offset.takeUnless { candidate -> others.any {
-        val otherWidth = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(it).width
-        val separation = if (moving == null && it.customSpec.isBlank()) (1.18f / wallLength).coerceAtLeast(0.08f) else ((width + otherWidth)/2f + 0.08f) / wallLength
-        abs(it.offset - candidate) < separation
-    } }
+    return offset.takeUnless { candidate ->
+        others.any { other ->
+            val otherWidth = com.example.data.model.ModelCustomizationCatalog
+                .resolvedOpeningDimensions(other, wallLength = wallLength).width
+            val separation = ((width + otherWidth) * 0.5f + geo.MIN_GAP_M) / wallLength
+            abs(other.offset - candidate) < separation
+        }
+    }
 }
 
 private val WALL_MOUNTED_DECOR_IDS = setOf(
@@ -216,15 +227,15 @@ internal fun clampMount(wall: com.example.data.model.HouseWallSegment, bounds: M
     val effW = bounds.width * scale * widthScale
     val effH = (bounds.high - bounds.low) * scale * heightScale
     val margin = (effW / 2f + .04f) / len
-    val maxBottom = Farm3DWorld.WALL_HEIGHT - .18f - effH
+    val maxBottom = com.example.data.model.WallOpeningGeometry.MAX_OPENING_TOP_Y - effH
     if (!margin.isFinite() || margin > .5f || maxBottom < .08f) return null
     val t = offset.coerceIn(margin, 1f - margin)
     val y = bottom.coerceIn(.08f, maxBottom)
     // No attachment across an opening. Uses resolved opening dimensions so custom doors/windows stay clear.
     if (checkOpenings && wall.effectiveOpenings.any { op ->
-        val opDims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(op)
+        val opDims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(op, wallLength = len)
         val low = if (op.kind == "door") 0f else op.sillHeight - .26f
-        val high = if (op.kind == "door") opDims.height + .15f else op.sillHeight + opDims.height + .12f
+        val high = if (op.kind == "door") opDims.height + com.example.data.model.WallOpeningGeometry.CEILING_CLEARANCE else op.sillHeight + opDims.height + .12f
         val opHalfW = opDims.width * 0.5f + .16f
         abs(op.offset - t) * len < effW / 2f + opHalfW &&
             y < high && y + effH > low

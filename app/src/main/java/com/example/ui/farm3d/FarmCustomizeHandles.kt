@@ -7,6 +7,7 @@ import com.example.data.model.ModelCapability
 import com.example.data.model.ModelCustomSpec
 import com.example.data.model.ModelCustomizationCatalog
 import com.example.data.model.ResolvedModelDimensions
+import com.example.data.model.WallOpeningGeometry
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -116,17 +117,17 @@ object FarmCustomizeHandles {
                 val wall = walls.firstOrNull { it.id == mount.wallId }
                 if (wall != null) {
                     val wallLen = hypot(wall.x1 - wall.x0, wall.z1 - wall.z0)
-                    maxW = (wallLen - 0.16f).coerceAtLeast(0.4f)
-                    maxH = (Farm3DWorld.WALL_HEIGHT - 0.18f - mount.bottom).coerceAtLeast(0.4f)
+                    maxW = (wallLen - 2f * WallOpeningGeometry.EDGE_MARGIN_M).coerceAtLeast(0.4f)
+                    maxH = (WallOpeningGeometry.MAX_OPENING_TOP_Y - mount.bottom).coerceAtLeast(0.4f)
                     if (resolved.accessoryId != "curtain") {
-                        var freeLeft = 0.04f
-                        var freeRight = wallLen - 0.04f
+                        var freeLeft = WallOpeningGeometry.EDGE_MARGIN_M
+                        var freeRight = wallLen - WallOpeningGeometry.EDGE_MARGIN_M
                         val center = mount.offset * wallLen
                         for (op in wall.effectiveOpenings) {
-                            val od = ModelCustomizationCatalog.resolvedOpeningDimensions(op)
+                            val od = ModelCustomizationCatalog.resolvedOpeningDimensions(op, wallLength = wallLen)
                             val low = if (op.kind == "door") 0f else op.sillHeight - 0.26f
-                            val high = if (op.kind == "door") od.height + 0.15f else op.sillHeight + od.height + 0.12f
-                            val half = od.width/2f + 0.17f
+                            val high = if (op.kind == "door") od.height + WallOpeningGeometry.CEILING_CLEARANCE else op.sillHeight + od.height + 0.12f
+                            val half = od.width / 2f + 0.17f
                             val oCenter = op.offset * wallLen
                             if (mount.bottom < high && mount.bottom + dims.height > low) {
                                 if (oCenter < center) freeLeft = max(freeLeft, oCenter+half)
@@ -154,29 +155,30 @@ object FarmCustomizeHandles {
         }
         is CustomizeSession.Opening -> {
             val wall = walls.firstOrNull { it.id == session.wallId } ?: return null
-            val op = wall.effectiveOpenings.minByOrNull { abs(it.offset - session.openingOffset) } ?: return null
+            val openings = wall.effectiveOpenings
+            val opIdx = openings.indices.minByOrNull { abs(openings[it].offset - session.openingOffset) } ?: return null
+            val op = openings[opIdx]
             val updatedOp = ModelCustomizationCatalog.applyOpeningDraft(op, session.draftSpecRaw)
-            val dx = wall.x1 - wall.x0
-            val dz = wall.z1 - wall.z0
-            val len = hypot(dx, dz).coerceAtLeast(1e-4f)
-            val cx = wall.x0 + dx * op.offset
-            val cz = wall.z0 + dz * op.offset
-            val isHoriz = abs(dx) >= abs(dz)
-            val yawRad = if (isHoriz) 0f else (Math.PI * 0.5).toFloat()
-            val baseY = wallBaseY(wall.id) + if (op.kind == "door") 0f else updatedOp.sillHeight
+            val placement = ModelCustomizationCatalog.resolvedOpeningPlacement(wall, updatedOp, wallBaseY(wall.id))
+            val lo = if (placement.isHorizontal) minOf(wall.x0, wall.x1) else minOf(wall.z0, wall.z1)
+            val hi = lo + placement.wallLength
+            val yawRad = if (placement.isHorizontal) 0f else (Math.PI * 0.5).toFloat()
+            val baseY = placement.baseY + if (op.kind == "door") 0f else placement.sillHeight
             val cap = ModelCustomizationCatalog.capabilityForOpening(op.kind)
-            val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(updatedOp)
-            var halfSpan = min(op.offset, 1f - op.offset) * len - 0.08f
-            for (other in wall.effectiveOpenings) {
-                if (other == op) continue
-                halfSpan = min(halfSpan, abs(other.offset - op.offset) * len - ModelCustomizationCatalog.resolvedOpeningDimensions(other).width * 0.5f - 0.12f)
+            val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(updatedOp, wallLength = placement.wallLength)
+            var halfSpan = min(placement.centerAlong - lo, hi - placement.centerAlong) - WallOpeningGeometry.EDGE_MARGIN_M
+            for ((otherIdx, other) in openings.withIndex()) {
+                if (otherIdx == opIdx) continue
+                val otherP = ModelCustomizationCatalog.resolvedOpeningPlacement(wall, other, wallBaseY(wall.id))
+                halfSpan = min(halfSpan, abs(otherP.centerAlong - placement.centerAlong) - otherP.width * 0.5f - WallOpeningGeometry.MIN_GAP_M)
             }
             val maxW = (halfSpan * 2f).coerceAtLeast(cap.refWidth * cap.minScale)
-            val maxH = (Farm3DWorld.WALL_HEIGHT - (if (op.kind == "door") 0.18f else updatedOp.sillHeight + 0.15f)).coerceAtLeast(0.65f)
+            val maxH = (WallOpeningGeometry.MAX_OPENING_TOP_Y - if (op.kind == "door") 0f else placement.sillHeight)
+                .coerceAtLeast(cap.refHeight * cap.minScale)
             CustomizeGizmoFrame(
-                centerX = cx,
+                centerX = placement.cx,
                 baseY = baseY,
-                centerZ = cz,
+                centerZ = placement.cz,
                 yawRad = yawRad,
                 flipX = false,
                 dims = dims,
@@ -184,7 +186,7 @@ object FarmCustomizeHandles {
                 baseScale = 1f,
                 maxWidthOverride = maxW,
                 maxHeightOverride = maxH,
-                windowSill = updatedOp.sillHeight.takeIf { op.kind == "window" }
+                windowSill = placement.sillHeight.takeIf { op.kind == "window" }
             )
         }
     }
@@ -381,8 +383,10 @@ object FarmCustomizeHandles {
             CustomizeHandleKind.HEIGHT_NEG -> {
                 val initialSill = frame.windowSill ?: 0f
                 val top = initialSill + frame.dims.height
-                val bottom = (initialSill - rawDelta).coerceIn(0f, (top - cap.refHeight * lo).coerceAtLeast(0f))
-                CustomizeDragDelta(startSpec.copy(heightScale = (top - bottom) / cap.refHeight, windowSill = bottom).clampedTo(cap), startScale)
+                val minH = cap.refHeight * lo
+                val bottom = (initialSill - rawDelta).coerceIn(0f, (top - minH).coerceAtLeast(0f))
+                val nextHScale = ((top - bottom) / cap.refHeight).coerceIn(lo, hi)
+                CustomizeDragDelta(startSpec.copy(heightScale = nextHScale, windowSill = bottom).clampedTo(cap), startScale)
             }
             CustomizeHandleKind.CORNER_WH -> {
                 val baseW = cap.refWidth * frame.baseScale

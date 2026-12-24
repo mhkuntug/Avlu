@@ -125,8 +125,20 @@ class FarmInteractionGeometryTest {
         val others = listOf(WallOpening("door", 0.5f))
         assertNull(validOpeningOffset(6f, 0.55f, others))
         assertEquals(0.8f, validOpeningOffset(6f, 0.8f, others)!!, 0.001f)
-        assertEquals(0.62f / 6f, validOpeningOffset(6f, 0f, others)!!, 0.001f)
+        assertEquals((0.62f + WallOpeningGeometry.EDGE_MARGIN_M) / 6f, validOpeningOffset(6f, 0f, others)!!, 0.001f)
         assertNull(validOpeningOffset(1f, 0.5f, emptyList()))
+
+        // Long wall (20m) uses physical meters, not an 8% (1.6m) floor.
+        val longWallMin = (0.62f + WallOpeningGeometry.EDGE_MARGIN_M) / 20f
+        assertTrue(longWallMin < 0.08f)
+        assertEquals(longWallMin, validOpeningOffset(20f, 0f, emptyList())!!, 0.001f)
+        val nearEnd = validOpeningOffset(20f, 0.04f, emptyList())!!
+        assertEquals(0.04f, nearEnd, 0.001f)
+        val wall20 = HouseWallSegment("cw_long", 0f, 0f, 20f, 0f).withOpenings(listOf(WallOpening("window", nearEnd)))
+        val decoded = HouseWallSegment.decode(wall20.encode())!!
+        assertEquals(0.04f, decoded.effectiveOpenings.single().offset, 0.001f)
+        val placement = ModelCustomizationCatalog.resolvedOpeningPlacement(decoded, decoded.effectiveOpenings.single())
+        assertEquals(0.80f, placement.cx, 0.01f)
     }
 
     @Test fun wallMountedDecorAndDoorsStayVisibleExceptFullCutaway() {

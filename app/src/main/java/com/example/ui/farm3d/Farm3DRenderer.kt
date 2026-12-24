@@ -571,23 +571,20 @@ class Farm3DRenderer(
             val isHoriz = kotlin.math.abs(dx) >= kotlin.math.abs(dz)
             val baseY = if (seg.id.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f
             for (op in openings) {
-                val tOff = op.offset.coerceIn(0.08f, 0.92f)
-                val cx = seg.x0 + dx * tOff
-                val cz = seg.z0 + dz * tOff
-                val opDims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(op)
-                val halfSpan = (opDims.width * 0.5f + 0.14f).coerceAtLeast(0.50f)
-                val minX = if (isHoriz) cx - halfSpan else cx - 0.34f
-                val maxX = if (isHoriz) cx + halfSpan else cx + 0.34f
-                val minZ = if (isHoriz) cz - 0.34f else cz - halfSpan
-                val maxZ = if (isHoriz) cz + 0.34f else cz + halfSpan
-                val y0 = if (op.kind == "door") baseY else baseY + op.sillHeight - 0.24f
-                val y1 = if (op.kind == "door") baseY + opDims.height + 0.22f else baseY + op.sillHeight + opDims.height + 0.14f
+                val p = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningPlacement(seg, op, baseY)
+                val halfSpan = p.width * 0.5f + 0.08f
+                val minX = if (p.isHorizontal) p.cx - halfSpan else p.cx - 0.34f
+                val maxX = if (p.isHorizontal) p.cx + halfSpan else p.cx + 0.34f
+                val minZ = if (p.isHorizontal) p.cz - 0.34f else p.cz - halfSpan
+                val maxZ = if (p.isHorizontal) p.cz + 0.34f else p.cz + halfSpan
+                val y0 = if (op.kind == "door") p.baseY else (p.baseY + p.sillHeight - 0.08f).coerceAtLeast(p.baseY)
+                val y1 = if (op.kind == "door") p.baseY + p.height + 0.08f else p.baseY + p.sillHeight + p.height + 0.08f
                 val hitT = Farm3DWorld.intersectRayAABB(ray, minX, y0, minZ, maxX, y1, maxZ)
                 val visibleHeight = heights[seg.id] ?: Farm3DWorld.cutawayWallHeight(seg.id, snap.roofMode, cameraYaw)
-                if (visibleHeight < y0 - baseY + 0.1f || (op.kind == "door" && visibleHeight < 1f)) continue
+                if (visibleHeight < y0 - p.baseY + 0.1f || (op.kind == "door" && visibleHeight < 1f)) continue
                 if (hitT != null && hitT <= structureLimit + 0.28f && hitT < bestT) {
                     bestT = hitT
-                    best = WallHitInfo(seg, tOff, true)
+                    best = WallHitInfo(seg, op.offset, true)
                 }
             }
         }
@@ -1703,21 +1700,14 @@ class Farm3DRenderer(
             for ((index, opening) in wall.effectiveOpenings.filter { it.kind == "door" }.sortedBy { it.offset }.withIndex()) {
                 val key = "${wall.id}:$index"
                 liveDoors.add(key)
-                val short = len < 1.95f
-                val lo = if (horizontal) minOf(wall.x0,wall.x1) else minOf(wall.z0,wall.z1)
-                val reversed = if (horizontal) wall.x0>wall.x1 else wall.z0>wall.z1
-                val along = if (reversed) 1f-opening.offset else opening.offset
-                val opDims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(opening)
-                val doorHalf = (opDims.width * 0.5f).coerceIn(0.32f, (len * 0.5f - 0.10f).coerceAtLeast(0.32f))
-                val center = if (short) lo + len/2f else (lo + len*along.coerceIn(0.08f,0.92f)).coerceIn(lo+doorHalf+0.06f,lo+len-doorHalf-0.06f)
-                val cx = if (horizontal) center else (wall.x0+wall.x1)/2f
-                val cz = if (horizontal) (wall.z0+wall.z1)/2f else center
-                val near = hypot(selfCurX-cx,selfCurZ-cz) < 1.9f || snap.avatars.any {
-                    it.userId != snap.selfUid && hypot(Farm3DWorld.normToWorldX(it.posX)-cx,Farm3DWorld.normToWorldZ(it.posY)-cz) < 1.9f
+                val base = if (wall.id.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f
+                val p = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningPlacement(wall, opening, base)
+                val near = hypot(selfCurX-p.cx,selfCurZ-p.cz) < 1.9f || snap.avatars.any {
+                    it.userId != snap.selfUid && hypot(Farm3DWorld.normToWorldX(it.posX)-p.cx,Farm3DWorld.normToWorldZ(it.posY)-p.cz) < 1.9f
                 }
                 val priorTarget = audioDoorTargets.put(key, near)
                 if (priorTarget != null && priorTarget != near) {
-                    val distance = hypot(selfCurX-cx,selfCurZ-cz)
+                    val distance = hypot(selfCurX-p.cx,selfCurZ-p.cz)
                     if (distance < 7f) onAudioCue("door",(.64f*(1f-distance/8f)).coerceAtLeast(.12f))
                     if (near && distance < 2.2f) doorReachTimer = 0.55f
                 }
@@ -1725,10 +1715,7 @@ class Farm3DRenderer(
                 val next = advanceDoorProgress(prev, near, dt)
                 doorProgress[key] = next
                 if (next != prev) boostFps(0.4f)
-                val base = if (wall.id.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f
-                val width = if (short) (len-0.24f).coerceAtLeast(0.15f) else opDims.width.coerceAtMost((len-0.20f).coerceAtLeast(0.35f))
-                val height = if (short) 2.25f else opDims.height.coerceAtMost(Farm3DWorld.WALL_HEIGHT - 0.12f)
-                Farm3DWorldModels.buildAnimatedDoor(dynamicActorsBatch,cx,cz,base,horizontal,width,height,next)
+                Farm3DWorldModels.buildAnimatedDoor(dynamicActorsBatch,p.cx,p.cz,p.baseY,p.isHorizontal,p.width,p.height,next)
             }
             for ((wIdx, opening) in wall.effectiveOpenings.filter { it.kind == "window" }.sortedBy { it.offset }.withIndex()) {
                 val wKey = "${wall.id}:w:$wIdx"
@@ -1738,18 +1725,10 @@ class Farm3DRenderer(
                 windowProgress[wKey] = wNext
                 if (wNext != wPrev) boostFps(0.4f)
                 if (wNext > 0.02f) {
-                    val wDims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(opening)
-                    val winHalf = (wDims.width * 0.5f).coerceIn(0.225f, (len * 0.5f - 0.07f).coerceAtLeast(0.225f))
-                    val lo = if (horizontal) minOf(wall.x0, wall.x1) else minOf(wall.z0, wall.z1)
-                    val reversed = if (horizontal) wall.x0 > wall.x1 else wall.z0 > wall.z1
-                    val along = if (reversed) 1f - opening.offset else opening.offset
-                    val center = (lo + len * along.coerceIn(0.08f, 0.92f)).coerceIn(lo + winHalf + 0.04f, lo + len - winHalf - 0.04f)
-                    val cx = if (horizontal) center else (wall.x0 + wall.x1) / 2f
-                    val cz = if (horizontal) (wall.z0 + wall.z1) / 2f else center
-                    val base = (if (wall.id.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f) + opening.sillHeight
-                    val winW = winHalf * 2f
-                    val winH = (wDims.height - 0.12f).coerceIn(0.48f, (Farm3DWorld.WALL_HEIGHT - opening.sillHeight - 0.18f).coerceAtLeast(0.48f))
-                    Farm3DWorldModels.buildAnimatedWindow(dynamicActorsBatch, cx, cz, base, horizontal, winW, winH, wNext, isNight)
+                    val wallBase = if (wall.id.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f
+                    val p = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningPlacement(wall, opening, wallBase)
+                    val winH = (p.height - 0.12f).coerceAtLeast(0.36f)
+                    Farm3DWorldModels.buildAnimatedWindow(dynamicActorsBatch, p.cx, p.cz, p.baseY + p.sillHeight, p.isHorizontal, p.width, winH, wNext, isNight)
                 }
             }
         }
@@ -1983,16 +1962,14 @@ class Farm3DRenderer(
                 val isHoriz = kotlin.math.abs(dx) >= kotlin.math.abs(dz)
                 val baseY = if (seg.id.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f
                 for (op in ops) {
-                    val tOff = op.offset.coerceIn(0.08f, 0.92f)
-                    val cx = seg.x0 + dx * tOff
-                    val cz = seg.z0 + dz * tOff
+                    val p = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningPlacement(seg, op, baseY)
                     val c = if (op.kind == "door") doorHl else winHl
-                    val span = if (op.kind == "door") 1.24f else 1.32f
-                    val yTop = if (op.kind == "door") baseY + 2.38f else baseY + op.sillHeight + 1.24f
-                    val wX = if (isHoriz) span else 0.44f
-                    val wZ = if (isHoriz) 0.44f else span
-                    dynamicActorsBatch.addRoundedBoxFromBase(cx, yTop, cz, wX, 0.12f, wZ, c, bevel = 0.03f, snowMask = 0f)
-                    dynamicActorsBatch.addEllipsoid(cx, yTop + 0.24f, cz, 0.16f, 0.16f, 0.16f, c, stacks = 4, slices = 8)
+                    val span = p.width
+                    val yTop = p.baseY + p.sillHeight + p.height + 0.06f
+                    val wX = if (p.isHorizontal) span else 0.44f
+                    val wZ = if (p.isHorizontal) 0.44f else span
+                    dynamicActorsBatch.addRoundedBoxFromBase(p.cx, yTop, p.cz, wX, 0.12f, wZ, c, bevel = 0.03f, snowMask = 0f)
+                    dynamicActorsBatch.addEllipsoid(p.cx, yTop + 0.24f, p.cz, 0.16f, 0.16f, 0.16f, c, stacks = 4, slices = 8)
                 }
             }
         }

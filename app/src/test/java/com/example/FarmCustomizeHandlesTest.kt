@@ -396,4 +396,68 @@ class FarmCustomizeHandlesTest {
             clampMount(wallWideWin, mirrorBounds, scale = 1f, offset = 0.72f, side = 1, bottom = 1.46f)
         )
     }
+
+    @Test
+    fun applyOpeningDraftPreservesSillWhenHeightExceedsCeiling() {
+        val win = WallOpening("window", 0.5f, sillHeight = 1.15f, customSpec = "")
+        val applied = ModelCustomizationCatalog.applyOpeningDraft(win, "v1;h=3.00")
+        assertEquals(1.15f, applied.sillHeight, 0.001f)
+        val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(applied)
+        assertEquals(com.example.data.model.WallOpeningGeometry.MAX_OPENING_TOP_Y, applied.sillHeight + dims.height, 0.02f)
+    }
+
+    @Test
+    fun openingSessionHasNoChangesWhenReturnedToInitialSill() {
+        val wall = HouseWallSegment("cw_sill", 0f, 0f, 8f, 0f, openings = listOf(WallOpening("window", 0.5f, 1.15f)))
+        val op = wall.effectiveOpenings.single()
+        val cap = ModelCustomizationCatalog.capabilityForOpening("window")
+        val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(op, wallLength = wall.wallLength)
+        val session = CustomizeSession.Opening(
+            wallId = wall.id,
+            openingOffset = op.offset,
+            openingKind = op.kind,
+            label = "Pencere",
+            initialSpecRaw = "",
+            draftSpecRaw = "",
+            savedCamera = dummyPose,
+            framing = ModelCustomizationCatalog.computeCustomizeFraming(4f, 1.15f, 0f, dims, cap, 0f, true, wall.id),
+            initialSillHeight = op.sillHeight
+        )
+        assertFalse(session.hasChanges)
+        val draggedDown = session.copy(draftSpecRaw = "v1;h=1.40;s=0.680")
+        assertTrue(draggedDown.hasChanges)
+        val returnedToStart = session.copy(draftSpecRaw = "v1;h=1.00;s=1.150")
+        assertFalse(returnedToStart.hasChanges)
+    }
+
+    @Test
+    fun longWallDoorPlacementMatchesCollisionAndFrame() {
+        val door = WallOpening("door", 0.04f, 0f, "v1;w=1.20")
+        val wall = HouseWallSegment("cw_door_long", 0f, 0f, 20f, 0f).withOpenings(listOf(door))
+        val placement = ModelCustomizationCatalog.resolvedOpeningPlacement(wall, wall.effectiveOpenings.single())
+        assertEquals(0.80f, placement.cx, 0.01f)
+        val boxes = Farm3DWorld.customWallsToBoxes(listOf(wall))
+        assertEquals(2, boxes.size)
+        val gapCenter = (boxes[0].maxX + boxes[1].minX) * 0.5f
+        val gapWidth = boxes[1].minX - boxes[0].maxX
+        assertEquals(placement.cx, gapCenter, 0.01f)
+        assertEquals(placement.width, gapWidth, 0.01f)
+    }
+
+    @Test
+    fun duplicateEqualOpeningsStillClampAgainstEachOtherByIndex() {
+        val op = WallOpening("window", 0.5f, 1.15f)
+        val wall = HouseWallSegment("cw_dup", 0f, 0f, 8f, 0f, openings = listOf(op, op.copy(offset = 0.7f)))
+        val cap = ModelCustomizationCatalog.capabilityForOpening("window")
+        val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(op, wallLength = wall.wallLength)
+        val session = CustomizeSession.Opening(
+            wallId = wall.id, openingOffset = 0.5f, openingKind = "window", label = "Pencere",
+            initialSpecRaw = "", draftSpecRaw = "", savedCamera = dummyPose,
+            framing = ModelCustomizationCatalog.computeCustomizeFraming(4f, 1.15f, 0f, dims, cap, 0f, true, wall.id),
+            initialSillHeight = 1.15f
+        )
+        val frame = FarmCustomizeHandles.buildFrameForSession(session, listOf(wall))!!
+        // Distance to neighbor at 0.7 is 1.6m; neighbor half-width is 0.62m + MIN_GAP_M(0.08m) -> max halfSpan = 0.90m -> maxW = 1.80m
+        assertEquals(1.80f, frame.maxWidthOverride!!, 0.02f)
+    }
 }

@@ -63,7 +63,10 @@ data class ModelCustomSpec(
         val cleanMats = materials
             .filter { (k, v) -> k in allowedRegionIds && isSafeToken(v) }
             .toSortedMap()
-        return ModelCustomSpec(CURRENT_VERSION, w, h, d, leg, cleanMats, windowSill?.takeIf { cap.id == "opening_window" }?.coerceIn(0f, 2.5f))
+        return ModelCustomSpec(
+            CURRENT_VERSION, w, h, d, leg, cleanMats,
+            windowSill?.takeIf { cap.id == "opening_window" }?.coerceIn(0f, WallOpeningGeometry.MAX_OPENING_TOP_Y)
+        )
     }
 
     fun encode(): String {
@@ -74,7 +77,7 @@ data class ModelCustomSpec(
         if (abs(heightScale - 1f) >= EPS) tokens.add("h=${fmt(heightScale)}")
         if (abs(depthScale - 1f) >= EPS) tokens.add("d=${fmt(depthScale)}")
         if (abs(legHeightScale - 1f) >= EPS) tokens.add("l=${fmt(legHeightScale)}")
-        windowSill?.let { tokens.add("s=${fmt(it)}") }
+        windowSill?.let { tokens.add("s=${fmt3(it)}") }
         for ((region, mat) in materials.toSortedMap()) {
             if (isSafeToken(region) && isSafeToken(mat)) {
                 tokens.add("m.$region=$mat")
@@ -89,6 +92,7 @@ data class ModelCustomSpec(
         val DEFAULT = ModelCustomSpec()
 
         private fun fmt(v: Float): String = String.format(Locale.US, "%.2f", v)
+        private fun fmt3(v: Float): String = String.format(Locale.US, "%.3f", v)
 
         private fun isSafeToken(raw: String): Boolean =
             raw.isNotBlank() && raw.length <= 24 && raw.all { it.isLetterOrDigit() || it == '_' || it == '-' }
@@ -118,7 +122,7 @@ data class ModelCustomSpec(
                     key == "h" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0.4f..16f }?.let { h = it }
                     key == "d" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0.4f..2.5f }?.let { d = it }
                     key == "l" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0.4f..2.5f }?.let { l = it }
-                    key == "s" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0f..2.5f }?.let { sill = it }
+                    key == "s" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0f..WallOpeningGeometry.MAX_OPENING_TOP_Y }?.let { sill = it }
                     key.startsWith("m.") -> {
                         val region = key.removePrefix("m.")
                         if (isSafeToken(region) && isSafeToken(value)) mats[region] = value
@@ -208,9 +212,23 @@ sealed class CustomizeSession {
         override val initialSpecRaw: String,
         override val draftSpecRaw: String,
         override val savedCamera: CameraPoseSnapshot,
-        override val framing: CustomizeFraming
+        override val framing: CustomizeFraming,
+        val initialSillHeight: Float = if (openingKind == "door") 0f else WallOpeningGeometry.DEFAULT_WINDOW_SILL
     ) : CustomizeSession() {
         override val modeTitle: String = "Yapıyı Özelleştir"
+        override val hasChanges: Boolean
+            get() {
+                val base = WallOpening(
+                    kind = openingKind,
+                    offset = openingOffset,
+                    sillHeight = initialSillHeight,
+                    customSpec = initialSpecRaw
+                )
+                val normalizedInitial = ModelCustomizationCatalog.applyOpeningDraft(base, initialSpecRaw)
+                val normalizedDraft = ModelCustomizationCatalog.applyOpeningDraft(base, draftSpecRaw)
+                return abs(normalizedDraft.sillHeight - normalizedInitial.sillHeight) >= 1e-3f ||
+                    normalizedDraft.customSpec != normalizedInitial.customSpec
+            }
     }
 }
 
@@ -256,9 +274,19 @@ object ModelCustomizationCatalog {
     fun applyOpeningDraft(opening: WallOpening, raw: String): WallOpening {
         val cap = capabilityForOpening(opening.kind)
         val spec = ModelCustomSpec.decode(raw).clampedTo(cap)
-        val sill = if (opening.kind == "door") 0f else (spec.windowSill ?: opening.sillHeight).coerceIn(0f, (3.10f - cap.refHeight * spec.heightScale).coerceAtLeast(0f))
-        val height = spec.heightScale.coerceAtMost((3.10f - sill) / cap.refHeight)
-        return opening.copy(sillHeight = sill, customSpec = spec.copy(heightScale = height, windowSill = null).encode())
+        val minH = cap.refHeight * cap.minScale
+        // Preserve sillHeight first; clamp heightScale against ceiling clearance so bottom edge never shifts on top resize.
+        val sill = if (opening.kind == "door") {
+            0f
+        } else {
+            (spec.windowSill ?: opening.sillHeight).coerceIn(0f, WallOpeningGeometry.maxSillForHeight(opening.kind, minH))
+        }
+        val maxHeightScale = ((WallOpeningGeometry.MAX_OPENING_TOP_Y - sill) / cap.refHeight).coerceAtLeast(cap.minScale)
+        val height = spec.heightScale.coerceIn(cap.minScale, maxHeightScale)
+        return opening.copy(
+            sillHeight = sill,
+            customSpec = spec.copy(heightScale = height, windowSill = null).encode()
+        )
     }
 
     fun capabilityForDecor(accessoryId: String): ModelCapability = when (accessoryId) {
@@ -388,15 +416,87 @@ object ModelCustomizationCatalog {
         }
     }
 
-    fun resolvedOpeningDimensions(opening: WallOpening): ResolvedModelDimensions {
+    data class ResolvedOpeningPlacement(
+        val cx: Float,
+        val cz: Float,
+        val width: Float,
+        val height: Float,
+        val sillHeight: Float,
+        val isHorizontal: Boolean,
+        val baseY: Float,
+        val centerAlong: Float,
+        val wallLength: Float,
+        val isShortDoor: Boolean
+    )
+
+    fun resolvedOpeningDimensions(
+        opening: WallOpening,
+        wallLength: Float? = null,
+        maxWallHeight: Float = WallOpeningGeometry.WALL_HEIGHT
+    ): ResolvedModelDimensions {
         val cap = capabilityForOpening(opening.kind)
         val spec = ModelCustomSpec.decode(opening.customSpec).clampedTo(cap)
+        val sill = if (opening.kind == "door") {
+            0f
+        } else {
+            opening.sillHeight.coerceIn(0f, WallOpeningGeometry.maxSillForHeight(opening.kind, cap.refHeight * cap.minScale))
+        }
+        val rawW = cap.refWidth * spec.widthScale
+        val width = if (wallLength != null && wallLength >= WallOpeningGeometry.MIN_WALL_LENGTH_M) {
+            rawW.coerceAtMost((wallLength - 2f * WallOpeningGeometry.EDGE_MARGIN_M).coerceAtLeast(0.45f))
+        } else {
+            rawW
+        }
+        val maxH = (minOf(maxWallHeight - WallOpeningGeometry.CEILING_CLEARANCE, WallOpeningGeometry.MAX_OPENING_TOP_Y) - sill)
+            .coerceAtLeast(0.45f)
+        val height = (cap.refHeight * spec.heightScale).coerceAtMost(maxH)
         return ResolvedModelDimensions(
-            width = cap.refWidth * spec.widthScale,
-            height = cap.refHeight * spec.heightScale,
+            width = width,
+            height = height,
             depth = cap.refDepth,
             legHeightScale = 1f,
-            centerYOffset = cap.centerYOffset * spec.heightScale
+            centerYOffset = cap.centerYOffset * (height / cap.refHeight)
+        )
+    }
+
+    /** Single physical placement formula shared by rendering, highlights, raycasts, doors, windows, and gizmos. */
+    fun resolvedOpeningPlacement(
+        wall: HouseWallSegment,
+        opening: WallOpening,
+        baseY: Float = if (wall.id.startsWith("hw_")) 0.28f else 0f,
+        maxWallHeight: Float = WallOpeningGeometry.WALL_HEIGHT
+    ): ResolvedOpeningPlacement {
+        val dx = wall.x1 - wall.x0
+        val dz = wall.z1 - wall.z0
+        val isHorizontal = abs(dx) >= abs(dz)
+        val len = hypot(dx, dz).coerceAtLeast(0.01f)
+        val lo = if (isHorizontal) minOf(wall.x0, wall.x1) else minOf(wall.z0, wall.z1)
+        val hi = lo + len
+        val reversed = if (isHorizontal) wall.x0 > wall.x1 else wall.z0 > wall.z1
+        val along = if (reversed) 1f - WallOpeningGeometry.clampRawOffset(opening.offset) else WallOpeningGeometry.clampRawOffset(opening.offset)
+        val isShortDoor = opening.kind == "door" && len < WallOpeningGeometry.SHORT_DOOR_WALL_THRESHOLD_M
+        val dims = resolvedOpeningDimensions(opening, wallLength = len, maxWallHeight = maxWallHeight)
+        val width = if (isShortDoor) (len - 0.24f).coerceAtLeast(0.15f) else dims.width
+        val height = if (isShortDoor) WallOpeningGeometry.SHORT_DOOR_HEIGHT_M.coerceAtMost(maxWallHeight - WallOpeningGeometry.CEILING_CLEARANCE) else dims.height
+        val sill = if (opening.kind == "door") 0f else opening.sillHeight.coerceIn(0f, WallOpeningGeometry.maxSillForHeight(opening.kind, height))
+        val center = if (isShortDoor) {
+            lo + len * 0.5f
+        } else {
+            WallOpeningGeometry.clampedCenterAlong(lo, hi, along, width * 0.5f)
+        }
+        val cx = if (isHorizontal) center else (wall.x0 + wall.x1) * 0.5f
+        val cz = if (isHorizontal) (wall.z0 + wall.z1) * 0.5f else center
+        return ResolvedOpeningPlacement(
+            cx = cx,
+            cz = cz,
+            width = width,
+            height = height,
+            sillHeight = sill,
+            isHorizontal = isHorizontal,
+            baseY = baseY,
+            centerAlong = center,
+            wallLength = len,
+            isShortDoor = isShortDoor
         )
     }
 
