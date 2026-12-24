@@ -191,6 +191,7 @@ service cloud.firestore {
              (!('rotationDeg' in data) || (data.rotationDeg is number && data.rotationDeg >= -180.0 && data.rotationDeg <= 180.0)) &&
              (!('scale' in data) || (data.scale is number && data.scale >= 0.4 && data.scale <= 2.2)) &&
              (!('flipX' in data) || data.flipX is bool) &&
+             (!('wallMount' in data) || (data.wallMount is string && data.wallMount.size() <= 180)) &&
              (!('layerOrder' in data) || (data.layerOrder is int && data.layerOrder >= -5 && data.layerOrder <= 5)) &&
              (!('level' in data) || (data.level is int && data.level >= 1 && data.level <= 5)) &&
              (!('variant' in data) || (data.variant is string && data.variant.size() <= 40)) &&
@@ -412,7 +413,7 @@ service cloud.firestore {
                          isValidId(decorId) &&
                          request.auth.uid in incoming().memberUids &&
                          incoming().keys().hasAll(['memberUids', 'accessoryId', 'posX', 'posY', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['memberUids', 'accessoryId', 'posX', 'posY', 'placedBy', 'zone', 'rotationDeg', 'scale', 'flipX', 'layerOrder', 'level', 'variant', 'plantedAt', 'lastHarvestedAt', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['memberUids', 'accessoryId', 'posX', 'posY', 'placedBy', 'zone', 'rotationDeg', 'scale', 'flipX', 'layerOrder', 'wallMount', 'level', 'variant', 'plantedAt', 'lastHarvestedAt', 'createdAt', 'updatedAt']) &&
                          isValidGardenDecor(incoming());
 
         allow update: if isSignedIn() &&
@@ -421,7 +422,7 @@ service cloud.firestore {
                          request.auth.uid in existing().memberUids &&
                          incoming().createdAt == existing().createdAt &&
                          isValidGardenDecor(incoming()) &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['posX', 'posY', 'accessoryId', 'placedBy', 'zone', 'rotationDeg', 'scale', 'flipX', 'layerOrder', 'level', 'variant', 'plantedAt', 'lastHarvestedAt', 'updatedAt']);
+                         incoming().diff(existing()).affectedKeys().hasOnly(['posX', 'posY', 'accessoryId', 'placedBy', 'zone', 'rotationDeg', 'scale', 'flipX', 'layerOrder', 'wallMount', 'level', 'variant', 'plantedAt', 'lastHarvestedAt', 'updatedAt']);
 
         allow delete: if isSignedIn() && isValidId(chatId) && isValidId(decorId) && request.auth.uid in existing().memberUids;
       }
