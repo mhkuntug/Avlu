@@ -176,7 +176,8 @@ data class GardenDecor(
     val plantedAt: Timestamp? = null,
     val lastHarvestedAt: Timestamp? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+    val wallMount: String = ""
 )
 
 @Keep
