@@ -45,6 +45,19 @@ class FarmCustomizeHandlesTest {
     }
 
     @Test
+    fun customizeStartsAtSeventyFivePercentOfPreviousZoom() {
+        for (id in listOf("ceramic_pot", "dining_table", "rug_living", "lamp_post", "gazebo")) {
+            val session = decorSession(GardenDecor(accessoryId = id))
+            val dims = ModelCustomizationCatalog.resolvedDecorDimensions(session.original)
+            val maxSpan = maxOf(dims.width, dims.height, dims.depth).coerceAtLeast(0.45f)
+            val oldDistance = (maxSpan * 2.15f + 0.85f).coerceIn(2.2f, 12.5f)
+            assertEquals(0.75f, oldDistance / session.framing.distance, 0.0001f)
+            assertTrue(session.framing.minDistance <= oldDistance)
+            assertTrue(session.framing.distance <= session.framing.maxDistance)
+        }
+    }
+
+    @Test
     fun potsAndDiningTableCapabilitiesAndDimensions() {
         val potCap = ModelCustomizationCatalog.capabilityForDecor("ceramic_pot")
         assertEquals(setOf(CustomizeAxis.WIDTH, CustomizeAxis.HEIGHT), potCap.allowedAxes)

@@ -416,8 +416,10 @@ object ModelCustomizationCatalog {
         val idealYaw = normalizeYaw0To360(objectFrontYawDeg + yawOffset)
         val maxSpan = max(max(dims.width, dims.height), dims.depth).coerceAtLeast(0.45f)
         // Perspective vertical FOV = 42 deg; fit full bounding sphere with comfortable UI margin.
-        val idealDist = (maxSpan * 2.15f + 0.85f).coerceIn(2.2f, 12.5f)
-        val minDist = (maxSpan * 1.15f + 0.55f).coerceIn(1.5f, idealDist)
+        val previousIdealDist = (maxSpan * 2.15f + 0.85f).coerceIn(2.2f, 12.5f)
+        // Perspective scale is inversely proportional to distance: 75% of the old zoom.
+        val idealDist = previousIdealDist / 0.75f
+        val minDist = (maxSpan * 1.15f + 0.55f).coerceIn(1.5f, previousIdealDist)
         val maxDist = (maxSpan * 4.5f + 4.0f).coerceAtLeast(idealDist + 3.0f).coerceAtMost(24.0f)
         return CustomizeFraming(
             targetX = worldX,
