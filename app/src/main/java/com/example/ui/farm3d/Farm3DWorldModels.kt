@@ -666,7 +666,8 @@ object Farm3DWorldModels {
         hasTileWainscot: Boolean = false,
         openingOffset: Float = 0.5f,
         isSelected: Boolean = false,
-        windowOffsets: List<Float> = if (hasWindow) listOf(openingOffset) else emptyList()
+        windowOffsets: List<Float> = if (hasWindow) listOf(openingOffset) else emptyList(),
+        windowSills: List<Float> = windowOffsets.map { 1.15f }
     ) {
         val dx = x1 - x0
         val dz = z1 - z0
@@ -697,21 +698,24 @@ object Farm3DWorldModels {
                     if(isHorizontal) cz else (a+end)/2f,if(isHorizontal) end-a else thickness,h,
                     if(isHorizontal) thickness else end-a,wallTint,snowMask=0f,matId=upperMatId)
             }
-            slab(lo-thickness/2f,hi+thickness/2f,0f,1.15f)
-            slab(lo-thickness/2f,hi+thickness/2f,2.33f,height-2.33f)
             var cursor = lo-thickness/2f
-            for (offset in windowOffsets.sorted()) {
-                val c = (lo+len*offset.coerceIn(0.08f,0.92f)).coerceIn(lo+openingWidth*0.52f,hi-openingWidth*0.52f)
-                slab(cursor,c-openingWidth/2f,1.15f,1.18f)
-                cursor = maxOf(cursor,c+openingWidth/2f)
+            for (i in windowOffsets.indices.sortedBy { windowOffsets[it] }) {
+                val c = (lo+len*windowOffsets[i].coerceIn(0.08f,0.92f)).coerceIn(lo+openingWidth*0.52f,hi-openingWidth*0.52f)
+                val left = maxOf(cursor,c-openingWidth/2f)
+                val right = c+openingWidth/2f
+                val sill = windowSills.getOrElse(i) { 1.15f }.coerceIn(.45f, minOf(1.80f,height-1.18f))
+                slab(cursor,left,0f,height)
+                slab(left,right,0f,sill)
+                slab(left,right,sill+1.18f,height-sill-1.18f)
+                cursor = maxOf(cursor,right)
             }
-            slab(cursor,hi+thickness/2f,1.15f,1.18f)
+            slab(cursor,hi+thickness/2f,0f,height)
         }
         // Lower wainscoting / lambri wood panel or ceramic bathroom tile band on full walls
-        if (height > 1.8f && hasWainscot) {
+        if (height > 1.8f && hasWainscot && (!cutWindows || windowSills.all { it >= 1.15f })) {
             b.addBoxFromBase(cx, baseY + 0.14f, cz, sx + 0.03f, 0.78f, sz + 0.03f, innerColor.shade(0.84f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
             b.addBoxFromBase(cx, baseY + 0.91f, cz, sx + 0.06f, 0.07f, sz + 0.06f, CREAM.shade(0.96f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
-        } else if (height > 1.8f && hasTileWainscot) {
+        } else if (height > 1.8f && hasTileWainscot && (!cutWindows || windowSills.all { it >= 1.15f })) {
             b.addBoxFromBase(cx, baseY + 0.14f, cz, sx + 0.035f, if (cutWindows) 1.01f else 1.18f, sz + 0.035f, Rgba.fromHex(0xE8F1F4), snowMask = 0f, gloss = 0.45f, matId = Farm3DMaterial.TILE)
             b.addBoxFromBase(cx, baseY + (if (cutWindows) 1.09f else 1.32f), cz, sx + 0.055f, 0.06f, sz + 0.055f, STONE_TRIM, snowMask = 0f, gloss = 0.35f, matId = Farm3DMaterial.TILE)
         }
@@ -730,14 +734,14 @@ object Farm3DWorldModels {
             b.addBoxFromBase(cx, baseY + height - 0.16f, cz, sx + 0.05f, 0.13f, sz + 0.05f, outerColor.shade(0.90f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
         }
         // Framed glowing window panes supporting multiple windows per wall!
-        if (windowOffsets.isNotEmpty() && height > 2.1f && len >= 1.25f) {
-            val wy = baseY + 1.15f
+        if (windowOffsets.isNotEmpty() && height > 2.35f && len >= 1.25f) {
             val winW = when {
                 windowOffsets.size >= 3 || len < 1.9f -> 1.02f
                 len < 2.6f -> 1.18f
                 else -> 1.48f
             }
-            for (rawT in windowOffsets) {
+            for ((index, rawT) in windowOffsets.withIndex()) {
+                val wy = baseY + windowSills.getOrElse(index) { 1.15f }.coerceIn(.45f,1.80f)
                 val t = rawT.coerceIn(0.08f, 0.92f)
                 if (isHorizontal) {
                     val xMin = kotlin.math.min(x0, x1)
@@ -1384,7 +1388,8 @@ object Farm3DWorldModels {
             val hasTileWainscot = isBaseHouse && w.id.contains("bath")
             val isSel = w.id in selectedWallIds
 
-            val allOpenings = w.effectiveOpenings
+            val reversed = if (isHoriz) w.x0 > w.x1 else w.z0 > w.z1
+            val allOpenings = w.effectiveOpenings.map { if (reversed) it.copy(offset=1f-it.offset) else it }
             val doorOpenings = allOpenings.filter { it.kind == "door" }.sortedBy { it.offset }
             val windowOpenings = allOpenings.filter { it.kind == "window" }.sortedBy { it.offset }
 
@@ -1426,15 +1431,15 @@ object Farm3DWorldModels {
                     val xMin = kotlin.math.min(w.x0, w.x1)
                     val xMax = kotlin.math.max(w.x0, w.x1)
                     val total = (xMax - xMin).coerceAtLeast(0.01f)
-                    val winWorldXs = windowOpenings.map { xMin + total * it.offset.coerceIn(0.08f, 0.92f) }
+                    val winWorldXs = windowOpenings.map { xMin + total * it.offset.coerceIn(0.08f, 0.92f) to it.sillHeight }
                     var cursor = xMin
                     for (dOp in doorOpenings) {
                         val doorCx = (xMin + total * dOp.offset.coerceIn(0.08f, 0.92f)).coerceIn(xMin + 0.64f, xMax - 0.64f)
                         val g0 = (doorCx - doorHalf).coerceAtLeast(cursor)
                         val g1 = (doorCx + doorHalf).coerceAtMost(xMax)
                         if (g0 - cursor > 0.12f) {
-                            val spanWins = winWorldXs.filter { it in (cursor + 0.25f)..(g0 - 0.25f) }.map { (it - cursor) / (g0 - cursor) }
-                            buildThickWall(b, cursor, cz, g0, cz, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && showDoors, winColor, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel, windowOffsets = if (showDoors) spanWins else emptyList())
+                            val spanWins = winWorldXs.filter { it.first in (cursor + 0.25f)..(g0 - 0.25f) }.map { (it.first - cursor) / (g0 - cursor) to it.second }
+                            buildThickWall(b, cursor, cz, g0, cz, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && showDoors, winColor, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel, windowOffsets = if (showDoors) spanWins.map { it.first } else emptyList(), windowSills = spanWins.map { it.second })
                         }
                         if (showDoors) {
                             b.addBoxFromBase(g0, baseY, cz, 0.12f, 2.1f, thickness + 0.08f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
@@ -1457,22 +1462,22 @@ object Farm3DWorldModels {
                         cursor = kotlin.math.max(cursor, g1)
                     }
                     if (xMax - cursor > 0.12f) {
-                        val spanWins = winWorldXs.filter { it in (cursor + 0.25f)..(xMax - 0.25f) }.map { (it - cursor) / (xMax - cursor) }
-                        buildThickWall(b, cursor, cz, xMax, cz, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && showDoors, winColor, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel, windowOffsets = if (showDoors) spanWins else emptyList())
+                        val spanWins = winWorldXs.filter { it.first in (cursor + 0.25f)..(xMax - 0.25f) }.map { (it.first - cursor) / (xMax - cursor) to it.second }
+                        buildThickWall(b, cursor, cz, xMax, cz, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && showDoors, winColor, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel, windowOffsets = if (showDoors) spanWins.map { it.first } else emptyList(), windowSills = spanWins.map { it.second })
                     }
                 } else {
                     val zMin = kotlin.math.min(w.z0, w.z1)
                     val zMax = kotlin.math.max(w.z0, w.z1)
                     val total = (zMax - zMin).coerceAtLeast(0.01f)
-                    val winWorldZs = windowOpenings.map { zMin + total * it.offset.coerceIn(0.08f, 0.92f) }
+                    val winWorldZs = windowOpenings.map { zMin + total * it.offset.coerceIn(0.08f, 0.92f) to it.sillHeight }
                     var cursor = zMin
                     for (dOp in doorOpenings) {
                         val doorCz = (zMin + total * dOp.offset.coerceIn(0.08f, 0.92f)).coerceIn(zMin + 0.64f, zMax - 0.64f)
                         val g0 = (doorCz - doorHalf).coerceAtLeast(cursor)
                         val g1 = (doorCz + doorHalf).coerceAtMost(zMax)
                         if (g0 - cursor > 0.12f) {
-                            val spanWins = winWorldZs.filter { it in (cursor + 0.25f)..(g0 - 0.25f) }.map { (it - cursor) / (g0 - cursor) }
-                            buildThickWall(b, cx, cursor, cx, g0, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && showDoors, winColor, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel, windowOffsets = if (showDoors) spanWins else emptyList())
+                            val spanWins = winWorldZs.filter { it.first in (cursor + 0.25f)..(g0 - 0.25f) }.map { (it.first - cursor) / (g0 - cursor) to it.second }
+                            buildThickWall(b, cx, cursor, cx, g0, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && showDoors, winColor, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel, windowOffsets = if (showDoors) spanWins.map { it.first } else emptyList(), windowSills = spanWins.map { it.second })
                         }
                         if (showDoors) {
                             b.addBoxFromBase(cx, baseY, g0, thickness + 0.08f, 2.1f, 0.12f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
@@ -1495,8 +1500,8 @@ object Farm3DWorldModels {
                         cursor = kotlin.math.max(cursor, g1)
                     }
                     if (zMax - cursor > 0.12f) {
-                        val spanWins = winWorldZs.filter { it in (cursor + 0.25f)..(zMax - 0.25f) }.map { (it - cursor) / (zMax - cursor) }
-                        buildThickWall(b, cx, cursor, cx, zMax, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && showDoors, winColor, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel, windowOffsets = if (showDoors) spanWins else emptyList())
+                        val spanWins = winWorldZs.filter { it.first in (cursor + 0.25f)..(zMax - 0.25f) }.map { (it.first - cursor) / (zMax - cursor) to it.second }
+                        buildThickWall(b, cx, cursor, cx, zMax, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && showDoors, winColor, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel, windowOffsets = if (showDoors) spanWins.map { it.first } else emptyList(), windowSills = spanWins.map { it.second })
                     }
                 }
             } else {
@@ -1510,7 +1515,8 @@ object Farm3DWorldModels {
                     hasTileWainscot = hasTileWainscot,
                     openingOffset = w.openingOffset,
                     isSelected = isSel,
-                    windowOffsets = if (showDoors) windowOpenings.map { it.offset } else emptyList()
+                    windowOffsets = if (showDoors) windowOpenings.map { it.offset } else emptyList(),
+                    windowSills = windowOpenings.map { it.sillHeight }
                 )
             }
         }

@@ -6,6 +6,41 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FarmInteractionGeometryTest {
+    @Test fun windowSillRoundTripAndLegacyDefaults() {
+        val legacy = HouseWallSegment("legacy",0f,0f,5f,0f,opening="window")
+        assertEquals(1.15f,HouseWallSegment.decode(legacy.encode())!!.effectiveOpenings.single().sillHeight,.001f)
+        val raised = legacy.withOpenings(listOf(WallOpening("window",.4f,1.7f)))
+        assertEquals(1.7f,HouseWallSegment.decode(raised.encode())!!.effectiveOpenings.single().sillHeight,.001f)
+        val mixed = legacy.withOpenings(listOf(WallOpening("door",.2f,1.6f),WallOpening("window",.7f,.65f)))
+        val decoded = HouseWallSegment.decode(mixed.encode())!!.effectiveOpenings
+        assertEquals(0f,decoded[0].sillHeight,0f)
+        assertEquals(.65f,decoded[1].sillHeight,.001f)
+    }
+
+    @Test fun wallAttachmentFollowsTranslationAndClampsFullModel() {
+        val wall = HouseWallSegment("custom",0f,0f,5f,0f)
+        val item = GardenDecor(accessoryId="bathroom_mirror")
+        val attached = attachDecor(item,wall,0f,1,9f)!!
+        val mount = WallMount.decode(attached.wallMount)!!
+        assertTrue(mount.offset > .09f)
+        assertTrue(mount.bottom <= Farm3DWorld.WALL_HEIGHT-1.04f)
+        assertTrue(Farm3DWorld.normToWorldZ(attached.posY) > 0f)
+        val moved = resolveWallDecor(attached,listOf(wall.copy(x0=2f,x1=7f,z0=1f,z1=1f)))!!
+        assertEquals(2f,Farm3DWorld.normToWorldX(moved.posX)-Farm3DWorld.normToWorldX(attached.posX),.001f)
+        assertEquals(1f,Farm3DWorld.normToWorldZ(moved.posY)-Farm3DWorld.normToWorldZ(attached.posY),.001f)
+        assertNull(resolveWallDecor(attached,emptyList()))
+        assertNull(attachDecor(item,wall.copy(x1=.5f),.5f,1,1f))
+        assertNull(attachDecor(item,wall.withOpenings(listOf(WallOpening("window",.5f))),.5f,1,1.5f))
+    }
+
+    @Test fun dragRayUsesActualWallPlaneAndHeight() {
+        val wall = HouseWallSegment("custom",0f,0f,4f,0f)
+        val hit = wallPlanePoint(Ray3D(Vec3(2f,1.7f,4f),Vec3(0f,0f,-1f)),wall)!!
+        assertEquals(.5f,hit.offset,.0001f)
+        assertEquals(1.7f,hit.height,.0001f)
+        assertEquals(1,hit.side)
+    }
+
     @Test fun singleOccupantDoesNotLiftEmptyHalf() {
         assertEquals(1, coverSeatMask(-0.46f,0f,0.0,1.0,false))
         assertEquals(2, coverSeatMask(0f,-0.46f,90.0,1.0,false))

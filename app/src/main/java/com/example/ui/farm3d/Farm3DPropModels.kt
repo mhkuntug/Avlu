@@ -62,7 +62,9 @@ object Farm3DPropModels {
     ) {
         val wx = Farm3DWorld.normToWorldX(decor.posX)
         val wz = Farm3DWorld.normToWorldZ(decor.posY)
-        val fy = Farm3DWorld.floorYAt(wx, wz)
+        val fy = WallMount.decode(decor.wallMount)?.let { mount ->
+            mountBounds(decor.accessoryId)?.let { wallBaseY(mount.wallId) + mount.bottom - it.low * decor.scale.toFloat() }
+        } ?: Farm3DWorld.floorYAt(wx, wz)
         val lvl = decor.level.toInt().coerceIn(1, 3)
 
         b.push()
@@ -81,7 +83,7 @@ object Farm3DPropModels {
         b.setMaterial(Farm3DMaterial.PLAIN)
 
         // Selection ring + directional gizmo markers when moving
-        if (isSelected) {
+        if (isSelected && !isWallMountedDecor(decor.accessoryId)) {
             val ringC = if (isMoveMode) Rgba.fromHex(0x32D178) else Rgba.fromHex(0x60C280)
             b.addCylinder(0f, 0.02f, 0f, 1.12f, 1.06f, 0.055f, ringC, segments = 16, gloss = 0.3f)
             if (isMoveMode) {

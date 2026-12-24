@@ -347,7 +347,7 @@ class GardenViewModel(
 
     private fun restoreTransform(current: GardenDecor, target: GardenDecor) = current.copy(
         posX = target.posX, posY = target.posY, rotationDeg = target.rotationDeg, scale = target.scale,
-        level = target.level, zone = target.zone, flipX = target.flipX, layerOrder = target.layerOrder)
+        level = target.level, zone = target.zone, flipX = target.flipX, layerOrder = target.layerOrder, wallMount = target.wallMount)
 
     private fun adjustLocalEditProgress(sparkles: Long, xp: Long) {
         mutateLocalChat {
@@ -432,7 +432,7 @@ class GardenViewModel(
 
     internal fun sameDecorTransform(a: GardenDecor, b: GardenDecor) =
         a.posX == b.posX && a.posY == b.posY && a.rotationDeg == b.rotationDeg &&
-            a.scale == b.scale && a.level == b.level && a.zone == b.zone && a.flipX == b.flipX && a.layerOrder == b.layerOrder
+            a.scale == b.scale && a.level == b.level && a.zone == b.zone && a.flipX == b.flipX && a.layerOrder == b.layerOrder && a.wallMount == b.wallMount
 
     fun undoLastEdit() {
         if (undoRunning) return
@@ -712,7 +712,7 @@ class GardenViewModel(
         }
     }
 
-    fun placeDecor(chat: ChatRoom, accessoryId: String, posX: Double, posY: Double, actorName: String, zone: String = "garden") {
+    fun placeDecor(chat: ChatRoom, accessoryId: String, posX: Double, posY: Double, actorName: String, zone: String = "garden", wallMount: String = "", rotationDeg: Double = 0.0) {
         val prop = FarmLifeCatalog.propById(accessoryId)
         val curLevel = FarmLifeCatalog.levelFromXp(chat.gardenXp).first
         if (curLevel < prop.unlockLevel) {
@@ -735,6 +735,7 @@ class GardenViewModel(
                 posY = posY,
                 placedBy = actorName,
                 zone = zone,
+                wallMount = wallMount, rotationDeg = rotationDeg,
                 level = 1L,
                 plantedAt = if (prop.isTree) now else null,
                 createdAt = now,
@@ -756,7 +757,7 @@ class GardenViewModel(
         val seq = beginTrackedEdit()
         viewModelScope.launch {
             try {
-                repository?.placeDecor(chat, accessoryId, posX, posY, actorName, zone)
+                repository?.placeDecor(chat, accessoryId, posX, posY, actorName, zone, wallMount = wallMount, rotationDeg = rotationDeg)
                     ?.onSuccess { placed ->
                         pushEditUndo(seq) {
                             repository.removeDecorIfUnchanged(chatId, placed, refundCost).isSuccess
@@ -785,7 +786,7 @@ class GardenViewModel(
                 scale = decor.scale,
                 flipX = decor.flipX,
                 layerOrder = decor.layerOrder,
-                zone = decor.zone
+                zone = decor.zone, wallMount = decor.wallMount
             )?.onFailure {
                 _gardenMessage.value = "Konum kaydedilemedi"
             }
@@ -825,7 +826,7 @@ class GardenViewModel(
                     scale = decor.scale,
                     flipX = decor.flipX,
                     layerOrder = decor.layerOrder,
-                    zone = decor.zone
+                    zone = decor.zone, wallMount = decor.wallMount
                 )?.onSuccess { onPersisted(decor) }?.onFailure {
                     _gardenMessage.value = "Konum kaydedilemedi"
                     onFailed()

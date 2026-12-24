@@ -441,6 +441,20 @@ class Farm3DRenderer(
         return best
     }
 
+    internal fun resolvedWallMount(decor: GardenDecor): WallMount? {
+        val snap = state
+        val walls = (if (snap.useDynamicBaseWalls) emptyList() else Farm3DWorld.shiftedDefaultHouseWalls(snap.houseOffsetX,snap.houseOffsetZ)) + snap.customWalls
+        return resolveWallDecor(decor,walls)?.let { WallMount.decode(it.wallMount) }
+    }
+
+    internal fun dragWallPoint(wallId: String, sx: Float, sy: Float): WallPlanePoint? {
+        val ray = Farm3DWorld.screenToRay(sx, sy, viewportW, viewportH, currentRayInvVP()) ?: return null
+        val snap = state
+        val walls = (if (snap.useDynamicBaseWalls) emptyList() else Farm3DWorld.shiftedDefaultHouseWalls(snap.houseOffsetX,snap.houseOffsetZ)) + snap.customWalls
+        val wall = walls.firstOrNull { it.id == wallId } ?: return null
+        return wallPlanePoint(ray,wall)
+    }
+
     fun rayCastCustomWall(sx: Float, sy: Float): String? = rayCastWallHit(sx, sy)?.wall?.id
 
     /**
@@ -476,8 +490,8 @@ class Farm3DRenderer(
                 val maxX = if (isHoriz) cx + halfSpan else cx + 0.34f
                 val minZ = if (isHoriz) cz - 0.34f else cz - halfSpan
                 val maxZ = if (isHoriz) cz + 0.34f else cz + halfSpan
-                val y0 = if (op.kind == "door") baseY else baseY + 0.78f
-                val y1 = if (op.kind == "door") baseY + 2.45f else baseY + 2.25f
+                val y0 = if (op.kind == "door") baseY else baseY + op.sillHeight - .26f
+                val y1 = if (op.kind == "door") baseY + 2.45f else baseY + op.sillHeight + 1.30f
                 val hitT = Farm3DWorld.intersectRayAABB(ray, minX, y0, minZ, maxX, y1, maxZ)
                 val visibleHeight = heights[seg.id] ?: Farm3DWorld.cutawayWallHeight(seg.id, snap.roofMode, cameraYaw)
                 if (visibleHeight < y0 - baseY + 0.1f || (op.kind == "door" && visibleHeight < 1f)) continue
@@ -1344,6 +1358,7 @@ class Farm3DRenderer(
             propsDigest = 31 * propsDigest + (decor.scale * 100.0).toInt()
             propsDigest = 31 * propsDigest + (if (decor.flipX) 1 else 0)
             propsDigest = 31 * propsDigest + decor.level.toInt()
+            propsDigest = 31 * propsDigest + decor.wallMount.hashCode()
             propsDigest = 31 * propsDigest + treeStage
             propsDigest = 31 * propsDigest + (if (hasFruit) 1 else 0)
         }
@@ -1378,6 +1393,7 @@ class Farm3DRenderer(
         } else 0L
         val nextPropsKey = arrayOf<Any?>(
             propsDigest,
+            doorWalls,
             snap.season,
             isNight,
             snap.roofMode,
@@ -1409,7 +1425,8 @@ class Farm3DRenderer(
             staticWaterBatch.reset()
             cachedSprinklers.clear()
             val nextPickMeshes = mutableListOf<DecorPick>()
-            for (decor in snap.decorItems) {
+            for (rawDecor in snap.decorItems) {
+                val decor = resolveWallDecor(rawDecor, doorWalls) ?: continue
                 if (decor.accessoryId == "wheelbarrow" && snap.isPushingWheelbarrow) continue
                 if (decor.id in hiddenWallDecorIds) continue
                 val wx = Farm3DWorld.normToWorldX(decor.posX)
@@ -1482,7 +1499,9 @@ class Farm3DRenderer(
                 liveDoors.add(key)
                 val short = len < 1.95f
                 val lo = if (horizontal) minOf(wall.x0,wall.x1) else minOf(wall.z0,wall.z1)
-                val center = if (short) lo + len/2f else (lo + len*opening.offset.coerceIn(0.08f,0.92f)).coerceIn(lo+0.64f,lo+len-0.64f)
+                val reversed = if (horizontal) wall.x0>wall.x1 else wall.z0>wall.z1
+                val along = if (reversed) 1f-opening.offset else opening.offset
+                val center = if (short) lo + len/2f else (lo + len*along.coerceIn(0.08f,0.92f)).coerceIn(lo+0.64f,lo+len-0.64f)
                 val cx = if (horizontal) center else (wall.x0+wall.x1)/2f
                 val cz = if (horizontal) (wall.z0+wall.z1)/2f else center
                 val near = hypot(selfCurX-cx,selfCurZ-cz) < 1.9f || snap.avatars.any {
@@ -1673,7 +1692,7 @@ class Farm3DRenderer(
                     val cz = seg.z0 + dz * tOff
                     val c = if (op.kind == "door") doorHl else winHl
                     val span = if (op.kind == "door") 1.24f else 1.32f
-                    val yTop = if (op.kind == "door") baseY + 2.38f else baseY + 2.18f
+                    val yTop = if (op.kind == "door") baseY + 2.38f else baseY + op.sillHeight + 1.24f
                     val wX = if (isHoriz) span else 0.44f
                     val wZ = if (isHoriz) 0.44f else span
                     dynamicActorsBatch.addRoundedBoxFromBase(cx, yTop, cz, wX, 0.12f, wZ, c, bevel = 0.03f, snowMask = 0f)
