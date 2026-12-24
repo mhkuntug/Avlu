@@ -304,7 +304,9 @@ object Farm3DWorldModels {
         isSelected: Boolean = false,
         floorOverrides: List<com.example.data.model.HouseFloorOverride> = emptyList(),
         renderBaseRoof: Boolean = true,
-        cameraYaw: Float = 0f
+        cameraYaw: Float = 0f,
+        focusWallId: String? = null,
+        hideRoofs: Boolean = false
     ) {
         val minX = Farm3DWorld.HOUSE_MIN_X
         val midX = Farm3DWorld.HOUSE_MID_X
@@ -322,17 +324,29 @@ object Farm3DWorldModels {
             "open" -> 0.42f
             else -> whFull
         }
-        val frontWallH = Farm3DWorld.cutawayWallHeight("hw_south", roofMode, cameraYaw)
-        val northWallH = Farm3DWorld.cutawayWallHeight("hw_north", roofMode, cameraYaw)
-        val eastWallH = Farm3DWorld.cutawayWallHeight("hw_east", roofMode, cameraYaw)
-        val westWallH = Farm3DWorld.cutawayWallHeight("hw_west", roofMode, cameraYaw)
-        val midHorizontalH = when (roofMode) {
+        val frontWallH = if (focusWallId != null) {
+            if (focusWallId.startsWith("hw_south")) whFull else 0.18f
+        } else Farm3DWorld.cutawayWallHeight("hw_south", roofMode, cameraYaw)
+        val northWallH = if (focusWallId != null) {
+            if (focusWallId.startsWith("hw_north")) whFull else 0.18f
+        } else Farm3DWorld.cutawayWallHeight("hw_north", roofMode, cameraYaw)
+        val eastWallH = if (focusWallId != null) {
+            if (focusWallId.startsWith("hw_east")) whFull else 0.18f
+        } else Farm3DWorld.cutawayWallHeight("hw_east", roofMode, cameraYaw)
+        val westWallH = if (focusWallId != null) {
+            if (focusWallId.startsWith("hw_west")) whFull else 0.18f
+        } else Farm3DWorld.cutawayWallHeight("hw_west", roofMode, cameraYaw)
+        val midHorizontalH = if (focusWallId != null) {
+            if (focusWallId.startsWith("hw_mid_h")) whFull else 0.18f
+        } else when (roofMode) {
             "full_cutaway" -> 0.18f
             "open" -> 0.40f
             "cutaway" -> 0.52f
             else -> whFull
         }
-        val midVerticalH = when (roofMode) {
+        val midVerticalH = if (focusWallId != null) {
+            if (focusWallId.startsWith("hw_mid_v")) whFull else 0.18f
+        } else when (roofMode) {
             "full_cutaway" -> 0.18f
             "open" -> 0.40f
             "cutaway" -> 0.85f
@@ -478,7 +492,7 @@ object Farm3DWorldModels {
             }
         }
 
-        if (roofMode == "closed" && renderBaseRoof) {
+        if (roofMode == "closed" && renderBaseRoof && !hideRoofs) {
             val houseCX = (minX + maxX) * 0.5f
             val houseCZ = (minZ + maxZ) * 0.5f
             b.addGabledRoof(
@@ -1323,7 +1337,8 @@ object Farm3DWorldModels {
         boz: Float = Farm3DWorld.activeBarnOffsetZ,
         selectedWallIds: Set<String> = emptySet(),
         cameraYaw: Float = 0f,
-        wallColors: Map<String, String> = emptyMap()
+        wallColors: Map<String, String> = emptyMap(),
+        focusWallId: String? = null
     ) {
         val fy = Farm3DWorld.HOUSE_FLOOR_Y
         val showDoors = isDoorVisibleInRoofMode(roofMode)
@@ -1375,7 +1390,11 @@ object Farm3DWorldModels {
             val isBaseHouse = w.id.startsWith("hw_")
             val isInteriorMid = w.id.startsWith("hw_mid_")
             val baseY = if (isBaseHouse) fy else 0f
-            val effectiveH = sectionHeights[w.id] ?: Farm3DWorld.cutawayWallHeight(w.id, roofMode, cameraYaw)
+            val effectiveH = if (focusWallId != null) {
+                if (w.id == focusWallId) Farm3DWorld.WALL_HEIGHT else 0.18f
+            } else {
+                sectionHeights[w.id] ?: Farm3DWorld.cutawayWallHeight(w.id, roofMode, cameraYaw)
+            }
             val cx = (w.x0 + w.x1) * 0.5f
             val cz = (w.z0 + w.z1) * 0.5f
             val wallRoomId = Farm3DWorld.defaultRoomIdForHouseWall(w.id)
@@ -1531,9 +1550,10 @@ object Farm3DWorldModels {
         customRoofs: List<com.example.data.model.CustomRoofSpec>,
         roofMode: String,
         selectedRoofId: String? = null,
+        hideRoofs: Boolean = false,
         onPickMesh: ((com.example.data.model.CustomRoofSpec, FarmPickMesh) -> Unit)? = null
     ) {
-        if (customRoofs.isEmpty() || roofMode == "open" || roofMode == "full_cutaway") return
+        if (hideRoofs || customRoofs.isEmpty() || roofMode == "open" || roofMode == "full_cutaway") return
         val baseY = Farm3DWorld.WALL_HEIGHT - 0.04f
         for (roof in customRoofs) {
             if (roof.style == "none") continue

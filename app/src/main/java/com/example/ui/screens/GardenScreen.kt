@@ -111,13 +111,18 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.withWheelbarrowParking
 import com.example.data.model.AvatarEmote
+import com.example.data.model.CameraPoseSnapshot
 import com.example.data.model.ChatRoom
 import com.example.data.model.CropHealthState
+import com.example.data.model.CustomizeSession
 import com.example.data.model.DayPhase
 import com.example.data.model.FarmLifeCatalog
 import com.example.data.model.FarmSeason
 import com.example.data.model.FarmTool
 import com.example.data.model.FarmWeather
+import com.example.data.model.ModelCustomSpec
+import com.example.data.model.ModelCustomizationCatalog
+import com.example.viewmodel.updateWallOpeningCustomSpec
 import com.example.data.model.GardenAtmosphere
 import com.example.data.model.GardenCatalog
 import com.example.data.model.GardenClockEngine
@@ -495,6 +500,16 @@ fun GardenScreen(
     var selectedFloorCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var selectedOpeningWallId by remember { mutableStateOf<String?>(null) }
     var selectedOpeningOffset by remember { mutableStateOf<Float?>(null) }
+    var customizeSession by remember { mutableStateOf<CustomizeSession?>(null) }
+    var captureCameraPose by remember { mutableStateOf<(() -> CameraPoseSnapshot)?>(null) }
+    var customizeTick by remember { mutableIntStateOf(0) }
+    var customizeRestorePose by remember { mutableStateOf<CameraPoseSnapshot?>(null) }
+    var customizeRestoreTick by remember { mutableIntStateOf(0) }
+    var customizeSession by remember { mutableStateOf<CustomizeSession?>(null) }
+    var captureCameraPose by remember { mutableStateOf<(() -> CameraPoseSnapshot)?>(null) }
+    var customizeTick by remember { mutableIntStateOf(0) }
+    var customizeRestorePose by remember { mutableStateOf<CameraPoseSnapshot?>(null) }
+    var customizeRestoreTick by remember { mutableIntStateOf(0) }
 
     var showAvatarSheet by remember { mutableStateOf(false) }
     var showSocialSheet by remember { mutableStateOf(false) }
@@ -1107,6 +1122,332 @@ fun GardenScreen(
         }
     }
 
+    fun openDecorCustomize(decor: GardenDecor) {
+        val resolvedDecor = if (isWallMountedDecor(decor.accessoryId)) {
+            resolveWallDecor(decor, allEditableWalls) ?: decor
+        } else decor
+        val wx = Farm3DWorld.normToWorldX(resolvedDecor.posX)
+        val wz = Farm3DWorld.normToWorldZ(resolvedDecor.posY)
+        val mount = if (isWallMountedDecor(decor.accessoryId)) WallMount.decode(resolvedDecor.wallMount) else null
+        val floorY = if (mount != null) com.example.ui.farm3d.wallBaseY(mount.wallId) + mount.bottom
+            else Farm3DWorld.floorYAt(wx, wz)
+        val hox = (chat?.houseOffsetX ?: 0.0).toFloat()
+        val hoz = (chat?.houseOffsetZ ?: 0.0).toFloat()
+        val isIndoor = Farm3DWorld.isInsideHouse(wx, wz, hox, hoz) || mount?.wallId?.startsWith("hw_") == true
+        val cap = ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
+        val dims = ModelCustomizationCatalog.resolvedDecorDimensions(resolvedDecor)
+        val framing = ModelCustomizationCatalog.computeCustomizeFraming(
+            worldX = wx,
+            floorY = floorY,
+            worldZ = wz,
+            dims = dims,
+            cap = cap,
+            objectFrontYawDeg = resolvedDecor.rotationDeg.toFloat(),
+            isIndoor = isIndoor,
+            focusWallId = mount?.wallId
+        )
+        val savedPose = captureCameraPose?.invoke() ?: CameraPoseSnapshot(
+            targetX = cameraFocus?.first ?: 0f,
+            targetY = 0.7f,
+            targetZ = cameraFocus?.second ?: 1.6f,
+            zoom = cameraFocus?.third ?: 1.0f,
+            yawDeg = cameraYaw,
+            pitchDeg = 34f
+        )
+        isToolbarOpen = false
+        isEditMenuOpen = false
+        showEditAddCatalog = false
+        showBuildAddBar = false
+        showPaintBar = false
+        activeBubble = null
+        isMoveMode = false
+        buildToolMode = BuildToolMode.NONE
+        wallDragPreview = null
+        val propName = FarmLifeCatalog.propById(decor.accessoryId).name
+        val cleanSpec = ModelCustomSpec.decode(decor.customSpec).encode()
+        customizeSession = CustomizeSession.Decor(
+            original = decor,
+            label = propName,
+            initialSpecRaw = cleanSpec,
+            draftSpecRaw = cleanSpec,
+            savedCamera = savedPose,
+            framing = framing
+        )
+        cameraYaw = framing.yawDeg
+        customizeTick++
+        audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+    }
+
+    fun openOpeningCustomize(wallId: String, openingOffset: Float) {
+        val wallSeg = allEditableWalls.firstOrNull { it.id == wallId } ?: return
+        val op = wallSeg.effectiveOpenings.minByOrNull { kotlin.math.abs(it.offset - openingOffset) } ?: return
+        val dx = wallSeg.x1 - wallSeg.x0
+        val dz = wallSeg.z1 - wallSeg.z0
+        val len = kotlin.math.hypot(dx, dz).coerceAtLeast(1e-4f)
+        val cx = wallSeg.x0 + dx * op.offset
+        val cz = wallSeg.z0 + dz * op.offset
+        val camRad = Math.toRadians(cameraYaw.toDouble())
+        val camDirX = kotlin.math.sin(camRad).toFloat()
+        val camDirZ = kotlin.math.cos(camRad).toFloat()
+        val n1x = -dz / len
+        val n1z = dx / len
+        val dot = n1x * camDirX + n1z * camDirZ
+        val nx = if (dot >= 0f) n1x else -n1x
+        val nz = if (dot >= 0f) n1z else -n1z
+        val frontYawDeg = Math.toDegrees(kotlin.math.atan2(nx.toDouble(), nz.toDouble())).toFloat()
+        val floorY = com.example.ui.farm3d.wallBaseY(wallSeg.id) + if (op.kind == "door") 0f else op.sillHeight
+        val cap = ModelCustomizationCatalog.capabilityForOpening(op.kind)
+        val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(op)
+        val framing = ModelCustomizationCatalog.computeCustomizeFraming(
+            worldX = cx,
+            floorY = floorY,
+            worldZ = cz,
+            dims = dims,
+            cap = cap,
+            objectFrontYawDeg = frontYawDeg,
+            isIndoor = wallSeg.id.startsWith("hw_"),
+            focusWallId = wallSeg.id
+        )
+        val savedPose = captureCameraPose?.invoke() ?: CameraPoseSnapshot(
+            targetX = cameraFocus?.first ?: 0f,
+            targetY = 0.7f,
+            targetZ = cameraFocus?.second ?: 1.6f,
+            zoom = cameraFocus?.third ?: 1.0f,
+            yawDeg = cameraYaw,
+            pitchDeg = 34f
+        )
+        isToolbarOpen = false
+        isEditMenuOpen = false
+        isEditMode = false
+        isMoveMode = false
+        showEditAddCatalog = false
+        showBuildAddBar = false
+        showPaintBar = false
+        activeBubble = null
+        selectedDecorId = null
+        buildToolMode = BuildToolMode.NONE
+        wallDragPreview = null
+        val cleanSpec = ModelCustomSpec.decode(op.customSpec).encode()
+        customizeSession = CustomizeSession.Opening(
+            wallId = wallSeg.id,
+            openingOffset = op.offset,
+            openingKind = op.kind,
+            label = if (op.kind == "door") "Kapı" else "Pencere",
+            initialSpecRaw = cleanSpec,
+            draftSpecRaw = cleanSpec,
+            savedCamera = savedPose,
+            framing = framing
+        )
+        cameraYaw = framing.yawDeg
+        customizeTick++
+        audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+    }
+
+    fun cancelCustomize() {
+        val session = customizeSession ?: return
+        val saved = session.savedCamera
+        cameraYaw = saved.yawDeg
+        customizeRestorePose = saved
+        customizeRestoreTick++
+        customizeSession = null
+        audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+    }
+
+    fun applyCustomize() {
+        val session = customizeSession ?: return
+        val activeChat = chat
+        if (session.hasChanges && activeChat != null) {
+            val normalized = ModelCustomSpec.decode(session.draftSpecRaw).encode().take(240)
+            when (session) {
+                is CustomizeSession.Decor -> {
+                    commitDecorTransform(session.original.copy(customSpec = normalized))
+                }
+                is CustomizeSession.Opening -> {
+                    viewModel.updateWallOpeningCustomSpec(
+                        chat = activeChat,
+                        wallId = session.wallId,
+                        selectedOffset = session.openingOffset,
+                        customSpec = normalized
+                    )
+                }
+            }
+        }
+        val saved = session.savedCamera
+        cameraYaw = saved.yawDeg
+        customizeRestorePose = saved
+        customizeRestoreTick++
+        customizeSession = null
+        audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.CONFIRM)
+    }
+
+    // Registered after top-level BackHandler so system Back always exits customize mode first.
+    BackHandler(enabled = customizeSession != null) {
+        cancelCustomize()
+    }
+
+    fun openDecorCustomize(decor: GardenDecor) {
+        val resolvedDecor = if (isWallMountedDecor(decor.accessoryId)) {
+            resolveWallDecor(decor, allEditableWalls) ?: decor
+        } else decor
+        val wx = Farm3DWorld.normToWorldX(resolvedDecor.posX)
+        val wz = Farm3DWorld.normToWorldZ(resolvedDecor.posY)
+        val mount = if (isWallMountedDecor(decor.accessoryId)) WallMount.decode(resolvedDecor.wallMount) else null
+        val floorY = if (mount != null) com.example.ui.farm3d.wallBaseY(mount.wallId) + mount.bottom
+            else Farm3DWorld.floorYAt(wx, wz)
+        val hox = (chat?.houseOffsetX ?: 0.0).toFloat()
+        val hoz = (chat?.houseOffsetZ ?: 0.0).toFloat()
+        val isIndoor = Farm3DWorld.isInsideHouse(wx, wz, hox, hoz) || mount?.wallId?.startsWith("hw_") == true
+        val cap = ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
+        val dims = ModelCustomizationCatalog.resolvedDecorDimensions(resolvedDecor)
+        val framing = ModelCustomizationCatalog.computeCustomizeFraming(
+            worldX = wx,
+            floorY = floorY,
+            worldZ = wz,
+            dims = dims,
+            cap = cap,
+            objectFrontYawDeg = resolvedDecor.rotationDeg.toFloat(),
+            isIndoor = isIndoor,
+            focusWallId = mount?.wallId
+        )
+        val savedPose = captureCameraPose?.invoke() ?: CameraPoseSnapshot(
+            targetX = cameraFocus?.first ?: 0f,
+            targetY = 0.7f,
+            targetZ = cameraFocus?.second ?: 1.6f,
+            zoom = cameraFocus?.third ?: 1.0f,
+            yawDeg = cameraYaw,
+            pitchDeg = 34f
+        )
+        isToolbarOpen = false
+        isEditMenuOpen = false
+        showEditAddCatalog = false
+        showBuildAddBar = false
+        showPaintBar = false
+        activeBubble = null
+        isMoveMode = false
+        buildToolMode = BuildToolMode.NONE
+        wallDragPreview = null
+        val propName = FarmLifeCatalog.propById(decor.accessoryId).name
+        val cleanSpec = ModelCustomSpec.decode(decor.customSpec).encode()
+        customizeSession = CustomizeSession.Decor(
+            original = decor,
+            label = propName,
+            initialSpecRaw = cleanSpec,
+            draftSpecRaw = cleanSpec,
+            savedCamera = savedPose,
+            framing = framing
+        )
+        cameraYaw = framing.yawDeg
+        customizeTick++
+        audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+    }
+
+    fun openOpeningCustomize(wallId: String, openingOffset: Float) {
+        val wallSeg = allEditableWalls.firstOrNull { it.id == wallId } ?: return
+        val op = wallSeg.effectiveOpenings.minByOrNull { kotlin.math.abs(it.offset - openingOffset) } ?: return
+        val dx = wallSeg.x1 - wallSeg.x0
+        val dz = wallSeg.z1 - wallSeg.z0
+        val len = kotlin.math.hypot(dx, dz).coerceAtLeast(1e-4f)
+        val cx = wallSeg.x0 + dx * op.offset
+        val cz = wallSeg.z0 + dz * op.offset
+        val camRad = Math.toRadians(cameraYaw.toDouble())
+        val camDirX = kotlin.math.sin(camRad).toFloat()
+        val camDirZ = kotlin.math.cos(camRad).toFloat()
+        val n1x = -dz / len
+        val n1z = dx / len
+        val dot = n1x * camDirX + n1z * camDirZ
+        val nx = if (dot >= 0f) n1x else -n1x
+        val nz = if (dot >= 0f) n1z else -n1z
+        val frontYawDeg = Math.toDegrees(kotlin.math.atan2(nx.toDouble(), nz.toDouble())).toFloat()
+        val floorY = com.example.ui.farm3d.wallBaseY(wallSeg.id) + if (op.kind == "door") 0f else op.sillHeight
+        val cap = ModelCustomizationCatalog.capabilityForOpening(op.kind)
+        val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(op)
+        val framing = ModelCustomizationCatalog.computeCustomizeFraming(
+            worldX = cx,
+            floorY = floorY,
+            worldZ = cz,
+            dims = dims,
+            cap = cap,
+            objectFrontYawDeg = frontYawDeg,
+            isIndoor = wallSeg.id.startsWith("hw_"),
+            focusWallId = wallSeg.id
+        )
+        val savedPose = captureCameraPose?.invoke() ?: CameraPoseSnapshot(
+            targetX = cameraFocus?.first ?: 0f,
+            targetY = 0.7f,
+            targetZ = cameraFocus?.second ?: 1.6f,
+            zoom = cameraFocus?.third ?: 1.0f,
+            yawDeg = cameraYaw,
+            pitchDeg = 34f
+        )
+        isToolbarOpen = false
+        isEditMenuOpen = false
+        isEditMode = false
+        isMoveMode = false
+        showEditAddCatalog = false
+        showBuildAddBar = false
+        showPaintBar = false
+        activeBubble = null
+        selectedDecorId = null
+        buildToolMode = BuildToolMode.NONE
+        wallDragPreview = null
+        val cleanSpec = ModelCustomSpec.decode(op.customSpec).encode()
+        customizeSession = CustomizeSession.Opening(
+            wallId = wallSeg.id,
+            openingOffset = op.offset,
+            openingKind = op.kind,
+            label = if (op.kind == "door") "Kapı" else "Pencere",
+            initialSpecRaw = cleanSpec,
+            draftSpecRaw = cleanSpec,
+            savedCamera = savedPose,
+            framing = framing
+        )
+        cameraYaw = framing.yawDeg
+        customizeTick++
+        audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+    }
+
+    fun cancelCustomize() {
+        val session = customizeSession ?: return
+        val saved = session.savedCamera
+        cameraYaw = saved.yawDeg
+        customizeRestorePose = saved
+        customizeRestoreTick++
+        customizeSession = null
+        audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+    }
+
+    fun applyCustomize() {
+        val session = customizeSession ?: return
+        val activeChat = chat
+        if (session.hasChanges && activeChat != null) {
+            val normalized = ModelCustomSpec.decode(session.draftSpecRaw).encode().take(240)
+            when (session) {
+                is CustomizeSession.Decor -> {
+                    commitDecorTransform(session.original.copy(customSpec = normalized))
+                }
+                is CustomizeSession.Opening -> {
+                    viewModel.updateWallOpeningCustomSpec(
+                        chat = activeChat,
+                        wallId = session.wallId,
+                        selectedOffset = session.openingOffset,
+                        customSpec = normalized
+                    )
+                }
+            }
+        }
+        val saved = session.savedCamera
+        cameraYaw = saved.yawDeg
+        customizeRestorePose = saved
+        customizeRestoreTick++
+        customizeSession = null
+        audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.CONFIRM)
+    }
+
+    // Registered after top-level BackHandler so system Back always exits customize mode first.
+    BackHandler(enabled = customizeSession != null) {
+        cancelCustomize()
+    }
+
     fun dropWaterBucket() {
         val activeChat = chat ?: return
         if (isTransferringBucket || !hasCarriedBucket()) return
@@ -1327,6 +1668,7 @@ fun GardenScreen(
                                 Farm3DWorld.interactionAnchor(sofa, 0f, 0.82f, yawOffsetDeg = 180f)
                             }
                             teaEndsAtMs = System.currentTimeMillis() + 40_000L
+                            audioManager.playRecorded("pour", 0.50f)
                             val nextAct = activeSofaActionForTimers()
                             sendAvatarAction(a.wx, a.wz, nextAct, true, "house", facingYawDeg = a.yawDeg)
                         } else {
@@ -2403,7 +2745,8 @@ fun GardenScreen(
         chat?.barnOffsetX, chat?.barnOffsetZ, selectedWallIdsForHighlight, selectedRoofSpec?.id, selectedBuildingKind,
         isPushingWheelbarrow, carriedLogsCount, floorOverrides, wallDragPreview, showWardrobeSheet, wellAnimActive,
         isShiveringNow, graphicsQuality, activeBubble, season, weather.id, windSpeedKmh,
-        atmosphere, selectedDecorId, targetDecorId, isMoveMode, draggingDecorId, nowMs, chat?.activeCookingData
+        atmosphere, selectedDecorId, targetDecorId, isMoveMode, draggingDecorId, nowMs, chat?.activeCookingData,
+        customizeSession
     ) {
         Farm3DSceneState(
             plots = plots,
@@ -2438,6 +2781,9 @@ fun GardenScreen(
             woodshedLogCount = (chat?.woodshedLogCount ?: 6L).toInt(),
             fireplaceWoodLevel = (chat?.fireplaceWoodLevel ?: 2L).toInt(),
             houseLightsOn = chat?.houseLightsOn ?: true,
+            customizeActive = customizeSession != null,
+            customizeFocusWallId = customizeSession?.framing?.focusWallId,
+            customizeHideRoofs = customizeSession?.framing?.hideRoofs ?: false,
             kitchenBarrelWater = (chat?.kitchenBarrelWater ?: 0L).toInt(),
             gardenBarrelWater = (chat?.gardenBarrelWater ?: 10L).toInt(),
             hasWaterBucket = effectiveBucketCharges > 0L,
@@ -2600,7 +2946,7 @@ fun GardenScreen(
         }
 
         // --- Room Focus + Roof Mode + Weather Strip ---
-        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 1.dp) {
+        if (customizeSession == null) Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 1.dp) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -2722,6 +3068,12 @@ fun GardenScreen(
                     cameraFocusTick = cameraFocusTick,
                     cameraYaw = cameraYaw,
                     onCameraYawChanged = { cameraYaw = it },
+                    isCustomizeMode = customizeSession != null,
+                    customizeFraming = customizeSession?.framing,
+                    customizeTick = customizeTick,
+                    customizeRestorePose = customizeRestorePose,
+                    customizeRestoreTick = customizeRestoreTick,
+                    onCapturePoseReady = { captureFn -> captureCameraPose = captureFn },
                     onSingleTap = ::handleSingleTap,
                     onLongPress = ::handleLongPress,
                     onWheelbarrowPose = { x, z, yaw -> liveWheelbarrowPose.set(Triple(x, z, yaw)) },
@@ -3111,7 +3463,7 @@ fun GardenScreen(
             }
 
             // Bottom-right upward-expanding collapsible toolbar; X/Tune toggle stays pinned at bottom
-            Column(
+            if (customizeSession == null) Column(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
@@ -3437,7 +3789,16 @@ fun GardenScreen(
                 }
                 val hasStructureSelection = selectedBuildingKind != null || selectedWallId != null ||
                     selectedRoofSpec != null || selectedFloorCell != null || selectedOpeningWallId != null
-                if (hasStructureSelection && chat != null) {
+                if (customizeSession != null) {
+                    val activeSession = customizeSession!!
+                    CustomizeModeOverlayBar(
+                        modeTitle = activeSession.modeTitle,
+                        label = activeSession.label,
+                        hasChanges = activeSession.hasChanges,
+                        onCancel = { cancelCustomize() },
+                        onApply = { applyCustomize() }
+                    )
+                } else if (hasStructureSelection && chat != null) {
                     when {
                         selectedOpeningWallId != null -> {
                             val wid = selectedOpeningWallId!!
@@ -3450,6 +3811,7 @@ fun GardenScreen(
                                 canSlideOpening = selectedOp != null,
                                 canCycleOpening = false,
                                 canNudge = selectedOp?.kind == "window",
+                                onCustomize = if (selectedOp != null) ({ openOpeningCustomize(wid, selectedOp.offset) }) else null,
                                 onNudge = { right, back ->
                                     val offset = selectedOpeningOffset
                                     if (offset != null && selectedOp != null) {
@@ -3653,7 +4015,8 @@ fun GardenScreen(
                             }
                         },
                         onDelete = { decorToDelete = selectedDecor },
-                        onDone = { selectedDecorId = null; isMoveMode = false }
+                        onDone = { selectedDecorId = null; isMoveMode = false },
+                        onCustomize = { openDecorCustomize(selectedDecor) }
                     )
                 } else if (showPaintBar && chat != null) {
                     val roomKey = if (activeRoomId in listOf("living", "bedroom", "kitchen", "bathroom")) activeRoomId else "living"

@@ -347,7 +347,8 @@ class GardenViewModel(
 
     private fun restoreTransform(current: GardenDecor, target: GardenDecor) = current.copy(
         posX = target.posX, posY = target.posY, rotationDeg = target.rotationDeg, scale = target.scale,
-        level = target.level, zone = target.zone, flipX = target.flipX, layerOrder = target.layerOrder, wallMount = target.wallMount)
+        level = target.level, zone = target.zone, flipX = target.flipX, layerOrder = target.layerOrder,
+        wallMount = target.wallMount, customSpec = target.customSpec)
 
     private fun adjustLocalEditProgress(sparkles: Long, xp: Long) {
         mutateLocalChat {
@@ -432,7 +433,8 @@ class GardenViewModel(
 
     internal fun sameDecorTransform(a: GardenDecor, b: GardenDecor) =
         a.posX == b.posX && a.posY == b.posY && a.rotationDeg == b.rotationDeg &&
-            a.scale == b.scale && a.level == b.level && a.zone == b.zone && a.flipX == b.flipX && a.layerOrder == b.layerOrder && a.wallMount == b.wallMount
+            a.scale == b.scale && a.level == b.level && a.zone == b.zone && a.flipX == b.flipX &&
+            a.layerOrder == b.layerOrder && a.wallMount == b.wallMount && a.customSpec == b.customSpec
 
     fun undoLastEdit() {
         if (undoRunning) return
@@ -786,7 +788,8 @@ class GardenViewModel(
                 scale = decor.scale,
                 flipX = decor.flipX,
                 layerOrder = decor.layerOrder,
-                zone = decor.zone, wallMount = decor.wallMount
+                zone = decor.zone, wallMount = decor.wallMount,
+                customSpec = decor.customSpec, accessoryId = decor.accessoryId
             )?.onFailure {
                 _gardenMessage.value = "Konum kaydedilemedi"
             }
@@ -826,7 +829,8 @@ class GardenViewModel(
                     scale = decor.scale,
                     flipX = decor.flipX,
                     layerOrder = decor.layerOrder,
-                    zone = decor.zone, wallMount = decor.wallMount
+                    zone = decor.zone, wallMount = decor.wallMount,
+                    customSpec = decor.customSpec, accessoryId = decor.accessoryId
                 )?.onSuccess { onPersisted(decor) }?.onFailure {
                     _gardenMessage.value = "Konum kaydedilemedi"
                     onFailed()

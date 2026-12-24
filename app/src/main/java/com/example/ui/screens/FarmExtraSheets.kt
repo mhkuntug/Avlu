@@ -104,6 +104,7 @@ fun SimsDecorTransformBar(
     onHarvestTree: () -> Unit,
     onDelete: () -> Unit,
     onDone: () -> Unit,
+    onCustomize: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val prop = FarmLifeCatalog.propById(decor.accessoryId)
@@ -180,6 +181,28 @@ fun SimsDecorTransformBar(
                 item {
                     GizmoChip("Büyüt", Icons.Rounded.Add) { onScaleDelta(0.15) }
                 }
+                if (onCustomize != null) {
+                    item {
+                        GizmoChip(
+                            label = "Özelleştir",
+                            icon = Icons.Rounded.AutoAwesome,
+                            highlighted = true,
+                            testTag = "decor_customize_btn",
+                            onClick = onCustomize
+                        )
+                    }
+                }
+                if (onCustomize != null) {
+                    item {
+                        GizmoChip(
+                            label = "Özelleştir",
+                            icon = Icons.Rounded.AutoAwesome,
+                            highlighted = true,
+                            testTag = "decor_customize_btn",
+                            onClick = onCustomize
+                        )
+                    }
+                }
                 if (canUpgrade) {
                     item {
                         GizmoChip(
@@ -205,6 +228,7 @@ private fun GizmoChip(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     highlighted: Boolean = false,
+    testTag: String? = null,
     onClick: () -> Unit
 ) {
     Surface(
@@ -214,6 +238,7 @@ private fun GizmoChip(
             .sizeIn(minWidth = 54.dp, minHeight = 48.dp)
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),

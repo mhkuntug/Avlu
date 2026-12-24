@@ -83,7 +83,8 @@ fun GardenDecor.withWheelbarrowParking(data: Map<String, Long>): GardenDecor {
 data class WallOpening(
     val kind: String, // "door" | "window"
     val offset: Float, // 0.08f..0.92f along wall length
-    val sillHeight: Float = if (kind == "door") 0f else 1.15f
+    val sillHeight: Float = if (kind == "door") 0f else 1.15f,
+    val customSpec: String = ""
 )
 
 data class HouseWallSegment(
@@ -113,7 +114,8 @@ data class HouseWallSegment(
             WallOpening(
                 kind = if (it.kind == "door") "door" else "window",
                 offset = it.offset.coerceIn(0.08f, 0.92f),
-                sillHeight = if (it.kind == "door") 0f else it.sillHeight.coerceIn(.45f, 1.80f)
+                sillHeight = if (it.kind == "door") 0f else it.sillHeight.coerceIn(.45f, 1.80f),
+                customSpec = it.customSpec.trim()
             )
         }.sortedBy { it.offset }
         val first = sorted.firstOrNull()
@@ -130,8 +132,12 @@ data class HouseWallSegment(
         val legOp = first?.kind ?: "none"
         val legOff = first?.offset ?: 0.5f
         val base = "$id|$x0|$z0|$x1|$z1|$legOp|$colorId|${if (isExterior) 1 else 0}|$legOff"
-        if (list.isEmpty() || (list.size == 1 && (first?.kind == "door" || first?.sillHeight == 1.15f))) return base
-        val extra = list.joinToString(",") { "${it.kind}:${String.format(java.util.Locale.US, "%.3f", it.offset)}:${String.format(java.util.Locale.US, "%.3f", it.sillHeight)}" }
+        val hasCustomSpec = list.any { it.customSpec.isNotBlank() }
+        if (list.isEmpty() || (!hasCustomSpec && list.size == 1 && (first?.kind == "door" || first?.sillHeight == 1.15f))) return base
+        val extra = list.joinToString(",") { op ->
+            val head = "${op.kind}:${String.format(java.util.Locale.US, "%.3f", op.offset)}:${String.format(java.util.Locale.US, "%.3f", op.sillHeight)}"
+            if (op.customSpec.isNotBlank()) "$head:${op.customSpec.trim()}" else head
+        }
         return "$base|$extra"
     }
 
@@ -149,10 +155,12 @@ data class HouseWallSegment(
                 ?.takeIf { it.isNotBlank() }
                 ?.split(",")
                 ?.mapNotNull { entry ->
-                    val kv = entry.split(":")
+                    val kv = entry.split(":", limit = 4)
                     val kind = kv.getOrNull(0)?.takeIf { it == "door" || it == "window" } ?: return@mapNotNull null
                     val off = kv.getOrNull(1)?.toFloatOrNull()?.coerceIn(0.08f, 0.92f) ?: return@mapNotNull null
-                    WallOpening(kind, off, if (kind == "door") 0f else kv.getOrNull(2)?.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(.45f,1.80f) ?: 1.15f)
+                    val sill = if (kind == "door") 0f else kv.getOrNull(2)?.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(.45f, 1.80f) ?: 1.15f
+                    val spec = kv.getOrNull(3)?.trim().orEmpty()
+                    WallOpening(kind, off, sill, spec)
                 }
                 ?.sortedBy { it.offset }
                 .orEmpty()

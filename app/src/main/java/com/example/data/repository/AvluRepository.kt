@@ -1147,10 +1147,13 @@ class AvluRepository(private val db: FirebaseFirestore) {
         "posX" to d.posX, "posY" to d.posY, "rotationDeg" to d.rotationDeg,
         "scale" to d.scale, "zone" to d.zone, "flipX" to d.flipX,
         "layerOrder" to d.layerOrder, "level" to d.level
-    ) + if (d.wallMount.isNotEmpty()) mapOf("wallMount" to d.wallMount) else emptyMap()
+    ) +
+        (if (d.wallMount.isNotEmpty()) mapOf("wallMount" to d.wallMount) else emptyMap()) +
+        (if (d.customSpec.isNotEmpty()) mapOf("customSpec" to d.customSpec) else emptyMap())
 
     private fun matchesDecor(actual: GardenDecor, expected: GardenDecor): Boolean =
-        actual.accessoryId == expected.accessoryId && actual.variant == expected.variant && actual.wallMount == expected.wallMount &&
+        actual.accessoryId == expected.accessoryId && actual.variant == expected.variant &&
+            actual.wallMount == expected.wallMount && actual.customSpec == expected.customSpec &&
             decorTransform(expected).all { (k, v) -> sameFirestoreValue(decorTransform(actual)[k], v) }
 
     private fun roomValue(doc: DocumentSnapshot, key: String): Any? {
@@ -1212,16 +1215,17 @@ class AvluRepository(private val db: FirebaseFirestore) {
                     val current = tx.get(dRef).toObject(GardenDecor::class.java)
                     check(if (current == null) createMissingStarters && before.id.startsWith("std_")
                         else matchesDecor(current, before)) { "Eşya değişmiş" }
-                    Triple(dRef, desired, current?.wallMount)
+                    Triple(dRef, desired, current?.let { it.wallMount to it.customSpec })
                 }
                 val finalRestore = restore.toMutableMap()
                 if (sparkleDelta != 0L) finalRestore.putAll(progressUpdates(doc, sparkleDelta, 0L))
                 finalRestore["updatedAt"] = FieldValue.serverTimestamp()
                 tx.update(ref, finalRestore)
-                for ((dRef, desired, previousMount) in entries) {
-                    if (previousMount == null) tx.set(dRef, decorDocument(desired, members))
+                for ((dRef, desired, previousMeta) in entries) {
+                    if (previousMeta == null) tx.set(dRef, decorDocument(desired, members))
                     else tx.update(dRef, decorTransform(desired) +
-                        (if (desired.wallMount.isEmpty() && previousMount.isNotEmpty()) mapOf("wallMount" to "") else emptyMap()) +
+                        (if (desired.wallMount.isEmpty() && previousMeta.first.isNotEmpty()) mapOf("wallMount" to "") else emptyMap()) +
+                        (if (desired.customSpec.isEmpty() && previousMeta.second.isNotEmpty()) mapOf("customSpec" to "") else emptyMap()) +
                         ("updatedAt" to FieldValue.serverTimestamp()))
                 }
             }.await()
@@ -1245,7 +1249,10 @@ class AvluRepository(private val db: FirebaseFirestore) {
                 check(matchesDecor(current, expected)) { "Eşya değişmiş" }
                 val progress = if (sparkleDelta != 0L || xpDelta != 0L)
                     progressUpdates(tx.get(chatRef), sparkleDelta, xpDelta) else null
-                tx.update(ref, decorTransform(restore) + (if (expected.wallMount.isNotEmpty() && restore.wallMount.isEmpty()) mapOf("wallMount" to "") else emptyMap()) + ("updatedAt" to FieldValue.serverTimestamp()))
+                tx.update(ref, decorTransform(restore) +
+                    (if (expected.wallMount.isNotEmpty() && restore.wallMount.isEmpty()) mapOf("wallMount" to "") else emptyMap()) +
+                    (if (expected.customSpec.isNotEmpty() && restore.customSpec.isEmpty()) mapOf("customSpec" to "") else emptyMap()) +
+                    ("updatedAt" to FieldValue.serverTimestamp()))
                 if (progress != null) tx.update(chatRef, progress)
             }.await()
             Result.success(Unit)
@@ -2089,25 +2096,30 @@ class AvluRepository(private val db: FirebaseFirestore) {
         flipX: Boolean,
         layerOrder: Long,
         zone: String,
-        wallMount: String = ""
+        wallMount: String = "",
+        customSpec: String = "",
+        accessoryId: String = ""
     ): Result<Unit> {
         return try {
             requireUserId()
             val safeZone = if (zone in listOf("garden", "house", "barn")) zone else "garden"
+            val minPosX = if (accessoryId == "wheelbarrow") -0.36 else 0.04
+            val updates = mutableMapOf<String, Any>(
+                "posX" to posX.coerceIn(minPosX, 0.96),
+                "posY" to posY.coerceIn(0.08, 0.96),
+                "rotationDeg" to rotationDeg.coerceIn(-180.0, 180.0),
+                "scale" to scale.coerceIn(0.5, 2.0),
+                "flipX" to flipX,
+                "layerOrder" to layerOrder.coerceIn(-5L, 5L),
+                "zone" to safeZone,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (wallMount.isNotEmpty()) updates["wallMount"] = wallMount
+            if (customSpec.isNotEmpty()) updates["customSpec"] = customSpec.take(240)
+            else if (customSpec.isEmpty()) updates["customSpec"] = ""
             db.collection("chats").document(chatId)
                 .collection("gardenDecor").document(decorId)
-                .update(
-                    mapOf(
-                        "posX" to posX.coerceIn(0.04, 0.96),
-                        "posY" to posY.coerceIn(0.08, 0.96),
-                        "rotationDeg" to rotationDeg.coerceIn(-180.0, 180.0),
-                        "scale" to scale.coerceIn(0.5, 2.0),
-                        "flipX" to flipX,
-                        "layerOrder" to layerOrder.coerceIn(-5L, 5L),
-                        "zone" to safeZone,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    ) + if (wallMount.isNotEmpty()) mapOf("wallMount" to wallMount) else emptyMap()
-                ).await()
+                .update(updates).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -2205,6 +2217,7 @@ class AvluRepository(private val db: FirebaseFirestore) {
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             if (decor.wallMount.isNotEmpty()) createMap["wallMount"] = decor.wallMount
+            if (decor.customSpec.isNotEmpty()) createMap["customSpec"] = decor.customSpec.take(240)
             if (prop.isTree && decor.plantedAt != null) {
                 createMap["plantedAt"] = decor.plantedAt
             }

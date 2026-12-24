@@ -3,6 +3,10 @@ package com.example.ui.farm3d
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
+import com.example.data.model.CameraPoseSnapshot
+import com.example.data.model.CustomizeFraming
+import com.example.data.model.CameraPoseSnapshot
+import com.example.data.model.CustomizeFraming
 import com.example.data.model.FarmSeason
 import com.example.data.model.GardenAtmosphere
 import com.example.data.model.GardenAvatar
@@ -100,6 +104,9 @@ data class Farm3DSceneState(
     val showOpeningHighlights: Boolean = false,
     val stoveActive: Boolean = false,
     val houseLightsOn: Boolean = true,
+    val customizeActive: Boolean = false,
+    val customizeFocusWallId: String? = null,
+    val customizeHideRoofs: Boolean = false,
     val nowMs: Long = System.currentTimeMillis()
 )
 
@@ -137,11 +144,15 @@ class Farm3DRenderer(
 
     @Volatile var state: Farm3DSceneState = Farm3DSceneState()
 
-    // Camera state (parallel 3/4 elevation — zero diamond tilt!)
+    // Camera state (parallel 3/4 elevation in normal play; centered close-up orbit in customize mode)
     @Volatile private var camTargetX = 0f
+    @Volatile private var camTargetY = 0.7f
     @Volatile private var camTargetZ = 1.6f
     @Volatile private var desiredCamX = 0f
+    @Volatile private var desiredCamY = 0.7f
     @Volatile private var desiredCamZ = 1.6f
+    @Volatile private var camPitchDeg = 34f
+    @Volatile private var desiredPitchDeg = 34f
     @Volatile private var cameraYaw = 0f
     fun getCameraYaw(): Float = cameraYaw
     fun setCameraYaw(degrees: Float) {
@@ -159,6 +170,12 @@ class Farm3DRenderer(
     }
     @Volatile private var camZoom = 1.0f
     @Volatile private var desiredZoom = 1.0f
+    @Volatile private var customizeCameraActive = false
+    @Volatile private var camDistance = 24.5f
+    @Volatile private var desiredDistance = 24.5f
+    @Volatile private var customizeMinDist = 1.8f
+    @Volatile private var customizeMaxDist = 14.0f
+    private var lastProjNear = 2.0f
 
     // Matrices
     private val projMatrix = FloatArray(16)
@@ -259,7 +276,14 @@ class Farm3DRenderer(
 
     fun desiredFrameIntervalNs(): Long {
         val q = state.graphicsQuality
+        val isCameraGliding = kotlin.math.abs(desiredCamX - camTargetX) > 0.01f ||
+            kotlin.math.abs(desiredCamY - camTargetY) > 0.01f ||
+            kotlin.math.abs(desiredCamZ - camTargetZ) > 0.01f ||
+            kotlin.math.abs(desiredPitchDeg - camPitchDeg) > 0.05f ||
+            kotlin.math.abs(desiredZoom - camZoom) > 0.005f ||
+            (customizeCameraActive && kotlin.math.abs(desiredDistance - camDistance) > 0.01f)
         val isActive = System.nanoTime() < fpsBoostUntilNs ||
+            isCameraGliding ||
             selfPath.isNotEmpty() ||
             state.wallDragPreview != null ||
             state.wellAnimActive ||
@@ -343,10 +367,13 @@ class Farm3DRenderer(
         GLES20.glViewport(0, 0, viewportW, viewportH)
         val aspect = viewportW.toFloat() / viewportH.toFloat()
         // Tightened near/far ratio (2.0..85.0) eliminates rug & blob shadow Z-fighting on 16-bit depth buffers!
-        Matrix.perspectiveM(projMatrix, 0, 42f, aspect, 2.0f, 85f)
+        val near = if (customizeCameraActive) 0.35f else 2.0f
+        lastProjNear = near
+        Matrix.perspectiveM(projMatrix, 0, 42f, aspect, near, 85f)
     }
 
     fun panByScreenPixels(dx: Float, dy: Float) {
+        if (customizeCameraActive) return
         val scale = 0.028f / camZoom.coerceAtLeast(0.5f)
         val a = Math.toRadians(cameraYaw.toDouble())
         val c = cos(a).toFloat(); val sn = sin(a).toFloat()
@@ -355,13 +382,55 @@ class Farm3DRenderer(
     }
 
     fun zoomByFactor(factor: Float) {
-        desiredZoom = (desiredZoom * factor).coerceIn(0.62f, 2.35f)
+        if (!factor.isFinite() || factor <= 0f) return
+        if (customizeCameraActive) {
+            desiredDistance = (desiredDistance / factor).coerceIn(customizeMinDist, customizeMaxDist)
+        } else {
+            desiredZoom = (desiredZoom * factor).coerceIn(0.62f, 2.35f)
+        }
     }
 
     fun focusCamera(wx: Float, wz: Float, zoom: Float) {
+        if (customizeCameraActive) return
         desiredCamX = wx.coerceIn(-20.5f, 11.5f)
         desiredCamZ = wz.coerceIn(-10.5f, 10.5f)
         desiredZoom = zoom.coerceIn(0.62f, 2.35f)
+    }
+
+    fun captureCameraState(): CameraPoseSnapshot = CameraPoseSnapshot(
+        targetX = desiredCamX,
+        targetY = desiredCamY,
+        targetZ = desiredCamZ,
+        zoom = desiredZoom,
+        yawDeg = cameraYaw,
+        pitchDeg = desiredPitchDeg
+    )
+
+    fun enterCustomizeCamera(framing: CustomizeFraming) {
+        if (!customizeCameraActive) {
+            camDistance = 24.5f / camZoom.coerceAtLeast(0.55f)
+        }
+        customizeCameraActive = true
+        customizeMinDist = framing.minDistance
+        customizeMaxDist = framing.maxDistance
+        desiredCamX = framing.targetX
+        desiredCamY = framing.targetY
+        desiredCamZ = framing.targetZ
+        desiredPitchDeg = framing.pitchDeg
+        desiredDistance = framing.distance.coerceIn(framing.minDistance, framing.maxDistance)
+        cameraYaw = normalizeCameraYaw(framing.yawDeg)
+        boostFps(2.2f)
+    }
+
+    fun restoreCameraState(pose: CameraPoseSnapshot) {
+        customizeCameraActive = false
+        desiredCamX = pose.targetX.coerceIn(-20.5f, 11.5f)
+        desiredCamY = pose.targetY
+        desiredCamZ = pose.targetZ.coerceIn(-10.5f, 10.5f)
+        desiredZoom = pose.zoom.coerceIn(0.62f, 2.35f)
+        desiredPitchDeg = pose.pitchDeg
+        cameraYaw = normalizeCameraYaw(pose.yawDeg)
+        boostFps(2.2f)
     }
 
     private fun currentRayInvVP(): FloatArray {
@@ -798,8 +867,20 @@ class Farm3DRenderer(
         // Smooth camera glide
         val camLerp = (dt * 7.5f).coerceAtMost(1f)
         camTargetX += (desiredCamX - camTargetX) * camLerp
+        camTargetY += (desiredCamY - camTargetY) * camLerp
         camTargetZ += (desiredCamZ - camTargetZ) * camLerp
-        camZoom += (desiredZoom - camZoom) * camLerp
+        camPitchDeg += (desiredPitchDeg - camPitchDeg) * camLerp
+        if (customizeCameraActive) {
+            camDistance += (desiredDistance - camDistance) * camLerp
+        } else {
+            camZoom += (desiredZoom - camZoom) * camLerp
+        }
+        val activeNear = if (customizeCameraActive) 0.35f else 2.0f
+        if (activeNear != lastProjNear) {
+            lastProjNear = activeNear
+            val aspect = viewportW.toFloat() / viewportH.toFloat()
+            Matrix.perspectiveM(projMatrix, 0, 42f, aspect, activeNear, 85f)
+        }
 
         // Update gradual snow accumulation across entire world!
         val targetSnow = when {
@@ -826,6 +907,7 @@ class Farm3DRenderer(
             dObsHash = 31 * dObsHash + (d.posY * 1000.0).toInt()
             dObsHash = 31 * dObsHash + (d.rotationDeg * 10.0).toInt()
             dObsHash = 31 * dObsHash + (d.scale * 100.0).toInt()
+            dObsHash = 31 * dObsHash + d.customSpec.hashCode()
         }
         if (dObsHash != lastDecorObsHash) {
             lastDecorObsHash = dObsHash
@@ -1128,10 +1210,10 @@ class Farm3DRenderer(
         }
 
 
-        // Camera setup: STRICT parallel 3/4 elevation (~34° pitch looking north)
-        val distCam = 24.5f / camZoom.coerceAtLeast(0.55f)
-        val pitchRad = Math.toRadians(34.0)
-        val camY = (sin(pitchRad) * distCam).toFloat() + 1.4f
+        // Camera setup: STRICT parallel 3/4 elevation (~34° pitch) in normal play, centered close-up orbit in customize mode
+        val distCam = if (customizeCameraActive) camDistance else 24.5f / camZoom.coerceAtLeast(0.55f)
+        val pitchRad = Math.toRadians(camPitchDeg.toDouble())
+        val camY = camTargetY + (sin(pitchRad) * distCam).toFloat() + (if (customizeCameraActive) 0f else 0.7f)
         val camZOffset = (cos(pitchRad) * distCam).toFloat()
         val yaw = cameraYaw
         val cameraYawRad = Math.toRadians(yaw.toDouble())
@@ -1139,7 +1221,7 @@ class Farm3DRenderer(
         val eyeY = camY
         val eyeZ = camTargetZ + cos(cameraYawRad).toFloat()*camZOffset
 
-        Matrix.setLookAtM(viewMatrix, 0, eyeX, eyeY, eyeZ, camTargetX, 0.7f, camTargetZ, 0f, 1f, 0f)
+        Matrix.setLookAtM(viewMatrix, 0, eyeX, eyeY, eyeZ, camTargetX, camTargetY, camTargetZ, 0f, 1f, 0f)
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
         Matrix.invertM(invVPMatrix, 0, vpMatrix, 0)
         synchronized(rayLock) {
@@ -1230,12 +1312,20 @@ class Farm3DRenderer(
             .joinToString(",") { "${it.key}:${(it.value * 30f).toInt()}" }
             .hashCode()
 
-        val sectionKey = Triple(snap.customWalls, snap.roofMode, if (snap.roofMode == "cutaway") yaw else 0f)
+        val effectiveRoofMode = when {
+            snap.customizeActive && snap.customizeFocusWallId != null -> "cutaway"
+            snap.customizeActive && snap.customizeHideRoofs && snap.roofMode == "closed" -> "cutaway"
+            else -> snap.roofMode
+        }
+        val focusWallId = if (snap.customizeActive) snap.customizeFocusWallId else null
+        val hideRoofs = snap.customizeActive && snap.customizeHideRoofs
+
+        val sectionKey = Triple(snap.customWalls, effectiveRoofMode, if (effectiveRoofMode == "cutaway") yaw else 0f)
         if (sectionKey != lastSectionKey) {
             lastSectionKey = sectionKey
-            sectionHeights = Farm3DWorld.customCutawayHeights(snap.customWalls, snap.roofMode, yaw)
+            sectionHeights = Farm3DWorld.customCutawayHeights(snap.customWalls, effectiveRoofMode, yaw)
         }
-        val cutawayDigest = if (snap.roofMode == "cutaway") {
+        val cutawayDigest = if (effectiveRoofMode == "cutaway") {
             var h = 17
             for (id in listOf("hw_south", "hw_north", "hw_east", "hw_west")) {
                 h = 31 * h + (Farm3DWorld.cutawayWallHeight(id, "cutaway", yaw) * 100f).toInt()
@@ -1251,7 +1341,9 @@ class Farm3DRenderer(
         } else 0
         val nextWorldKey = arrayOf<Any?>(
             plotsDigest,
-            snap.roofMode,
+            effectiveRoofMode,
+            focusWallId,
+            hideRoofs,
             cutawayDigest,
             snap.wallColors,
             snap.floorStyles,
@@ -1283,23 +1375,28 @@ class Farm3DRenderer(
             Farm3DWorldModels.buildGroundAndPathsWithPlots(staticWorldBatch, snap.season, snowCover, snap.plots, isNight, lodReduced)
             val structureStart = staticWorldBatch.vertexCount
             Farm3DWorldModels.buildFarmhouse(
-                staticWorldBatch, snap.roofMode, snap.wallColors, snap.floorStyles, isNight,
+                staticWorldBatch, effectiveRoofMode, snap.wallColors, snap.floorStyles, isNight,
                 useDynamicBaseWalls = snap.useDynamicBaseWalls,
                 season = snap.season,
                 offsetX = snap.houseOffsetX,
                 offsetZ = snap.houseOffsetZ,
                 isSelected = snap.selectedBuildingKind == "house",
                 floorOverrides = snap.floorOverrides,
-                renderBaseRoof = false, cameraYaw = yaw
+                renderBaseRoof = false, cameraYaw = yaw,
+                focusWallId = focusWallId,
+                hideRoofs = hideRoofs
             )
             Farm3DWorldModels.buildCustomWallsAndFloors(
-                staticWorldBatch, snap.customWalls, snap.floorOverrides, snap.roofMode, isNight,
-                selectedWallIds = snap.selectedWallIds, cameraYaw = yaw, wallColors = snap.wallColors
+                staticWorldBatch, snap.customWalls, snap.floorOverrides, effectiveRoofMode, isNight,
+                selectedWallIds = snap.selectedWallIds, cameraYaw = yaw, wallColors = snap.wallColors,
+                focusWallId = focusWallId
             )
             val roofs = mutableListOf<Pair<com.example.data.model.CustomRoofSpec, FarmPickMesh>>()
             Farm3DWorldModels.buildCustomRoofs(
-                staticWorldBatch, snap.houseRoofs, snap.roofMode,
-                selectedRoofId = snap.selectedRoofId, onPickMesh = { roof, mesh -> roofs.add(roof to mesh) }
+                staticWorldBatch, snap.houseRoofs, effectiveRoofMode,
+                selectedRoofId = snap.selectedRoofId,
+                hideRoofs = hideRoofs,
+                onPickMesh = { roof, mesh -> roofs.add(roof to mesh) }
             )
             roofPickMeshes = roofs
             val housePickMesh = staticWorldBatch.pickMesh(structureStart)
@@ -1310,7 +1407,7 @@ class Farm3DRenderer(
             Farm3DWorldModels.buildYardPiles(staticWorldBatch, snap.season, snap.clearedPileIds)
             val barnStart = staticWorldBatch.vertexCount
             Farm3DWorldModels.buildBarn(
-                staticWorldBatch, snap.roofMode, isNight, barnWaterBatch,
+                staticWorldBatch, effectiveRoofMode, isNight, barnWaterBatch,
                 offsetX = snap.barnOffsetX,
                 offsetZ = snap.barnOffsetZ,
                 isSelected = snap.selectedBuildingKind == "barn", cameraYaw = yaw
@@ -1359,6 +1456,7 @@ class Farm3DRenderer(
             propsDigest = 31 * propsDigest + (if (decor.flipX) 1 else 0)
             propsDigest = 31 * propsDigest + decor.level.toInt()
             propsDigest = 31 * propsDigest + decor.wallMount.hashCode()
+            propsDigest = 31 * propsDigest + decor.customSpec.hashCode()
             propsDigest = 31 * propsDigest + treeStage
             propsDigest = 31 * propsDigest + (if (hasFruit) 1 else 0)
         }
@@ -1370,7 +1468,12 @@ class Farm3DRenderer(
         val parkedWheelbarrowLogs = (snap.forestCutData[com.example.data.model.WHEELBARROW_LOGS_KEY] ?: 0L).toInt().coerceIn(0, 8)
         val doorWalls = (if (snap.useDynamicBaseWalls) emptyList() else Farm3DWorld.shiftedDefaultHouseWalls(snap.houseOffsetX, snap.houseOffsetZ)) + snap.customWalls
         val wallsWithHeight = doorWalls.map { w ->
-            w to (sectionHeights[w.id] ?: Farm3DWorld.cutawayWallHeight(w.id, snap.roofMode, yaw))
+            val h = if (focusWallId != null) {
+                if (w.id == focusWallId) Farm3DWorld.WALL_HEIGHT else 0.18f
+            } else {
+                sectionHeights[w.id] ?: Farm3DWorld.cutawayWallHeight(w.id, effectiveRoofMode, yaw)
+            }
+            w to h
         }
         val hiddenWallDecorIds = snap.decorItems
             .filter { decor ->
@@ -1379,7 +1482,7 @@ class Farm3DRenderer(
                     wx = Farm3DWorld.normToWorldX(decor.posX),
                     wz = Farm3DWorld.normToWorldZ(decor.posY),
                     wallsWithHeight = wallsWithHeight,
-                    roofMode = snap.roofMode
+                    roofMode = effectiveRoofMode
                 )
             }
             .map { it.id }
@@ -1396,7 +1499,7 @@ class Farm3DRenderer(
             doorWalls,
             snap.season,
             isNight,
-            snap.roofMode,
+            effectiveRoofMode,
             hiddenWallDecorIds,
             snap.selectedDecorId,
             snap.isMoveMode,
@@ -1456,7 +1559,7 @@ class Farm3DRenderer(
                     isBathtubOccupied = bathOccupied,
                     treeStage = treeStage,
                     treeHasFruit = hasFruit,
-                    roofMode = snap.roofMode,
+                    roofMode = effectiveRoofMode,
                     includeDynamicFx = false,
                     waterB = staticWaterBatch,
                     waterTroughLevel = snap.waterTroughLevel,
@@ -1490,7 +1593,7 @@ class Farm3DRenderer(
         blobShadowBatch.reset()
         val liveDoors = mutableSetOf<String>()
         for (wall in doorWalls) {
-            if (!isDoorVisibleInRoofMode(snap.roofMode)) continue
+            if (!isDoorVisibleInRoofMode(effectiveRoofMode)) continue
             val horizontal = kotlin.math.abs(wall.x1-wall.x0) >= kotlin.math.abs(wall.z1-wall.z0)
             val len = if (horizontal) kotlin.math.abs(wall.x1-wall.x0) else kotlin.math.abs(wall.z1-wall.z0)
             if (len < 0.35f) continue
@@ -1727,7 +1830,7 @@ class Farm3DRenderer(
             val fpFloorY = Farm3DWorld.floorYAt(Farm3DWorld.normToWorldX(fpDecor.posX), Farm3DWorld.normToWorldZ(fpDecor.posY))
             val fireFront = Farm3DWorld.interactionAnchor(fpDecor, 0f, 0.55f)
             val chAnchor = Farm3DWorld.interactionAnchor(fpDecor, 0f, -0.22f)
-            val chTopLocal = when (snap.roofMode) {
+            val chTopLocal = when (effectiveRoofMode) {
                 "closed" -> 5.95f
                 "cutaway" -> 3.75f
                 else -> 2.35f

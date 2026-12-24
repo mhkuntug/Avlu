@@ -263,5 +263,10 @@ class FarmAudioContextTest {
         repeat(40) { volume = loopVolumeStep(volume, 0f) }
         assertEquals(0f, volume, 0f)
     }
+
+    @Test fun testerGardenIncludesAllAnimalSpecies() {
+        val species = com.example.data.model.TesterGardenSeed.createPets().map { it.species }.toSet()
+        assertEquals(setOf("cat", "dog", "horse", "chicken", "sheep"), species)
+    }
 }
 

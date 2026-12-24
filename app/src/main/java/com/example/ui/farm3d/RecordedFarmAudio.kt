@@ -646,6 +646,7 @@ internal class RecordedFarmAudio(context: Context) {
                 "harvest_tree" -> "tree_shake"
                 "pull_blanket", "pull_quilt", "sleep", "get_up_bed" -> "fabric"
                 "open_wardrobe" -> "cabinet_creak"
+                "tea" -> "pour"
                 "sip_tea" -> "sip"
                 "eat_popcorn" -> "popcorn"
                 "sip_eat_combo" -> "sip"
@@ -656,11 +657,11 @@ internal class RecordedFarmAudio(context: Context) {
                 val vol = when (key) {
                     "bath_enter", "bath_exit" -> 0.52f
                     "sofa_sit", "wash_hands" -> 0.48f
-                    "water_barrel" -> 0.50f
+                    "water_barrel", "pour" -> 0.50f
                     else -> 0.60f
                 }
                 play(key, vol)
-                if (action in setOf("sip_tea", "eat_popcorn", "sip_eat_combo")) {
+                if (action in setOf("tea", "sip_tea", "eat_popcorn", "sip_eat_combo")) {
                     var stepIndex = 0
                     val task = object : Runnable {
                         override fun run() {
@@ -679,7 +680,8 @@ internal class RecordedFarmAudio(context: Context) {
                             handler.postDelayed(this, 5500L)
                         }
                     }
-                    repeatTask = task; handler.postDelayed(task, 5500L)
+                    repeatTask = task
+                    handler.postDelayed(task, if (action == "tea") 2600L else 5500L)
                 }
                 if (action == "harvest_tree") {
                     postCancellable(1100L) {

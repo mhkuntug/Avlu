@@ -846,6 +846,7 @@ fun StructureEditTransformBar(
     canNudge: Boolean = true,
     canDelete: Boolean = false,
     canPromoteWholeBuilding: Boolean = false,
+    onCustomize: (() -> Unit)? = null,
     onSlideDelta: (Float) -> Unit = {},
     onCycleOpening: () -> Unit = {},
     onNudge: (dx: Float, dz: Float) -> Unit = { _, _ -> },
@@ -883,6 +884,17 @@ fun StructureEditTransformBar(
                 }
             }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (onCustomize != null) {
+                    item {
+                        BuildChip(
+                            label = "Özelleştir",
+                            icon = Icons.Rounded.AutoAwesome,
+                            selected = true,
+                            testTag = "structure_customize_btn",
+                            onClick = onCustomize
+                        )
+                    }
+                }
                 if (canSlideOpening) {
                     item {
                         BuildChip("◀ Kaydır", Icons.AutoMirrored.Rounded.ArrowBack, false) { onSlideDelta(-0.14f) }
@@ -913,12 +925,123 @@ fun StructureEditTransformBar(
 }
 
 @Composable
-private fun BuildChip(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
+fun CustomizeModeOverlayBar(
+    modeTitle: String,
+    label: String,
+    hasChanges: Boolean,
+    onCancel: () -> Unit,
+    onApply: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        shape = RoundedCornerShape(22.dp),
+        tonalElevation = 6.dp,
+        shadowElevation = 10.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.48f), RoundedCornerShape(22.dp))
+            .testTag("customize_mode_bar")
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = modeTitle,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Text(
+                text = "İki parmakla çevir ve yakınlaştır · Geri ile çık",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .sizeIn(minHeight = 48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClick = onCancel)
+                        .testTag("customize_cancel_btn")
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        Text(
+                            text = "İptal",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+                Surface(
+                    color = if (hasChanges) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .sizeIn(minHeight = 48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClick = onApply)
+                        .testTag("customize_apply_btn")
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        Text(
+                            text = "Uygula",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (hasChanges) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BuildChip(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    testTag: String? = null,
+    onClick: () -> Unit
+) {
     FilterChip(
         selected = selected,
         onClick = onClick,
         label = { Text(label, fontSize = 11.sp) },
-        leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(15.dp)) }
+        leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(15.dp)) },
+        modifier = if (testTag != null) Modifier.testTag(testTag) else Modifier
     )
 }
 

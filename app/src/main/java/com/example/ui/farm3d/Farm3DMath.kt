@@ -247,7 +247,8 @@ object Farm3DWorld {
         "rug_living", "rug_bedroom", "rug_bathroom",
         "nightstand", "wall_art_botanical", "wall_art_landscape",
         "bathroom_mirror", "shower_head", "towel_shelf",
-        "retro_fridge", "upper_cabinet", "range_hood", "bookshelf" -> setOf("house")
+        "retro_fridge", "upper_cabinet", "range_hood", "bookshelf",
+        "kitchen_chair", "light_switch" -> setOf("house")
         "hay_bale", "water_trough", "corner_feed_bowl", "corner_water_bowl" -> setOf("barn", "garden")
         "woodshed", "garden_water_barrel" -> setOf("garden")
         else -> setOf("garden")

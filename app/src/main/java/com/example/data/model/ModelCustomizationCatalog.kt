@@ -1,0 +1,390 @@
+package com.example.data.model
+
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.hypot
+import kotlin.math.max
+
+/**
+ * Capability contract shared by Paket 10 (mode/camera/schema), Paket 11 (parametric handles),
+ * and Paket 12 (materials/finishes). Keeping this catalog decoupled from Android/GL lets JVM tests
+ * validate bounds, serialization, and framing directly.
+ */
+enum class CustomizeAxis {
+    WIDTH,
+    HEIGHT,
+    DEPTH,
+    LEG_HEIGHT,
+    UNIFORM_ONLY
+}
+
+enum class MaterialRegion(val id: String, val label: String) {
+    FRAME("frame", "Çerçeve"),
+    WOOD("wood", "Ahşap"),
+    METAL("metal", "Metal"),
+    FABRIC("fabric", "Kumaş"),
+    PLASTIC("plastic", "Plastik"),
+    SURFACE("surface", "Yüzey"),
+    GLASS("glass", "Cam"),
+    STONE("stone", "Taş"),
+    CERAMIC("ceramic", "Seramik")
+}
+
+/**
+ * Compact, versioned, backward-compatible customization payload.
+ * Stored as "" when every property matches the original default so legacy records require zero migration.
+ * Wire format avoids '|', ',' and ':' so it embeds safely inside HouseWallSegment.encode()!
+ */
+data class ModelCustomSpec(
+    val version: Int = CURRENT_VERSION,
+    val widthScale: Float = 1f,
+    val heightScale: Float = 1f,
+    val depthScale: Float = 1f,
+    val legHeightScale: Float = 1f,
+    val materials: Map<String, String> = emptyMap()
+) {
+    val isDefault: Boolean
+        get() = abs(widthScale - 1f) < EPS &&
+            abs(heightScale - 1f) < EPS &&
+            abs(depthScale - 1f) < EPS &&
+            abs(legHeightScale - 1f) < EPS &&
+            materials.isEmpty()
+
+    fun clampedTo(cap: ModelCapability): ModelCustomSpec {
+        val lo = cap.minScale
+        val hi = cap.maxScale
+        val w = if (CustomizeAxis.WIDTH in cap.allowedAxes) widthScale.coerceIn(lo, hi) else 1f
+        val h = if (CustomizeAxis.HEIGHT in cap.allowedAxes) heightScale.coerceIn(lo, hi) else 1f
+        val d = if (CustomizeAxis.DEPTH in cap.allowedAxes) depthScale.coerceIn(lo, hi) else 1f
+        val leg = if (CustomizeAxis.LEG_HEIGHT in cap.allowedAxes) legHeightScale.coerceIn(lo, hi) else 1f
+        val allowedRegionIds = cap.materialRegions.map { it.id }.toSet()
+        val cleanMats = materials
+            .filter { (k, v) -> k in allowedRegionIds && isSafeToken(v) }
+            .toSortedMap()
+        return ModelCustomSpec(CURRENT_VERSION, w, h, d, leg, cleanMats)
+    }
+
+    fun encode(): String {
+        if (isDefault) return ""
+        val tokens = mutableListOf<String>()
+        tokens.add("v$version")
+        if (abs(widthScale - 1f) >= EPS) tokens.add("w=${fmt(widthScale)}")
+        if (abs(heightScale - 1f) >= EPS) tokens.add("h=${fmt(heightScale)}")
+        if (abs(depthScale - 1f) >= EPS) tokens.add("d=${fmt(depthScale)}")
+        if (abs(legHeightScale - 1f) >= EPS) tokens.add("l=${fmt(legHeightScale)}")
+        for ((region, mat) in materials.toSortedMap()) {
+            if (isSafeToken(region) && isSafeToken(mat)) {
+                tokens.add("m.$region=$mat")
+            }
+        }
+        return if (tokens.size <= 1) "" else tokens.joinToString(";")
+    }
+
+    companion object {
+        const val CURRENT_VERSION = 1
+        private const val EPS = 1e-3f
+        val DEFAULT = ModelCustomSpec()
+
+        private fun fmt(v: Float): String = String.format(Locale.US, "%.2f", v)
+
+        private fun isSafeToken(raw: String): Boolean =
+            raw.isNotBlank() && raw.length <= 24 && raw.all { it.isLetterOrDigit() || it == '_' || it == '-' }
+
+        fun decode(raw: String?): ModelCustomSpec {
+            if (raw.isNullOrBlank()) return DEFAULT
+            var version = CURRENT_VERSION
+            var w = 1f
+            var h = 1f
+            var d = 1f
+            var l = 1f
+            val mats = mutableMapOf<String, String>()
+            for (part in raw.split(";")) {
+                val p = part.trim()
+                if (p.isEmpty()) continue
+                if (p.startsWith("v") && p.length <= 4 && p.drop(1).all { it.isDigit() }) {
+                    version = p.drop(1).toIntOrNull()?.coerceAtLeast(1) ?: CURRENT_VERSION
+                    continue
+                }
+                val eq = p.indexOf('=')
+                if (eq <= 0 || eq >= p.lastIndex) continue
+                val key = p.substring(0, eq)
+                val value = p.substring(eq + 1)
+                when {
+                    key == "w" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0.4f..2.5f }?.let { w = it }
+                    key == "h" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0.4f..2.5f }?.let { h = it }
+                    key == "d" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0.4f..2.5f }?.let { d = it }
+                    key == "l" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0.4f..2.5f }?.let { l = it }
+                    key.startsWith("m.") -> {
+                        val region = key.removePrefix("m.")
+                        if (isSafeToken(region) && isSafeToken(value)) mats[region] = value
+                    }
+                }
+            }
+            return ModelCustomSpec(version, w, h, d, l, mats.toSortedMap())
+        }
+    }
+}
+
+data class ModelCapability(
+    val id: String,
+    val label: String,
+    val isPlanar: Boolean,
+    val refWidth: Float,
+    val refHeight: Float,
+    val refDepth: Float,
+    val centerYOffset: Float,
+    val allowedAxes: Set<CustomizeAxis>,
+    val materialRegions: List<MaterialRegion>,
+    val minScale: Float = 0.65f,
+    val maxScale: Float = 1.65f
+)
+
+data class ResolvedModelDimensions(
+    val width: Float,
+    val height: Float,
+    val depth: Float,
+    val legHeightScale: Float,
+    val centerYOffset: Float
+)
+
+data class CameraPoseSnapshot(
+    val targetX: Float,
+    val targetY: Float,
+    val targetZ: Float,
+    val zoom: Float,
+    val yawDeg: Float,
+    val pitchDeg: Float
+)
+
+data class CustomizeFraming(
+    val targetX: Float,
+    val targetY: Float,
+    val targetZ: Float,
+    val yawDeg: Float,
+    val pitchDeg: Float,
+    val distance: Float,
+    val minDistance: Float,
+    val maxDistance: Float,
+    val focusWallId: String? = null,
+    val hideRoofs: Boolean = false
+)
+
+sealed class CustomizeSession {
+    abstract val label: String
+    abstract val modeTitle: String
+    abstract val initialSpecRaw: String
+    abstract val draftSpecRaw: String
+    abstract val savedCamera: CameraPoseSnapshot
+    abstract val framing: CustomizeFraming
+
+    val hasChanges: Boolean
+        get() = ModelCustomSpec.decode(initialSpecRaw).encode() != ModelCustomSpec.decode(draftSpecRaw).encode()
+
+    data class Decor(
+        val original: GardenDecor,
+        override val label: String,
+        override val initialSpecRaw: String,
+        override val draftSpecRaw: String,
+        override val savedCamera: CameraPoseSnapshot,
+        override val framing: CustomizeFraming
+    ) : CustomizeSession() {
+        override val modeTitle: String = "Dekoru Özelleştir"
+    }
+
+    data class Opening(
+        val wallId: String,
+        val openingOffset: Float,
+        val openingKind: String,
+        override val label: String,
+        override val initialSpecRaw: String,
+        override val draftSpecRaw: String,
+        override val savedCamera: CameraPoseSnapshot,
+        override val framing: CustomizeFraming
+    ) : CustomizeSession() {
+        override val modeTitle: String = "Yapıyı Özelleştir"
+    }
+}
+
+object ModelCustomizationCatalog {
+
+    private val uniformOnly = setOf(CustomizeAxis.UNIFORM_ONLY)
+    private val planarWH = setOf(CustomizeAxis.WIDTH, CustomizeAxis.HEIGHT)
+    private val planarWD = setOf(CustomizeAxis.WIDTH, CustomizeAxis.DEPTH)
+    private val cabinetWHD = setOf(CustomizeAxis.WIDTH, CustomizeAxis.HEIGHT, CustomizeAxis.DEPTH)
+    private val tableWDL = setOf(CustomizeAxis.WIDTH, CustomizeAxis.DEPTH, CustomizeAxis.LEG_HEIGHT)
+    private val heightOnly = setOf(CustomizeAxis.HEIGHT)
+
+    fun capabilityForOpening(kind: String): ModelCapability = if (kind == "door") {
+        ModelCapability(
+            id = "opening_door",
+            label = "Kapı",
+            isPlanar = true,
+            refWidth = 1.04f,
+            refHeight = 2.15f,
+            refDepth = 0.28f,
+            centerYOffset = 1.08f,
+            allowedAxes = planarWH,
+            materialRegions = listOf(MaterialRegion.WOOD, MaterialRegion.FRAME, MaterialRegion.METAL),
+            minScale = 0.78f,
+            maxScale = 1.38f
+        )
+    } else {
+        ModelCapability(
+            id = "opening_window",
+            label = "Pencere",
+            isPlanar = true,
+            refWidth = 1.24f,
+            refHeight = 1.18f,
+            refDepth = 0.28f,
+            centerYOffset = 0.59f,
+            allowedAxes = planarWH,
+            materialRegions = listOf(MaterialRegion.FRAME, MaterialRegion.GLASS, MaterialRegion.FABRIC),
+            minScale = 0.65f,
+            maxScale = 1.55f
+        )
+    }
+
+    fun capabilityForDecor(accessoryId: String): ModelCapability = when (accessoryId) {
+        // Wall-mounted planar decor
+        "wall_art_botanical" -> ModelCapability(accessoryId, "Botanik Tablo", true, 0.92f, 0.72f, 0.08f, 0.36f, planarWH, listOf(MaterialRegion.FRAME, MaterialRegion.SURFACE))
+        "wall_art_landscape" -> ModelCapability(accessoryId, "Manzara Tablosu", true, 1.08f, 0.82f, 0.08f, 0.41f, planarWH, listOf(MaterialRegion.FRAME, MaterialRegion.SURFACE))
+        "bathroom_mirror" -> ModelCapability(accessoryId, "Banyo Aynası", true, 0.98f, 1.04f, 0.09f, 0.52f, planarWH, listOf(MaterialRegion.FRAME, MaterialRegion.GLASS))
+        "towel_shelf" -> ModelCapability(accessoryId, "Havlu Rafı", true, 0.95f, 0.34f, 0.22f, 0.17f, planarWH, listOf(MaterialRegion.WOOD, MaterialRegion.METAL, MaterialRegion.FABRIC))
+        "shower_head" -> ModelCapability(accessoryId, "Duş Başlığı", true, 0.32f, 1.64f, 0.18f, 0.82f, heightOnly, listOf(MaterialRegion.METAL))
+        "light_switch" -> ModelCapability(accessoryId, "Işık Anahtarı", true, 0.32f, 0.44f, 0.08f, 0.22f, uniformOnly, listOf(MaterialRegion.PLASTIC, MaterialRegion.FRAME), 0.75f, 1.40f)
+        "upper_cabinet" -> ModelCapability(accessoryId, "Mutfak Üst Dolabı", false, 1.32f, 0.78f, 0.42f, 0.39f, cabinetWHD, listOf(MaterialRegion.WOOD, MaterialRegion.METAL))
+        "range_hood" -> ModelCapability(accessoryId, "Davlumbaz", false, 0.78f, 0.93f, 0.56f, 0.47f, cabinetWHD, listOf(MaterialRegion.METAL))
+
+        // Floor rugs (planar horizontal)
+        "rug_living" -> ModelCapability(accessoryId, "Salon Halısı", true, 3.2f, 0.04f, 2.2f, 0.06f, planarWD, listOf(MaterialRegion.FABRIC))
+        "rug_bedroom" -> ModelCapability(accessoryId, "Yatak Odası Halısı", true, 2.4f, 0.04f, 1.7f, 0.06f, planarWD, listOf(MaterialRegion.FABRIC))
+        "rug_bathroom" -> ModelCapability(accessoryId, "Banyo Paspası", true, 1.4f, 0.04f, 0.95f, 0.06f, planarWD, listOf(MaterialRegion.FABRIC))
+
+        // Cabinets / storage / counters
+        "wardrobe" -> ModelCapability(accessoryId, "Gardırop", false, 1.7f, 2.2f, 0.78f, 1.1f, cabinetWHD, listOf(MaterialRegion.WOOD, MaterialRegion.METAL))
+        "bookshelf" -> ModelCapability(accessoryId, "Köşe Kitaplık", false, 1.3f, 1.95f, 0.52f, 0.98f, cabinetWHD, listOf(MaterialRegion.WOOD))
+        "kitchen_counter" -> ModelCapability(accessoryId, "Mutfak Tezgahı", false, 2.4f, 1.0f, 0.85f, 0.55f, cabinetWHD, listOf(MaterialRegion.WOOD, MaterialRegion.STONE, MaterialRegion.METAL))
+        "retro_fridge" -> ModelCapability(accessoryId, "Retro Buzdolabı", false, 0.98f, 1.95f, 0.82f, 0.98f, cabinetWHD, listOf(MaterialRegion.METAL, MaterialRegion.PLASTIC))
+        "tv_stand" -> ModelCapability(accessoryId, "Televizyon", false, 1.8f, 1.35f, 0.62f, 0.72f, cabinetWHD, listOf(MaterialRegion.WOOD, MaterialRegion.METAL, MaterialRegion.PLASTIC))
+
+        // Tables, seating, beds, tubs (width/depth/leg height)
+        "coffee_table" -> ModelCapability(accessoryId, "Sehpa", false, 1.25f, 0.52f, 0.78f, 0.30f, tableWDL, listOf(MaterialRegion.WOOD, MaterialRegion.METAL))
+        "kitchen_chair" -> ModelCapability(accessoryId, "Mutfak Sandalyesi", false, 0.62f, 0.96f, 0.62f, 0.48f, tableWDL, listOf(MaterialRegion.WOOD, MaterialRegion.FABRIC))
+        "bench" -> ModelCapability(accessoryId, "Ahşap Bank", false, 1.75f, 0.88f, 0.72f, 0.44f, tableWDL, listOf(MaterialRegion.WOOD, MaterialRegion.METAL))
+        "cozy_sofa" -> ModelCapability(accessoryId, "Kanepe", false, 2.25f, 0.98f, 1.05f, 0.49f, tableWDL, listOf(MaterialRegion.FABRIC, MaterialRegion.WOOD))
+        "lounge_set", "patio_sofa_set" -> ModelCapability(accessoryId, "Oturma Seti", false, 2.5f, 0.96f, 1.65f, 0.48f, tableWDL, listOf(MaterialRegion.FABRIC, MaterialRegion.WOOD))
+        "double_bed" -> ModelCapability(accessoryId, "Yatak", false, 2.15f, 1.15f, 2.25f, 0.56f, tableWDL, listOf(MaterialRegion.WOOD, MaterialRegion.FABRIC))
+        "bathtub" -> ModelCapability(accessoryId, "Banyo Küveti", false, 1.85f, 0.82f, 0.96f, 0.42f, tableWDL, listOf(MaterialRegion.CERAMIC, MaterialRegion.METAL))
+        "nightstand" -> ModelCapability(accessoryId, "Komodin ve Lamba", false, 0.68f, 1.12f, 0.58f, 0.56f, heightOnly, listOf(MaterialRegion.WOOD, MaterialRegion.FABRIC))
+
+        // Vertical-only props (lamps / well)
+        "lamp_post", "fairy_lights" -> ModelCapability(accessoryId, "Lamba Direği", false, 0.6f, 2.65f, 0.6f, 1.35f, heightOnly, listOf(MaterialRegion.METAL, MaterialRegion.GLASS))
+        "fence_lamp", "lantern" -> ModelCapability(accessoryId, "Lamba", false, 0.48f, 1.15f, 0.48f, 0.58f, heightOnly, listOf(MaterialRegion.METAL, MaterialRegion.STONE, MaterialRegion.GLASS))
+        "wishing_well" -> ModelCapability(accessoryId, "Taş Kuyu", false, 1.75f, 2.45f, 1.75f, 1.18f, heightOnly, listOf(MaterialRegion.STONE, MaterialRegion.WOOD))
+
+        // Fixed-shape / uniform-only props (trees, cart, barrels, bowls, fixtures)
+        "gazebo" -> ModelCapability(accessoryId, "Ahşap Kamelya", false, 3.2f, 2.9f, 3.2f, 1.35f, uniformOnly, listOf(MaterialRegion.WOOD, MaterialRegion.FABRIC))
+        "fireplace" -> ModelCapability(accessoryId, "Şömine", false, 1.65f, 2.2f, 0.88f, 1.05f, uniformOnly, listOf(MaterialRegion.STONE, MaterialRegion.WOOD))
+        "bathroom_sink" -> ModelCapability(accessoryId, "Banyo Lavabosu", false, 0.92f, 1.05f, 0.62f, 0.54f, uniformOnly, listOf(MaterialRegion.CERAMIC, MaterialRegion.METAL))
+        "toilet" -> ModelCapability(accessoryId, "Klozet", false, 0.65f, 0.92f, 0.78f, 0.46f, uniformOnly, listOf(MaterialRegion.CERAMIC))
+        "wheelbarrow" -> ModelCapability(accessoryId, "El Arabası", false, 1.45f, 0.78f, 0.82f, 0.42f, uniformOnly, listOf(MaterialRegion.WOOD, MaterialRegion.METAL))
+        "woodshed" -> ModelCapability(accessoryId, "Odunluk", false, 2.2f, 1.95f, 1.25f, 0.95f, uniformOnly, listOf(MaterialRegion.WOOD))
+        "kitchen_water_barrel", "garden_water_barrel" -> ModelCapability(accessoryId, "Su Fıçısı", false, 0.88f, 1.12f, 0.88f, 0.56f, uniformOnly, listOf(MaterialRegion.WOOD, MaterialRegion.METAL))
+        "water_trough" -> ModelCapability(accessoryId, "Suluk", false, 1.65f, 0.68f, 0.78f, 0.35f, uniformOnly, listOf(MaterialRegion.WOOD, MaterialRegion.METAL))
+        "birdbath" -> ModelCapability(accessoryId, "Kuş Banyosu", false, 0.92f, 1.18f, 0.92f, 0.60f, uniformOnly, listOf(MaterialRegion.STONE))
+        "ceramic_pot", "garden_planter" -> ModelCapability(accessoryId, "Saksı", false, 0.72f, 0.74f, 0.72f, 0.38f, uniformOnly, listOf(MaterialRegion.CERAMIC, MaterialRegion.WOOD))
+        "hay_bale" -> ModelCapability(accessoryId, "Saman Balyası", false, 1.35f, 0.76f, 0.92f, 0.38f, uniformOnly, listOf(MaterialRegion.SURFACE))
+        "fence" -> ModelCapability(accessoryId, "Ahşap Çit", false, 1.6f, 1.05f, 0.25f, 0.52f, setOf(CustomizeAxis.WIDTH, CustomizeAxis.HEIGHT), listOf(MaterialRegion.WOOD))
+        else -> {
+            val isTree = accessoryId.startsWith("tree_") || accessoryId in setOf("oak_tree", "apple_tree", "cypress_tree")
+            ModelCapability(
+                id = accessoryId,
+                label = if (isTree) "Ağaç" else "Dekor",
+                isPlanar = false,
+                refWidth = if (isTree) 2.2f else 1.0f,
+                refHeight = if (isTree) 3.4f else 1.0f,
+                refDepth = if (isTree) 2.2f else 1.0f,
+                centerYOffset = if (isTree) 1.65f else 0.5f,
+                allowedAxes = uniformOnly,
+                materialRegions = if (isTree) listOf(MaterialRegion.WOOD) else listOf(MaterialRegion.SURFACE)
+            )
+        }
+    }
+
+    /** Single parametric dimension source ready for Paket 11 geometry/collision/anchor consumers. */
+    fun resolvedDecorDimensions(decor: GardenDecor): ResolvedModelDimensions {
+        val cap = capabilityForDecor(decor.accessoryId)
+        val uniform = decor.scale.toFloat().coerceIn(0.45f, 2.0f)
+        val spec = ModelCustomSpec.decode(decor.customSpec).clampedTo(cap)
+        return ResolvedModelDimensions(
+            width = cap.refWidth * uniform * spec.widthScale,
+            height = cap.refHeight * uniform * spec.heightScale,
+            depth = cap.refDepth * uniform * spec.depthScale,
+            legHeightScale = spec.legHeightScale,
+            centerYOffset = cap.centerYOffset * uniform * spec.heightScale
+        )
+    }
+
+    fun resolvedOpeningDimensions(opening: WallOpening): ResolvedModelDimensions {
+        val cap = capabilityForOpening(opening.kind)
+        val spec = ModelCustomSpec.decode(opening.customSpec).clampedTo(cap)
+        return ResolvedModelDimensions(
+            width = cap.refWidth * spec.widthScale,
+            height = cap.refHeight * spec.heightScale,
+            depth = cap.refDepth,
+            legHeightScale = 1f,
+            centerYOffset = cap.centerYOffset * spec.heightScale
+        )
+    }
+
+    /**
+     * Computes an auto-framing close-up camera pose around the selected object center.
+     * - Planar wall items (doors/windows/paintings/mirrors/switches): nearly perpendicular (~20° slight angle) & lower pitch (~14°).
+     * - Horizontal rugs: steeper top-angled view so the full pattern fits cleanly.
+     * - 3D furniture/props: balanced 3/4 perspective (~28° pitch).
+     */
+    fun computeCustomizeFraming(
+        worldX: Float,
+        floorY: Float,
+        worldZ: Float,
+        dims: ResolvedModelDimensions,
+        cap: ModelCapability,
+        objectFrontYawDeg: Float,
+        isIndoor: Boolean,
+        focusWallId: String? = null
+    ): CustomizeFraming {
+        val targetY = floorY + dims.centerYOffset
+        val isHorizontalRug = cap.isPlanar && cap.id.startsWith("rug_")
+        val pitchDeg = when {
+            isHorizontalRug -> 44f
+            cap.isPlanar && focusWallId != null -> 14f
+            cap.isPlanar -> 22f
+            else -> 28f
+        }
+        val yawOffset = if (cap.isPlanar && !isHorizontalRug) 20f else 28f
+        val idealYaw = normalizeYaw0To360(objectFrontYawDeg + yawOffset)
+        val maxSpan = max(max(dims.width, dims.height), dims.depth).coerceAtLeast(0.45f)
+        // Perspective vertical FOV = 42 deg; fit full bounding sphere with comfortable UI margin.
+        val idealDist = (maxSpan * 2.15f + 0.85f).coerceIn(2.2f, 12.5f)
+        val minDist = (maxSpan * 1.15f + 0.55f).coerceIn(1.5f, idealDist)
+        val maxDist = (maxSpan * 4.5f + 4.0f).coerceAtLeast(idealDist + 3.0f).coerceAtMost(24.0f)
+        return CustomizeFraming(
+            targetX = worldX,
+            targetY = targetY,
+            targetZ = worldZ,
+            yawDeg = idealYaw,
+            pitchDeg = pitchDeg,
+            distance = idealDist,
+            minDistance = minDist,
+            maxDistance = maxDist,
+            focusWallId = focusWallId,
+            hideRoofs = isIndoor || focusWallId != null
+        )
+    }
+
+    private fun normalizeYaw0To360(deg: Float): Float {
+        val m = deg % 360f
+        return if (m < 0f) m + 360f else m
+    }
+}

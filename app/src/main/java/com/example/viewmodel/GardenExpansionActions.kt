@@ -1021,6 +1021,84 @@ fun GardenViewModel.transferWallOpeningToWall(
     }
 }
 
+fun GardenViewModel.updateWallOpeningCustomSpec(
+    chat: ChatRoom,
+    wallId: String,
+    selectedOffset: Float,
+    customSpec: String,
+    onSaved: () -> Unit = {}
+) {
+    val list = editableWallList(chat)
+    val idx = list.indexOfFirst { HouseWallSegment.decode(it)?.id == wallId }
+    if (idx < 0) return
+    val seg = HouseWallSegment.decode(list[idx]) ?: return
+    val openings = seg.effectiveOpenings
+    val chosen = com.example.ui.farm3d.selectedOpeningIndex(openings, selectedOffset) ?: return
+    val current = openings[chosen]
+    val normalizedSpec = com.example.data.model.ModelCustomSpec.decode(customSpec).encode().take(240)
+    if (com.example.data.model.ModelCustomSpec.decode(current.customSpec).encode() == normalizedSpec) {
+        onSaved()
+        return
+    }
+    val updated = openings.mapIndexed { i, op ->
+        if (i == chosen) op.copy(customSpec = normalizedSpec) else op
+    }
+    list[idx] = seg.withOpenings(updated).encode()
+    val label = if (current.kind == "door") "Kapı" else "Pencere"
+    if (isTesterMode) {
+        mutateTrackedStructure { it.copy(houseWallsData = list) }
+        _gardenMessage.value = "$label özelleştirmesi kaydedildi."
+        onSaved()
+        return
+    }
+    viewModelScope.launch {
+        updateTrackedStructure(chat, mapOf("houseWallsData" to list))
+            ?.onSuccess {
+                _gardenMessage.value = "$label özelleştirmesi kaydedildi."
+                onSaved()
+            }
+    }
+}
+
+fun GardenViewModel.updateWallOpeningCustomSpec(
+    chat: ChatRoom,
+    wallId: String,
+    selectedOffset: Float,
+    customSpec: String,
+    onSaved: () -> Unit = {}
+) {
+    val list = editableWallList(chat)
+    val idx = list.indexOfFirst { HouseWallSegment.decode(it)?.id == wallId }
+    if (idx < 0) return
+    val seg = HouseWallSegment.decode(list[idx]) ?: return
+    val openings = seg.effectiveOpenings
+    val chosen = com.example.ui.farm3d.selectedOpeningIndex(openings, selectedOffset) ?: return
+    val current = openings[chosen]
+    val normalizedSpec = com.example.data.model.ModelCustomSpec.decode(customSpec).encode().take(240)
+    if (com.example.data.model.ModelCustomSpec.decode(current.customSpec).encode() == normalizedSpec) {
+        onSaved()
+        return
+    }
+    val updated = openings.mapIndexed { i, op ->
+        if (i == chosen) op.copy(customSpec = normalizedSpec) else op
+    }
+    list[idx] = seg.withOpenings(updated).encode()
+    val label = if (current.kind == "door") "Kapı" else "Pencere"
+    if (isTesterMode) {
+        mutateTrackedStructure { it.copy(houseWallsData = list) }
+        _gardenMessage.value = "$label özelleştirmesi kaydedildi."
+        onSaved()
+        return
+    }
+    viewModelScope.launch {
+        updateTrackedStructure(chat, mapOf("houseWallsData" to list))
+            ?.onSuccess {
+                _gardenMessage.value = "$label özelleştirmesi kaydedildi."
+                onSaved()
+            }
+    }
+}
+
 fun GardenViewModel.moveCustomWallBy(
     chat: ChatRoom,
     wallId: String,

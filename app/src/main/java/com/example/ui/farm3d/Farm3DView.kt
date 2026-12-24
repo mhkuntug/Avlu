@@ -19,6 +19,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.model.BuildToolMode
+import com.example.data.model.CameraPoseSnapshot
+import com.example.data.model.CustomizeFraming
 import com.example.data.model.GardenDecor
 import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
@@ -80,7 +82,13 @@ fun Farm3DWorldView(
     onAudioFrame: (FarmAudioFrame) -> Unit = {},
     onAudioCue: (String, Float) -> Unit = { _, _ -> },
     onThunderStrike: (String) -> Unit = {},
-    onCameraYawChanged: (Float) -> Unit = {}
+    onCameraYawChanged: (Float) -> Unit = {},
+    isCustomizeMode: Boolean = false,
+    customizeFraming: CustomizeFraming? = null,
+    customizeTick: Int = 0,
+    customizeRestorePose: CameraPoseSnapshot? = null,
+    customizeRestoreTick: Int = 0,
+    onCapturePoseReady: ((() -> CameraPoseSnapshot) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -120,6 +128,7 @@ fun Farm3DWorldView(
     val currentOnAudioCue by rememberUpdatedState(onAudioCue)
     val currentOnThunderStrike by rememberUpdatedState(onThunderStrike)
     val currentOnCameraYawChanged by rememberUpdatedState(onCameraYawChanged)
+    val currentIsCustomizeMode by rememberUpdatedState(isCustomizeMode)
     val gestureRotating = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
 
     val renderer = remember {
@@ -144,10 +153,28 @@ fun Farm3DWorldView(
         }
     }
 
+    LaunchedEffect(renderer) {
+        onCapturePoseReady?.invoke { renderer.captureCameraState() }
+    }
+
     LaunchedEffect(cameraFocusTick) {
-        if (cameraFocus != null) {
+        if (cameraFocus != null && !currentIsCustomizeMode) {
             renderer.focusCamera(cameraFocus.first, cameraFocus.second, cameraFocus.third)
             renderer.boostFps(1.6f)
+        }
+    }
+
+    LaunchedEffect(customizeTick) {
+        if (customizeTick > 0 && customizeFraming != null) {
+            renderer.enterCustomizeCamera(customizeFraming)
+            renderer.boostFps(2.2f)
+        }
+    }
+
+    LaunchedEffect(customizeRestoreTick) {
+        if (customizeRestoreTick > 0 && customizeRestorePose != null) {
+            renderer.restoreCameraState(customizeRestorePose)
+            renderer.boostFps(2.2f)
         }
     }
 
@@ -266,6 +293,7 @@ fun Farm3DWorldView(
                         renderer.boostFps(1.8f)
                         downOnSelectedDecor = false
                         isDraggingWall = false
+                        if (currentIsCustomizeMode) return true
                         val tool = currentBuildToolMode
                         if (tool.isWallTool) {
                             val gHit = renderer.rayCastGroundOnly(e.x, e.y)
@@ -284,6 +312,7 @@ fun Farm3DWorldView(
                     }
 
                     override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                        if (currentIsCustomizeMode) return true
                         renderer.boostFps(2.2f)
                         val tool = currentBuildToolMode
                         if (tool == BuildToolMode.FLOOR) {
@@ -400,6 +429,7 @@ fun Farm3DWorldView(
                     }
 
                     override fun onLongPress(e: MotionEvent) {
+                        if (currentIsCustomizeMode) return
                         val tool = currentBuildToolMode
                         if (tool.isWallTool) return
                         renderer.boostFps(2.0f)
@@ -470,7 +500,7 @@ fun Farm3DWorldView(
                         distanceX: Float,
                         distanceY: Float
                     ): Boolean {
-                        if (openingDrag != null || isDraggingDecor || isScaling || isDraggingWall || isTwoFingerRotating || e2.pointerCount > 1) return true
+                        if (currentIsCustomizeMode || openingDrag != null || isDraggingDecor || isScaling || isDraggingWall || isTwoFingerRotating || e2.pointerCount > 1) return true
                         renderer.panByScreenPixels(-distanceX, -distanceY)
                         renderer.boostFps(1.6f)
                         return true
