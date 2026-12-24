@@ -979,12 +979,12 @@ fun GardenViewModel.slideWallOpening(
 ) {
     val seg = editableWallList(chat).mapNotNull { HouseWallSegment.decode(it) }.firstOrNull { it.id == wallId } ?: return
     val selected = selectedOffset ?: seg.effectiveOpenings.singleOrNull()?.offset ?: return
-    transferWallOpeningToWall(chat, wallId, wallId, selected + deltaOffset, selected, onSaved)
+    transferWallOpeningToWall(chat, wallId, wallId, selected + deltaOffset, selected, onSaved = onSaved)
 }
 
 fun GardenViewModel.transferWallOpeningToWall(
     chat: ChatRoom, sourceWallId: String, targetWallId: String, targetOffset: Float = 0.5f,
-    selectedOffset: Float? = null, onSaved: (Float) -> Unit = {}
+    selectedOffset: Float? = null, targetSill: Float? = null, onSaved: (Float) -> Unit = {}
 ) {
     val list = editableWallList(chat)
     val srcIdx = list.indexOfFirst { HouseWallSegment.decode(it)?.id == sourceWallId }
@@ -1004,8 +1004,10 @@ fun GardenViewModel.transferWallOpeningToWall(
         _gardenMessage.value = "Kapı/pencere burada başka bir açıklığa veya duvar kenarına denk geliyor."
         return
     }
+    val nextSill = if (moved.kind == "door") 0f else (targetSill ?: moved.sillHeight).coerceIn(.45f,1.80f)
+    if (srcIdx == dstIdx && kotlin.math.abs(offset-moved.offset) < .001f && kotlin.math.abs(nextSill-moved.sillHeight) < .001f) return
     if (srcIdx != dstIdx) list[srcIdx] = src.withOpenings(remaining).encode()
-    list[dstIdx] = dst.withOpenings(destination + moved.copy(offset = offset)).encode()
+    list[dstIdx] = dst.withOpenings(destination + moved.copy(offset = offset, sillHeight = nextSill)).encode()
     val label = if (moved.kind == "door") "Kapı" else "Pencere"
     if (isTesterMode) {
         mutateTrackedStructure { it.copy(houseWallsData = list) }
