@@ -1388,7 +1388,8 @@ object Farm3DWorldModels {
             val hasTileWainscot = isBaseHouse && w.id.contains("bath")
             val isSel = w.id in selectedWallIds
 
-            val allOpenings = w.effectiveOpenings
+            val reversed = if (isHoriz) w.x0 > w.x1 else w.z0 > w.z1
+            val allOpenings = w.effectiveOpenings.map { if (reversed) it.copy(offset=1f-it.offset) else it }
             val doorOpenings = allOpenings.filter { it.kind == "door" }.sortedBy { it.offset }
             val windowOpenings = allOpenings.filter { it.kind == "window" }.sortedBy { it.offset }
 
