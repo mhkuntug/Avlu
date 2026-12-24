@@ -739,7 +739,7 @@ fun GardenViewModel.commitCustomWall(
     }
     val seg = HouseWallSegment(
         id = "w_${UUID.randomUUID().toString().take(8)}",
-        x0 = x0, z0 = z0, x1 = x1, z1 = z1,
+        x0 = minOf(x0,x1), z0 = minOf(z0,z1), x1 = maxOf(x0,x1), z1 = maxOf(z0,z1),
         opening = opening,
         colorId = "cream",
         isExterior = true
@@ -1057,17 +1057,17 @@ fun GardenViewModel.moveCustomWallBy(
         val key = "${kotlin.math.floor(cx).toInt()}_${kotlin.math.floor(cz).toInt()}"
         if (key !in nextFloors) nextFloors[key] = "concrete"
     }
-    if (isTesterMode) {
-        mutateTrackedStructure { it.copy(houseWallsData = list, houseFloorsData = nextFloors) }
-        _gardenMessage.value = "Duvar taşındı."
-        return
+    val oldWalls = decoded.map { if (it.id == wallId) seg else it }
+    val attachedPairs = decorItems.mapNotNull { decor ->
+        if (!com.example.ui.farm3d.isWallMountedDecor(decor.accessoryId)) return@mapNotNull null
+        val resolved = com.example.ui.farm3d.resolveWallDecor(decor,oldWalls) ?: return@mapNotNull null
+        val mount = com.example.ui.farm3d.WallMount.decode(resolved.wallMount) ?: return@mapNotNull null
+        if (mount.wallId != wallId) return@mapNotNull null
+        val moved = com.example.ui.farm3d.resolveWallDecor(resolved,decoded) ?: return@mapNotNull null
+        decor to moved
     }
-    viewModelScope.launch {
-        updateTrackedStructure(
-            chat,
-            mapOf("houseWallsData" to list, "houseFloorsData" to nextFloors)
-        )?.onSuccess { _gardenMessage.value = "Duvar taşındı." }
-    }
+    commitCompositeBuildingMove(chat,mapOf("houseWallsData" to list,"houseFloorsData" to nextFloors),
+        attachedPairs,"Duvar ve bağlı dekorlar taşındı.")
 }
 
 fun GardenViewModel.paintFloorTile(
@@ -1349,7 +1349,9 @@ fun GardenViewModel.moveHouseBy(
     for ((key, style) in movedFloors) nextFloors[key] = style
     // Shift decor belonging to the house and collect pairs for one atomic undo step
     val houseDecorToShift = decorItems.filter { d ->
-        d.zone == "house" || Farm3DWorld.isInsideHouse(Farm3DWorld.normToWorldX(d.posX), Farm3DWorld.normToWorldZ(d.posY), oldHox, oldHoz)
+        val mount = com.example.ui.farm3d.WallMount.decode(d.wallMount)
+        if (mount != null) mount.wallId.startsWith("hw_")
+        else d.zone == "house" || Farm3DWorld.isInsideHouse(Farm3DWorld.normToWorldX(d.posX), Farm3DWorld.normToWorldZ(d.posY), oldHox, oldHoz)
     }
     val shiftedPairs = houseDecorToShift.map { d ->
         val nwX = Farm3DWorld.normToWorldX(d.posX) + actDx
@@ -1518,7 +1520,9 @@ fun GardenViewModel.moveCustomBuildingBy(
         for (d in decorItems) {
             val wx = Farm3DWorld.normToWorldX(d.posX)
             val wz = Farm3DWorld.normToWorldZ(d.posY)
-            if (wx in bounds.minX..bounds.maxX && wz in bounds.minZ..bounds.maxZ && d.accessoryId != "wishing_well" && d.accessoryId != "woodshed") {
+            val mount = com.example.ui.farm3d.WallMount.decode(d.wallMount)
+            val belongs = if (mount != null) mount.wallId in clusterIds else wx in bounds.minX..bounds.maxX && wz in bounds.minZ..bounds.maxZ
+            if (belongs && d.accessoryId != "wishing_well" && d.accessoryId != "woodshed") {
                 val moved = d.copy(
                     posX = Farm3DWorld.worldToNormX(wx + dx),
                     posY = Farm3DWorld.worldToNormY(wz + dz)
