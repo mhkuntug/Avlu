@@ -213,7 +213,7 @@ data class HouseWallSegment(
             WallOpening(
                 kind = if (it.kind == "door") "door" else "window",
                 offset = it.offset.coerceIn(0.08f, 0.92f),
-                sillHeight = if (it.kind == "door") 0f else it.sillHeight.coerceIn(.45f, 1.80f),
+                sillHeight = if (it.kind == "door") 0f else it.sillHeight.coerceIn(0f, 2.5f),
                 customSpec = it.customSpec.trim()
             )
         }.sortedBy { it.offset }
@@ -257,7 +257,7 @@ data class HouseWallSegment(
                     val kv = entry.split(":", limit = 4)
                     val kind = kv.getOrNull(0)?.takeIf { it == "door" || it == "window" } ?: return@mapNotNull null
                     val off = kv.getOrNull(1)?.toFloatOrNull()?.coerceIn(0.08f, 0.92f) ?: return@mapNotNull null
-                    val sill = if (kind == "door") 0f else kv.getOrNull(2)?.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(.45f, 1.80f) ?: 1.15f
+                    val sill = if (kind == "door") 0f else kv.getOrNull(2)?.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(0f, 2.5f) ?: 1.15f
                     val spec = kv.getOrNull(3)?.trim().orEmpty()
                     WallOpening(kind, off, sill, spec)
                 }

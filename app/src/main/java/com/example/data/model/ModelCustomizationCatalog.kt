@@ -42,14 +42,15 @@ data class ModelCustomSpec(
     val heightScale: Float = 1f,
     val depthScale: Float = 1f,
     val legHeightScale: Float = 1f,
-    val materials: Map<String, String> = emptyMap()
+    val materials: Map<String, String> = emptyMap(),
+    val windowSill: Float? = null
 ) {
     val isDefault: Boolean
         get() = abs(widthScale - 1f) < EPS &&
             abs(heightScale - 1f) < EPS &&
             abs(depthScale - 1f) < EPS &&
             abs(legHeightScale - 1f) < EPS &&
-            materials.isEmpty()
+            materials.isEmpty() && windowSill == null
 
     fun clampedTo(cap: ModelCapability): ModelCustomSpec {
         val lo = cap.minScale
@@ -62,7 +63,7 @@ data class ModelCustomSpec(
         val cleanMats = materials
             .filter { (k, v) -> k in allowedRegionIds && isSafeToken(v) }
             .toSortedMap()
-        return ModelCustomSpec(CURRENT_VERSION, w, h, d, leg, cleanMats)
+        return ModelCustomSpec(CURRENT_VERSION, w, h, d, leg, cleanMats, windowSill?.takeIf { cap.id == "opening_window" }?.coerceIn(0f, 2.5f))
     }
 
     fun encode(): String {
@@ -73,6 +74,7 @@ data class ModelCustomSpec(
         if (abs(heightScale - 1f) >= EPS) tokens.add("h=${fmt(heightScale)}")
         if (abs(depthScale - 1f) >= EPS) tokens.add("d=${fmt(depthScale)}")
         if (abs(legHeightScale - 1f) >= EPS) tokens.add("l=${fmt(legHeightScale)}")
+        windowSill?.let { tokens.add("s=${fmt(it)}") }
         for ((region, mat) in materials.toSortedMap()) {
             if (isSafeToken(region) && isSafeToken(mat)) {
                 tokens.add("m.$region=$mat")
@@ -98,6 +100,7 @@ data class ModelCustomSpec(
             var h = 1f
             var d = 1f
             var l = 1f
+            var sill: Float? = null
             val mats = mutableMapOf<String, String>()
             for (part in raw.split(";")) {
                 val p = part.trim()
@@ -111,17 +114,18 @@ data class ModelCustomSpec(
                 val key = p.substring(0, eq)
                 val value = p.substring(eq + 1)
                 when {
-                    key == "w" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0.4f..2.5f }?.let { w = it }
-                    key == "h" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0.4f..2.5f }?.let { h = it }
+                    key == "w" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0.4f..16f }?.let { w = it }
+                    key == "h" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0.4f..16f }?.let { h = it }
                     key == "d" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0.4f..2.5f }?.let { d = it }
                     key == "l" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0.4f..2.5f }?.let { l = it }
+                    key == "s" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0f..2.5f }?.let { sill = it }
                     key.startsWith("m.") -> {
                         val region = key.removePrefix("m.")
                         if (isSafeToken(region) && isSafeToken(value)) mats[region] = value
                     }
                 }
             }
-            return ModelCustomSpec(version, w, h, d, l, mats.toSortedMap())
+            return ModelCustomSpec(version, w, h, d, l, mats.toSortedMap(), sill)
         }
     }
 }
@@ -245,14 +249,22 @@ object ModelCustomizationCatalog {
             allowedAxes = planarWH,
             materialRegions = listOf(MaterialRegion.FRAME, MaterialRegion.GLASS, MaterialRegion.FABRIC),
             minScale = 0.65f,
-            maxScale = 1.55f
+            maxScale = 16f
         )
+    }
+
+    fun applyOpeningDraft(opening: WallOpening, raw: String): WallOpening {
+        val cap = capabilityForOpening(opening.kind)
+        val spec = ModelCustomSpec.decode(raw).clampedTo(cap)
+        val sill = if (opening.kind == "door") 0f else (spec.windowSill ?: opening.sillHeight).coerceIn(0f, (3.10f - cap.refHeight * spec.heightScale).coerceAtLeast(0f))
+        val height = spec.heightScale.coerceAtMost((3.10f - sill) / cap.refHeight)
+        return opening.copy(sillHeight = sill, customSpec = spec.copy(heightScale = height, windowSill = null).encode())
     }
 
     fun capabilityForDecor(accessoryId: String): ModelCapability = when (accessoryId) {
         // Wall-mounted planar decor
-        "wall_art_botanical" -> ModelCapability(accessoryId, "Botanik Tablo", true, 0.92f, 0.72f, 0.08f, 0.36f, planarWH, listOf(MaterialRegion.FRAME, MaterialRegion.SURFACE))
-        "wall_art_landscape" -> ModelCapability(accessoryId, "Manzara Tablosu", true, 1.08f, 0.82f, 0.08f, 0.41f, planarWH, listOf(MaterialRegion.FRAME, MaterialRegion.SURFACE))
+        "wall_art_botanical" -> ModelCapability(accessoryId, "Botanik Tablo", true, 0.92f, 0.72f, 0.08f, 0.36f, planarWH, listOf(MaterialRegion.FRAME, MaterialRegion.SURFACE), maxScale = 16f)
+        "wall_art_landscape" -> ModelCapability(accessoryId, "Manzara Tablosu", true, 1.08f, 0.82f, 0.08f, 0.41f, planarWH, listOf(MaterialRegion.FRAME, MaterialRegion.SURFACE), maxScale = 16f)
         "bathroom_mirror" -> ModelCapability(accessoryId, "Banyo Aynası", true, 0.98f, 1.04f, 0.09f, 0.52f, planarWH, listOf(MaterialRegion.FRAME, MaterialRegion.GLASS))
         "towel_shelf" -> ModelCapability(accessoryId, "Havlu Rafı", true, 0.95f, 0.34f, 0.22f, 0.17f, planarWH, listOf(MaterialRegion.WOOD, MaterialRegion.METAL, MaterialRegion.FABRIC))
         "shower_head" -> ModelCapability(accessoryId, "Duş Başlığı", true, 0.32f, 1.64f, 0.18f, 0.82f, heightOnly, listOf(MaterialRegion.METAL))

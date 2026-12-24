@@ -966,9 +966,9 @@ fun GardenScreen(
     val coffeeTableTeaCount = coffeeTableTreats.firstOrNull { it.kind == "tea" }?.servings ?: 0
 
     val customWalls = remember(chat?.houseWallsData) {
-        chat?.houseWallsData.orEmpty()
+        Farm3DWorld.relocateLegacyFrontDoor(chat?.houseWallsData.orEmpty()
             .filterNot { it == BASE_WALLS_INIT_MARKER }
-            .mapNotNull { HouseWallSegment.decode(it) }
+            .mapNotNull { HouseWallSegment.decode(it) })
     }
     val useDynamicBaseWalls = BASE_WALLS_INIT_MARKER in chat?.houseWallsData.orEmpty()
     val allEditableWalls = remember(customWalls, useDynamicBaseWalls, chat?.houseOffsetX, chat?.houseOffsetZ) {
@@ -2737,7 +2737,7 @@ fun GardenScreen(
                     val idx = ops.indices.minByOrNull { kotlin.math.abs(ops[it].offset - cSess.openingOffset) }
                     if (idx == null) seg else {
                         val updatedOps = ops.mapIndexed { i, op ->
-                            if (i == idx) op.copy(customSpec = cSess.draftSpecRaw) else op
+                            if (i == idx) ModelCustomizationCatalog.applyOpeningDraft(op, cSess.draftSpecRaw) else op
                         }
                         seg.copy(openings = updatedOps)
                     }
@@ -3097,7 +3097,7 @@ fun GardenScreen(
                                 val valid = com.example.ui.farm3d.validOpeningOffset(len,offset,others)
                                 if (valid != null) {
                                     val op = ops[chosen]
-                                    openingPreview = wall.withOpenings(others + op.copy(offset=valid,sillHeight=if (op.kind=="door") 0f else sill.coerceIn(.45f,1.80f)))
+                                    openingPreview = wall.withOpenings(others + op.copy(offset=valid,sillHeight=if (op.kind=="door") 0f else sill.coerceIn(0f,(3.10f - ModelCustomizationCatalog.resolvedOpeningDimensions(op).height).coerceAtLeast(0f))))
                                 }
                             }
                         }
