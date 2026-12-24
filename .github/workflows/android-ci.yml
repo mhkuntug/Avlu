@@ -142,8 +142,35 @@ jobs:
                      for c in matching for o in c.get("oauth_client", [])):
               raise SystemExit("Firebase config lacks the Google sign-in web client.")
           PY
-          printf '%s' "$AVLU_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
-          keytool -list -keystore "$KEYSTORE_PATH" -storepass:env STORE_PASSWORD -alias upload > /dev/null
+          echo "Firebase configuration validated."
+          if ! printf '%s' "$AVLU_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"; then
+            echo "::error::AVLU_KEYSTORE_BASE64 is not valid Base64. Copy the file again with the documented PowerShell command."
+            exit 1
+          fi
+          if [[ ! -s "$KEYSTORE_PATH" ]]; then
+            echo "::error::Decoded keystore is empty."
+            exit 1
+          fi
+          echo "Keystore Base64 decoded."
+          # keytool writes some failures to stdout; classify them without printing
+          # the original output or any secret values.
+          keylog="$RUNNER_TEMP/avlu-keytool-validation.log"
+          if ! keytool -J-Duser.language=en -list -storetype PKCS12 -keystore "$KEYSTORE_PATH" \
+              -storepass:env STORE_PASSWORD -alias upload > "$keylog" 2>&1; then
+            if grep -Eqi 'password was incorrect|password.*incorrect|tampered with|failed to decrypt|UnrecoverableKeyException|BadPaddingException' "$keylog"; then
+              echo "::error::The keystore password does not match the decoded PKCS12 file. Verify AVLU_KEYSTORE_PASSWORD and AVLU_KEYSTORE_BASE64."
+            elif grep -Eqi 'alias.*does not exist|alias.*not found' "$keylog"; then
+              echo "::error::The keystore does not contain alias upload. Use the Avlu signing file."
+            elif grep -Eqi 'invalid keystore|unrecognized keystore|DerInputStream|toDerInputStream|parseAlgParameters|not a valid|Tag number|EOFException|IOException' "$keylog"; then
+              echo "::error::The decoded file is not a readable PKCS12 keystore. Recopy avlu-upload.p12 and check the password."
+            else
+              echo "::error::Keytool could not validate the signing file. Check its Base64 encoding, PKCS12 format, password and upload alias."
+            fi
+            rm -f "$keylog"
+            exit 1
+          fi
+          rm -f "$keylog"
+          echo "Keystore and upload alias validated."
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Build signed Avlu APK
