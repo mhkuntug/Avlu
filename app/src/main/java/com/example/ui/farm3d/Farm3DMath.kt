@@ -641,7 +641,8 @@ object Farm3DWorld {
         val halfT = WALL_THICKNESS * 0.5f
         for (w in customWalls) {
             val isHoriz = kotlin.math.abs(w.x1 - w.x0) >= kotlin.math.abs(w.z1 - w.z0)
-            val doors = w.effectiveOpenings.filter { it.kind == "door" }.sortedBy { it.offset }
+            val reversed = if (isHoriz) w.x0>w.x1 else w.z0>w.z1
+            val doors = w.effectiveOpenings.filter { it.kind == "door" }.map { if (reversed) it.copy(offset=1f-it.offset) else it }.sortedBy { it.offset }
             val len = kotlin.math.hypot(w.x1 - w.x0, w.z1 - w.z0)
             if (doors.isNotEmpty() && len >= 1.95f) {
                 val doorHalf = 0.58f
