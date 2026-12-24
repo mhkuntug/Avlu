@@ -234,10 +234,31 @@ class FarmCustomizeHandlesTest {
                 CustomizeHandleKind.WIDTH_POS,
                 CustomizeHandleKind.WIDTH_NEG,
                 CustomizeHandleKind.HEIGHT_POS,
+                CustomizeHandleKind.HEIGHT_NEG,
                 CustomizeHandleKind.CORNER_WH
             ),
             FarmCustomizeHandles.buildHandles(opFrame).map { it.kind }.toSet()
         )
+    }
+
+    @Test
+    fun windowBottomDragReachesFloorAndKeepsTop() {
+        val op = WallOpening("window", 0.5f, 1.15f)
+        val wall = HouseWallSegment(id = "cw_test", x0 = 0f, z0 = 0f, x1 = 8f, z1 = 0f, openings = listOf(op))
+        val cap = ModelCustomizationCatalog.capabilityForOpening("window")
+        val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(op)
+        val session = CustomizeSession.Opening(wall.id, op.offset, op.kind, "Pencere", "", "", dummyPose,
+            ModelCustomizationCatalog.computeCustomizeFraming(4f, 1.15f, 0f, dims, cap, 0f, true, wall.id))
+        val frame = FarmCustomizeHandles.buildFrameForSession(session, listOf(wall))!!
+        val bottom = FarmCustomizeHandles.buildHandles(frame).first { it.kind == CustomizeHandleKind.HEIGHT_NEG }
+        val delta = FarmCustomizeHandles.applyDragDelta(bottom, 0f, 2f, null, null, ModelCustomSpec.DEFAULT, 1.0, frame)
+        val changed = ModelCustomizationCatalog.applyOpeningDraft(op, delta.nextSpec.encode())
+        val roundTrip = HouseWallSegment.decode(wall.withOpenings(listOf(changed)).encode())!!.effectiveOpenings.single()
+        assertEquals(0f, roundTrip.sillHeight, 0.001f)
+        assertEquals(op.sillHeight + dims.height, ModelCustomizationCatalog.resolvedOpeningDimensions(roundTrip).height, 0.02f)
+        val wide = FarmCustomizeHandles.buildHandles(frame).first { it.kind == CustomizeHandleKind.WIDTH_POS }
+        val stretched = FarmCustomizeHandles.applyDragDelta(wide, 0f, 10f, null, null, ModelCustomSpec.DEFAULT, 1.0, frame)
+        assertTrue(ModelCustomSpec.decode(stretched.nextSpec.encode()).widthScale > 5f)
     }
 
     @Test

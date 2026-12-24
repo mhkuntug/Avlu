@@ -3094,7 +3094,7 @@ fun GardenScreen(
                             if (wall != null && chosen != null) {
                                 val others = ops.filterIndexed { index, _ -> index != chosen }
                                 val len = kotlin.math.hypot(wall.x1-wall.x0,wall.z1-wall.z0)
-                                val valid = com.example.ui.farm3d.validOpeningOffset(len,offset,others)
+                                val valid = com.example.ui.farm3d.validOpeningOffset(len,offset,others,ops[chosen])
                                 if (valid != null) {
                                     val op = ops[chosen]
                                     openingPreview = wall.withOpenings(others + op.copy(offset=valid,sillHeight=if (op.kind=="door") 0f else sill.coerceIn(0f,(3.10f - ModelCustomizationCatalog.resolvedOpeningDimensions(op).height).coerceAtLeast(0f))))

@@ -1218,7 +1218,7 @@ fun GardenViewModel.transferWallOpeningToWall(
     val remaining = openings.filterIndexed { idx, _ -> idx != chosen }
     val destination = if (srcIdx == dstIdx) remaining else dst.effectiveOpenings
     val length = kotlin.math.hypot(dst.x1 - dst.x0, dst.z1 - dst.z0)
-    val offset = com.example.ui.farm3d.validOpeningOffset(length, targetOffset, destination)
+    val offset = com.example.ui.farm3d.validOpeningOffset(length, targetOffset, destination, moved)
     if (offset == null) {
         _gardenMessage.value = "Kapı/pencere burada başka bir açıklığa veya duvar kenarına denk geliyor."
         return

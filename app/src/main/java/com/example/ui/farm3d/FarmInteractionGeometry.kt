@@ -90,12 +90,17 @@ internal fun selectedOpeningIndex(openings: List<com.example.data.model.WallOpen
     openings.indices.minByOrNull { abs(openings[it].offset - selected) }
         ?.takeIf { abs(openings[it].offset - selected) <= 0.08f }
 
-internal fun validOpeningOffset(wallLength: Float, requested: Float, others: List<com.example.data.model.WallOpening>): Float? {
+internal fun validOpeningOffset(wallLength: Float, requested: Float, others: List<com.example.data.model.WallOpening>, moving: com.example.data.model.WallOpening? = null): Float? {
     if (wallLength < 1.25f) return null
-    val margin = (0.62f / wallLength).coerceIn(0.08f, 0.35f)
+    val width = moving?.let { com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(it).width } ?: 1.24f
+    val margin = if (moving == null) (0.62f / wallLength).coerceIn(0.08f, 0.35f) else ((width/2f + 0.04f) / wallLength).coerceAtLeast(0.08f)
+    if (margin > 0.5f) return null
     val offset = requested.coerceIn(margin, 1f - margin)
-    val separation = (1.18f / wallLength).coerceAtLeast(0.08f)
-    return offset.takeUnless { candidate -> others.any { abs(it.offset - candidate) < separation } }
+    return offset.takeUnless { candidate -> others.any {
+        val otherWidth = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(it).width
+        val separation = if (moving == null && it.customSpec.isBlank()) (1.18f / wallLength).coerceAtLeast(0.08f) else ((width + otherWidth)/2f + 0.08f) / wallLength
+        abs(it.offset - candidate) < separation
+    } }
 }
 
 private val WALL_MOUNTED_DECOR_IDS = setOf(
