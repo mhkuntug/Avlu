@@ -266,6 +266,9 @@ object ModelCustomizationCatalog {
         "bookshelf" -> ModelCapability(accessoryId, "Köşe Kitaplık", false, 1.3f, 1.95f, 0.52f, 0.98f, cabinetWHD, listOf(MaterialRegion.WOOD))
         "kitchen_counter" -> ModelCapability(accessoryId, "Mutfak Tezgahı", false, 2.4f, 1.0f, 0.85f, 0.55f, cabinetWHD, listOf(MaterialRegion.WOOD, MaterialRegion.STONE, MaterialRegion.METAL))
         "retro_fridge" -> ModelCapability(accessoryId, "Retro Buzdolabı", false, 0.98f, 1.95f, 0.82f, 0.98f, cabinetWHD, listOf(MaterialRegion.METAL, MaterialRegion.PLASTIC))
+        "curtain" -> ModelCapability(accessoryId, "Perde", true, 1.62f, 1.56f, 0.12f, 0.78f, planarWH, listOf(MaterialRegion.FABRIC, MaterialRegion.FRAME))
+        "dining_table" -> ModelCapability(accessoryId, "Yemek Masası", false, 1.90f, 0.82f, 1.04f, 0.41f, cabinetWHD, listOf(MaterialRegion.WOOD))
+        "kitchen_bar" -> ModelCapability(accessoryId, "Amerikan Bar", false, 2.08f, 1.05f, 0.72f, 0.52f, cabinetWHD, listOf(MaterialRegion.WOOD, MaterialRegion.STONE))
         "tv_stand" -> ModelCapability(accessoryId, "Televizyon", false, 1.8f, 1.35f, 0.62f, 0.72f, cabinetWHD, listOf(MaterialRegion.WOOD, MaterialRegion.METAL, MaterialRegion.PLASTIC))
 
         // Tables, seating, beds, tubs (width/depth/leg height)

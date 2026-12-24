@@ -493,7 +493,7 @@ fun GardenViewModel.startCookingJob(
     recipe: KitchenRecipe,
     selfAvatar: GardenAvatar,
     actorName: String,
-    durationSec: Long = 18L,
+    durationSec: Long = com.example.data.model.DEFAULT_COOKING_DURATION_SEC,
     allowSparkleFallback: Boolean = true
 ) {
     val level = FarmLifeCatalog.levelFromXp(chat.gardenXp).first
@@ -575,35 +575,28 @@ fun GardenViewModel.tickCookingJobs(chat: ChatRoom, nowMs: Long = System.current
     if (done.isEmpty()) return
     val remaining = decoded.filter { nowMs < it.finishAtMs }.map { it.encode() }
 
-    val tableList = chat.coffeeTableItems.mapNotNull { CoffeeTableTreat.decode(it) }.toMutableList()
+    val readyList = chat.readyMealsData.mapNotNull { com.example.data.model.ReadyMeal.decode(it) }.toMutableList()
     var sparkleBonus = 0L
     var xpBonus = 0L
     for (job in done) {
         val recipe = FarmLifeCatalog.recipes.firstOrNull { it.id == job.recipeId }
         sparkleBonus += recipe?.rewardSparkles ?: 20L
         xpBonus += recipe?.rewardXp ?: 25L
-        if (job.servesOnTable) {
-            val kind = if (job.recipeId == "popcorn") "popcorn" else "tea"
-            val existingIdx = tableList.indexOfFirst { it.kind == kind }
-            if (existingIdx >= 0) {
-                val cur = tableList[existingIdx]
-                tableList[existingIdx] = cur.copy(servings = (cur.servings + 3).coerceAtMost(9))
-            } else {
-                tableList.add(CoffeeTableTreat("treat_${kind}", kind, 3))
-            }
-        }
+        readyList.add(
+            com.example.data.model.ReadyMeal(
+                id = "meal_${job.id}",
+                recipeId = job.recipeId,
+                label = job.label
+            )
+        )
     }
-    val nextTableRaw = tableList.map { it.encode() }.takeLast(6)
+    val nextReadyRaw = readyList.map { it.encode() }.takeLast(6)
     val names = done.joinToString(", ") { it.label }
-    val readyText = if (done.any { it.servesOnTable }) {
-        "$names pişti ve sehpaya kondu!"
-    } else {
-        "$names pişti! (+$sparkleBonus Parıltı)"
-    }
+    val readyText = "$names pişti! Ocağa dokunup servis edebilirsin."
     _readyMealNotification.value = readyText
 
     if (isTesterMode) {
-        mutateLocalChat { it.copy(activeCookingData = remaining, coffeeTableItems = nextTableRaw) }
+        mutateLocalChat { it.copy(activeCookingData = remaining, readyMealsData = nextReadyRaw) }
         bumpLocalReward(sparkleBonus, xpBonus, readyText, questId = "cook_1")
         return
     }
@@ -614,7 +607,7 @@ fun GardenViewModel.tickCookingJobs(chat: ChatRoom, nowMs: Long = System.current
             chat.id,
             mapOf(
                 "activeCookingData" to remaining,
-                "coffeeTableItems" to nextTableRaw,
+                "readyMealsData" to nextReadyRaw,
                 "gardenSparkles" to (chat.gardenSparkles + sparkleBonus),
                 "gardenXp" to newXp,
                 "gardenLevel" to newLevel,
@@ -622,6 +615,227 @@ fun GardenViewModel.tickCookingJobs(chat: ChatRoom, nowMs: Long = System.current
             )
         )
     }
+}
+
+fun GardenViewModel.serveReadyMeal(
+    chat: ChatRoom,
+    readyMealId: String,
+    targetId: String,
+    actorName: String
+): Boolean {
+    if (targetId !in com.example.data.model.ServedMeal.VALID_TARGETS) return false
+    val readyList = chat.readyMealsData.mapNotNull { com.example.data.model.ReadyMeal.decode(it) }.toMutableList()
+    val idx = readyList.indexOfFirst { it.id == readyMealId }
+    if (idx < 0) return false
+    val meal = readyList.removeAt(idx)
+    val nextReadyRaw = readyList.map { it.encode() }
+    val servedList = chat.servedMealsData.mapNotNull { com.example.data.model.ServedMeal.decode(it) }.toMutableList()
+    servedList.add(
+        com.example.data.model.ServedMeal(
+            id = "srv_${UUID.randomUUID().toString().take(8)}",
+            recipeId = meal.recipeId,
+            label = meal.label,
+            target = targetId,
+            servings = 3
+        )
+    )
+    val nextServedRaw = servedList.map { it.encode() }.takeLast(12)
+    val tableList = chat.coffeeTableItems.mapNotNull { CoffeeTableTreat.decode(it) }.toMutableList()
+    if (targetId == "coffee_table" && (meal.recipeId == "popcorn" || meal.recipeId == "lavender_tea")) {
+        val kind = if (meal.recipeId == "popcorn") "popcorn" else "tea"
+        val existingIdx = tableList.indexOfFirst { it.kind == kind }
+        if (existingIdx >= 0) {
+            tableList[existingIdx] = tableList[existingIdx].copy(servings = (tableList[existingIdx].servings + 3).coerceAtMost(9))
+        } else {
+            tableList.add(CoffeeTableTreat("treat_$kind", kind, 3))
+        }
+    }
+    val nextTableRaw = tableList.map { it.encode() }.takeLast(6)
+    val whereLabel = when (targetId) {
+        "dining_table" -> "yemek masasına"
+        "kitchen_bar" -> "amerikan bara"
+        "coffee_table" -> "sehpaya"
+        else -> "buzdolabına"
+    }
+    val msg = "${meal.label} $whereLabel bırakıldı!"
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(readyMealsData = nextReadyRaw, servedMealsData = nextServedRaw, coffeeTableItems = nextTableRaw) }
+        _gardenMessage.value = msg
+        return true
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf(
+                "readyMealsData" to nextReadyRaw,
+                "servedMealsData" to nextServedRaw,
+                "coffeeTableItems" to nextTableRaw,
+                "gardenLastAction" to "$actorName: $msg"
+            )
+        )?.onSuccess { _gardenMessage.value = msg }
+    }
+    return true
+}
+
+fun GardenViewModel.consumeServedMeal(chat: ChatRoom, targetId: String, actorName: String): Boolean {
+    val list = chat.servedMealsData.mapNotNull { com.example.data.model.ServedMeal.decode(it) }.toMutableList()
+    val idx = list.indexOfFirst { it.target == targetId && it.servings > 0 }
+    if (idx < 0) return false
+    val cur = list[idx]
+    val next = cur.copy(servings = cur.servings - 1)
+    if (next.servings <= 0) list.removeAt(idx) else list[idx] = next
+    val raw = list.map { it.encode() }
+    val msg = "${cur.label} afiyetle yeniyor!"
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(servedMealsData = raw) }
+        _gardenMessage.value = msg
+        return true
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf("servedMealsData" to raw, "gardenLastAction" to "$actorName: $msg")
+        )?.onSuccess { _gardenMessage.value = msg }
+    }
+    return true
+}
+
+fun GardenViewModel.setTvOn(chat: ChatRoom, nextOn: Boolean, actorName: String) {
+    val msg = if (nextOn) "TV açıldı." else "TV kapatıldı."
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(tvOn = nextOn) }
+        _gardenMessage.value = msg
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf("tvOn" to nextOn, "gardenLastAction" to "$actorName: $msg")
+        )?.onSuccess { _gardenMessage.value = msg }
+    }
+}
+
+fun GardenViewModel.toggleSprinkler(chat: ChatRoom, sprinklerId: String, actorName: String): Boolean {
+    val offSet = chat.sprinklerOffIds.toMutableSet()
+    val turningOn = sprinklerId in offSet
+    if (turningOn) offSet.remove(sprinklerId) else offSet.add(sprinklerId)
+    val nextOff = offSet.toList().takeLast(32)
+    val msg = if (turningOn) "Bahçe fıskiyesi açıldı." else "Bahçe fıskiyesi kapatıldı."
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(sprinklerOffIds = nextOff) }
+        _gardenMessage.value = msg
+        return turningOn
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf("sprinklerOffIds" to nextOff, "gardenLastAction" to "$actorName: $msg")
+        )?.onSuccess { _gardenMessage.value = msg }
+    }
+    return turningOn
+}
+
+fun GardenViewModel.toggleWindowOpen(chat: ChatRoom, windowKey: String, actorName: String): Boolean {
+    val openSet = chat.openWindowKeys.toMutableSet()
+    val nowOpen = if (windowKey in openSet) { openSet.remove(windowKey); false } else { openSet.add(windowKey); true }
+    val nextList = openSet.toList().takeLast(48)
+    val msg = if (nowOpen) "Pencere açıldı." else "Pencere kapatıldı."
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(openWindowKeys = nextList) }
+        _gardenMessage.value = msg
+        return nowOpen
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf("openWindowKeys" to nextList, "gardenLastAction" to "$actorName: $msg")
+        )?.onSuccess { _gardenMessage.value = msg }
+    }
+    return nowOpen
+}
+
+fun GardenViewModel.toggleCurtainOpen(chat: ChatRoom, curtainId: String, actorName: String): Boolean {
+    val openSet = chat.openCurtainIds.toMutableSet()
+    val nowOpen = if (curtainId in openSet) { openSet.remove(curtainId); false } else { openSet.add(curtainId); true }
+    val nextList = openSet.toList().takeLast(48)
+    val msg = if (nowOpen) "Perde açıldı." else "Perde kapatıldı."
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(openCurtainIds = nextList) }
+        _gardenMessage.value = msg
+        return nowOpen
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf("openCurtainIds" to nextList, "gardenLastAction" to "$actorName: $msg")
+        )?.onSuccess { _gardenMessage.value = msg }
+    }
+    return nowOpen
+}
+
+fun GardenViewModel.setFridgeOpen(chat: ChatRoom, nextOpen: Boolean, actorName: String) {
+    val msg = if (nextOpen) "Buzdolabı açıldı." else "Buzdolabı kapatıldı."
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(fridgeOpen = nextOpen) }
+        _gardenMessage.value = msg
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf("fridgeOpen" to nextOpen, "gardenLastAction" to "$actorName: $msg")
+        )?.onSuccess { _gardenMessage.value = msg }
+    }
+}
+
+fun GardenViewModel.commitWallPaintDraft(
+    chat: ChatRoom,
+    draftColors: Map<String, String>,
+    draftStyles: Map<String, String>,
+    changes: List<com.example.data.model.PendingWallFinish>,
+    actorName: String,
+    onCommitted: () -> Unit = {}
+): Boolean {
+    if (changes.isEmpty()) {
+        _gardenMessage.value = "Kaydedilecek duvar değişikliği yok."
+        return false
+    }
+    val cost = com.example.data.model.wallPaintCost(changes)
+    if (chat.gardenSparkles < cost) {
+        _gardenMessage.value = "Bu boya/döşeme için $cost Parıltı gerekli (mevcut: ${chat.gardenSparkles})."
+        return false
+    }
+    val nextSparkles = (chat.gardenSparkles - cost).coerceAtLeast(0L)
+    val mergedColors = chat.roomWallColors.toMutableMap().apply { putAll(draftColors) }
+    val mergedStyles = chat.wallStylesData.toMutableMap().apply { putAll(draftStyles) }
+    val msg = "${changes.size} duvar güncellendi (-$cost Parıltı)."
+    if (isTesterMode) {
+        mutateLocalChat {
+            it.copy(
+                roomWallColors = mergedColors,
+                wallStylesData = mergedStyles,
+                gardenSparkles = nextSparkles
+            )
+        }
+        _gardenMessage.value = msg
+        onCommitted()
+        return true
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf(
+                "roomWallColors" to mergedColors,
+                "wallStylesData" to mergedStyles,
+                "gardenSparkles" to nextSparkles,
+                "gardenLastAction" to "$actorName: $msg"
+            )
+        )?.onSuccess {
+            _gardenMessage.value = msg
+            onCommitted()
+        }
+    }
+    return true
 }
 
 fun GardenViewModel.consumeCoffeeTableTreat(chat: ChatRoom, kind: String, actorName: String): Boolean {
@@ -1018,45 +1232,6 @@ fun GardenViewModel.transferWallOpeningToWall(
     viewModelScope.launch {
         updateTrackedStructure(chat, mapOf("houseWallsData" to list))
             ?.onSuccess { onSaved(offset); _gardenMessage.value = "$label taşındı." }
-    }
-}
-
-fun GardenViewModel.updateWallOpeningCustomSpec(
-    chat: ChatRoom,
-    wallId: String,
-    selectedOffset: Float,
-    customSpec: String,
-    onSaved: () -> Unit = {}
-) {
-    val list = editableWallList(chat)
-    val idx = list.indexOfFirst { HouseWallSegment.decode(it)?.id == wallId }
-    if (idx < 0) return
-    val seg = HouseWallSegment.decode(list[idx]) ?: return
-    val openings = seg.effectiveOpenings
-    val chosen = com.example.ui.farm3d.selectedOpeningIndex(openings, selectedOffset) ?: return
-    val current = openings[chosen]
-    val normalizedSpec = com.example.data.model.ModelCustomSpec.decode(customSpec).encode().take(240)
-    if (com.example.data.model.ModelCustomSpec.decode(current.customSpec).encode() == normalizedSpec) {
-        onSaved()
-        return
-    }
-    val updated = openings.mapIndexed { i, op ->
-        if (i == chosen) op.copy(customSpec = normalizedSpec) else op
-    }
-    list[idx] = seg.withOpenings(updated).encode()
-    val label = if (current.kind == "door") "Kapı" else "Pencere"
-    if (isTesterMode) {
-        mutateTrackedStructure { it.copy(houseWallsData = list) }
-        _gardenMessage.value = "$label özelleştirmesi kaydedildi."
-        onSaved()
-        return
-    }
-    viewModelScope.launch {
-        updateTrackedStructure(chat, mapOf("houseWallsData" to list))
-            ?.onSuccess {
-                _gardenMessage.value = "$label özelleştirmesi kaydedildi."
-                onSaved()
-            }
     }
 }
 

@@ -663,6 +663,80 @@ object Farm3DWorldModels {
         b.pop()
     }
 
+    fun buildAnimatedWindow(
+        b: Farm3DMeshBuilder,
+        cx: Float,
+        cz: Float,
+        baseY: Float,
+        horizontal: Boolean,
+        width: Float,
+        height: Float,
+        progress: Float,
+        isNight: Boolean
+    ) {
+        val sashW = (width * 0.48f).coerceAtLeast(0.18f)
+        val glassC = if (isNight) Rgba.fromHex(0xF6D98C) else Rgba.fromHex(0xA8D6EB)
+        val frameC = CREAM.shade(0.96f)
+        val openDeg = progress.coerceIn(0f, 1f) * 76f
+        b.push()
+        b.translate(cx, baseY, cz)
+        if (!horizontal) b.rotateY(-90f)
+        // Left casement sash hinged on left edge
+        b.push()
+        b.translate(-width * 0.5f, 0f, 0.06f)
+        b.rotateY(-openDeg)
+        b.addBoxFromBase(sashW * 0.5f, 0.02f, 0f, sashW, height - 0.04f, 0.05f, frameC, snowMask = 0f, matId = Farm3DMaterial.PAINTED_WOOD)
+        b.addBoxFromBase(sashW * 0.5f, 0.09f, 0.01f, sashW - 0.12f, height - 0.18f, 0.036f, glassC, snowMask = 0f, matId = Farm3DMaterial.PLAIN, gloss = 0.78f)
+        b.pop()
+        // Right casement sash hinged on right edge
+        b.push()
+        b.translate(width * 0.5f, 0f, 0.06f)
+        b.rotateY(openDeg)
+        b.addBoxFromBase(-sashW * 0.5f, 0.02f, 0f, sashW, height - 0.04f, 0.05f, frameC, snowMask = 0f, matId = Farm3DMaterial.PAINTED_WOOD)
+        b.addBoxFromBase(-sashW * 0.5f, 0.09f, 0.01f, sashW - 0.12f, height - 0.18f, 0.036f, glassC, snowMask = 0f, matId = Farm3DMaterial.PLAIN, gloss = 0.78f)
+        b.pop()
+        b.pop()
+    }
+
+    /** Dynamic sweeping paint or wood-panel plank overlay used during the ~2s/wall save animation. */
+    fun buildWallFinishSweepOverlay(
+        b: Farm3DMeshBuilder,
+        w: com.example.data.model.HouseWallSegment,
+        colorId: String,
+        isWoodPanel: Boolean,
+        progress01: Float
+    ) {
+        val p = progress01.coerceIn(0f, 1f)
+        if (p <= 0.01f) return
+        val baseY = if (w.id.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f
+        val wallH = Farm3DWorld.WALL_HEIGHT - 0.12f
+        val len = kotlin.math.hypot(w.x1 - w.x0, w.z1 - w.z0).coerceAtLeast(0.4f)
+        val horiz = kotlin.math.abs(w.x1 - w.x0) >= kotlin.math.abs(w.z1 - w.z0)
+        val thickness = if (w.id.startsWith("hw_mid_")) 0.25f else Farm3DWorld.WALL_THICKNESS + 0.04f
+        val drawC = if (isWoodPanel) Rgba.fromHex(0xB5895A) else Rgba.fromCompose(FarmLifeCatalog.wallColorById(colorId))
+        val mat = if (isWoodPanel) Farm3DMaterial.WOOD else Farm3DMaterial.PLASTER
+        val cx = (w.x0 + w.x1) * 0.5f
+        val cz = (w.z0 + w.z1) * 0.5f
+        b.push()
+        b.translate(cx, baseY + 0.06f, cz)
+        if (!horiz) b.rotateY(-90f)
+        if (isWoodPanel) {
+            val plankCount = 7
+            val plankH = wallH / plankCount
+            val visiblePlanks = (p * plankCount).toInt().coerceAtLeast(1)
+            for (i in 0 until visiblePlanks.coerceAtMost(plankCount)) {
+                val py = i * plankH
+                val plankTint = drawC.shade(if (i % 2 == 0) 0.96f else 1.05f)
+                b.addBoxFromBase(0f, py, 0f, len, plankH - 0.025f, thickness, plankTint, snowMask = 0f, matId = mat)
+            }
+        } else {
+            val coveredLen = (len * p).coerceAtLeast(0.12f)
+            val startX = -len * 0.5f + coveredLen * 0.5f
+            b.addBoxFromBase(startX, 0f, 0f, coveredLen, wallH, thickness, drawC, snowMask = 0f, matId = mat)
+        }
+        b.pop()
+    }
+
     private fun buildThickWall(
         b: Farm3DMeshBuilder,
         x0: Float, z0: Float, x1: Float, z1: Float,
@@ -1338,7 +1412,8 @@ object Farm3DWorldModels {
         selectedWallIds: Set<String> = emptySet(),
         cameraYaw: Float = 0f,
         wallColors: Map<String, String> = emptyMap(),
-        focusWallId: String? = null
+        focusWallId: String? = null,
+        wallStyles: Map<String, String> = emptyMap()
     ) {
         val fy = Farm3DWorld.HOUSE_FLOOR_Y
         val showDoors = isDoorVisibleInRoofMode(roofMode)
@@ -1398,13 +1473,16 @@ object Farm3DWorldModels {
             val cx = (w.x0 + w.x1) * 0.5f
             val cz = (w.z0 + w.z1) * 0.5f
             val wallRoomId = Farm3DWorld.defaultRoomIdForHouseWall(w.id)
-            val resolvedColorId = if (wallRoomId != null) {
+            val perWallStyle = wallStyles[w.id]
+            val isWoodPanel = perWallStyle == com.example.data.model.WALL_FINISH_WOOD_PANEL ||
+                wallColors[w.id] == com.example.data.model.WALL_FINISH_WOOD_PANEL
+            val resolvedColorId = wallColors[w.id] ?: if (wallRoomId != null) {
                 wallColors[wallRoomId] ?: FarmLifeCatalog.defaultRoomWalls[wallRoomId] ?: w.colorId
             } else w.colorId
-            val wallC = Rgba.fromCompose(FarmLifeCatalog.wallColorById(resolvedColorId))
+            val wallC = if (isWoodPanel) Rgba.fromHex(0xB5895A) else Rgba.fromCompose(FarmLifeCatalog.wallColorById(resolvedColorId))
             val thickness = if (isInteriorMid) 0.22f else Farm3DWorld.WALL_THICKNESS
-            val hasWainscot = isBaseHouse && !isInteriorMid && !w.id.contains("bath")
-            val hasTileWainscot = isBaseHouse && w.id.contains("bath")
+            val hasWainscot = isBaseHouse && !isInteriorMid && !w.id.contains("bath") && !isWoodPanel
+            val hasTileWainscot = isBaseHouse && w.id.contains("bath") && !isWoodPanel
             val isSel = w.id in selectedWallIds
 
             val reversed = if (isHoriz) w.x0 > w.x1 else w.z0 > w.z1
@@ -1413,7 +1491,11 @@ object Farm3DWorldModels {
             val windowOpenings = allOpenings.filter { it.kind == "window" }.sortedBy { it.offset }
 
             val wallTint = if (isSel) Rgba.lerp(wallC, GOLD, 0.35f) else wallC.shade(0.98f)
-            val upperMatId = if (hasWainscot) Farm3DMaterial.WALLPAPER else Farm3DMaterial.PLASTER
+            val upperMatId = when {
+                isWoodPanel -> Farm3DMaterial.WOOD
+                hasWainscot -> Farm3DMaterial.WALLPAPER
+                else -> Farm3DMaterial.PLASTER
+            }
 
             if (doorOpenings.isNotEmpty() && len < 1.95f) {
                 if (showDoors) {

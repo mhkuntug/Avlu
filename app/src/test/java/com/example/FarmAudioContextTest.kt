@@ -122,6 +122,7 @@ class FarmAudioContextTest {
             selfUid = "me",
             decorItems = listOf(fpDecor, tvDecor, spDecor, tubDecor),
             fireplaceWoodLevel = 2,
+            tvOn = true,
             selfAction = "cozy_tv",
             isPushingWheelbarrow = true,
             carriedLogsCount = 0,
@@ -139,11 +140,12 @@ class FarmAudioContextTest {
         assertFalse(loopsEmpty.containsKey("loop_bath_water"))
 
         val loopsHeavyBath = computeLoopTargets(
-            baseState.copy(carriedLogsCount = 3, selfAction = "bath", fireplaceWoodLevel = 0),
+            baseState.copy(carriedLogsCount = 3, selfAction = "bath", fireplaceWoodLevel = 0, tvOn = false, sprinklerOffIds = setOf("sp")),
             px, pz, moving = true, inHouse = true
         )
         assertFalse(loopsHeavyBath.containsKey("loop_fireplace"))
         assertFalse(loopsHeavyBath.containsKey("loop_tv"))
+        assertFalse(loopsHeavyBath.containsKey("loop_sprinkler"))
         assertTrue(loopsHeavyBath.containsKey("loop_bath_water"))
         assertTrue(loopsHeavyBath.containsKey("loop_cart_heavy"))
         assertFalse(loopsHeavyBath.containsKey("loop_cart_empty"))

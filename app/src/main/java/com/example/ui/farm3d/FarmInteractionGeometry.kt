@@ -106,7 +106,8 @@ private val WALL_MOUNTED_DECOR_IDS = setOf(
     "towel_shelf",
     "upper_cabinet",
     "range_hood",
-    "light_switch"
+    "light_switch",
+    "curtain"
 )
 
 internal fun isWallMountedDecor(accessoryId: String): Boolean = accessoryId in WALL_MOUNTED_DECOR_IDS
@@ -196,6 +197,7 @@ internal fun mountBounds(id: String): MountBounds? = when (id) {
     "upper_cabinet" -> MountBounds(1.32f, 1.78f, 2.56f, .21f)
     "range_hood" -> MountBounds(.78f, 1.88f, 2.81f, .28f)
     "light_switch" -> MountBounds(.32f, 1.18f, 1.62f, 0f)
+    "curtain" -> MountBounds(1.62f, 0.96f, 2.52f, 0.08f)
     else -> null
 }
 
@@ -223,8 +225,9 @@ internal fun clampMount(wall: com.example.data.model.HouseWallSegment, bounds: M
 internal fun attachDecor(decor: com.example.data.model.GardenDecor, wall: com.example.data.model.HouseWallSegment,
                          offset: Float, side: Int, bottom: Float, checkOpenings: Boolean = true): com.example.data.model.GardenDecor? {
     val bounds = mountBounds(decor.accessoryId) ?: return null
+    val enforceOpenings = checkOpenings && decor.accessoryId != "curtain"
     val scale = decor.scale.toFloat().coerceIn(.45f,2f)
-    val mount = clampMount(wall,bounds,scale,offset,side,bottom,checkOpenings) ?: return null
+    val mount = clampMount(wall,bounds,scale,offset,side,bottom,enforceOpenings) ?: return null
     val dx = wall.x1-wall.x0; val dz = wall.z1-wall.z0
     val len = hypot(dx,dz)
     val nx = -dz/len*side; val nz = dx/len*side

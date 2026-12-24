@@ -58,6 +58,10 @@ object Farm3DPropModels {
         parkedWheelbarrowLogs: Int = 0,
         treeGrowth01: Float? = null,
         houseLightsOn: Boolean = true,
+        tvOn: Boolean = false,
+        sprinklerOn: Boolean = true,
+        readyMealsCount: Int = 0,
+        servedMeals: List<com.example.data.model.ServedMeal> = emptyList(),
         onPickGeometryStart: (() -> Unit)? = null
     ) {
         val wx = Farm3DWorld.normToWorldX(decor.posX)
@@ -97,7 +101,7 @@ object Farm3DPropModels {
         onPickGeometryStart?.invoke()
         when (decor.accessoryId) {
             "fireplace" -> buildFireplace(b, lvl, animTime, roofMode, includeDynamicFx)
-            "tv_stand" -> buildTvStand(b, lvl, isNight, animTime)
+            "tv_stand" -> buildTvStand(b, lvl, isNight, animTime, tvOn, includeDynamicFx)
             "cozy_sofa" -> buildSofa(b, lvl, sofaBlanketProgress, coverOccupancy)
             "coffee_table" -> buildCoffeeTable(b, lvl, coffeeTableItems)
             "double_bed" -> buildDoubleBed(b, lvl, bedQuiltProgress, coverOccupancy)
@@ -108,7 +112,7 @@ object Farm3DPropModels {
             "bathroom_sink" -> buildBathroomSink(b, lvl, waterB ?: b)
             "toilet" -> buildToilet(b, lvl)
             "bathtub" -> buildBathtub(b, lvl, isBathtubOccupied, animTime, waterB ?: b)
-            "sprinkler" -> buildSprinkler(b, lvl, animTime, includeDynamicFx)
+            "sprinkler" -> buildSprinkler(b, lvl, if (sprinklerOn) animTime else 0f, includeDynamicFx && sprinklerOn)
             "lantern" -> buildLantern(b, lvl, isNight)
             "bench" -> buildBench(b, lvl)
             "birdbath" -> buildBirdbath(b, waterB ?: b)
@@ -143,12 +147,15 @@ object Farm3DPropModels {
             "bathroom_mirror" -> buildBathroomMirrorProp(b)
             "shower_head" -> buildShowerHeadProp(b)
             "towel_shelf" -> buildTowelShelfProp(b)
-            "retro_fridge" -> buildRetroFridgeProp(b)
+            "retro_fridge" -> buildRetroFridgeProp(b, servedMeals.filter { it.target == "retro_fridge" })
             "upper_cabinet" -> buildUpperCabinetProp(b)
             "range_hood" -> buildRangeHoodProp(b)
             "bookshelf" -> buildBookshelfProp(b)
             "kitchen_chair" -> buildKitchenChair(b)
             "light_switch" -> buildLightSwitch(b, houseLightsOn)
+            "curtain" -> buildCurtainProp(b, decor.customSpec)
+            "dining_table" -> buildDiningTableProp(b, servedMeals.filter { it.target == "dining_table" })
+            "kitchen_bar" -> buildKitchenBarProp(b, servedMeals.filter { it.target == "kitchen_bar" })
             else -> buildTree(b, "oak", season, treeStage, false, animTime, treeGrowth01)
         }
 
@@ -165,15 +172,23 @@ object Farm3DPropModels {
         decor: GardenDecor,
         animTime: Float,
         fireplaceWoodLevel: Int = 2,
-        wellAnimActive: Boolean = false
+        wellAnimActive: Boolean = false,
+        tvOn: Boolean = false,
+        sprinklerOn: Boolean = true,
+        fridgeOpenProgress: Float = 0f,
+        curtainOpenProgress: Float = 0f,
+        readyMealsCount: Int = 0
     ) {
-        if (decor.accessoryId != "fireplace" &&
-            decor.accessoryId != "sprinkler" &&
-            decor.accessoryId != "wishing_well"
+        if (decor.accessoryId !in setOf(
+                "fireplace", "sprinkler", "wishing_well", "tv_stand",
+                "retro_fridge", "curtain", "kitchen_counter"
+            )
         ) return
         val wx = Farm3DWorld.normToWorldX(decor.posX)
         val wz = Farm3DWorld.normToWorldZ(decor.posY)
-        val fy = Farm3DWorld.floorYAt(wx, wz)
+        val fy = WallMount.decode(decor.wallMount)?.let { mount ->
+            mountBounds(decor.accessoryId)?.let { wallBaseY(mount.wallId) + mount.bottom - it.low * decor.scale.toFloat() }
+        } ?: Farm3DWorld.floorYAt(wx, wz)
         val lvl = decor.level.toInt().coerceIn(1, 3)
         val s = decor.scale.toFloat().coerceIn(0.45f, 2.0f)
 
@@ -183,8 +198,12 @@ object Farm3DPropModels {
         b.scale(if (decor.flipX) -s else s, s, s)
         when (decor.accessoryId) {
             "fireplace" -> if (fireplaceWoodLevel > 0) buildFireplaceFlames(b, animTime)
-            "sprinkler" -> buildSprinklerHead(b, lvl, animTime)
+            "sprinkler" -> buildSprinklerHead(b, lvl, if (sprinklerOn) animTime else 0f)
             "wishing_well" -> buildAnimatedWellBucketAndCrank(b, animTime, wellAnimActive)
+            "tv_stand" -> buildTvScreenDynamic(b, lvl, tvOn, animTime)
+            "retro_fridge" -> buildRetroFridgeDoorDynamic(b, fridgeOpenProgress)
+            "curtain" -> buildCurtainDrapesDynamic(b, curtainOpenProgress, decor.customSpec)
+            "kitchen_counter" -> if (readyMealsCount > 0) buildReadyMealBadge(b, animTime)
         }
         b.pop()
     }
@@ -319,7 +338,14 @@ object Farm3DPropModels {
         }
     }
 
-    private fun buildTvStand(b: Farm3DMeshBuilder, lvl: Int, isNight: Boolean, t: Float) {
+    private fun buildTvStand(
+        b: Farm3DMeshBuilder,
+        lvl: Int,
+        isNight: Boolean,
+        t: Float,
+        tvOn: Boolean = false,
+        includeDynamicScreen: Boolean = false
+    ) {
         val w = 1.62f + (lvl - 1) * 0.34f
         val bodyC = if (lvl == 3) WOOD_DARK else WOOD
         b.setMaterial(Farm3DMaterial.WOOD)
@@ -346,23 +372,9 @@ object Farm3DPropModels {
         b.addRoundedBoxFromBase(0f, 0.625f, -0.03f, 0.15f, 0.14f, 0.09f, METAL.shade(0.80f), bevel = 0.018f, gloss = 0.60f)
         b.addRoundedBoxFromBase(0f, 0.72f, -0.02f, sw, sh, 0.08f, Rgba.fromHex(0x1E2329), bevel = 0.025f, gloss = 0.58f)
 
-        // Clean flat PLAIN display panel with subtle cozy landscape scene (no wood/brick texture!)
-        b.setMaterial(Farm3DMaterial.PLAIN)
-        val screenPulse = 0.90f + 0.10f * sin(t * 2.2f)
-        val scrW = sw - 0.10f
-        val scrH = sh - 0.10f
-        val skyC = if (isNight) {
-            Rgba(0.32f * screenPulse, 0.56f * screenPulse, 0.86f * screenPulse)
-        } else {
-            Rgba.fromHex(0x78A8C9)
+        if (includeDynamicScreen) {
+            buildTvScreenDynamic(b, lvl, tvOn, t)
         }
-        b.addBoxFromBase(0f, 0.77f, 0.026f, scrW, scrH, 0.016f, skyC, snowMask = 0f, gloss = 0.65f)
-        // Distant sunlit hills + tiny warm sun disc inside TV picture
-        val hillC = if (isNight) Rgba.fromHex(0x2F544E) else Rgba.fromHex(0x5E9A62)
-        b.addBoxFromBase(0f, 0.77f, 0.036f, scrW - 0.02f, scrH * 0.34f, 0.008f, hillC, snowMask = 0f, gloss = 0.55f)
-        b.addEllipsoid(scrW * 0.24f, 0.77f + scrH * 0.70f, 0.040f, 0.075f, 0.075f, 0.008f, Rgba.fromHex(0xFFE699), 4, 8, gloss = 0.4f)
-        // Tiny green power indicator LED on bezel
-        b.addEllipsoid(sw * 0.42f, 0.742f, 0.024f, 0.014f, 0.014f, 0.012f, Rgba.fromHex(0x5CE38C), 4, 6)
 
         // Small glazed terracotta houseplant sitting neatly beside TV
         b.addCylinder(-w * 0.42f, 0.58f, 0.02f, 0.08f, 0.10f, 0.15f, TERRA, 12, gloss = 0.55f, matId = Farm3DMaterial.CERAMIC)
@@ -1674,13 +1686,207 @@ object Farm3DPropModels {
         b.addCylinder(0.18f, 1.44f, 0.02f, 0.10f, 0.10f, 0.28f, Rgba.fromHex(0x88B8C8), 10, matId = Farm3DMaterial.FABRIC)
     }
 
-    private fun buildRetroFridgeProp(b: Farm3DMeshBuilder) {
-        b.setMaterial(Farm3DMaterial.METAL)
+    private fun buildTvScreenDynamic(b: Farm3DMeshBuilder, lvl: Int, tvOn: Boolean, t: Float) {
+        val sw = 1.28f + (lvl - 1) * 0.34f
+        val sh = 0.80f + (lvl - 1) * 0.16f
+        val scrW = sw - 0.10f
+        val scrH = sh - 0.10f
+        val baseY = 0.77f
+        b.setMaterial(Farm3DMaterial.PLAIN)
+        if (!tvOn) {
+            // Pure glossy black screen when TV is off + subtle red standby LED
+            b.addBoxFromBase(0f, baseY, 0.026f, scrW, scrH, 0.016f, Rgba.fromHex(0x0B0E12), snowMask = 0f, gloss = 0.82f)
+            b.addEllipsoid(sw * 0.42f, 0.742f, 0.024f, 0.014f, 0.014f, 0.012f, Rgba.fromHex(0x8C2B2B), 4, 6)
+            return
+        }
+        val scene = ((t / 6f).toInt() % 3 + 3) % 3
+        val localP = (t % 6f) / 6f
+        when (scene) {
+            0 -> {
+                // Space shuttle / rocket launch scene
+                b.addBoxFromBase(0f, baseY, 0.026f, scrW, scrH, 0.016f, Rgba.fromHex(0x101A34), snowMask = 0f, gloss = 0.62f)
+                // Twinkling stars
+                for (i in 0..5) {
+                    val sx = ((i * 0.37f) % 0.82f - 0.41f) * scrW
+                    val sy = baseY + (0.28f + ((i * 0.23f) % 0.62f)) * scrH
+                    val twinkle = 0.012f + 0.008f * sin(t * 5f + i * 1.8f)
+                    b.addEllipsoid(sx, sy, 0.036f, twinkle, twinkle, 0.006f, Rgba.fromHex(0xFFF6C4), 3, 6)
+                }
+                // Rocket rising smoothly across the screen
+                val rY = baseY + (0.12f + localP * 0.56f) * scrH
+                val rX = sin(t * 2.2f) * 0.04f
+                // Exhaust plume flame
+                val flameH = 0.14f + 0.05f * sin(t * 24f)
+                b.addCone(rX, rY - flameH, 0.042f, 0.045f, flameH, Rgba.fromHex(0xFF8A2B), 6)
+                b.addCone(rX, rY - flameH * 0.65f, 0.046f, 0.026f, flameH * 0.65f, Rgba.fromHex(0xFFE773), 6)
+                // Shuttle body, nose cone, fins & porthole
+                b.addBoxFromBase(rX, rY, 0.042f, 0.095f, 0.22f, 0.016f, Rgba.fromHex(0xF5F7FA), snowMask = 0f)
+                b.addCone(rX, rY + 0.22f, 0.042f, 0.055f, 0.09f, Rgba.fromHex(0xE04A3F), 6)
+                b.addBoxFromBase(rX - 0.065f, rY + 0.01f, 0.042f, 0.055f, 0.08f, 0.012f, Rgba.fromHex(0xE04A3F), snowMask = 0f)
+                b.addBoxFromBase(rX + 0.065f, rY + 0.01f, 0.042f, 0.055f, 0.08f, 0.012f, Rgba.fromHex(0xE04A3F), snowMask = 0f)
+                b.addEllipsoid(rX, rY + 0.14f, 0.052f, 0.022f, 0.022f, 0.008f, Rgba.fromHex(0x5CC8FF), 4, 6)
+            }
+            1 -> {
+                // Bright sunlit hills & drifting cloud
+                b.addBoxFromBase(0f, baseY, 0.026f, scrW, scrH, 0.016f, Rgba.fromHex(0x6EB4DC), snowMask = 0f, gloss = 0.65f)
+                b.addBoxFromBase(0f, baseY, 0.036f, scrW - 0.02f, scrH * 0.36f, 0.008f, Rgba.fromHex(0x5DA060), snowMask = 0f)
+                b.addEllipsoid(scrW * 0.24f, baseY + scrH * 0.72f, 0.040f, 0.075f, 0.075f, 0.008f, Rgba.fromHex(0xFFE680), 4, 8)
+                val cloudX = -scrW * 0.40f + localP * scrW * 0.80f
+                b.addEllipsoid(cloudX, baseY + scrH * 0.64f, 0.042f, 0.14f, 0.055f, 0.010f, Rgba.fromHex(0xFAFBFD), 4, 8)
+            }
+            else -> {
+                // Aurora night mountains
+                b.addBoxFromBase(0f, baseY, 0.026f, scrW, scrH, 0.016f, Rgba.fromHex(0x16263A), snowMask = 0f, gloss = 0.65f)
+                val wave = sin(t * 2.1f) * 0.08f
+                b.addBoxFromBase(wave, baseY + scrH * 0.56f, 0.036f, scrW * 0.72f, scrH * 0.20f, 0.008f, Rgba.fromHex(0x4EE8B0), snowMask = 0f)
+                b.addBoxFromBase(-wave * 0.8f, baseY + scrH * 0.44f, 0.038f, scrW * 0.64f, scrH * 0.14f, 0.008f, Rgba.fromHex(0x63C2FF), snowMask = 0f)
+                b.addCone(-scrW * 0.18f, baseY + 0.02f, 0.040f, scrW * 0.22f, scrH * 0.42f, Rgba.fromHex(0x233447), 4)
+                b.addCone(scrW * 0.20f, baseY + 0.02f, 0.040f, scrW * 0.24f, scrH * 0.34f, Rgba.fromHex(0x2C3F52), 4)
+            }
+        }
+        // Bright green power indicator LED when TV is on
+        b.addEllipsoid(sw * 0.42f, 0.742f, 0.024f, 0.014f, 0.014f, 0.012f, Rgba.fromHex(0x5CE38C), 4, 6)
+    }
+
+    private fun buildRetroFridgeProp(
+        b: Farm3DMeshBuilder,
+        storedMeals: List<com.example.data.model.ServedMeal> = emptyList()
+    ) {
         val retroMint = Rgba.fromHex(0x8ECAB6)
-        b.addRoundedBoxFromBase(0f, 0f, 0f, 0.86f, 1.98f, 0.88f, retroMint, bevel = 0.04f, snowMask = 0f, gloss = 0.42f)
-        b.addBoxFromBase(0f, 1.24f, 0.45f, 0.82f, 0.04f, 0.04f, METAL, snowMask = 0f, gloss = 0.78f)
-        b.addBoxFromBase(0.27f, 1.42f, 0.46f, 0.05f, 0.28f, 0.07f, METAL, snowMask = 0f, gloss = 0.78f)
-        b.addBoxFromBase(0.27f, 0.82f, 0.46f, 0.05f, 0.36f, 0.07f, METAL, snowMask = 0f, gloss = 0.78f)
+        b.setMaterial(Farm3DMaterial.METAL)
+        // Outer shell with recessed lit interior visible when hinged door opens
+        b.addRoundedBoxFromBase(0f, 0f, -0.10f, 0.86f, 1.98f, 0.68f, retroMint, bevel = 0.04f, snowMask = 0f, gloss = 0.42f)
+        // Side cheeks
+        b.addBoxFromBase(-0.40f, 0.06f, 0.18f, 0.06f, 1.86f, 0.26f, retroMint.shade(0.95f), snowMask = 0f)
+        b.addBoxFromBase(0.40f, 0.06f, 0.18f, 0.06f, 1.86f, 0.26f, retroMint.shade(0.95f), snowMask = 0f)
+        b.addBoxFromBase(0f, 0.06f, 0.18f, 0.82f, 0.06f, 0.26f, retroMint.shade(0.95f), snowMask = 0f)
+        b.addBoxFromBase(0f, 1.88f, 0.18f, 0.82f, 0.06f, 0.26f, retroMint.shade(0.95f), snowMask = 0f)
+        // Warm illuminated interior back wall + 3 shelves
+        b.setMaterial(Farm3DMaterial.PLAIN)
+        b.addBoxFromBase(0f, 0.12f, 0.23f, 0.72f, 1.76f, 0.04f, Rgba.fromHex(0xFFF9EC), snowMask = 0f)
+        for (sy in listOf(0.55f, 1.02f, 1.46f)) {
+            b.addBoxFromBase(0f, sy, 0.30f, 0.72f, 0.03f, 0.22f, Rgba.fromHex(0xD8EEF2), snowMask = 0f, gloss = 0.7f)
+        }
+        // Default milk carton & berry jar inside
+        b.addBoxFromBase(-0.22f, 1.05f, 0.31f, 0.12f, 0.26f, 0.10f, Rgba.fromHex(0xFAF8F2), snowMask = 0f)
+        b.addCylinder(0.18f, 1.05f, 0.31f, 0.07f, 0.07f, 0.16f, Rgba.fromHex(0xD65858), 8, gloss = 0.65f)
+        // Any stored served meals appear as covered plates inside the fridge!
+        storedMeals.take(3).forEachIndexed { idx, _ ->
+            val my = if (idx == 0) 0.58f else if (idx == 1) 1.49f else 0.58f
+            val mx = if (idx == 2) 0.18f else if (idx == 0) -0.14f else 0f
+            b.addCylinder(mx, my, 0.31f, 0.14f, 0.15f, 0.04f, PORCELAIN, 10)
+            b.addEllipsoid(mx, my + 0.06f, 0.31f, 0.11f, 0.055f, 0.11f, Rgba.fromHex(0xE89B4E), 4, 8)
+        }
+    }
+
+    private fun buildRetroFridgeDoorDynamic(b: Farm3DMeshBuilder, openProgress: Float) {
+        val retroMint = Rgba.fromHex(0x8ECAB6)
+        val openDeg = openProgress.coerceIn(0f, 1f) * 98f
+        b.setMaterial(Farm3DMaterial.METAL)
+        b.push()
+        b.translate(-0.42f, 0f, 0.39f)
+        b.rotateY(-openDeg)
+        b.addRoundedBoxFromBase(0.42f, 0.04f, 0.05f, 0.84f, 1.90f, 0.09f, retroMint.shade(1.02f), bevel = 0.03f, snowMask = 0f, gloss = 0.45f)
+        b.addBoxFromBase(0.42f, 1.24f, 0.10f, 0.80f, 0.04f, 0.03f, METAL, snowMask = 0f, gloss = 0.78f)
+        b.addBoxFromBase(0.70f, 1.42f, 0.11f, 0.05f, 0.28f, 0.07f, METAL, snowMask = 0f, gloss = 0.78f)
+        b.addBoxFromBase(0.70f, 0.82f, 0.11f, 0.05f, 0.36f, 0.07f, METAL, snowMask = 0f, gloss = 0.78f)
+        b.pop()
+    }
+
+    private fun buildCurtainProp(b: Farm3DMeshBuilder, customSpec: String) {
+        // Wooden curtain rod + decorative brass finials mounted across window top
+        b.setMaterial(Farm3DMaterial.WOOD)
+        b.push()
+        b.translate(0f, 2.42f, 0.06f)
+        b.rotateZ(90f)
+        b.addCylinder(0f, -0.86f, 0f, 0.028f, 0.028f, 1.72f, WOOD_DARK, 8)
+        b.pop()
+        b.setMaterial(Farm3DMaterial.METAL)
+        b.addEllipsoid(-0.88f, 2.42f, 0.06f, 0.05f, 0.05f, 0.05f, GOLD, 5, 8)
+        b.addEllipsoid(0.88f, 2.42f, 0.06f, 0.05f, 0.05f, 0.05f, GOLD, 5, 8)
+    }
+
+    private fun buildCurtainDrapesDynamic(b: Farm3DMeshBuilder, openProgress: Float, customSpec: String) {
+        val open = openProgress.coerceIn(0f, 1f)
+        val panelW = 0.72f - open * 0.42f
+        val leftX = -0.80f + panelW * 0.5f
+        val rightX = 0.80f - panelW * 0.5f
+        val matId = com.example.data.model.ModelCustomSpec.decode(customSpec)
+            .materials[com.example.data.model.MaterialRegion.FABRIC.id]
+        val fabricHex = when (matId) {
+            "sage" -> 0x9CB398L
+            "terracotta" -> 0xCC7B5BL
+            "navy" -> 0x4A607AL
+            "blush" -> 0xE2B5B8L
+            "mustard" -> 0xD8B05CL
+            "charcoal" -> 0x56595EL
+            else -> 0xE8D8C3L
+        }
+        val fabricC = Rgba.fromHex(fabricHex)
+        b.setMaterial(Farm3DMaterial.FABRIC)
+        b.addRoundedBoxFromBase(leftX, 0.98f, 0.08f, panelW, 1.44f, 0.07f, fabricC, bevel = 0.02f, snowMask = 0f)
+        b.addRoundedBoxFromBase(rightX, 0.98f, 0.08f, panelW, 1.44f, 0.07f, fabricC.shade(0.97f), bevel = 0.02f, snowMask = 0f)
+        // Tie-back ribbons when drawn open
+        if (open > 0.4f) {
+            b.addBoxFromBase(leftX, 1.42f, 0.11f, panelW + 0.02f, 0.06f, 0.03f, GOLD, snowMask = 0f)
+            b.addBoxFromBase(rightX, 1.42f, 0.11f, panelW + 0.02f, 0.06f, 0.03f, GOLD, snowMask = 0f)
+        }
+    }
+
+    private fun buildDiningTableProp(b: Farm3DMeshBuilder, meals: List<com.example.data.model.ServedMeal>) {
+        b.setMaterial(Farm3DMaterial.WOOD)
+        for (lx in listOf(-0.78f, 0.78f)) {
+            for (lz in listOf(-0.38f, 0.38f)) {
+                b.addBoxFromBase(lx, 0f, lz, 0.09f, 0.74f, 0.09f, WOOD_DARK, snowMask = 0f)
+            }
+        }
+        b.addRoundedBoxFromBase(0f, 0.72f, 0f, 1.88f, 0.09f, 1.04f, WOOD_LIGHT, bevel = 0.025f, snowMask = 0f)
+        // Soft linen table runner & small vase
+        b.setMaterial(Farm3DMaterial.FABRIC)
+        b.addBoxFromBase(0f, 0.812f, 0f, 1.72f, 0.012f, 0.34f, CREAM, snowMask = 0f)
+        b.addCylinder(0f, 0.82f, 0f, 0.055f, 0.075f, 0.16f, TERRA, 8, matId = Farm3DMaterial.CERAMIC)
+        b.addStylizedCluster(0f, 1.02f, 0f, 0.095f, 0.07f, 0.095f, LEAF, segments = 6, snowMask = 0f, matId = Farm3DMaterial.FOLIAGE)
+        meals.take(4).forEachIndexed { i, _ ->
+            val mx = if (i % 2 == 0) -0.46f else 0.46f
+            val mz = if (i < 2) -0.22f else 0.22f
+            buildServedDish(b, mx, 0.825f, mz)
+        }
+    }
+
+    private fun buildKitchenBarProp(b: Farm3DMeshBuilder, meals: List<com.example.data.model.ServedMeal>) {
+        // American kitchen island bar with stone top & 2 bar stools
+        b.setMaterial(Farm3DMaterial.WOOD)
+        b.addRoundedBoxFromBase(0f, 0f, -0.08f, 2.04f, 0.94f, 0.56f, Rgba.fromHex(0xF0E6D6), bevel = 0.025f, snowMask = 0f)
+        b.setMaterial(Farm3DMaterial.STONE)
+        b.addRoundedBoxFromBase(0f, 0.94f, 0f, 2.12f, 0.09f, 0.78f, Rgba.fromHex(0xDDD7CC), bevel = 0.025f, snowMask = 0f, gloss = 0.58f)
+        // Two bar stools tucked neatly under the overhang side (+Z)
+        for (sx in listOf(-0.56f, 0.56f)) {
+            b.setMaterial(Farm3DMaterial.WOOD)
+            b.addCylinder(sx, 0f, 0.38f, 0.16f, 0.18f, 0.66f, WOOD_DARK, 8)
+            b.addCylinder(sx, 0.66f, 0.38f, 0.20f, 0.20f, 0.06f, WOOD_LIGHT, 12)
+        }
+        meals.take(3).forEachIndexed { i, _ ->
+            val mx = (i - 1) * 0.56f
+            buildServedDish(b, mx, 1.035f, -0.04f)
+        }
+    }
+
+    private fun buildServedDish(b: Farm3DMeshBuilder, x: Float, y: Float, z: Float) {
+        b.setMaterial(Farm3DMaterial.CERAMIC)
+        b.addCylinder(x, y, z, 0.14f, 0.16f, 0.035f, PORCELAIN, 12, gloss = 0.7f)
+        b.setMaterial(Farm3DMaterial.PLAIN)
+        b.addEllipsoid(x, y + 0.065f, z, 0.11f, 0.055f, 0.11f, Rgba.fromHex(0xDF8E42), 5, 8)
+        b.addEllipsoid(x - 0.03f, y + 0.09f, z + 0.02f, 0.03f, 0.025f, 0.03f, Rgba.fromHex(0x63A658), 4, 6)
+    }
+
+    private fun buildReadyMealBadge(b: Farm3DMeshBuilder, t: Float) {
+        val bob = sin(t * 4.2f) * 0.08f
+        val y = 1.62f + bob
+        b.setMaterial(Farm3DMaterial.PLAIN)
+        // Glowing golden platter cloche above the stove when a meal finishes cooking
+        b.addCylinder(0f, y, 0.10f, 0.24f, 0.26f, 0.05f, GOLD, 14, gloss = 0.72f)
+        b.addEllipsoid(0f, y + 0.12f, 0.10f, 0.21f, 0.15f, 0.21f, Rgba.fromHex(0xFFF0B5), 6, 12, gloss = 0.75f)
+        b.addEllipsoid(0f, y + 0.28f, 0.10f, 0.045f, 0.045f, 0.045f, GOLD, 4, 8)
     }
 
     private fun buildUpperCabinetProp(b: Farm3DMeshBuilder) {

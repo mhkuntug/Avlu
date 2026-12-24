@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -161,14 +162,6 @@ fun SimsDecorTransformBar(
                         onSetRotationDeg(next)
                     }
                 }
-                item {
-                    GizmoChip(
-                        label = if (isMoveMode) "Taşınıyor" else "Taşı",
-                        icon = Icons.Rounded.MyLocation,
-                        highlighted = isMoveMode,
-                        onClick = onToggleMoveMode
-                    )
-                }
                 if (isMoveMode) {
                     item { GizmoChip("Sol", Icons.AutoMirrored.Rounded.ArrowBack) { onNudge(-1f,0f) } }
                     item { GizmoChip("İleri", Icons.Rounded.ArrowUpward) { onNudge(0f,-1f) } }
@@ -180,17 +173,6 @@ fun SimsDecorTransformBar(
                 }
                 item {
                     GizmoChip("Büyüt", Icons.Rounded.Add) { onScaleDelta(0.15) }
-                }
-                if (onCustomize != null) {
-                    item {
-                        GizmoChip(
-                            label = "Özelleştir",
-                            icon = Icons.Rounded.AutoAwesome,
-                            highlighted = true,
-                            testTag = "decor_customize_btn",
-                            onClick = onCustomize
-                        )
-                    }
                 }
                 if (onCustomize != null) {
                     item {
@@ -324,6 +306,146 @@ fun RoomStylePickerBar(
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
                             Text(fl.label, fontSize = 10.sp, color = Color(0xFF1F1A16), maxLines = 1)
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Preview-first wall painting & wood-paneling bar inside Build mode.
+ * Changes are free previews until "Değişiklikleri Kaydet" is pressed.
+ */
+@Composable
+fun WallPaintPreviewBar(
+    selectedPaintId: String,
+    changedWallCount: Int,
+    sparkleCost: Long,
+    currentSparkles: Long,
+    isApplyingCinematic: Boolean,
+    onSelectPaint: (String) -> Unit,
+    onSave: () -> Unit,
+    onCancel: () -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        tonalElevation = 6.dp,
+        shadowElevation = 8.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .testTag("wall_paint_preview_bar")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (isApplyingCinematic) "Duvarlar uygulanıyor..." else "Boya & Ahşap Döşeme (Önizleme)",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = "$changedWallCount duvar · $sparkleCost Parıltı",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (sparkleCost > currentSparkles) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+            Text(
+                text = "Rengi veya Ahşap Döşeme'yi seçip boyamak istediğin duvarlara dokun. Kaydet'e basmadan Parıltı harcanmaz.",
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(FarmLifeCatalog.wallColors, key = { it.id }) { wc ->
+                    val chosen = wc.id == selectedPaintId
+                    Surface(
+                        color = wc.color,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .sizeIn(minWidth = 64.dp, minHeight = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(
+                                width = if (chosen) 2.5.dp else 1.dp,
+                                color = if (chosen) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.2f),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .clickable(enabled = !isApplyingCinematic) { onSelectPaint(wc.id) }
+                            .testTag("paint_swatch_${wc.id}")
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                            Text(
+                                text = wc.label,
+                                fontSize = 10.sp,
+                                fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,
+                                color = if (wc.id == "wood_panel") Color(0xFFFFF4E6) else Color(0xFF231F1B),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .sizeIn(minHeight = 48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = !isApplyingCinematic, onClick = onCancel)
+                        .testTag("paint_preview_cancel_btn")
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+                        Text("İptal", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Surface(
+                    color = if (changedWallCount > 0 && sparkleCost <= currentSparkles && !isApplyingCinematic) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHighest
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .weight(1.6f)
+                        .sizeIn(minHeight = 48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = changedWallCount > 0 && sparkleCost <= currentSparkles && !isApplyingCinematic, onClick = onSave)
+                        .testTag("paint_preview_save_btn")
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+                        Text(
+                            text = if (changedWallCount > 0) "Değişiklikleri Kaydet (-$sparkleCost)" else "Değişiklikleri Kaydet",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (changedWallCount > 0 && sparkleCost <= currentSparkles && !isApplyingCinematic) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -954,27 +1076,19 @@ fun PetCareSheet(
                 }
             }
 
+            Text(
+                text = "Mama ve su ihtiyacı yemlik, suluk ve köşe kaplarını doldurduğunda karşılanır.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = onPet,
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f).height(48.dp).testTag("pet_care_pet_btn")
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("pet_care_pet_btn")
                 ) {
-                    Text("Sev", fontSize = 12.sp)
-                }
-                OutlinedButton(
-                    onClick = onFeed,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f).height(48.dp).testTag("pet_care_feed_btn")
-                ) {
-                    Text("Besle", fontSize = 12.sp)
-                }
-                OutlinedButton(
-                    onClick = onWater,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f).height(48.dp).testTag("pet_care_water_btn")
-                ) {
-                    Text("Su Ver", fontSize = 12.sp)
+                    Text("Sev", fontSize = 13.sp)
                 }
             }
 

@@ -210,22 +210,61 @@ internal class RecordedFarmAudio(context: Context) {
         }, "AvluRecordedAudioLoad").apply { isDaemon = true; start() }
     }
 
+    private var stepFootParity = false
+    private var lastStepRate = 1.0f
+
     @Synchronized fun play(key: String, volume: Float = .65f, loop: Boolean = false): Int {
         if (!enabled || released) return 0
         val ids = clips[key].orEmpty().filter { it in loaded }
         if (ids.isEmpty()) return 0
         val id = (ids.filterNot { it == last[key] }.ifEmpty { ids }).random()
         last[key] = id
+        val isGrass = key == "step_grass"
+        val isStep = key.startsWith("step_")
+        val rate = when {
+            isGrass -> {
+                stepFootParity = !stepFootParity
+                val base = if (stepFootParity) 0.95f else 1.05f
+                var next = (base + (Random.nextFloat() - 0.5f) * 0.24f).coerceIn(0.82f, 1.20f)
+                if (kotlin.math.abs(next - lastStepRate) < 0.05f) {
+                    next = (next + if (stepFootParity) -0.07f else 0.07f).coerceIn(0.82f, 1.20f)
+                }
+                lastStepRate = next
+                next
+            }
+            isStep -> {
+                stepFootParity = !stepFootParity
+                val base = if (stepFootParity) 0.96f else 1.04f
+                (base + (Random.nextFloat() - 0.5f) * 0.16f).coerceIn(0.88f, 1.14f)
+            }
+            else -> 1f
+        }
+        val playVol = when {
+            isGrass -> (volume * (if (stepFootParity) 0.90f else 1.08f) * (0.88f + Random.nextFloat() * 0.24f)).coerceIn(0.08f, 1f)
+            isStep -> (volume * (0.92f + Random.nextFloat() * 0.16f)).coerceIn(0.08f, 1f)
+            else -> volume
+        }
         val stream = runCatching {
             pool.play(
                 id,
-                volume,
-                volume,
+                playVol * if (stepFootParity && isGrass) 1.04f else 0.96f,
+                playVol * if (stepFootParity && isGrass) 0.94f else 1.04f,
                 1,
                 if (loop) -1 else 0,
-                if (key.startsWith("step_")) Random.nextFloat() * .12f + .94f else 1f
+                rate
             )
         }.getOrDefault(0)
+        if (isGrass && !loop && ids.size > 1 && Random.nextFloat() < 0.78f) {
+            val brushId = ids.filterNot { it == id }.random()
+            val delayMs = Random.nextLong(38L, 76L)
+            val brushVol = (playVol * (0.28f + Random.nextFloat() * 0.20f)).coerceIn(0.04f, 0.42f)
+            val brushRate = (rate * (1.14f + Random.nextFloat() * 0.20f)).coerceIn(0.95f, 1.48f)
+            handler.postDelayed({
+                if (enabled && !released && brushId in loaded) {
+                    runCatching { pool.play(brushId, brushVol, brushVol, 0, 0, brushRate) }
+                }
+            }, delayMs)
+        }
         if (stream != 0) {
             streamIds.addLast(stream)
             if (streamIds.size > 64) streamIds.removeFirst()
@@ -636,7 +675,9 @@ internal class RecordedFarmAudio(context: Context) {
                 "water" -> "water_can"
                 "harvest" -> "harvest_pull"
                 "wash" -> "wash_hands"
-                "sit_sofa", "cozy_tv" -> "sofa_sit"
+                "sit_sofa", "cozy_tv", "sit_patio" -> "sofa_sit"
+                "stir_pot" -> "soup_stir"
+                "hammer_wall" -> "hammer"
                 "bath" -> "bath_enter"
                 "step_out_tub" -> "bath_exit"
                 "fill_corner_bowl" -> "feed_pour"

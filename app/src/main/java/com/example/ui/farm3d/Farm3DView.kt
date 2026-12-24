@@ -68,6 +68,8 @@ fun Farm3DWorldView(
     onDemolishFloorOrRoofTap: (floorCell: Pair<Int, Int>?, roofId: String?) -> Unit = { _, _ -> },
     onEditWallOpeningTap: (wallId: String) -> Unit = {},
     onAddWallOpeningAtTap: (wallId: String, tNorm: Float, kind: String) -> Unit = { _, _, _ -> },
+    onPaintWallTap: (wallId: String) -> Unit = {},
+    onWindowOpeningTap: (wallId: String, windowIndex: Int) -> Unit = { _, _ -> },
     onBuildingStructureTap: (buildingKey: String) -> Unit = {},
     onLongPressStructure: (
         buildingKey: String?,
@@ -119,6 +121,8 @@ fun Farm3DWorldView(
     val currentOnDemolishFloorOrRoofTap by rememberUpdatedState(onDemolishFloorOrRoofTap)
     val currentOnEditWallOpeningTap by rememberUpdatedState(onEditWallOpeningTap)
     val currentOnAddWallOpeningAtTap by rememberUpdatedState(onAddWallOpeningAtTap)
+    val currentOnPaintWallTap by rememberUpdatedState(onPaintWallTap)
+    val currentOnWindowOpeningTap by rememberUpdatedState(onWindowOpeningTap)
     val currentOnBuildingStructureTap by rememberUpdatedState(onBuildingStructureTap)
     val currentOnLongPressStructure by rememberUpdatedState(onLongPressStructure)
     val currentOnTransferOpeningToWallTap by rememberUpdatedState(onTransferOpeningToWallTap)
@@ -390,6 +394,14 @@ fun Farm3DWorldView(
                             }
                             return true
                         }
+                        if (tool == BuildToolMode.PAINT_WALL) {
+                            val wallHit = renderer.rayCastWallHit(e.x, e.y)
+                            if (wallHit != null) {
+                                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                                post { currentOnPaintWallTap(wallHit.wall.id) }
+                            }
+                            return true
+                        }
                         if (tool == BuildToolMode.MOVE_BUILDING) {
                             val bKey = renderer.rayCastBuildingStructure(e.x, e.y)
                             if (bKey != null) {
@@ -421,6 +433,20 @@ fun Farm3DWorldView(
                             renderer.rayCastGroundOnly(e.x, e.y)
                         } else {
                             renderer.rayCastTap(e.x, e.y)
+                        }
+                        if (!currentIsEditMode && !currentIsBuildMode && !currentIsMoveMode && tool == BuildToolMode.NONE &&
+                            (hit == null || hit is Farm3DHitResult.GroundHit || hit is Farm3DHitResult.PlotHit)
+                        ) {
+                            val opHit = renderer.rayCastOpeningHit(e.x, e.y)
+                            if (opHit != null) {
+                                val windows = opHit.wall.effectiveOpenings.filter { it.kind == "window" }.sortedBy { it.offset }
+                                val matchIdx = windows.indexOfFirst { kotlin.math.abs(it.offset - opHit.hitTNorm) < 0.08f }
+                                if (matchIdx >= 0) {
+                                    performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                                    post { currentOnWindowOpeningTap(opHit.wall.id, matchIdx) }
+                                    return true
+                                }
+                            }
                         }
                         if (hit != null) {
                             post { currentOnSingleTap(hit) }

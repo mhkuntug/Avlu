@@ -42,6 +42,7 @@ enum class BuildToolMode(val id: String, val label: String) {
     ADD_DOOR("add_door", "Kapı Ekle"),
     ADD_WINDOW("add_window", "Pencere Ekle"),
     EDIT_OPENING("edit_opening", "Düzenle"),
+    PAINT_WALL("paint_wall", "Boya / Döşeme"),
     MOVE_BUILDING("move_building", "Bina Taşı"),
     DEMOLISH("demolish", "Kaldır");
 
@@ -51,6 +52,104 @@ enum class BuildToolMode(val id: String, val label: String) {
     val isOpeningTool: Boolean
         get() = this == ADD_DOOR || this == ADD_WINDOW || this == EDIT_OPENING
 }
+
+const val DEFAULT_COOKING_DURATION_SEC = 60L
+const val WALL_FINISH_WOOD_PANEL = "wood_panel"
+const val PAINT_COST_PER_WALL = 4L
+
+data class ReadyMeal(
+    val id: String,
+    val recipeId: String,
+    val label: String
+) {
+    fun encode(): String = listOf(id, recipeId, label.replace("|", " ")).joinToString("|")
+
+    companion object {
+        fun decode(raw: String): ReadyMeal? {
+            val p = raw.split("|")
+            if (p.size < 3 || p[0].isBlank()) return null
+            return ReadyMeal(id = p[0], recipeId = p[1], label = p[2])
+        }
+    }
+}
+
+data class ServedMeal(
+    val id: String,
+    val recipeId: String,
+    val label: String,
+    val target: String, // "dining_table" | "kitchen_bar" | "coffee_table" | "retro_fridge"
+    val servings: Int = 3
+) {
+    fun encode(): String = listOf(
+        id,
+        recipeId,
+        label.replace("|", " "),
+        target,
+        servings.coerceIn(1, 9).toString()
+    ).joinToString("|")
+
+    companion object {
+        val VALID_TARGETS = setOf("dining_table", "kitchen_bar", "coffee_table", "retro_fridge")
+
+        fun decode(raw: String): ServedMeal? {
+            val p = raw.split("|")
+            if (p.size < 5 || p[0].isBlank()) return null
+            val t = p[3].takeIf { it in VALID_TARGETS } ?: return null
+            return ServedMeal(
+                id = p[0],
+                recipeId = p[1],
+                label = p[2],
+                target = t,
+                servings = p[4].toIntOrNull()?.coerceIn(1, 9) ?: 1
+            )
+        }
+    }
+}
+
+data class ServeTargetOption(
+    val id: String,
+    val label: String
+)
+
+fun availableServeTargets(decorItems: List<GardenDecor>): List<ServeTargetOption> {
+    val ids = decorItems.mapTo(HashSet()) { it.accessoryId }
+    return buildList {
+        if ("dining_table" in ids) add(ServeTargetOption("dining_table", "Yemek Masasına Bırak"))
+        if ("kitchen_bar" in ids) add(ServeTargetOption("kitchen_bar", "Amerikan Bara Bırak"))
+        if ("coffee_table" in ids) add(ServeTargetOption("coffee_table", "Sehpaya Bırak"))
+        if ("retro_fridge" in ids) add(ServeTargetOption("retro_fridge", "Buzdolabına Bırak"))
+    }
+}
+
+data class PendingWallFinish(
+    val wallId: String,
+    val oldColorId: String,
+    val newColorId: String,
+    val oldStyle: String,
+    val newStyle: String
+) {
+    val isWoodPanel: Boolean get() = newStyle == WALL_FINISH_WOOD_PANEL
+}
+
+fun diffWallFinishes(
+    baseColors: Map<String, String>,
+    draftColors: Map<String, String>,
+    baseStyles: Map<String, String>,
+    draftStyles: Map<String, String>
+): List<PendingWallFinish> {
+    val keys = (draftColors.keys + draftStyles.keys).distinct()
+    return keys.mapNotNull { wallId ->
+        val oldC = baseColors[wallId] ?: "cream"
+        val newC = draftColors[wallId] ?: oldC
+        val oldS = baseStyles[wallId] ?: "paint"
+        val newS = draftStyles[wallId] ?: oldS
+        if (oldC == newC && oldS == newS) null
+        else PendingWallFinish(wallId, oldC, newC, oldS, newS)
+    }
+}
+
+fun wallPaintCost(changes: List<PendingWallFinish>, perWallCost: Long = PAINT_COST_PER_WALL): Long =
+    changes.size.toLong() * perWallCost.coerceAtLeast(0L)
 
 const val BASE_HOUSE_ROOF_ID = "base_house_roof"
 const val REMOVED_FLOOR_STYLE = "ground"

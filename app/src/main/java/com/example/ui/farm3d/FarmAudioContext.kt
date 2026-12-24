@@ -154,8 +154,7 @@ internal fun computeLoopTargets(
             if (vol > 0.015f) out["loop_fireplace"] = vol
         }
     }
-    val tvOn = hasActiveTvAudio(s.selfAction, s.selfUid, s.tvRemoteHolderUid) ||
-        s.avatars.any { it.userId != s.selfUid && hasActiveTvAudio(it.activeAction, it.userId, s.tvRemoteHolderUid) }
+    val tvOn = s.tvOn
     if (tvOn && inHouse) {
         val tv = s.decorItems.firstOrNull { it.accessoryId == "tv_stand" }
         if (tv != null) {
@@ -166,7 +165,7 @@ internal fun computeLoopTargets(
     }
     var nearestSprinklerDist = Float.MAX_VALUE
     for (decor in s.decorItems) {
-        if (decor.accessoryId == "sprinkler") {
+        if (decor.accessoryId == "sprinkler" && decor.id !in s.sprinklerOffIds) {
             val d = hypot(x - Farm3DWorld.normToWorldX(decor.posX), z - Farm3DWorld.normToWorldZ(decor.posY))
             if (d < nearestSprinklerDist) nearestSprinklerDist = d
         }

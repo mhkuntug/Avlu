@@ -100,6 +100,14 @@ data class ChatRoom(
     val activeCookingData: List<String> = emptyList(),
     val windSpeedKmh: Double = 8.0,
     val houseLightsOn: Boolean = true,
+    val tvOn: Boolean = false,
+    val sprinklerOffIds: List<String> = emptyList(),
+    val openWindowKeys: List<String> = emptyList(),
+    val openCurtainIds: List<String> = emptyList(),
+    val fridgeOpen: Boolean = false,
+    val wallStylesData: Map<String, String> = emptyMap(),
+    val readyMealsData: List<String> = emptyList(),
+    val servedMealsData: List<String> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

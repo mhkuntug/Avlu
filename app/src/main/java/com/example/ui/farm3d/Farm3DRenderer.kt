@@ -5,8 +5,6 @@ import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import com.example.data.model.CameraPoseSnapshot
 import com.example.data.model.CustomizeFraming
-import com.example.data.model.CameraPoseSnapshot
-import com.example.data.model.CustomizeFraming
 import com.example.data.model.FarmSeason
 import com.example.data.model.GardenAtmosphere
 import com.example.data.model.GardenAvatar
@@ -104,6 +102,18 @@ data class Farm3DSceneState(
     val showOpeningHighlights: Boolean = false,
     val stoveActive: Boolean = false,
     val houseLightsOn: Boolean = true,
+    val tvOn: Boolean = false,
+    val sprinklerOffIds: Set<String> = emptySet(),
+    val openWindowKeys: Set<String> = emptySet(),
+    val openCurtainIds: Set<String> = emptySet(),
+    val fridgeOpen: Boolean = false,
+    val wallStyles: Map<String, String> = emptyMap(),
+    val readyMealsCount: Int = 0,
+    val servedMeals: List<com.example.data.model.ServedMeal> = emptyList(),
+    val paintSweepWallId: String? = null,
+    val paintSweepColorId: String = "cream",
+    val paintSweepIsWood: Boolean = false,
+    val paintSweepProgress01: Float = 0f,
     val customizeActive: Boolean = false,
     val customizeFocusWallId: String? = null,
     val customizeHideRoofs: Boolean = false,
@@ -235,6 +245,10 @@ class Farm3DRenderer(
     private var lastSectionKey: Triple<List<com.example.data.model.HouseWallSegment>, String, Float>? = null
     private var sectionHeights = emptyMap<String, Float>()
     private val doorProgress = mutableMapOf<String, Float>()
+    private val windowProgress = mutableMapOf<String, Float>()
+    private val curtainProgress = mutableMapOf<String, Float>()
+    private var fridgeOpenProgress = 0f
+    private var doorReachTimer = 0f
     private var sofaBlanketProgress = 0f
     private var bedQuiltProgress = 0f
     private var fpsBoostUntilNs = 0L
@@ -1103,6 +1117,10 @@ class Farm3DRenderer(
                 "prep_chop", "prep_pot" -> particles.emitBurst(selfCurX, fySelf, selfCurZ, "cook")
                 "chop_tree" -> particles.emitBurst(selfCurX, fySelf, selfCurZ, "dig")
                 "clean_mess" -> particles.emitBurst(selfCurX, fySelf, selfCurZ, "sweep")
+                "fertilize" -> particles.emitBurst(selfCurX + fwdX * 0.48f, fySelf, selfCurZ + fwdZ * 0.48f, "fertilize")
+                "paint_roller" -> particles.emitBurst(selfCurX + fwdX * 0.50f, fySelf, selfCurZ + fwdZ * 0.50f, "paint_drip")
+                "hammer_wall" -> particles.emitBurst(selfCurX + fwdX * 0.48f, fySelf, selfCurZ + fwdZ * 0.48f, "hammer_dust")
+                "stir_pot" -> particles.emitBurst(selfCurX + fwdX * 0.42f, fySelf, selfCurZ + fwdZ * 0.42f, "cook")
                 "wash" -> particles.emitBurst(selfCurX + fwdX * 0.42f, fySelf + 0.85f, selfCurZ + fwdZ * 0.42f, "water")
                 "fill_trough", "pour_water" -> particles.emitBurst(spoutX, spoutY - 0.1f, spoutZ, "water")
                 "pet_animal" -> particles.emitBurst(selfCurX, fySelf, selfCurZ, "heart")
@@ -1346,6 +1364,7 @@ class Farm3DRenderer(
             hideRoofs,
             cutawayDigest,
             snap.wallColors,
+            snap.wallStyles,
             snap.floorStyles,
             snap.season,
             isNight,
@@ -1389,7 +1408,7 @@ class Farm3DRenderer(
             Farm3DWorldModels.buildCustomWallsAndFloors(
                 staticWorldBatch, snap.customWalls, snap.floorOverrides, effectiveRoofMode, isNight,
                 selectedWallIds = snap.selectedWallIds, cameraYaw = yaw, wallColors = snap.wallColors,
-                focusWallId = focusWallId
+                focusWallId = focusWallId, wallStyles = snap.wallStyles
             )
             val roofs = mutableListOf<Pair<com.example.data.model.CustomRoofSpec, FarmPickMesh>>()
             Farm3DWorldModels.buildCustomRoofs(
@@ -1520,7 +1539,9 @@ class Farm3DRenderer(
             snap.isPushingWheelbarrow,
             parkedWheelbarrowLogs,
             yardGrowthBucket,
-            snap.houseLightsOn
+            snap.houseLightsOn,
+            snap.sprinklerOffIds,
+            snap.servedMeals
         ).contentHashCode()
         if (nextPropsKey != propsCacheKey) {
             propsCacheKey = nextPropsKey
@@ -1534,7 +1555,7 @@ class Farm3DRenderer(
                 if (decor.id in hiddenWallDecorIds) continue
                 val wx = Farm3DWorld.normToWorldX(decor.posX)
                 val wz = Farm3DWorld.normToWorldZ(decor.posY)
-                if (decor.accessoryId == "sprinkler") {
+                if (decor.accessoryId == "sprinkler" && decor.id !in snap.sprinklerOffIds) {
                     cachedSprinklers.add(Vec3(wx, Farm3DWorld.floorYAt(wx, wz), wz))
                 }
                 val treeGrowth = computeTreeGrowthVisual(
@@ -1579,6 +1600,10 @@ class Farm3DRenderer(
                     parkedWheelbarrowLogs = parkedWheelbarrowLogs,
                     treeGrowth01 = treeGrowth01,
                     houseLightsOn = snap.houseLightsOn,
+                    tvOn = snap.tvOn,
+                    sprinklerOn = decor.id !in snap.sprinklerOffIds,
+                    readyMealsCount = snap.readyMealsCount,
+                    servedMeals = snap.servedMeals,
                     onPickGeometryStart = { pickStart = staticPropsBatch.vertexCount }
                 )
                 staticPropsBatch.pickMesh(pickStart)?.let { nextPickMeshes.add(DecorPick(decor.id, it)) }
@@ -1614,6 +1639,7 @@ class Farm3DRenderer(
                 if (priorTarget != null && priorTarget != near) {
                     val distance = hypot(selfCurX-cx,selfCurZ-cz)
                     if (distance < 7f) onAudioCue("door",(.64f*(1f-distance/8f)).coerceAtLeast(.12f))
+                    if (near && distance < 2.2f) doorReachTimer = 0.55f
                 }
                 val prev = doorProgress[key] ?: 0f
                 val next = advanceDoorProgress(prev, near, dt)
@@ -1623,9 +1649,50 @@ class Farm3DRenderer(
                 val width = if (short) (len-0.24f).coerceAtLeast(0.15f) else 1.04f
                 Farm3DWorldModels.buildAnimatedDoor(dynamicActorsBatch,cx,cz,base,horizontal,width,if(short) 2.25f else 2.1f,next)
             }
+            for ((wIdx, opening) in wall.effectiveOpenings.filter { it.kind == "window" }.sortedBy { it.offset }.withIndex()) {
+                val wKey = "${wall.id}:w:$wIdx"
+                val wTarget = if (wKey in snap.openWindowKeys) 1f else 0f
+                val wPrev = windowProgress[wKey] ?: 0f
+                val wNext = advanceDoorProgress(wPrev, wTarget > 0.5f, dt)
+                windowProgress[wKey] = wNext
+                if (wNext != wPrev) boostFps(0.4f)
+                if (wNext > 0.02f) {
+                    val lo = if (horizontal) minOf(wall.x0, wall.x1) else minOf(wall.z0, wall.z1)
+                    val reversed = if (horizontal) wall.x0 > wall.x1 else wall.z0 > wall.z1
+                    val along = if (reversed) 1f - opening.offset else opening.offset
+                    val center = (lo + len * along.coerceIn(0.08f, 0.92f)).coerceIn(lo + 0.64f, lo + len - 0.64f)
+                    val cx = if (horizontal) center else (wall.x0 + wall.x1) / 2f
+                    val cz = if (horizontal) (wall.z0 + wall.z1) / 2f else center
+                    val base = (if (wall.id.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f) + opening.sillHeight
+                    Farm3DWorldModels.buildAnimatedWindow(dynamicActorsBatch, cx, cz, base, horizontal, 1.08f, 1.06f, wNext, isNight)
+                }
+            }
         }
         doorProgress.keys.retainAll(liveDoors)
         audioDoorTargets.keys.retainAll(liveDoors)
+        if (doorReachTimer > 0f) doorReachTimer = (doorReachTimer - dt).coerceAtLeast(0f)
+
+        // Smooth fridge door swing
+        val fridgeTarget = if (snap.fridgeOpen) 1f else 0f
+        if (kotlin.math.abs(fridgeOpenProgress - fridgeTarget) > 0.005f) {
+            fridgeOpenProgress = advanceDoorProgress(fridgeOpenProgress, snap.fridgeOpen, dt)
+            boostFps(0.4f)
+        }
+
+        // Paint / wood-panel sweep cinematic overlay
+        val sweepWallId = snap.paintSweepWallId
+        if (sweepWallId != null && snap.paintSweepProgress01 > 0f) {
+            val sw = doorWalls.firstOrNull { it.id == sweepWallId }
+            if (sw != null) {
+                Farm3DWorldModels.buildWallFinishSweepOverlay(
+                    dynamicActorsBatch,
+                    sw,
+                    snap.paintSweepColorId,
+                    snap.paintSweepIsWood,
+                    snap.paintSweepProgress01
+                )
+            }
+        }
 
         bathFxTimer += dt
         val emitBathFoam = bathOccupied && bathFxTimer > 0.42f
@@ -1641,13 +1708,29 @@ class Farm3DRenderer(
                 particles.emitBurst(dwx, dfy + 0.56f, dwz, "bath")
             }
             if (!isWorldPointNearView(dwx, dfy + 0.8f, dwz)) continue
-            if (decor.accessoryId == "fireplace" || decor.accessoryId == "sprinkler" || decor.accessoryId == "wishing_well") {
+            if (decor.accessoryId in setOf(
+                    "fireplace", "sprinkler", "wishing_well", "tv_stand",
+                    "retro_fridge", "curtain", "kitchen_counter"
+                )
+            ) {
+                val cOpen = if (decor.accessoryId == "curtain") {
+                    val cPrev = curtainProgress[decor.id] ?: 0f
+                    val cNext = advanceDoorProgress(cPrev, decor.id in snap.openCurtainIds, dt)
+                    curtainProgress[decor.id] = cNext
+                    if (cNext != cPrev) boostFps(0.4f)
+                    cNext
+                } else 0f
                 Farm3DPropModels.buildDynamicPropFx(
                     dynamicActorsBatch,
                     decor,
                     animTime,
                     fireplaceWoodLevel = snap.fireplaceWoodLevel,
-                    wellAnimActive = snap.wellAnimActive
+                    wellAnimActive = snap.wellAnimActive,
+                    tvOn = snap.tvOn,
+                    sprinklerOn = decor.id !in snap.sprinklerOffIds,
+                    fridgeOpenProgress = fridgeOpenProgress,
+                    curtainOpenProgress = cOpen,
+                    readyMealsCount = snap.readyMealsCount
                 )
             }
             if (decor.accessoryId == "fairy_lights" ||
@@ -1660,7 +1743,7 @@ class Farm3DRenderer(
                     val r = if (decor.accessoryId == "cypress_tree") 0.85f else 1.28f
                     Triple(r * ds, r * ds, 0.25f)
                 }
-                decor.accessoryId in listOf("double_bed", "cozy_sofa", "bathtub", "kitchen_counter", "fireplace", "lounge_set", "patio_sofa_set") ->
+                decor.accessoryId in listOf("double_bed", "cozy_sofa", "bathtub", "kitchen_counter", "fireplace", "lounge_set", "patio_sofa_set", "dining_table", "kitchen_bar") ->
                     Triple(1.05f * ds, 0.78f * ds, 0.18f)
                 decor.accessoryId == "gazebo" ->
                     Triple(1.65f * ds, 1.45f * ds, 0.22f)
@@ -1679,6 +1762,10 @@ class Farm3DRenderer(
         }
 
         // Self articulated 3D avatar (modular wardrobe + shivering + riding horse + TV remote + water bucket!)
+        val showDoorReach = doorReachTimer > 0f && !isRiding && !snap.isPushingWheelbarrow &&
+            snap.selfAction == "idle"
+        val effectiveSelfAction = if (showDoorReach) "open_door" else snap.selfAction
+        val effectiveSelfPhase = if (showDoorReach) (1f - doorReachTimer / 0.55f).coerceIn(0f, 1f) else snap.selfActionPhase01
         Farm3DActorModels.buildAvatar(
             b = dynamicActorsBatch,
             wx = selfCurX,
@@ -1686,7 +1773,7 @@ class Farm3DRenderer(
             wz = selfCurZ,
             yawDeg = selfYawDeg,
             avatarId = snap.selfAvatarId,
-            action = snap.selfAction,
+            action = effectiveSelfAction,
             animTime = animTime,
             isMoving = selfMoving,
             outfitTop = snap.selfOutfitTop,
@@ -1699,7 +1786,7 @@ class Farm3DRenderer(
             isPushingWheelbarrow = snap.isPushingWheelbarrow && !isRiding,
             carriedLogsCount = snap.carriedLogsCount,
             hasWaterBucket = snap.hasWaterBucket,
-            actionPhase01 = snap.selfActionPhase01
+            actionPhase01 = effectiveSelfPhase
         )
         if (!isRiding) {
             blobShadowBatch.addBlobShadow(selfCurX, fySelf, selfCurZ, 0.42f, 0.42f, 0.24f, segments = 10)

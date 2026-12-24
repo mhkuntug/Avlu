@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.DoorFront
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FormatPaint
 import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Lightbulb
@@ -86,6 +87,9 @@ import com.example.data.model.BuildCategory
 import com.example.data.model.BuildToolMode
 import com.example.data.model.FarmLifeCatalog
 import com.example.data.model.GraphicsQuality
+import com.example.data.model.ReadyMeal
+import com.example.data.model.ServeTargetOption
+import com.example.data.model.ServedMeal
 import com.example.data.model.WardrobeCatalog
 import com.example.data.model.WardrobeSlot
 import kotlin.math.roundToInt
@@ -118,6 +122,14 @@ fun FloatingAnchoredBubbleOverlay(
     carriedLogsCount: Int = 0,
     isPushingWheelbarrow: Boolean = false,
     houseLightsOn: Boolean = true,
+    tvOn: Boolean = false,
+    activeCookingCount: Int = 0,
+    readyMeals: List<ReadyMeal> = emptyList(),
+    serveTargets: List<ServeTargetOption> = emptyList(),
+    sprinklerOffIds: Set<String> = emptySet(),
+    openCurtainIds: Set<String> = emptySet(),
+    fridgeOpen: Boolean = false,
+    servedMealsByTarget: Map<String, List<ServedMeal>> = emptyMap(),
     selfAction: String = "idle",
     onAction: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -181,12 +193,13 @@ fun FloatingAnchoredBubbleOverlay(
                             MiniNeedBar(Icons.Rounded.WaterDrop, liveWater / 100f, Color(0xFF4298D8), "Su")
                             MiniNeedBar(Icons.Rounded.CleaningServices, liveClean / 100f, Color(0xFF63AD72), "Temizlik")
                         }
+                        Text(
+                            text = "Mama ve su ihtiyacı kaplardan karşılanır.",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-                            BubbleActionPill("Besle", Icons.Rounded.Restaurant, Modifier.weight(1f)) { onAction("pet_feed") }
-                            BubbleActionPill("Su", Icons.Rounded.WaterDrop, Modifier.weight(1f)) { onAction("pet_water") }
                             BubbleActionPill("Sev", Icons.Rounded.Favorite, Modifier.weight(1f)) { onAction("pet_love") }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
                             if (target.pet.needsClean || liveClean < 75L) {
                                 BubbleActionPill("Temizle", Icons.Rounded.CleaningServices, Modifier.weight(1f)) { onAction("pet_clean") }
                             }
@@ -226,11 +239,11 @@ fun FloatingAnchoredBubbleOverlay(
                                         onAction(if (sofaBlanketCovered) "sofa_blanket_uncover" else "sofa_blanket_cover")
                                     }
                                     BubbleActionPill(
-                                        label = if (selfAction == "cozy_tv") "Sadece Otur" else "TV İzle",
-                                        icon = if (selfAction == "cozy_tv") Icons.Rounded.Favorite else Icons.Rounded.Tv,
+                                        label = if (tvOn) "TV'yi Kapat" else "TV İzle",
+                                        icon = Icons.Rounded.Tv,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        onAction(if (selfAction == "cozy_tv") "sofa_sit" else "sofa_tv")
+                                        onAction(if (tvOn) "tv_off" else "sofa_tv")
                                     }
                                     if (coffeeTableTea > 0 || coffeeTablePopcorn > 0) {
                                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
@@ -284,6 +297,23 @@ fun FloatingAnchoredBubbleOverlay(
                             }
                             "kitchen_counter" -> {
                                 BubbleActionPill("Ocak & Tarifler", Icons.Rounded.Restaurant, Modifier.fillMaxWidth()) { onAction("kitchen_open") }
+                                if (activeCookingCount > 0) {
+                                    BubbleActionPill("Yemeği Karıştır", Icons.Rounded.Restaurant, Modifier.fillMaxWidth()) { onAction("kitchen_stir") }
+                                }
+                                val firstReady = readyMeals.firstOrNull()
+                                if (firstReady != null) {
+                                    Text(
+                                        text = "${firstReady.label} hazır! Servis et:",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    serveTargets.forEach { opt ->
+                                        BubbleActionPill(opt.label, Icons.Rounded.Restaurant, Modifier.fillMaxWidth()) {
+                                            onAction("serve_${opt.id}")
+                                        }
+                                    }
+                                }
                             }
                             "coffee_table" -> {
                                 if (coffeeTableTea > 0 || coffeeTablePopcorn > 0) {
@@ -337,7 +367,63 @@ fun FloatingAnchoredBubbleOverlay(
                                 BubbleActionPill("Banyo Yap", Icons.Rounded.WaterDrop, Modifier.fillMaxWidth()) { onAction("tub_bath") }
                             }
                             "tv_stand" -> {
-                                BubbleActionPill("TV İzle", Icons.Rounded.Tv, Modifier.fillMaxWidth()) { onAction("tv_watch") }
+                                BubbleActionPill(
+                                    label = if (tvOn) "TV'yi Kapat" else "TV İzle",
+                                    icon = Icons.Rounded.Tv,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { onAction(if (tvOn) "tv_off" else "tv_watch") }
+                            }
+                            "sprinkler" -> {
+                                val isOff = target.decor.id in sprinklerOffIds
+                                BubbleActionPill(
+                                    label = if (isOff) "Fıskiyeyi Aç" else "Fıskiyeyi Kapat",
+                                    icon = Icons.Rounded.WaterDrop,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { onAction("sprinkler_toggle") }
+                            }
+                            "curtain" -> {
+                                val isOpen = target.decor.id in openCurtainIds
+                                BubbleActionPill(
+                                    label = if (isOpen) "Perdeyi Kapat" else "Perdeyi Aç",
+                                    icon = Icons.Rounded.Window,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { onAction("curtain_toggle") }
+                            }
+                            "retro_fridge" -> {
+                                BubbleActionPill(
+                                    label = if (fridgeOpen) "Kapağı Kapat" else "Buzdolabını Aç",
+                                    icon = Icons.Rounded.DoorFront,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { onAction("fridge_toggle") }
+                                val stored = servedMealsByTarget["retro_fridge"].orEmpty()
+                                val count = stored.sumOf { it.servings }
+                                if (count > 0) {
+                                    BubbleActionPill("Al / Ye ($count)", Icons.Rounded.Restaurant, Modifier.fillMaxWidth()) {
+                                        onAction("eat_retro_fridge")
+                                    }
+                                }
+                            }
+                            "dining_table" -> {
+                                val meals = servedMealsByTarget["dining_table"].orEmpty()
+                                val count = meals.sumOf { it.servings }
+                                if (count > 0) {
+                                    BubbleActionPill("Ye ($count)", Icons.Rounded.Restaurant, Modifier.fillMaxWidth()) {
+                                        onAction("eat_dining_table")
+                                    }
+                                } else {
+                                    Text("Masada hazır yemek yok.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            "kitchen_bar" -> {
+                                val meals = servedMealsByTarget["kitchen_bar"].orEmpty()
+                                val count = meals.sumOf { it.servings }
+                                if (count > 0) {
+                                    BubbleActionPill("Ye ($count)", Icons.Rounded.Restaurant, Modifier.fillMaxWidth()) {
+                                        onAction("eat_kitchen_bar")
+                                    }
+                                } else {
+                                    Text("Barda hazır yemek yok.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                             "hay_bale" -> {
                                 BubbleActionPill("Havalandır", Icons.Rounded.Layers, Modifier.fillMaxWidth()) { onAction("hay_restock") }
@@ -773,6 +859,7 @@ fun BuildToolsOverlayBar(
                         item { BuildChip("Düz Duvar", Icons.Rounded.Wallpaper, activeMode == BuildToolMode.WALL) { onSelectMode(BuildToolMode.WALL) } }
                         item { BuildChip("Kapılı", Icons.Rounded.DoorFront, activeMode == BuildToolMode.DOOR_WALL) { onSelectMode(BuildToolMode.DOOR_WALL) } }
                         item { BuildChip("Pencereli", Icons.Rounded.Window, activeMode == BuildToolMode.WINDOW_WALL) { onSelectMode(BuildToolMode.WINDOW_WALL) } }
+                        item { BuildChip("Boya / Döşeme", Icons.Rounded.FormatPaint, activeMode == BuildToolMode.PAINT_WALL, testTag = "build_paint_wall_chip") { onSelectMode(BuildToolMode.PAINT_WALL) } }
                     }
                     BuildCategory.FLOOR -> {
                         item { BuildChip("Zemin", Icons.Rounded.GridOn, activeMode == BuildToolMode.FLOOR) { onSelectMode(BuildToolMode.FLOOR) } }
@@ -817,6 +904,7 @@ fun BuildToolsOverlayBar(
                 BuildToolMode.ADD_WINDOW -> "Pencere eklemek istediğin duvarın tam o noktasına dokun (aynı duvarda birden fazla olabilir)."
                 BuildToolMode.EDIT_OPENING -> "Yalnızca kapı/pencereyi seç; seçince üstteki çöp kutusuyla silebilirsin."
                 BuildToolMode.MOVE_BUILDING -> "Ev, Ahır veya birleşik yapının üzerine dokunup yeni yerine taşı."
+                BuildToolMode.PAINT_WALL -> "Renk veya Ahşap Döşeme seçip duvarlara dokun; Kaydet ile uygula."
                 BuildToolMode.DEMOLISH -> if (activeCategory == BuildCategory.ROOF) {
                     "Kaldırmak istediğin çatıyı seç, sonra çöp kutusuna bas."
                 } else {

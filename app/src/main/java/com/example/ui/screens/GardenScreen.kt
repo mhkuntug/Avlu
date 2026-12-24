@@ -164,8 +164,14 @@ import com.example.data.model.GraphicsQuality
 import com.example.data.model.HouseFloorOverride
 import com.example.data.model.BASE_WALLS_INIT_MARKER
 import com.example.data.model.HouseWallSegment
+import com.example.data.model.ReadyMeal
+import com.example.data.model.ServedMeal
+import com.example.data.model.WALL_FINISH_WOOD_PANEL
 import com.example.data.model.WHEELBARROW_LOGS_KEY
 import com.example.data.model.WardrobeCatalog
+import com.example.data.model.availableServeTargets
+import com.example.data.model.diffWallFinishes
+import com.example.data.model.wallPaintCost
 import com.example.ui.farm3d.AnchorWorldTarget
 import com.example.ui.farm3d.WallDragPreview
 import com.example.ui.farm3d.isParkedWheelbarrowNearLogPile
@@ -202,12 +208,20 @@ import com.example.viewmodel.WATERING_CAN_MAX_CHARGES
 import com.example.viewmodel.releaseTvRemote
 import com.example.viewmodel.removeCustomRoofById
 import com.example.viewmodel.removeFloorTile
+import com.example.viewmodel.commitWallPaintDraft
+import com.example.viewmodel.consumeServedMeal
+import com.example.viewmodel.serveReadyMeal
+import com.example.viewmodel.setFridgeOpen
 import com.example.viewmodel.setParkedWheelbarrowLogs
 import com.example.viewmodel.setRidingHorseState
+import com.example.viewmodel.setTvOn
 import com.example.viewmodel.slideWallOpening
 import com.example.viewmodel.startCookingJob
 import com.example.viewmodel.takeWaterBucketFromWell
 import com.example.viewmodel.tickCookingJobs
+import com.example.viewmodel.toggleCurtainOpen
+import com.example.viewmodel.toggleSprinkler
+import com.example.viewmodel.toggleWindowOpen
 import com.example.viewmodel.transferWallOpeningToWall
 import com.example.viewmodel.unlockWardrobeItem
 import kotlinx.coroutines.Job
@@ -505,11 +519,6 @@ fun GardenScreen(
     var customizeTick by remember { mutableIntStateOf(0) }
     var customizeRestorePose by remember { mutableStateOf<CameraPoseSnapshot?>(null) }
     var customizeRestoreTick by remember { mutableIntStateOf(0) }
-    var customizeSession by remember { mutableStateOf<CustomizeSession?>(null) }
-    var captureCameraPose by remember { mutableStateOf<(() -> CameraPoseSnapshot)?>(null) }
-    var customizeTick by remember { mutableIntStateOf(0) }
-    var customizeRestorePose by remember { mutableStateOf<CameraPoseSnapshot?>(null) }
-    var customizeRestoreTick by remember { mutableIntStateOf(0) }
 
     var showAvatarSheet by remember { mutableStateOf(false) }
     var showSocialSheet by remember { mutableStateOf(false) }
@@ -560,6 +569,20 @@ fun GardenScreen(
     var isTransferringBucket by remember { mutableStateOf(false) }
     var localWateringCanOverride by remember { mutableStateOf<Long?>(null) }
     val localFallTriggers = remember { mutableStateMapOf<String, Long>() }
+
+    // Paket 11B: Build -> Wall Paint & Wood Panel preview draft + cinematic save sweep
+    var selectedPaintId by remember { mutableStateOf("cream") }
+    val draftWallColors = remember { mutableStateMapOf<String, String>() }
+    val draftWallStyles = remember { mutableStateMapOf<String, String>() }
+    var isApplyingPaintCinematic by remember { mutableStateOf(false) }
+    var paintSweepWallId by remember { mutableStateOf<String?>(null) }
+    var paintSweepColorId by remember { mutableStateOf("cream") }
+    var paintSweepIsWood by remember { mutableStateOf(false) }
+    var paintSweepProgress01 by remember { mutableFloatStateOf(0f) }
+    var paintCinematicJob by remember { mutableStateOf<Job?>(null) }
+    var preCinematicWallColors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var preCinematicWallStyles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    val finishedCinematicWalls = remember { mutableStateMapOf<String, Pair<String, String>>() }
 
     LaunchedEffect(selectedTool) {
         if (selectedTool == FarmTool.DECOR) {
@@ -1285,169 +1308,6 @@ fun GardenScreen(
         cancelCustomize()
     }
 
-    fun openDecorCustomize(decor: GardenDecor) {
-        val resolvedDecor = if (isWallMountedDecor(decor.accessoryId)) {
-            resolveWallDecor(decor, allEditableWalls) ?: decor
-        } else decor
-        val wx = Farm3DWorld.normToWorldX(resolvedDecor.posX)
-        val wz = Farm3DWorld.normToWorldZ(resolvedDecor.posY)
-        val mount = if (isWallMountedDecor(decor.accessoryId)) WallMount.decode(resolvedDecor.wallMount) else null
-        val floorY = if (mount != null) com.example.ui.farm3d.wallBaseY(mount.wallId) + mount.bottom
-            else Farm3DWorld.floorYAt(wx, wz)
-        val hox = (chat?.houseOffsetX ?: 0.0).toFloat()
-        val hoz = (chat?.houseOffsetZ ?: 0.0).toFloat()
-        val isIndoor = Farm3DWorld.isInsideHouse(wx, wz, hox, hoz) || mount?.wallId?.startsWith("hw_") == true
-        val cap = ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
-        val dims = ModelCustomizationCatalog.resolvedDecorDimensions(resolvedDecor)
-        val framing = ModelCustomizationCatalog.computeCustomizeFraming(
-            worldX = wx,
-            floorY = floorY,
-            worldZ = wz,
-            dims = dims,
-            cap = cap,
-            objectFrontYawDeg = resolvedDecor.rotationDeg.toFloat(),
-            isIndoor = isIndoor,
-            focusWallId = mount?.wallId
-        )
-        val savedPose = captureCameraPose?.invoke() ?: CameraPoseSnapshot(
-            targetX = cameraFocus?.first ?: 0f,
-            targetY = 0.7f,
-            targetZ = cameraFocus?.second ?: 1.6f,
-            zoom = cameraFocus?.third ?: 1.0f,
-            yawDeg = cameraYaw,
-            pitchDeg = 34f
-        )
-        isToolbarOpen = false
-        isEditMenuOpen = false
-        showEditAddCatalog = false
-        showBuildAddBar = false
-        showPaintBar = false
-        activeBubble = null
-        isMoveMode = false
-        buildToolMode = BuildToolMode.NONE
-        wallDragPreview = null
-        val propName = FarmLifeCatalog.propById(decor.accessoryId).name
-        val cleanSpec = ModelCustomSpec.decode(decor.customSpec).encode()
-        customizeSession = CustomizeSession.Decor(
-            original = decor,
-            label = propName,
-            initialSpecRaw = cleanSpec,
-            draftSpecRaw = cleanSpec,
-            savedCamera = savedPose,
-            framing = framing
-        )
-        cameraYaw = framing.yawDeg
-        customizeTick++
-        audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
-    }
-
-    fun openOpeningCustomize(wallId: String, openingOffset: Float) {
-        val wallSeg = allEditableWalls.firstOrNull { it.id == wallId } ?: return
-        val op = wallSeg.effectiveOpenings.minByOrNull { kotlin.math.abs(it.offset - openingOffset) } ?: return
-        val dx = wallSeg.x1 - wallSeg.x0
-        val dz = wallSeg.z1 - wallSeg.z0
-        val len = kotlin.math.hypot(dx, dz).coerceAtLeast(1e-4f)
-        val cx = wallSeg.x0 + dx * op.offset
-        val cz = wallSeg.z0 + dz * op.offset
-        val camRad = Math.toRadians(cameraYaw.toDouble())
-        val camDirX = kotlin.math.sin(camRad).toFloat()
-        val camDirZ = kotlin.math.cos(camRad).toFloat()
-        val n1x = -dz / len
-        val n1z = dx / len
-        val dot = n1x * camDirX + n1z * camDirZ
-        val nx = if (dot >= 0f) n1x else -n1x
-        val nz = if (dot >= 0f) n1z else -n1z
-        val frontYawDeg = Math.toDegrees(kotlin.math.atan2(nx.toDouble(), nz.toDouble())).toFloat()
-        val floorY = com.example.ui.farm3d.wallBaseY(wallSeg.id) + if (op.kind == "door") 0f else op.sillHeight
-        val cap = ModelCustomizationCatalog.capabilityForOpening(op.kind)
-        val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(op)
-        val framing = ModelCustomizationCatalog.computeCustomizeFraming(
-            worldX = cx,
-            floorY = floorY,
-            worldZ = cz,
-            dims = dims,
-            cap = cap,
-            objectFrontYawDeg = frontYawDeg,
-            isIndoor = wallSeg.id.startsWith("hw_"),
-            focusWallId = wallSeg.id
-        )
-        val savedPose = captureCameraPose?.invoke() ?: CameraPoseSnapshot(
-            targetX = cameraFocus?.first ?: 0f,
-            targetY = 0.7f,
-            targetZ = cameraFocus?.second ?: 1.6f,
-            zoom = cameraFocus?.third ?: 1.0f,
-            yawDeg = cameraYaw,
-            pitchDeg = 34f
-        )
-        isToolbarOpen = false
-        isEditMenuOpen = false
-        isEditMode = false
-        isMoveMode = false
-        showEditAddCatalog = false
-        showBuildAddBar = false
-        showPaintBar = false
-        activeBubble = null
-        selectedDecorId = null
-        buildToolMode = BuildToolMode.NONE
-        wallDragPreview = null
-        val cleanSpec = ModelCustomSpec.decode(op.customSpec).encode()
-        customizeSession = CustomizeSession.Opening(
-            wallId = wallSeg.id,
-            openingOffset = op.offset,
-            openingKind = op.kind,
-            label = if (op.kind == "door") "Kapı" else "Pencere",
-            initialSpecRaw = cleanSpec,
-            draftSpecRaw = cleanSpec,
-            savedCamera = savedPose,
-            framing = framing
-        )
-        cameraYaw = framing.yawDeg
-        customizeTick++
-        audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
-    }
-
-    fun cancelCustomize() {
-        val session = customizeSession ?: return
-        val saved = session.savedCamera
-        cameraYaw = saved.yawDeg
-        customizeRestorePose = saved
-        customizeRestoreTick++
-        customizeSession = null
-        audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
-    }
-
-    fun applyCustomize() {
-        val session = customizeSession ?: return
-        val activeChat = chat
-        if (session.hasChanges && activeChat != null) {
-            val normalized = ModelCustomSpec.decode(session.draftSpecRaw).encode().take(240)
-            when (session) {
-                is CustomizeSession.Decor -> {
-                    commitDecorTransform(session.original.copy(customSpec = normalized))
-                }
-                is CustomizeSession.Opening -> {
-                    viewModel.updateWallOpeningCustomSpec(
-                        chat = activeChat,
-                        wallId = session.wallId,
-                        selectedOffset = session.openingOffset,
-                        customSpec = normalized
-                    )
-                }
-            }
-        }
-        val saved = session.savedCamera
-        cameraYaw = saved.yawDeg
-        customizeRestorePose = saved
-        customizeRestoreTick++
-        customizeSession = null
-        audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.CONFIRM)
-    }
-
-    // Registered after top-level BackHandler so system Back always exits customize mode first.
-    BackHandler(enabled = customizeSession != null) {
-        cancelCustomize()
-    }
-
     fun dropWaterBucket() {
         val activeChat = chat ?: return
         if (isTransferringBucket || !hasCarriedBucket()) return
@@ -1634,15 +1494,36 @@ fun GardenScreen(
                         val seatOffset = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) 0.46f else -0.46f
                         val a = Farm3DWorld.interactionAnchor(d, seatOffset, 0.16f, yawOffsetDeg = 0f)
                         sofaBlanketCovered = false
-                        sendAvatarAction(a.wx, a.wz, "cozy_tv", true, "house", facingYawDeg = a.yawDeg, pendingDecorId = d.id)
+                        viewModel.setTvOn(activeChat, true, currentUserName)
                         viewModel.claimTvRemote(activeChat, currentUid)
+                        if (selfAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) {
+                            sendAvatarAction(a.wx, a.wz, "cozy_tv", true, "house", facingYawDeg = a.yawDeg, pendingDecorId = d.id)
+                        } else {
+                            walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = d.id) {
+                                sendAvatarAction(a.wx, a.wz, "cozy_tv", true, "house", facingYawDeg = a.yawDeg, pendingDecorId = d.id)
+                            }
+                        }
+                    }
+                    "tv_off" -> {
+                        viewModel.setTvOn(activeChat, false, currentUserName)
+                        if (activeChat.tvRemoteHolderUid == currentUid && currentUid.isNotBlank()) {
+                            viewModel.releaseTvRemote(activeChat, currentUid)
+                        }
+                        if (selfAction == "cozy_tv") {
+                            val a = Farm3DWorld.interactionAnchor(d, -0.46f, 0.16f, yawOffsetDeg = 0f)
+                            sendAvatarAction(a.wx, a.wz, "sit_sofa", true, "house", facingYawDeg = a.yawDeg, pendingDecorId = d.id)
+                        } else if (selfAction == "watch_tv") {
+                            sendAvatarAction(selfTargetX, selfTargetZ, "idle", true, "house", facingYawDeg = selfFacingYawDeg)
+                        }
                     }
                     "sofa_sit" -> {
                         val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
                         val seatOffset = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) 0.46f else -0.46f
                         val a = Farm3DWorld.interactionAnchor(d, seatOffset, 0.16f, yawOffsetDeg = 0f)
                         sofaBlanketCovered = false
-                        sendAvatarAction(a.wx, a.wz, "sit_sofa", true, "house", facingYawDeg = a.yawDeg, pendingDecorId = d.id)
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = d.id) {
+                            sendAvatarAction(a.wx, a.wz, "sit_sofa", true, "house", facingYawDeg = a.yawDeg, pendingDecorId = d.id)
+                        }
                     }
                     "sofa_blanket_cover" -> {
                         val alreadySeated = selfAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")
@@ -1750,6 +1631,53 @@ fun GardenScreen(
                         }
                     }
                     "kitchen_open" -> showKitchenSheet = true
+                    "kitchen_stir" -> {
+                        val a = Farm3DWorld.interactionAnchor(d, -0.20f, 0.88f, yawOffsetDeg = 180f)
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = d.id) {
+                            sendAvatarAction(a.wx, a.wz, "stir_pot", true, "house", facingYawDeg = a.yawDeg, pendingDecorId = d.id)
+                            viewModel.showHint("Yemek karıştırılıyor...")
+                            prepJob?.cancel()
+                            prepJob = scope.launch {
+                                delay(2600L)
+                                if (selfAction == "stir_pot") {
+                                    sendAvatarAction(a.wx, a.wz, "idle", true, "house", facingYawDeg = a.yawDeg, cancelTasks = false)
+                                }
+                                prepJob = null
+                            }
+                        }
+                    }
+                    "serve_dining_table", "serve_kitchen_bar", "serve_coffee_table", "serve_retro_fridge" -> {
+                        val targetId = actionKey.removePrefix("serve_")
+                        val meal = activeChat.readyMealsData.mapNotNull { ReadyMeal.decode(it) }.firstOrNull()
+                        if (meal != null) {
+                            val ok = viewModel.serveReadyMeal(activeChat, meal.id, targetId, currentUserName)
+                            if (ok) audioManager.play(FarmSfx.INTERACT, view, FarmHaptic.CONFIRM)
+                        }
+                    }
+                    "eat_dining_table", "eat_kitchen_bar", "eat_retro_fridge" -> {
+                        val targetId = actionKey.removePrefix("eat_")
+                        val a = Farm3DWorld.interactionAnchor(d, 0f, 0.88f, yawOffsetDeg = 180f)
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg, targetDecorIdOverride = d.id) {
+                            if (viewModel.consumeServedMeal(activeChat, targetId, currentUserName)) {
+                                audioManager.playRecorded("chew", 0.50f)
+                                audioManager.performHaptic(view, FarmHaptic.CONFIRM)
+                            }
+                        }
+                    }
+                    "sprinkler_toggle" -> {
+                        val on = viewModel.toggleSprinkler(activeChat, d.id, currentUserName)
+                        audioManager.play(if (on) FarmSfx.WATER else FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                    }
+                    "curtain_toggle" -> {
+                        viewModel.toggleCurtainOpen(activeChat, d.id, currentUserName)
+                        audioManager.playRecorded("curtain", 0.50f)
+                        audioManager.performHaptic(view, FarmHaptic.TICK)
+                    }
+                    "fridge_toggle" -> {
+                        viewModel.setFridgeOpen(activeChat, !activeChat.fridgeOpen, currentUserName)
+                        audioManager.playRecorded("cabinet", 0.56f)
+                        audioManager.performHaptic(view, FarmHaptic.TICK)
+                    }
                     "bowl_feed" -> {
                         val a = Farm3DWorld.interactionAnchor(d, 0f, 0.78f, yawOffsetDeg = 180f)
                         walkAndRunAtArrival(a.wx, a.wz, "fill_corner_bowl", false, d.zone, a.yawDeg) {
@@ -1811,16 +1739,21 @@ fun GardenScreen(
                         }
                     }
                     "tv_watch" -> {
+                        viewModel.setTvOn(activeChat, true, currentUserName)
+                        viewModel.claimTvRemote(activeChat, currentUid)
                         val sofa = mergedDecorItems.firstOrNull { it.accessoryId == "cozy_sofa" }
                         if (sofa != null) {
                             val a = Farm3DWorld.interactionAnchor(sofa, -0.46f, 0.16f, yawOffsetDeg = 0f)
                             sofaBlanketCovered = false
-                            sendAvatarAction(a.wx, a.wz, "cozy_tv", true, "house", facingYawDeg = a.yawDeg, pendingDecorId = sofa.id)
+                            walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = sofa.id) {
+                                sendAvatarAction(a.wx, a.wz, "cozy_tv", true, "house", facingYawDeg = a.yawDeg, pendingDecorId = sofa.id)
+                            }
                         } else {
                             val a = Farm3DWorld.interactionAnchor(d, 0f, 1.15f, yawOffsetDeg = 180f)
-                            sendAvatarAction(a.wx, a.wz, "watch_tv", true, "house", facingYawDeg = a.yawDeg)
+                            walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = d.id) {
+                                sendAvatarAction(a.wx, a.wz, "watch_tv", true, "house", facingYawDeg = a.yawDeg)
+                            }
                         }
-                        viewModel.claimTvRemote(activeChat, currentUid)
                     }
                     "hay_restock" -> {
                         val a = Farm3DWorld.interactionAnchor(d, 0f, 0.85f, yawOffsetDeg = 180f)
@@ -1830,9 +1763,11 @@ fun GardenScreen(
                         }
                     }
                     "chair_sit" -> {
-                        audioManager.playRecorded("idle_chair_pull", 0.52f)
                         val a = Farm3DWorld.interactionAnchor(d, 0f, 0.08f, yawOffsetDeg = 0f)
-                        sendAvatarAction(a.wx, a.wz, "sit_bench", continuous = true, zone = "house", facingYawDeg = a.yawDeg, pendingDecorId = d.id)
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = d.id) {
+                            audioManager.playRecorded("idle_chair_pull", 0.52f)
+                            sendAvatarAction(a.wx, a.wz, "sit_bench", continuous = true, zone = "house", facingYawDeg = a.yawDeg, pendingDecorId = d.id)
+                        }
                     }
                     "light_toggle" -> {
                         audioManager.playRecorded("idle_light_switch", 0.56f)
@@ -1847,7 +1782,8 @@ fun GardenScreen(
                             val parkedLogs = (liveChat.forestCutData[com.example.data.model.WHEELBARROW_LOGS_KEY] ?: 0L).toInt().coerceIn(0, 8)
                             carriedLogsCount = parkedLogs
                             isPushingWheelbarrow = true
-                            audioManager.play(FarmSfx.INTERACT, view, FarmHaptic.CONFIRM)
+                            audioManager.playRecorded("cart_lower", 0.52f)
+                            audioManager.performHaptic(view, FarmHaptic.CONFIRM)
                             val msg = if (parkedLogs > 0) {
                                 "El arabası alındı ($parkedLogs odun yüklü)!"
                             } else {
@@ -2016,9 +1952,9 @@ fun GardenScreen(
     }
 
     // Automatic sprinkler hydration sweep on load (waters neighboring plots!)
-    LaunchedEffect(serverDecorItems.size, plots.size) {
+    LaunchedEffect(serverDecorItems.size, plots.size, chat?.sprinklerOffIds) {
         val activeChat = chat ?: return@LaunchedEffect
-        val sprinklers = serverDecorItems.filter { it.accessoryId == "sprinkler" }
+        val sprinklers = serverDecorItems.filter { it.accessoryId == "sprinkler" && it.id !in activeChat.sprinklerOffIds }
         if (sprinklers.isEmpty()) return@LaunchedEffect
         val dryNearby = plots.firstOrNull { plot ->
             if (plot.species.isBlank()) return@firstOrNull false
@@ -2064,11 +2000,12 @@ fun GardenScreen(
         val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
         when (decor.accessoryId) {
             "cozy_sofa" -> {
-                audioManager.play(propSfx, view, FarmHaptic.TICK)
                 val seatOffset = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) 0.46f else -0.46f
                 val anchor = Farm3DWorld.interactionAnchor(decor, seatOffset, 0.16f, yawOffsetDeg = 0f)
                 sofaBlanketCovered = false
-                sendAvatarAction(anchor.wx, anchor.wz, "sit_sofa", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, "house", anchor.yawDeg, targetDecorIdOverride = decor.id) {
+                    sendAvatarAction(anchor.wx, anchor.wz, "sit_sofa", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
+                }
             }
             "double_bed" -> {
                 audioManager.play(propSfx, view, FarmHaptic.TICK)
@@ -2161,15 +2098,19 @@ fun GardenScreen(
                 viewModel.performSocialActivity(activeChat, SocialActivity.SIT_TOILET, currentUserName)
             }
             "bench" -> {
-                audioManager.play(propSfx, view, FarmHaptic.TICK)
                 val anchor = Farm3DWorld.interactionAnchor(decor, -0.34f, 0.14f, yawOffsetDeg = 0f)
-                sendAvatarAction(anchor.wx, anchor.wz, "sit_bench", continuous = true, zone = decor.zone, facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg, targetDecorIdOverride = decor.id) {
+                    audioManager.playRecorded("sofa_sit", 0.46f)
+                    sendAvatarAction(anchor.wx, anchor.wz, "sit_bench", continuous = true, zone = decor.zone, facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
+                }
             }
             "kitchen_chair" -> {
-                audioManager.playRecorded("idle_chair_pull", 0.52f)
                 audioManager.performHaptic(view, FarmHaptic.TICK)
                 val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.08f, yawOffsetDeg = 0f)
-                sendAvatarAction(anchor.wx, anchor.wz, "sit_bench", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, "house", anchor.yawDeg, targetDecorIdOverride = decor.id) {
+                    audioManager.playRecorded("idle_chair_pull", 0.52f)
+                    sendAvatarAction(anchor.wx, anchor.wz, "sit_bench", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
+                }
             }
             "light_switch" -> {
                 audioManager.playRecorded("idle_light_switch", 0.56f)
@@ -2178,9 +2119,12 @@ fun GardenScreen(
             }
             "tv_stand" -> {
                 audioManager.play(propSfx, view, FarmHaptic.TICK)
-                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 1.05f, yawOffsetDeg = 180f)
-                sendAvatarAction(anchor.wx, anchor.wz, "watch_tv", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg)
+                viewModel.setTvOn(activeChat, true, currentUserName)
                 viewModel.claimTvRemote(activeChat, currentUid)
+                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 1.05f, yawOffsetDeg = 180f)
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, "house", anchor.yawDeg, targetDecorIdOverride = decor.id) {
+                    sendAvatarAction(anchor.wx, anchor.wz, "watch_tv", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg)
+                }
             }
             "wishing_well" -> {
                 audioManager.play(propSfx, view, FarmHaptic.TICK)
@@ -2205,6 +2149,8 @@ fun GardenScreen(
                         carriedLogsCount = (liveChat.forestCutData[com.example.data.model.WHEELBARROW_LOGS_KEY] ?: 0L).toInt().coerceIn(0, 8)
                         liveWheelbarrowPose.set(null)
                         isPushingWheelbarrow = true
+                        audioManager.playRecorded("cart_lower", 0.52f)
+                        audioManager.performHaptic(view, FarmHaptic.CONFIRM)
                         viewModel.showHint("El arabası alındı! Ormandaki odunları yükleyip odunluğa götür.")
                     }
                 }
@@ -2243,17 +2189,24 @@ fun GardenScreen(
                 sendAvatarAction(anchor.wx, anchor.wz, "sit_gazebo", continuous = true, zone = decor.zone, facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
             }
             "patio_sofa_set" -> {
-                audioManager.play(propSfx, view, FarmHaptic.TICK)
-                val anchor = Farm3DWorld.interactionAnchor(decor, -0.20f, -0.45f, yawOffsetDeg = 0f)
-                sendAvatarAction(anchor.wx, anchor.wz, "sit_patio", continuous = true, zone = decor.zone, facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
+                val anchor = Farm3DWorld.interactionAnchor(decor, -0.56f, -0.10f, yawOffsetDeg = 0f)
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg, targetDecorIdOverride = decor.id) {
+                    sendAvatarAction(anchor.wx, anchor.wz, "sit_patio", continuous = true, zone = decor.zone, facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
+                }
             }
             "lounge_set" -> {
-                audioManager.play(propSfx, view, FarmHaptic.TICK)
-                val anchor = Farm3DWorld.interactionAnchor(decor, -0.52f, 0.12f, yawOffsetDeg = 0f)
-                sendAvatarAction(anchor.wx, anchor.wz, "sit_bench", continuous = true, zone = decor.zone, facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
+                val anchor = Farm3DWorld.interactionAnchor(decor, -0.92f, 0.06f, yawOffsetDeg = 72f)
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg, targetDecorIdOverride = decor.id) {
+                    audioManager.playRecorded("sofa_sit", 0.48f)
+                    sendAvatarAction(anchor.wx, anchor.wz, "sit_bench", continuous = true, zone = decor.zone, facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
+                }
             }
-            "upper_cabinet", "retro_fridge" -> {
+            "upper_cabinet" -> {
                 audioManager.playRecorded("cabinet", 0.56f)
+            }
+            "retro_fridge" -> {
+                audioManager.playRecorded("cabinet", 0.56f)
+                viewModel.setFridgeOpen(activeChat, !activeChat.fridgeOpen, currentUserName)
             }
             "nightstand" -> {
                 audioManager.playRecorded("drawer", 0.56f)
@@ -2609,7 +2562,8 @@ fun GardenScreen(
                         "kitchen_water_barrel", "garden_water_barrel", "woodshed", "kitchen_counter",
                         "coffee_table", "corner_feed_bowl", "corner_water_bowl",
                         "water_trough", "double_bed", "bathtub", "tv_stand", "hay_bale",
-                        "wheelbarrow"
+                        "wheelbarrow", "sprinkler", "curtain", "retro_fridge",
+                        "dining_table", "kitchen_bar"
                     )
                     if (hit.decor.accessoryId in primaryDirectProps && !isPrimaryActive) {
                         activeBubble = null
@@ -2730,12 +2684,36 @@ fun GardenScreen(
     }
 
     val localFallTriggersSnapshot = localFallTriggers.toMap()
+    val mergedWallColors = remember(
+        chat?.roomWallColors, draftWallColors.toMap(), isApplyingPaintCinematic,
+        preCinematicWallColors, finishedCinematicWalls.toMap()
+    ) {
+        if (isApplyingPaintCinematic) {
+            val base = preCinematicWallColors.toMutableMap()
+            finishedCinematicWalls.forEach { (id, pair) -> base[id] = pair.first }
+            base
+        } else {
+            chat?.roomWallColors.orEmpty() + draftWallColors.toMap()
+        }
+    }
+    val mergedWallStyles = remember(
+        chat?.wallStylesData, draftWallStyles.toMap(), isApplyingPaintCinematic,
+        preCinematicWallStyles, finishedCinematicWalls.toMap()
+    ) {
+        if (isApplyingPaintCinematic) {
+            val base = preCinematicWallStyles.toMutableMap()
+            finishedCinematicWalls.forEach { (id, pair) -> base[id] = pair.second }
+            base
+        } else {
+            chat?.wallStylesData.orEmpty() + draftWallStyles.toMap()
+        }
+    }
     val sceneState = remember(
         plots, mergedDecorItems, avatarsList, pets, currentUid, selectedAvatarId,
         selfTargetX, selfTargetZ, selfFacingYawDeg, activePetId, ridingHorsePetId,
         selfAction, selfActionTick, roofMode, effectiveSelfAvatar.outfitTop,
         effectiveSelfAvatar.outfitBottom, effectiveSelfAvatar.outfitHat, effectiveSelfAvatar.outfitShoes,
-        chat?.roomWallColors, chat?.roomFloorStyles, chat?.waterTroughLevel,
+        mergedWallColors, mergedWallStyles, chat?.roomFloorStyles, chat?.waterTroughLevel,
         chat?.woodshedLogCount, chat?.fireplaceWoodLevel, chat?.kitchenBarrelWater, chat?.gardenBarrelWater,
         chat?.houseLightsOn,
         effectiveBucketCharges, sofaBlanketCovered, bedQuiltCovered, selfActionPhase01,
@@ -2746,7 +2724,9 @@ fun GardenScreen(
         isPushingWheelbarrow, carriedLogsCount, floorOverrides, wallDragPreview, showWardrobeSheet, wellAnimActive,
         isShiveringNow, graphicsQuality, activeBubble, season, weather.id, windSpeedKmh,
         atmosphere, selectedDecorId, targetDecorId, isMoveMode, draggingDecorId, nowMs, chat?.activeCookingData,
-        customizeSession
+        customizeSession, chat?.tvOn, chat?.sprinklerOffIds, chat?.openWindowKeys, chat?.openCurtainIds,
+        chat?.fridgeOpen, chat?.readyMealsData, chat?.servedMealsData,
+        paintSweepWallId, paintSweepColorId, paintSweepIsWood, paintSweepProgress01
     ) {
         Farm3DSceneState(
             plots = plots,
@@ -2768,7 +2748,8 @@ fun GardenScreen(
             selfOutfitHat = effectiveSelfAvatar.outfitHat,
             selfOutfitShoes = effectiveSelfAvatar.outfitShoes,
             roofMode = roofMode,
-            wallColors = chat?.roomWallColors.orEmpty(),
+            wallColors = mergedWallColors,
+            wallStyles = mergedWallStyles,
             floorStyles = chat?.roomFloorStyles.orEmpty(),
             season = season,
             weatherId = weather.id,
@@ -2817,6 +2798,17 @@ fun GardenScreen(
             graphicsQuality = graphicsQuality,
             anchorTarget = activeBubble?.let { AnchorWorldTarget(it.worldX, it.worldY, it.worldZ) },
             showOpeningHighlights = buildToolMode == BuildToolMode.EDIT_OPENING,
+            tvOn = chat?.tvOn ?: false,
+            sprinklerOffIds = chat?.sprinklerOffIds.orEmpty().toSet(),
+            openWindowKeys = chat?.openWindowKeys.orEmpty().toSet(),
+            openCurtainIds = chat?.openCurtainIds.orEmpty().toSet(),
+            fridgeOpen = chat?.fridgeOpen ?: false,
+            readyMealsCount = chat?.readyMealsData.orEmpty().size,
+            servedMeals = chat?.servedMealsData.orEmpty().mapNotNull { ServedMeal.decode(it) },
+            paintSweepWallId = paintSweepWallId,
+            paintSweepColorId = paintSweepColorId,
+            paintSweepIsWood = paintSweepIsWood,
+            paintSweepProgress01 = paintSweepProgress01,
             nowMs = nowMs
         )
     }
@@ -3162,6 +3154,19 @@ fun GardenScreen(
                             }
                         )
                     },
+                    onPaintWallTap = { wallId ->
+                        if (!isApplyingPaintCinematic) {
+                            draftWallColors[wallId] = selectedPaintId
+                            draftWallStyles[wallId] = if (selectedPaintId == WALL_FINISH_WOOD_PANEL) WALL_FINISH_WOOD_PANEL else "paint"
+                            audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                        }
+                    },
+                    onWindowOpeningTap = { wallId, windowIndex ->
+                        val activeChat = chat ?: return@Farm3DWorldView
+                        viewModel.toggleWindowOpen(activeChat, "$wallId:w:$windowIndex", currentUserName)
+                        audioManager.playRecorded("window", 0.56f)
+                        audioManager.performHaptic(view, FarmHaptic.TICK)
+                    },
                     onBuildingStructureTap = { bKey ->
                         selectBuildingByKey(bKey)
                     },
@@ -3350,6 +3355,14 @@ fun GardenScreen(
                     carriedLogsCount = carriedLogsCount,
                     isPushingWheelbarrow = isPushingWheelbarrow,
                     houseLightsOn = chat.houseLightsOn,
+                    tvOn = chat.tvOn,
+                    activeCookingCount = chat.activeCookingData.size,
+                    readyMeals = chat.readyMealsData.mapNotNull { ReadyMeal.decode(it) },
+                    serveTargets = availableServeTargets(mergedDecorItems),
+                    sprinklerOffIds = chat.sprinklerOffIds.toSet(),
+                    openCurtainIds = chat.openCurtainIds.toSet(),
+                    fridgeOpen = chat.fridgeOpen,
+                    servedMealsByTarget = chat.servedMealsData.mapNotNull { ServedMeal.decode(it) }.groupBy { it.target },
                     onAction = ::handleBubbleAction,
                     onDismiss = { activeBubble = null }
                 )
@@ -3598,13 +3611,6 @@ fun GardenScreen(
                                 isEditMenuOpen = false; isBuildMode = false; isEditMode = false; isMoveMode = false; showBuildAddBar = false; showEditAddCatalog = false
                                 buildToolMode = BuildToolMode.NONE; clearStructureSelections()
                                 selectedTool = if (selectedTool == FarmTool.WATERING_CAN) FarmTool.HAND else FarmTool.WATERING_CAN; showPaintBar = false
-                            }
-                            DockToolBtn(Icons.Rounded.FormatPaint, "Boya", showPaintBar) {
-                                audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
-                                isEditMenuOpen = false; isBuildMode = false; isEditMode = false; isMoveMode = false; showBuildAddBar = false; showEditAddCatalog = false
-                                buildToolMode = BuildToolMode.NONE; clearStructureSelections()
-                                showPaintBar = !showPaintBar; selectedDecorId = null
-                                if (showPaintBar && activeRoomId == "garden") focusRoom("living")
                             }
                             DockToolBtn(Icons.Rounded.EmojiEmotions, "Tepki", false) {
                                 audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK); showSocialSheet = true
@@ -3932,6 +3938,121 @@ fun GardenScreen(
                             )
                         }
                     }
+                } else if (isBuildMode && buildToolMode == BuildToolMode.PAINT_WALL && chat != null) {
+                    val pendingChanges = diffWallFinishes(
+                        baseColors = chat.roomWallColors,
+                        draftColors = draftWallColors.toMap(),
+                        baseStyles = chat.wallStylesData,
+                        draftStyles = draftWallStyles.toMap()
+                    )
+                    val totalCost = wallPaintCost(pendingChanges)
+                    WallPaintPreviewBar(
+                        selectedPaintId = selectedPaintId,
+                        changedWallCount = pendingChanges.size,
+                        sparkleCost = totalCost,
+                        currentSparkles = chat.gardenSparkles,
+                        isApplyingCinematic = isApplyingPaintCinematic,
+                        onSelectPaint = { selectedPaintId = it },
+                        onCancel = {
+                            if (!isApplyingPaintCinematic) {
+                                draftWallColors.clear()
+                                draftWallStyles.clear()
+                                buildToolMode = BuildToolMode.WALL
+                            }
+                        },
+                        onSave = {
+                            val changesSnapshot = pendingChanges
+                            if (changesSnapshot.isEmpty() || isApplyingPaintCinematic) return@WallPaintPreviewBar
+                            val baseColorsSnap = chat.roomWallColors.toMap()
+                            val baseStylesSnap = chat.wallStylesData.toMap()
+                            preCinematicWallColors = baseColorsSnap
+                            preCinematicWallStyles = baseStylesSnap
+                            finishedCinematicWalls.clear()
+                            isApplyingPaintCinematic = true
+                            val saved = viewModel.commitWallPaintDraft(
+                                chat = chat,
+                                draftColors = draftWallColors.toMap(),
+                                draftStyles = draftWallStyles.toMap(),
+                                changes = changesSnapshot,
+                                actorName = currentUserName
+                            )
+                            if (!saved) {
+                                isApplyingPaintCinematic = false
+                                preCinematicWallColors = emptyMap()
+                                preCinematicWallStyles = emptyMap()
+                            } else {
+                                paintCinematicJob?.cancel()
+                                paintCinematicJob = scope.launch {
+                                    val savedFocusX = selfTargetX
+                                    val savedFocusZ = selfTargetZ
+                                    val savedAction = selfAction
+                                    val savedYaw = selfFacingYawDeg
+                                    val savedCamYaw = cameraYaw
+                                    val allWallsNow = allEditableWalls
+                                    for (ch in changesSnapshot) {
+                                        val w = allWallsNow.firstOrNull { it.id == ch.wallId }
+                                        if (w != null) {
+                                            val midX = (w.x0 + w.x1) * 0.5f
+                                            val midZ = (w.z0 + w.z1) * 0.5f
+                                            val dx = w.x1 - w.x0
+                                            val dz = w.z1 - w.z0
+                                            val len = kotlin.math.hypot(dx, dz).coerceAtLeast(0.01f)
+                                            val nx = -dz / len
+                                            val nz = dx / len
+                                            val houseCenterX = Farm3DWorld.HOUSE_MIN_X + (Farm3DWorld.HOUSE_MAX_X - Farm3DWorld.HOUSE_MIN_X) * 0.5f + chat.houseOffsetX.toFloat()
+                                            val houseCenterZ = Farm3DWorld.HOUSE_MIN_Z + (Farm3DWorld.HOUSE_MAX_Z - Farm3DWorld.HOUSE_MIN_Z) * 0.5f + chat.houseOffsetZ.toFloat()
+                                            val dot = (houseCenterX - midX) * nx + (houseCenterZ - midZ) * nz
+                                            val fnx = if (dot >= 0f) nx else -nx
+                                            val fnz = if (dot >= 0f) nz else -nz
+                                            selfTargetX = midX + fnx * 0.85f
+                                            selfTargetZ = midZ + fnz * 0.85f
+                                            selfFacingYawDeg = Math.toDegrees(kotlin.math.atan2(-fnx.toDouble(), -fnz.toDouble())).toFloat()
+                                            selfAction = if (ch.isWoodPanel) "hammer_wall" else "paint_roller"
+                                            selfActionTick++
+                                            cameraFocus = Triple(midX, midZ, 1.55f)
+                                            cameraFocusTick++
+                                            cameraYaw = Math.toDegrees(kotlin.math.atan2(fnx.toDouble(), fnz.toDouble())).toFloat()
+                                            paintSweepWallId = ch.wallId
+                                            paintSweepColorId = ch.newColorId
+                                            paintSweepIsWood = ch.isWoodPanel
+                                            val wallStart = System.currentTimeMillis()
+                                            var lastHitBucket = -1
+                                            while (true) {
+                                                val p = ((System.currentTimeMillis() - wallStart).toFloat() / 2000f).coerceIn(0f, 1f)
+                                                paintSweepProgress01 = p
+                                                if (ch.isWoodPanel) {
+                                                    val bucket = (p * 4f).toInt()
+                                                    if (bucket > lastHitBucket && bucket < 4) {
+                                                        lastHitBucket = bucket
+                                                        audioManager.playRecorded("hammer", 0.56f)
+                                                    }
+                                                }
+                                                if (p >= 1f) break
+                                                delay(32L)
+                                            }
+                                            finishedCinematicWalls[ch.wallId] = ch.newColorId to ch.newStyle
+                                        }
+                                    }
+                                    paintSweepWallId = null
+                                    paintSweepProgress01 = 0f
+                                    selfTargetX = savedFocusX
+                                    selfTargetZ = savedFocusZ
+                                    selfFacingYawDeg = savedYaw
+                                    selfAction = savedAction
+                                    selfActionTick++
+                                    cameraYaw = savedCamYaw
+                                    draftWallColors.clear()
+                                    draftWallStyles.clear()
+                                    finishedCinematicWalls.clear()
+                                    preCinematicWallColors = emptyMap()
+                                    preCinematicWallStyles = emptyMap()
+                                    isApplyingPaintCinematic = false
+                                    buildToolMode = BuildToolMode.WALL
+                                    paintCinematicJob = null
+                                }
+                            }
+                        }
+                    )
                 } else if (isBuildMode && (showBuildAddBar || buildToolMode != BuildToolMode.NONE) && chat != null) {
                     BuildToolsOverlayBar(
                         activeMode = buildToolMode,
@@ -3944,11 +4065,17 @@ fun GardenScreen(
                                 roofMode = "closed"
                             } else if (it in listOf(BuildToolMode.FLOOR, BuildToolMode.REMOVE_FLOOR)) {
                                 roofMode = "cutaway"
+                            } else if (it == BuildToolMode.PAINT_WALL) {
+                                roofMode = "cutaway"
                             }
                         },
                         onSelectFloorStyle = { selectedFloorStyleId = it },
                         onDemolishLast = { viewModel.undoLastEdit(); clearStructureSelections() },
                         onClose = {
+                            if (!isApplyingPaintCinematic) {
+                                draftWallColors.clear()
+                                draftWallStyles.clear()
+                            }
                             showBuildAddBar = false
                             buildToolMode = BuildToolMode.NONE
                             wallDragPreview = null

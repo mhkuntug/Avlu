@@ -117,6 +117,14 @@ service cloud.firestore {
              (!('activeCookingData' in data) || (data.activeCookingData is list && data.activeCookingData.size() <= 12)) &&
              (!('windSpeedKmh' in data) || (data.windSpeedKmh is number && data.windSpeedKmh >= 0.0 && data.windSpeedKmh <= 250.0)) &&
              (!('houseLightsOn' in data) || data.houseLightsOn is bool) &&
+             (!('tvOn' in data) || data.tvOn is bool) &&
+             (!('sprinklerOffIds' in data) || (data.sprinklerOffIds is list && data.sprinklerOffIds.size() <= 32)) &&
+             (!('openWindowKeys' in data) || (data.openWindowKeys is list && data.openWindowKeys.size() <= 48)) &&
+             (!('openCurtainIds' in data) || (data.openCurtainIds is list && data.openCurtainIds.size() <= 48)) &&
+             (!('fridgeOpen' in data) || data.fridgeOpen is bool) &&
+             (!('wallStylesData' in data) || (data.wallStylesData is map && data.wallStylesData.size() <= 120)) &&
+             (!('readyMealsData' in data) || (data.readyMealsData is list && data.readyMealsData.size() <= 6)) &&
+             (!('servedMealsData' in data) || (data.servedMealsData is list && data.servedMealsData.size() <= 12)) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -162,7 +170,7 @@ service cloud.firestore {
              data.posX is number && data.posX >= 0.0 && data.posX <= 1.0 &&
              data.posY is number && data.posY >= 0.0 && data.posY <= 1.0 &&
              data.facingLeft is bool &&
-             data.activeAction in ['idle', 'walk', 'dig', 'rake', 'fertilize', 'water', 'plant', 'harvest', 'plant_tree', 'harvest_tree', 'sweep', 'clean_mess', 'sit_sofa', 'sit_gazebo', 'sit_patio', 'cozy_tv', 'sleep', 'cook', 'prep_chop', 'prep_pot', 'tea', 'warm_fire', 'wash', 'bath', 'sit_toilet', 'study', 'dance', 'wave', 'kiss', 'pout', 'angry', 'pet_animal', 'feed_animal', 'draw_water', 'tend_prop', 'sit_bench', 'watch_birds', 'inspect_prop', 'restock_hay', 'fill_trough', 'watch_tv', 'chop', 'chop_tree', 'push_wheelbarrow', 'load_logs', 'shovel', 'eat_popcorn', 'sip_tea', 'sip_eat_combo', 'carry_water', 'pour_water', 'open_wardrobe', 'fill_barrel', 'take_wood', 'fill_corner_bowl', 'ride_horse'] &&
+             data.activeAction in ['idle', 'walk', 'dig', 'rake', 'fertilize', 'water', 'plant', 'harvest', 'plant_tree', 'harvest_tree', 'sweep', 'clean_mess', 'sit_sofa', 'sit_gazebo', 'sit_patio', 'cozy_tv', 'sleep', 'cook', 'prep_chop', 'prep_pot', 'tea', 'warm_fire', 'wash', 'bath', 'sit_toilet', 'study', 'dance', 'wave', 'kiss', 'pout', 'angry', 'pet_animal', 'feed_animal', 'draw_water', 'tend_prop', 'sit_bench', 'watch_birds', 'inspect_prop', 'restock_hay', 'fill_trough', 'watch_tv', 'chop', 'chop_tree', 'push_wheelbarrow', 'load_logs', 'shovel', 'eat_popcorn', 'sip_tea', 'sip_eat_combo', 'carry_water', 'pour_water', 'open_wardrobe', 'fill_barrel', 'take_wood', 'fill_corner_bowl', 'ride_horse', 'open_door', 'paint_roller', 'hammer_wall', 'stir_pot'] &&
              (!('emote' in data) || data.emote in ['', 'wave', 'kiss', 'pout', 'angry', 'heart', 'sparkle']) &&
              (!('emoteAt' in data) || isValidTimestamp(data.emoteAt)) &&
              (!('zone' in data) || data.zone in ['garden', 'house', 'barn']) &&
@@ -327,7 +335,7 @@ service cloud.firestore {
                        incoming().createdBy == request.auth.uid &&
                        request.auth.uid in incoming().memberUids &&
                        incoming().keys().hasAll(['memberUids', 'title', 'kind', 'createdBy', 'themeId', 'bubbleStyle', 'pattern', 'cornerRadius', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['memberUids', 'title', 'kind', 'createdBy', 'lastMessagePreview', 'lastMessageSenderId', 'lastMessageType', 'themeId', 'bubbleStyle', 'pattern', 'cornerRadius', 'themeUpdatedBy', 'avatarColorHex', 'encryptionKeyHint', 'gardenSparkles', 'gardenMood', 'gardenLastAction', 'gardenXp', 'gardenLevel', 'gardenPantry', 'gardenBadges', 'gardenWeather', 'gardenCity', 'gardenWeatherUpdatedAt', 'dailyQuestKey', 'dailyQuestProgress', 'gardenRoofOpen', 'roofMode', 'roomWallColors', 'roomFloorStyles', 'houseFloorLevel', 'waterTroughLevel', 'cornerFeedBowlLevel', 'cornerWaterBowlLevel', 'kitchenBarrelWater', 'gardenBarrelWater', 'woodshedLogCount', 'fireplaceWoodLevel', 'tvRemoteHolderUid', 'coffeeTableItems', 'houseWallsData', 'houseFloorsData', 'houseRoofsData', 'houseOffsetX', 'houseOffsetZ', 'barnOffsetX', 'barnOffsetZ', 'forestCutData', 'clearedPileIds', 'activeCookingData', 'windSpeedKmh', 'houseLightsOn', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['memberUids', 'title', 'kind', 'createdBy', 'lastMessagePreview', 'lastMessageSenderId', 'lastMessageType', 'themeId', 'bubbleStyle', 'pattern', 'cornerRadius', 'themeUpdatedBy', 'avatarColorHex', 'encryptionKeyHint', 'gardenSparkles', 'gardenMood', 'gardenLastAction', 'gardenXp', 'gardenLevel', 'gardenPantry', 'gardenBadges', 'gardenWeather', 'gardenCity', 'gardenWeatherUpdatedAt', 'dailyQuestKey', 'dailyQuestProgress', 'gardenRoofOpen', 'roofMode', 'roomWallColors', 'roomFloorStyles', 'houseFloorLevel', 'waterTroughLevel', 'cornerFeedBowlLevel', 'cornerWaterBowlLevel', 'kitchenBarrelWater', 'gardenBarrelWater', 'woodshedLogCount', 'fireplaceWoodLevel', 'tvRemoteHolderUid', 'coffeeTableItems', 'houseWallsData', 'houseFloorsData', 'houseRoofsData', 'houseOffsetX', 'houseOffsetZ', 'barnOffsetX', 'barnOffsetZ', 'forestCutData', 'clearedPileIds', 'activeCookingData', 'windSpeedKmh', 'houseLightsOn', 'tvOn', 'sprinklerOffIds', 'openWindowKeys', 'openCurtainIds', 'fridgeOpen', 'wallStylesData', 'readyMealsData', 'servedMealsData', 'createdAt', 'updatedAt']) &&
                        isValidChat(incoming());
 
       allow update: if isSignedIn() &&
@@ -342,7 +350,7 @@ service cloud.firestore {
                          // Last message summary update
                          incoming().diff(existing()).affectedKeys().hasOnly(['lastMessagePreview', 'lastMessageSenderId', 'lastMessageType', 'updatedAt']) ||
                          // Shared garden metadata, weather, pantry, quests, XP, badges & expansion state update
-                         incoming().diff(existing()).affectedKeys().hasOnly(['gardenSparkles', 'gardenMood', 'gardenLastAction', 'gardenXp', 'gardenLevel', 'gardenPantry', 'gardenBadges', 'gardenWeather', 'gardenCity', 'gardenWeatherUpdatedAt', 'dailyQuestKey', 'dailyQuestProgress', 'gardenRoofOpen', 'roofMode', 'roomWallColors', 'roomFloorStyles', 'houseFloorLevel', 'waterTroughLevel', 'cornerFeedBowlLevel', 'cornerWaterBowlLevel', 'kitchenBarrelWater', 'gardenBarrelWater', 'woodshedLogCount', 'fireplaceWoodLevel', 'tvRemoteHolderUid', 'coffeeTableItems', 'houseWallsData', 'houseFloorsData', 'houseRoofsData', 'houseOffsetX', 'houseOffsetZ', 'barnOffsetX', 'barnOffsetZ', 'forestCutData', 'clearedPileIds', 'activeCookingData', 'windSpeedKmh', 'houseLightsOn', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['gardenSparkles', 'gardenMood', 'gardenLastAction', 'gardenXp', 'gardenLevel', 'gardenPantry', 'gardenBadges', 'gardenWeather', 'gardenCity', 'gardenWeatherUpdatedAt', 'dailyQuestKey', 'dailyQuestProgress', 'gardenRoofOpen', 'roofMode', 'roomWallColors', 'roomFloorStyles', 'houseFloorLevel', 'waterTroughLevel', 'cornerFeedBowlLevel', 'cornerWaterBowlLevel', 'kitchenBarrelWater', 'gardenBarrelWater', 'woodshedLogCount', 'fireplaceWoodLevel', 'tvRemoteHolderUid', 'coffeeTableItems', 'houseWallsData', 'houseFloorsData', 'houseRoofsData', 'houseOffsetX', 'houseOffsetZ', 'barnOffsetX', 'barnOffsetZ', 'forestCutData', 'clearedPileIds', 'activeCookingData', 'windSpeedKmh', 'houseLightsOn', 'tvOn', 'sprinklerOffIds', 'openWindowKeys', 'openCurtainIds', 'fridgeOpen', 'wallStylesData', 'readyMealsData', 'servedMealsData', 'updatedAt']) ||
                          // Group metadata / membership update
                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'memberUids', 'avatarColorHex', 'updatedAt'])
                        );

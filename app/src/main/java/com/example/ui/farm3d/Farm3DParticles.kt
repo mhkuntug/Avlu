@@ -124,6 +124,26 @@ class Farm3DParticles {
                     0.45f + rng.nextFloat() * 0.25f, 0.85f + rng.nextFloat() * 0.3f, -0.15f,
                     0.82f, 0.84f, 0.88f, 0.52f, 34f, 0f, 3.8f
                 )
+                "fertilize" -> FxParticle(
+                    wx + (rng.nextFloat() - 0.5f) * 0.55f, wy + 0.82f, wz + (rng.nextFloat() - 0.5f) * 0.55f,
+                    (rng.nextFloat() - 0.5f) * 1.4f, 0.6f + rng.nextFloat() * 0.8f, (rng.nextFloat() - 0.5f) * 1.4f,
+                    0.76f, 0.64f, 0.28f, 0.96f, 9f, 0f, 0.72f
+                )
+                "paint_drip" -> FxParticle(
+                    wx + (rng.nextFloat() - 0.5f) * 0.45f, wy + 1.0f + rng.nextFloat() * 0.6f, wz + (rng.nextFloat() - 0.5f) * 0.35f,
+                    (rng.nextFloat() - 0.5f) * 0.5f, 0.2f + rng.nextFloat() * 0.35f, (rng.nextFloat() - 0.5f) * 0.5f,
+                    0.96f, 0.93f, 0.86f, 0.82f, 10f, 0f, 0.60f
+                )
+                "hammer_dust" -> FxParticle(
+                    wx + (rng.nextFloat() - 0.5f) * 0.38f, wy + 0.95f + rng.nextFloat() * 0.5f, wz + (rng.nextFloat() - 0.5f) * 0.38f,
+                    (rng.nextFloat() - 0.5f) * 1.2f, 0.65f + rng.nextFloat() * 0.5f, (rng.nextFloat() - 0.5f) * 1.2f,
+                    0.82f, 0.66f, 0.42f, 0.92f, 8f, 0f, 0.52f
+                )
+                "ready_meal" -> FxParticle(
+                    wx + (rng.nextFloat() - 0.5f) * 0.45f, wy + 1.35f, wz + (rng.nextFloat() - 0.5f) * 0.45f,
+                    (rng.nextFloat() - 0.5f) * 0.25f, 0.88f + rng.nextFloat() * 0.35f, (rng.nextFloat() - 0.5f) * 0.25f,
+                    1.0f, 0.82f, 0.36f, 0.98f, 14f, 0f, 1.05f
+                )
                 else -> FxParticle( // sparkle / dance / harvest
                     wx + (rng.nextFloat() - 0.5f) * 0.6f, wy + 1.3f, wz + (rng.nextFloat() - 0.5f) * 0.6f,
                     (rng.nextFloat() - 0.5f) * 0.9f, 1.25f + rng.nextFloat() * 0.5f, (rng.nextFloat() - 0.5f) * 0.9f,

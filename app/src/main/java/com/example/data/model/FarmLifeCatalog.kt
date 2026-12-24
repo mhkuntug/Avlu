@@ -239,7 +239,8 @@ object FarmLifeCatalog {
         RoomPaintOption("terracotta", "Terracotta", Color(0xFFD99A7E)),
         RoomPaintOption("dusty_blue", "Toz Mavi", Color(0xFFAAC0D1)),
         RoomPaintOption("blush", "Pudra", Color(0xFFE6C3C5)),
-        RoomPaintOption("walnut", "Ceviz", Color(0xFF9C7B63))
+        RoomPaintOption("walnut", "Ceviz", Color(0xFF9C7B63)),
+        RoomPaintOption(WALL_FINISH_WOOD_PANEL, "Ahşap Döşeme", Color(0xFFB5895A))
     )
 
     val floorStyles: List<RoomFloorOption> = listOf(
@@ -555,7 +556,10 @@ object FarmLifeCatalog {
         IsometricPropDef("range_hood", "Davlumbaz", "furniture", 0, 0, "house", 30, 1, baseSizeDp = 66f, description = "Paslanmaz çelik mutfak davlumbazı"),
         IsometricPropDef("kitchen_chair", "Mutfak Sandalyesi", "furniture", 0, 0, "house", 22, 1, baseSizeDp = 60f, description = "Mutfakta oturulabilen ahşap sandalye"),
         IsometricPropDef("light_switch", "Işık Anahtarı", "furniture", 0, 0, "house", 10, 1, emitsLightAtNight = true, baseSizeDp = 42f, description = "Ev ışıklarını açıp kapatan duvar anahtarı"),
-        IsometricPropDef("bookshelf", "Köşe Kitaplık", "furniture", 0, 0, "house", 32, 1, baseSizeDp = 74f, description = "Raflı ve kitaplı ahşap salon kitaplığı")
+        IsometricPropDef("bookshelf", "Köşe Kitaplık", "furniture", 0, 0, "house", 32, 1, baseSizeDp = 74f, description = "Raflı ve kitaplı ahşap salon kitaplığı"),
+        IsometricPropDef("curtain", "Perde", "furniture", 0, 0, "house", 18, 1, baseSizeDp = 64f, description = "Pencere üstüne yerleştirilen açılır kapanır kumaş perde"),
+        IsometricPropDef("dining_table", "Yemek Masası", "furniture", 0, 0, "house", 48, 1, baseSizeDp = 78f, description = "Pişen yemekleri servis edebileceğin ahşap yemek masası"),
+        IsometricPropDef("kitchen_bar", "Amerikan Bar", "furniture", 0, 0, "house", 54, 1, baseSizeDp = 78f, description = "Tabureli Amerikan mutfak barı ve servis tezgahı")
     )
 
     fun upgradeCostForLevel(currentLevel: Long): Int = when (currentLevel) {

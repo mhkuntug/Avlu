@@ -315,16 +315,26 @@ object Farm3DActorModels {
                 heldProp = "rake"
             }
             "chop_tree" -> {
-                val swing = treeChopSweep((animTime*1.12f)%1f)
-                bodyPitch = 5f
-                bodyTwist = swing*0.62f
-                rArmYaw = swing*0.55f
-                lArmYaw = swing*0.4f
-                rArmPitch = -78f; rElbowBend = -12f
-                lArmPitch = -68f; lElbowBend = -28f
-                rArmRoll = -8f; lArmRoll = 20f
+                val cyc = (animTime * 1.12f) % 1.0f
+                val swing = treeChopSweep(cyc)
+                val strike = when {
+                    cyc < 0.45f -> 0f
+                    cyc < 0.65f -> ((cyc - 0.45f) / 0.20f).coerceIn(0f, 1f)
+                    else -> (1f - (cyc - 0.65f) / 0.35f).coerceIn(0f, 1f)
+                }
+                bodyPitch = 6f + strike * 16f - (1f - strike) * 4f
+                bodyTwist = swing * 0.65f
+                rArmYaw = swing * 0.72f
+                lArmYaw = swing * 0.48f
+                rArmPitch = -114f + strike * 56f
+                rElbowBend = -36f + strike * 20f
+                lArmPitch = -102f + strike * 46f
+                lElbowBend = -32f + strike * 16f
+                rArmRoll = -10f; lArmRoll = 18f
+                hipOffsetY = -strike * 0.05f
                 lThighPitch = -12f; lKneeBend = 15f; rKneeBend = 12f
-                headYaw = -bodyTwist*0.65f
+                headYaw = -bodyTwist * 0.60f
+                headPitch = 4f + strike * 8f
                 heldProp = "axe"
             }
             "chop" -> {
@@ -482,6 +492,62 @@ object Farm3DActorModels {
                 bodyPitch = 15f + abs(work) * 6f
                 lArmPitch = -52f + work * 14f; lElbowBend = -30f
                 rArmPitch = -56f - work * 14f; rElbowBend = -30f; headPitch = 12f
+            }
+            "fertilize" -> {
+                val toss = sin(animTime * 5.8f)
+                val sweep = cos(animTime * 2.9f)
+                bodyPitch = 20f + abs(toss) * 6f
+                bodyTwist = sweep * 12f
+                hipOffsetY = -0.10f - abs(toss) * 0.04f
+                lThighPitch = -16f; lKneeBend = 20f; rThighPitch = 8f; rKneeBend = 14f
+                rArmPitch = -58f + toss * 26f; rArmYaw = sweep * 24f; rElbowBend = -22f
+                lArmPitch = -48f; lElbowBend = -42f; lArmRoll = 16f
+                headPitch = 16f
+                heldProp = "seed_pouch"
+            }
+            "open_door" -> {
+                val reach = sin((actionPhase01.coerceIn(0f, 1f)) * PI.toFloat())
+                bodyPitch = 6f * reach
+                bodyTwist = -10f * reach
+                rArmPitch = -82f * reach - 12f
+                rElbowBend = -24f + 16f * reach
+                rArmRoll = -6f
+                lArmPitch = -10f; lElbowBend = -18f
+                headPitch = 2f
+            }
+            "paint_roller" -> {
+                val stroke = sin(animTime * 9.5f)
+                val side = sin(animTime * 3.1f)
+                bodyPitch = 5f + abs(stroke) * 4f
+                bodyTwist = side * 14f
+                rArmPitch = -92f + stroke * 36f
+                rArmYaw = side * 22f
+                rElbowBend = -20f - abs(stroke) * 18f
+                lArmPitch = -32f; lElbowBend = -36f; lArmRoll = 12f
+                headPitch = -6f - stroke * 8f
+                heldProp = "paint_roller"
+            }
+            "hammer_wall" -> {
+                val cyc = (animTime * 5.2f) % 1.0f
+                val tap = if (cyc < 0.45f) -(cyc / 0.45f) else 1f - ((cyc - 0.45f) / 0.55f)
+                bodyPitch = 8f + maxOf(0f, tap) * 6f
+                bodyTwist = sin(animTime * 2.4f) * 10f
+                rArmPitch = -96f + tap * 38f
+                rElbowBend = -38f + maxOf(0f, tap) * 26f
+                lArmPitch = -62f; lElbowBend = -42f; lArmRoll = 14f
+                headPitch = -4f
+                heldProp = "hammer"
+            }
+            "stir_pot" -> {
+                val a = animTime * 5.4f
+                bodyPitch = 14f + sin(a) * 3f
+                bodyTwist = cos(a) * 8f
+                rArmPitch = -74f + sin(a) * 10f
+                rArmYaw = cos(a) * 18f
+                rElbowBend = -34f + sin(a) * 8f
+                lArmPitch = -42f; lElbowBend = -36f
+                headPitch = 14f
+                heldProp = "ladle"
             }
             "watch_birds", "inspect_prop", "watch_tv" -> {
                 val sway = sin(animTime * 1.9f)
@@ -1139,6 +1205,25 @@ object Farm3DActorModels {
                 b.addRoundedBox(0f, -0.25f, 0.025f, 0.025f, 0.27f, 0.090f, brightSteel, bevel = 0.004f, gloss = 0.75f)
                 b.addRoundedBox(0f, -0.25f, -0.018f, 0.018f, 0.26f, 0.012f, Rgba.fromHex(0xDEE7EC), bevel = 0.003f)
                 b.pop()
+            }
+            "paint_roller" -> {
+                b.setMaterial(Farm3DMaterial.WOOD)
+                b.addCylinder(0f, -0.24f, 0f, 0.022f, 0.024f, 0.34f, Rgba.fromHex(0xC98D46), 8)
+                b.setMaterial(Farm3DMaterial.METAL)
+                b.addCylinder(0f, -0.52f, 0f, 0.012f, 0.012f, 0.30f, brightSteel, 6)
+                b.addBoxFromBase(0.08f, -0.54f, 0f, 0.16f, 0.018f, 0.018f, brightSteel, snowMask = 0f)
+                b.setMaterial(Farm3DMaterial.FABRIC)
+                b.push()
+                b.translate(0.10f, -0.54f, 0f)
+                b.rotateZ(90f)
+                b.addCylinder(0f, -0.14f, 0f, 0.068f, 0.068f, 0.28f, Rgba.fromHex(0xF6F2E8), 12)
+                b.pop()
+            }
+            "hammer" -> {
+                b.setMaterial(Farm3DMaterial.WOOD)
+                b.addCylinder(0f, -0.34f, 0f, 0.020f, 0.024f, 0.42f, hickory, 8)
+                b.setMaterial(Farm3DMaterial.METAL)
+                b.addRoundedBox(0f, -0.34f, 0.02f, 0.065f, 0.072f, 0.20f, darkSteel, bevel = 0.01f, gloss = 0.72f)
             }
         }
     }

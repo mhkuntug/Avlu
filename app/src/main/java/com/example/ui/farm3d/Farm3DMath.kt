@@ -248,7 +248,7 @@ object Farm3DWorld {
         "nightstand", "wall_art_botanical", "wall_art_landscape",
         "bathroom_mirror", "shower_head", "towel_shelf",
         "retro_fridge", "upper_cabinet", "range_hood", "bookshelf",
-        "kitchen_chair", "light_switch" -> setOf("house")
+        "kitchen_chair", "light_switch", "curtain", "dining_table", "kitchen_bar" -> setOf("house")
         "hay_bale", "water_trough", "corner_feed_bowl", "corner_water_bowl" -> setOf("barn", "garden")
         "woodshed", "garden_water_barrel" -> setOf("garden")
         else -> setOf("garden")
@@ -764,7 +764,7 @@ object Farm3DWorld {
         if (decor.accessoryId in setOf(
                 "fairy_lights", "rug_living", "rug_bedroom", "rug_bathroom",
                 "wall_art_botanical", "wall_art_landscape", "bathroom_mirror",
-                "shower_head", "towel_shelf", "upper_cabinet", "range_hood", "light_switch"
+                "shower_head", "towel_shelf", "upper_cabinet", "range_hood", "light_switch", "curtain"
             )
         ) return null
         val (baseHW, baseHD) = when (decor.accessoryId) {
@@ -775,6 +775,8 @@ object Farm3DWorld {
             "kitchen_counter" -> 0.92f to 0.46f
             "retro_fridge" -> 0.46f to 0.46f
             "bookshelf" -> 0.48f to 0.25f
+            "dining_table" -> 0.96f to 0.54f
+            "kitchen_bar" -> 1.05f to 0.36f
             "nightstand" -> 0.30f to 0.26f
             "fireplace" -> 0.84f to 0.46f
             "tv_stand" -> 0.78f to 0.30f
