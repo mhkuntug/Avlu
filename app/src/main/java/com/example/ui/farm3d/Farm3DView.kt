@@ -90,6 +90,10 @@ fun Farm3DWorldView(
     customizeTick: Int = 0,
     customizeRestorePose: CameraPoseSnapshot? = null,
     customizeRestoreTick: Int = 0,
+    customizeDraftSpecRaw: String = "",
+    customizeDraftScale: Double = 1.0,
+    onCustomizeDraftChanged: (specRaw: String, scale: Double) -> Unit = { _, _ -> },
+    onCustomizeActiveAxisChanged: (String?) -> Unit = {},
     onCapturePoseReady: ((() -> CameraPoseSnapshot) -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -133,6 +137,10 @@ fun Farm3DWorldView(
     val currentOnThunderStrike by rememberUpdatedState(onThunderStrike)
     val currentOnCameraYawChanged by rememberUpdatedState(onCameraYawChanged)
     val currentIsCustomizeMode by rememberUpdatedState(isCustomizeMode)
+    val currentCustomizeDraftSpecRaw by rememberUpdatedState(customizeDraftSpecRaw)
+    val currentCustomizeDraftScale by rememberUpdatedState(customizeDraftScale)
+    val currentOnCustomizeDraftChanged by rememberUpdatedState(onCustomizeDraftChanged)
+    val currentOnCustomizeAxisChanged by rememberUpdatedState(onCustomizeActiveAxisChanged)
     val gestureRotating = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
 
     val renderer = remember {
@@ -197,6 +205,13 @@ fun Farm3DWorldView(
             private var mountedStart: WallPlanePoint? = null
             private var openingDrag: Farm3DRenderer.WallHitInfo? = null
             private var openingStart: WallPlanePoint? = null
+            private var activeHandle: CustomizeHandle? = null
+            private var handleStartFrame: CustomizeGizmoFrame? = null
+            private var handleStartSpec: com.example.data.model.ModelCustomSpec = com.example.data.model.ModelCustomSpec.DEFAULT
+            private var handleStartScale: Double = 1.0
+            private var handleStartParam: Float = 0f
+            private var handleStartSecondaryParam: Float? = null
+            private val handleCaptureRadiusPx = 48f * resources.displayMetrics.density
 
             private fun startOpeningDrag(hit: Farm3DRenderer.WallHitInfo, x: Float, y: Float) {
                 openingStart = renderer.dragWallPoint(hit.wall.id,x,y)
@@ -536,6 +551,12 @@ fun Farm3DWorldView(
 
             override fun onTouchEvent(event: MotionEvent): Boolean {
                 if (event.pointerCount > 1) {
+                    if (activeHandle != null) {
+                        activeHandle = null
+                        handleStartFrame = null
+                        renderer.setActiveCustomizeHandle(null)
+                        post { currentOnCustomizeAxisChanged(null) }
+                    }
                     openingDrag = null; openingStart = null
                     currentOnOpeningPreview(null,0f,0f,0f)
                     if (isDraggingDecor) {
@@ -548,6 +569,27 @@ fun Farm3DWorldView(
                     if (isDraggingWall) {
                         isDraggingWall = false
                         post { currentOnWallDragUpdate(0f, 0f, 0f, 0f, false) }
+                    }
+                }
+                if (currentIsCustomizeMode && event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    val h = renderer.hitTestCustomizeHandle(event.x, event.y, handleCaptureRadiusPx)
+                    val frame = renderer.getCustomizeFrame()
+                    val ray = renderer.screenRay(event.x, event.y)
+                    if (h != null && frame != null && ray != null) {
+                        val t0 = FarmCustomizeHandles.closestAxisParam(ray, h.anchorWorld, h.primaryDirWorld)
+                        if (t0 != null) {
+                            activeHandle = h
+                            handleStartFrame = frame
+                            handleStartSpec = com.example.data.model.ModelCustomSpec.decode(currentCustomizeDraftSpecRaw)
+                            handleStartScale = currentCustomizeDraftScale
+                            handleStartParam = t0
+                            handleStartSecondaryParam = h.secondaryDirWorld?.let {
+                                FarmCustomizeHandles.closestAxisParam(ray, h.anchorWorld, it)
+                            }
+                            renderer.setActiveCustomizeHandle(h.kind)
+                            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                            post { currentOnCustomizeAxisChanged(h.kind.axisLabel) }
+                        }
                     }
                 }
                 when (event.actionMasked) {
@@ -614,6 +656,34 @@ fun Farm3DWorldView(
 
                 when (event.actionMasked) {
                     MotionEvent.ACTION_MOVE -> {
+                        val h = activeHandle
+                        val hFrame = handleStartFrame
+                        if (h != null && hFrame != null && event.pointerCount == 1 && !isScaling && !isTwoFingerRotating) {
+                            val ray = renderer.screenRay(event.x, event.y)
+                            if (ray != null) {
+                                val tCur = FarmCustomizeHandles.closestAxisParam(ray, h.anchorWorld, h.primaryDirWorld)
+                                val tSecCur = h.secondaryDirWorld?.let {
+                                    FarmCustomizeHandles.closestAxisParam(ray, h.anchorWorld, it)
+                                }
+                                if (tCur != null) {
+                                    val delta = FarmCustomizeHandles.applyDragDelta(
+                                        handle = h,
+                                        startParam = handleStartParam,
+                                        currentParam = tCur,
+                                        startSecondaryParam = handleStartSecondaryParam,
+                                        currentSecondaryParam = tSecCur,
+                                        startSpec = handleStartSpec,
+                                        startScale = handleStartScale,
+                                        frame = hFrame
+                                    )
+                                    val nextRaw = delta.nextSpec.encode()
+                                    val nextScale = delta.nextScale
+                                    renderer.boostFps(1.6f)
+                                    post { currentOnCustomizeDraftChanged(nextRaw, nextScale) }
+                                }
+                            }
+                            return true
+                        }
                         val opening = openingDrag
                         val start = openingStart
                         if (opening != null && start != null && !isScaling && !isTwoFingerRotating) {
@@ -645,6 +715,12 @@ fun Farm3DWorldView(
                         }
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (activeHandle != null) {
+                            activeHandle = null
+                            handleStartFrame = null
+                            renderer.setActiveCustomizeHandle(null)
+                            post { currentOnCustomizeAxisChanged(null) }
+                        }
                         val opening = openingDrag
                         val start = openingStart
                         openingDrag = null; openingStart = null

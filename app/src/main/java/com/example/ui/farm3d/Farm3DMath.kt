@@ -646,14 +646,16 @@ object Farm3DWorld {
             val doors = w.effectiveOpenings.filter { it.kind == "door" }.map { if (reversed) it.copy(offset=1f-it.offset) else it }.sortedBy { it.offset }
             val len = kotlin.math.hypot(w.x1 - w.x0, w.z1 - w.z0)
             if (doors.isNotEmpty() && len >= 1.95f) {
-                val doorHalf = 0.58f
                 if (isHoriz) {
                     val xMin = min(w.x0, w.x1); val xMax = max(w.x0, w.x1)
+                    val total = (xMax - xMin).coerceAtLeast(0.01f)
                     val cz = (w.z0 + w.z1) * 0.5f
                     var cursor = xMin
                     for (d in doors) {
-                        val cx = (xMin + (xMax - xMin) * d.offset.coerceIn(0.08f, 0.92f))
-                            .coerceIn(xMin + 0.64f, xMax - 0.64f)
+                        val doorHalf = (com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(d).width * 0.5f)
+                            .coerceIn(0.32f, (total * 0.42f).coerceAtLeast(0.32f))
+                        val cx = (xMin + total * d.offset.coerceIn(0.08f, 0.92f))
+                            .coerceIn(xMin + doorHalf + 0.06f, xMax - doorHalf - 0.06f)
                         val gapStart = (cx - doorHalf).coerceAtLeast(cursor)
                         val gapEnd = (cx + doorHalf).coerceAtMost(xMax)
                         if (gapStart > cursor + 0.08f) {
@@ -666,11 +668,14 @@ object Farm3DWorld {
                     }
                 } else {
                     val zMin = min(w.z0, w.z1); val zMax = max(w.z0, w.z1)
+                    val total = (zMax - zMin).coerceAtLeast(0.01f)
                     val cx = (w.x0 + w.x1) * 0.5f
                     var cursor = zMin
                     for (d in doors) {
-                        val cz = (zMin + (zMax - zMin) * d.offset.coerceIn(0.08f, 0.92f))
-                            .coerceIn(zMin + 0.64f, zMax - 0.64f)
+                        val doorHalf = (com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(d).width * 0.5f)
+                            .coerceIn(0.32f, (total * 0.42f).coerceAtLeast(0.32f))
+                        val cz = (zMin + total * d.offset.coerceIn(0.08f, 0.92f))
+                            .coerceIn(zMin + doorHalf + 0.06f, zMax - doorHalf - 0.06f)
                         val gapStart = (cz - doorHalf).coerceAtLeast(cursor)
                         val gapEnd = (cz + doorHalf).coerceAtMost(zMax)
                         if (gapStart > cursor + 0.08f) {
@@ -804,8 +809,12 @@ object Farm3DWorld {
             else -> 0.44f to 0.44f
         }
         val s = decor.scale.toFloat().coerceIn(0.45f, 2.0f)
-        val hw = baseHW * s
-        val hd = baseHD * s
+        val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
+        val spec = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).clampedTo(cap)
+        val ws = spec.widthScale
+        val ds = if (decor.accessoryId == "ceramic_pot") spec.widthScale else spec.depthScale
+        val hw = baseHW * s * ws
+        val hd = baseHD * s * ds
         val rad = Math.toRadians(decor.rotationDeg)
         val cosA = abs(kotlin.math.cos(rad).toFloat())
         val sinA = abs(kotlin.math.sin(rad).toFloat())
@@ -854,27 +863,31 @@ object Farm3DWorld {
             }
         }
 
-        // 2. Canonical local open sides of the furniture (rotation-aware)
+        // 2. Canonical local open sides of the furniture (rotation- and custom-dimension-aware)
         val s = decor.scale.toFloat().coerceIn(0.45f, 2.0f)
+        val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
+        val spec = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).clampedTo(cap)
+        val sx = s * spec.widthScale
+        val sz = s * (if (decor.accessoryId == "ceramic_pot") spec.widthScale else spec.depthScale)
         val localOffsets: List<Pair<Float, Float>> = when (decor.accessoryId) {
             "double_bed" -> listOf(
-                -1.36f * s to 0.0f, 1.36f * s to 0.0f,
-                -1.36f * s to 0.55f * s, 1.36f * s to 0.55f * s,
-                0.0f to 1.48f * s, -0.60f * s to 1.48f * s, 0.60f * s to 1.48f * s
+                -1.36f * sx to 0.0f, 1.36f * sx to 0.0f,
+                -1.36f * sx to 0.55f * sz, 1.36f * sx to 0.55f * sz,
+                0.0f to 1.48f * sz, -0.60f * sx to 1.48f * sz, 0.60f * sx to 1.48f * sz
             )
             "bathtub" -> listOf(
-                0.0f to 0.88f * s, -0.45f * s to 0.88f * s, 0.45f * s to 0.88f * s,
-                0.0f to -0.88f * s, -1.24f * s to 0.0f, 1.24f * s to 0.0f
+                0.0f to 0.88f * sz, -0.45f * sx to 0.88f * sz, 0.45f * sx to 0.88f * sz,
+                0.0f to -0.88f * sz, -1.24f * sx to 0.0f, 1.24f * sx to 0.0f
             )
             "cozy_sofa", "bench", "lounge_set", "patio_sofa_set" -> listOf(
-                -0.46f * s to 0.96f * s, 0.46f * s to 0.96f * s, 0.0f to 0.96f * s,
-                -1.42f * s to 0.35f * s, 1.42f * s to 0.35f * s
+                -0.46f * sx to 0.96f * sz, 0.46f * sx to 0.96f * sz, 0.0f to 0.96f * sz,
+                -1.42f * sx to 0.35f * sz, 1.42f * sx to 0.35f * sz
             )
             "toilet" -> listOf(
-                0.0f to 0.82f * s, -0.72f * s to 0.40f * s, 0.72f * s to 0.40f * s
+                0.0f to 0.82f * sz, -0.72f * sx to 0.40f * sz, 0.72f * sx to 0.40f * sz
             )
             else -> listOf(
-                0.0f to 1.2f * s, -1.2f * s to 0.0f, 1.2f * s to 0.0f, 0.0f to -1.2f * s
+                0.0f to 1.2f * sz, -1.2f * sx to 0.0f, 1.2f * sx to 0.0f, 0.0f to -1.2f * sz
             )
         }
         val rad = Math.toRadians(decor.rotationDeg)

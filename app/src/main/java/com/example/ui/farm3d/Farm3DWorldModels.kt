@@ -755,7 +755,9 @@ object Farm3DWorldModels {
         openingOffset: Float = 0.5f,
         isSelected: Boolean = false,
         windowOffsets: List<Float> = if (hasWindow) listOf(openingOffset) else emptyList(),
-        windowSills: List<Float> = windowOffsets.map { 1.15f }
+        windowSills: List<Float> = windowOffsets.map { 1.15f },
+        windowWidths: List<Float> = emptyList(),
+        windowHeights: List<Float> = emptyList()
     ) {
         val dx = x1 - x0
         val dz = z1 - z0
@@ -770,11 +772,15 @@ object Farm3DWorldModels {
 
         // Base wall slab (textured wallpaper or stucco plaster!)
         val cutWindows = windowOffsets.isNotEmpty() && height > 2.35f && len >= 1.25f
-        val openingWidth = when {
+        val defaultOpeningWidth = when {
             windowOffsets.size >= 3 || len < 1.9f -> 1.02f
             len < 2.6f -> 1.18f
             else -> 1.48f
         }
+        fun resolvedWinW(idx: Int): Float =
+            (windowWidths.getOrNull(idx) ?: defaultOpeningWidth).coerceIn(0.45f, (len - 0.14f).coerceAtLeast(0.45f))
+        fun resolvedWinH(idx: Int, sill: Float): Float =
+            (windowHeights.getOrNull(idx) ?: 1.18f).coerceIn(0.45f, (height - sill - 0.06f).coerceAtLeast(0.45f))
         if (!cutWindows) {
             b.addBoxFromBase(cx, baseY, cz, sx, height, sz, wallTint, snowMask = 0f, matId = upperMatId)
         } else {
@@ -788,13 +794,15 @@ object Farm3DWorldModels {
             }
             var cursor = lo-thickness/2f
             for (i in windowOffsets.indices.sortedBy { windowOffsets[it] }) {
-                val c = (lo+len*windowOffsets[i].coerceIn(0.08f,0.92f)).coerceIn(lo+openingWidth*0.52f,hi-openingWidth*0.52f)
-                val left = maxOf(cursor,c-openingWidth/2f)
-                val right = c+openingWidth/2f
-                val sill = windowSills.getOrElse(i) { 1.15f }.coerceIn(.45f, minOf(1.80f,height-1.18f))
+                val opW = resolvedWinW(i)
+                val sill = windowSills.getOrElse(i) { 1.15f }.coerceIn(.45f, minOf(1.80f,height-0.55f))
+                val opH = resolvedWinH(i, sill)
+                val c = (lo+len*windowOffsets[i].coerceIn(0.08f,0.92f)).coerceIn(lo+opW*0.52f,hi-opW*0.52f)
+                val left = maxOf(cursor,c-opW/2f)
+                val right = c+opW/2f
                 slab(cursor,left,0f,height)
                 slab(left,right,0f,sill)
-                slab(left,right,sill+1.18f,height-sill-1.18f)
+                slab(left,right,sill+opH,height-sill-opH)
                 cursor = maxOf(cursor,right)
             }
             slab(cursor,hi+thickness/2f,0f,height)
@@ -821,47 +829,47 @@ object Farm3DWorldModels {
         if (height > 2.0f) {
             b.addBoxFromBase(cx, baseY + height - 0.16f, cz, sx + 0.05f, 0.13f, sz + 0.05f, outerColor.shade(0.90f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
         }
-        // Framed glowing window panes supporting multiple windows per wall!
+        // Framed glowing window panes supporting multiple parametrically sized windows per wall!
         if (windowOffsets.isNotEmpty() && height > 2.35f && len >= 1.25f) {
-            val winW = when {
-                windowOffsets.size >= 3 || len < 1.9f -> 1.02f
-                len < 2.6f -> 1.18f
-                else -> 1.48f
-            }
             for ((index, rawT) in windowOffsets.withIndex()) {
-                val wy = baseY + windowSills.getOrElse(index) { 1.15f }.coerceIn(.45f,1.80f)
+                val sill = windowSills.getOrElse(index) { 1.15f }.coerceIn(.45f, minOf(1.80f, height - 0.55f))
+                val winW = resolvedWinW(index)
+                val winH = resolvedWinH(index, sill)
+                val wy = baseY + sill
                 val t = rawT.coerceIn(0.08f, 0.92f)
                 if (isHorizontal) {
                     val xMin = kotlin.math.min(x0, x1)
                     val xMax = kotlin.math.max(x0, x1)
                     val wx = (xMin + (xMax - xMin) * t).coerceIn(xMin + winW * 0.52f, xMax - winW * 0.52f)
-                    b.addBoxFromBase(wx, wy, cz, winW, 1.18f, thickness + 0.10f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    b.addBoxFromBase(wx, wy, cz, winW, winH, thickness + 0.10f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
                     b.addBoxFromBase(wx, wy - 0.06f, cz, winW + 0.17f, 0.08f, thickness + 0.24f, WOOD_WARM, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                    b.addBoxFromBase(wx, wy + 0.10f, cz, winW - 0.22f, 0.98f, thickness + 0.14f, winColor, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
-                    b.addBoxFromBase(wx, wy + 0.56f, cz, winW - 0.18f, 0.06f, thickness + 0.17f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                    b.addBoxFromBase(wx, wy + 0.10f, cz, 0.06f, 0.98f, thickness + 0.17f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                    b.addBoxFromBase(wx, wy + 1.24f, cz + 0.16f, winW + 0.42f, 0.05f, 0.05f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                    b.addBoxFromBase(wx - winW * 0.52f, wy - 0.10f, cz + 0.18f, 0.22f, 1.34f, 0.09f, curtainColor, snowMask = 0f, matId = Farm3DMaterial.FABRIC)
-                    b.addBoxFromBase(wx + winW * 0.52f, wy - 0.10f, cz + 0.18f, 0.22f, 1.34f, 0.09f, curtainColor, snowMask = 0f, matId = Farm3DMaterial.FABRIC)
+                    b.addBoxFromBase(wx, wy + 0.10f, cz, (winW - 0.22f).coerceAtLeast(0.20f), (winH - 0.20f).coerceAtLeast(0.20f), thickness + 0.14f, winColor, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+                    b.addBoxFromBase(wx, wy + winH * 0.47f, cz, (winW - 0.18f).coerceAtLeast(0.24f), 0.06f, thickness + 0.17f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    b.addBoxFromBase(wx, wy + 0.10f, cz, 0.06f, (winH - 0.20f).coerceAtLeast(0.20f), thickness + 0.17f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    b.addBoxFromBase(wx, wy + winH + 0.06f, cz + 0.16f, winW + 0.42f, 0.05f, 0.05f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    b.addBoxFromBase(wx - winW * 0.52f, wy - 0.10f, cz + 0.18f, 0.22f, winH + 0.16f, 0.09f, curtainColor, snowMask = 0f, matId = Farm3DMaterial.FABRIC)
+                    b.addBoxFromBase(wx + winW * 0.52f, wy - 0.10f, cz + 0.18f, 0.22f, winH + 0.16f, 0.09f, curtainColor, snowMask = 0f, matId = Farm3DMaterial.FABRIC)
                     val extDir = if (cz >= Farm3DWorld.HOUSE_MAX_Z + Farm3DWorld.activeHouseOffsetZ - 0.5f) 1f else -1f
-                    b.addBoxFromBase(wx, wy - 0.26f, cz + extDir * 0.30f, winW - 0.06f, 0.22f, 0.28f, WOOD_WARM, snowMask = 0.3f, matId = Farm3DMaterial.WOOD)
-                    b.addStylizedCluster(wx - 0.28f, wy - 0.02f, cz + extDir * 0.30f, 0.18f, 0.12f, 0.14f, Rgba.fromHex(0x4E8E46), segments = 6, snowMask = 0f)
+                    b.addBoxFromBase(wx, wy - 0.26f, cz + extDir * 0.30f, (winW - 0.06f).coerceAtLeast(0.32f), 0.22f, 0.28f, WOOD_WARM, snowMask = 0.3f, matId = Farm3DMaterial.WOOD)
+                    val fOff = (winW * 0.20f).coerceAtMost(0.34f)
+                    b.addStylizedCluster(wx - fOff, wy - 0.02f, cz + extDir * 0.30f, 0.18f, 0.12f, 0.14f, Rgba.fromHex(0x4E8E46), segments = 6, snowMask = 0f)
                     b.addStylizedCluster(wx, wy + 0.02f, cz + extDir * 0.30f, 0.20f, 0.14f, 0.14f, Rgba.fromHex(0xE87A88), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
-                    b.addStylizedCluster(wx + 0.28f, wy - 0.02f, cz + extDir * 0.30f, 0.18f, 0.12f, 0.14f, Rgba.fromHex(0xF6D356), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+                    b.addStylizedCluster(wx + fOff, wy - 0.02f, cz + extDir * 0.30f, 0.18f, 0.12f, 0.14f, Rgba.fromHex(0xF6D356), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
                 } else {
                     val zMin = kotlin.math.min(z0, z1)
                     val zMax = kotlin.math.max(z0, z1)
                     val wz = (zMin + (zMax - zMin) * t).coerceIn(zMin + winW * 0.52f, zMax - winW * 0.52f)
-                    b.addBoxFromBase(cx, wy, wz, thickness + 0.10f, 1.18f, winW, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    b.addBoxFromBase(cx, wy, wz, thickness + 0.10f, winH, winW, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
                     b.addBoxFromBase(cx, wy - 0.06f, wz, thickness + 0.24f, 0.08f, winW + 0.17f, WOOD_WARM, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                    b.addBoxFromBase(cx, wy + 0.10f, wz, thickness + 0.14f, 0.98f, winW - 0.22f, winColor, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
-                    b.addBoxFromBase(cx, wy + 0.56f, wz, thickness + 0.17f, 0.06f, winW - 0.18f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                    b.addBoxFromBase(cx, wy + 0.10f, wz, thickness + 0.17f, 0.98f, 0.06f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    b.addBoxFromBase(cx, wy + 0.10f, wz, thickness + 0.14f, (winH - 0.20f).coerceAtLeast(0.20f), (winW - 0.22f).coerceAtLeast(0.20f), winColor, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+                    b.addBoxFromBase(cx, wy + winH * 0.47f, wz, thickness + 0.17f, 0.06f, (winW - 0.18f).coerceAtLeast(0.24f), WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    b.addBoxFromBase(cx, wy + 0.10f, wz, thickness + 0.17f, (winH - 0.20f).coerceAtLeast(0.20f), 0.06f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
                     val extDirX = if (cx >= Farm3DWorld.HOUSE_MAX_X + Farm3DWorld.activeHouseOffsetX - 0.5f) 1f else -1f
-                    b.addBoxFromBase(cx + extDirX * 0.30f, wy - 0.26f, wz, 0.28f, 0.22f, winW - 0.06f, WOOD_WARM, snowMask = 0.3f, matId = Farm3DMaterial.WOOD)
-                    b.addStylizedCluster(cx + extDirX * 0.30f, wy - 0.02f, wz - 0.28f, 0.14f, 0.12f, 0.18f, Rgba.fromHex(0x4E8E46), segments = 6, snowMask = 0f)
+                    b.addBoxFromBase(cx + extDirX * 0.30f, wy - 0.26f, wz, 0.28f, 0.22f, (winW - 0.06f).coerceAtLeast(0.32f), WOOD_WARM, snowMask = 0.3f, matId = Farm3DMaterial.WOOD)
+                    val fOff = (winW * 0.20f).coerceAtMost(0.34f)
+                    b.addStylizedCluster(cx + extDirX * 0.30f, wy - 0.02f, wz - fOff, 0.14f, 0.12f, 0.18f, Rgba.fromHex(0x4E8E46), segments = 6, snowMask = 0f)
                     b.addStylizedCluster(cx + extDirX * 0.30f, wy + 0.02f, wz, 0.14f, 0.14f, 0.20f, Rgba.fromHex(0xF6D356), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
-                    b.addStylizedCluster(cx + extDirX * 0.30f, wy - 0.02f, wz + 0.28f, 0.14f, 0.12f, 0.18f, Rgba.fromHex(0xE87A88), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+                    b.addStylizedCluster(cx + extDirX * 0.30f, wy - 0.02f, wz + fOff, 0.14f, 0.12f, 0.18f, Rgba.fromHex(0xE87A88), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
                 }
             }
         }
@@ -1527,31 +1535,41 @@ object Farm3DWorldModels {
                     }
                 }
             } else if (doorOpenings.isNotEmpty() && len >= 1.95f) {
-                val doorHalf = 0.58f
+                val winInfos = windowOpenings.map { op ->
+                    val wd = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(op)
+                    Triple(op.offset.coerceIn(0.08f, 0.92f), op.sillHeight, wd.width to wd.height)
+                }
                 if (isHoriz) {
                     val xMin = kotlin.math.min(w.x0, w.x1)
                     val xMax = kotlin.math.max(w.x0, w.x1)
                     val total = (xMax - xMin).coerceAtLeast(0.01f)
-                    val winWorldXs = windowOpenings.map { xMin + total * it.offset.coerceIn(0.08f, 0.92f) to it.sillHeight }
+                    val winWorlds = winInfos.map { (off, sill, wh) -> Triple(xMin + total * off, sill, wh) }
                     var cursor = xMin
                     for (dOp in doorOpenings) {
-                        val doorCx = (xMin + total * dOp.offset.coerceIn(0.08f, 0.92f)).coerceIn(xMin + 0.64f, xMax - 0.64f)
+                        val dDims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(dOp)
+                        val doorHalf = (dDims.width * 0.5f).coerceIn(0.32f, (total * 0.42f).coerceAtLeast(0.32f))
+                        val doorH = dDims.height.coerceIn(1.50f, (effectiveH - 0.06f).coerceAtLeast(1.50f))
+                        val doorCx = (xMin + total * dOp.offset.coerceIn(0.08f, 0.92f)).coerceIn(xMin + doorHalf + 0.06f, xMax - doorHalf - 0.06f)
                         val g0 = (doorCx - doorHalf).coerceAtLeast(cursor)
                         val g1 = (doorCx + doorHalf).coerceAtMost(xMax)
                         if (g0 - cursor > 0.12f) {
-                            val spanWins = winWorldXs.filter { it.first in (cursor + 0.25f)..(g0 - 0.25f) }.map { (it.first - cursor) / (g0 - cursor) to it.second }
-                            buildThickWall(b, cursor, cz, g0, cz, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && showDoors, winColor, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel, windowOffsets = if (showDoors) spanWins.map { it.first } else emptyList(), windowSills = spanWins.map { it.second })
+                            val spanWins = winWorlds.filter { it.first in (cursor + 0.25f)..(g0 - 0.25f) }
+                            buildThickWall(b, cursor, cz, g0, cz, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && showDoors, winColor, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel,
+                                windowOffsets = if (showDoors) spanWins.map { (it.first - cursor) / (g0 - cursor) } else emptyList(),
+                                windowSills = spanWins.map { it.second },
+                                windowWidths = spanWins.map { it.third.first },
+                                windowHeights = spanWins.map { it.third.second })
                         }
                         if (showDoors) {
-                            b.addBoxFromBase(g0, baseY, cz, 0.12f, 2.1f, thickness + 0.08f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                            b.addBoxFromBase(g1, baseY, cz, 0.12f, 2.1f, thickness + 0.08f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                            b.addBoxFromBase(g0, baseY, cz, 0.12f, doorH, thickness + 0.08f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                            b.addBoxFromBase(g1, baseY, cz, 0.12f, doorH, thickness + 0.08f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
                         }
-                        if (effectiveH >= 2.1f) {
+                        if (effectiveH >= doorH) {
                             val spanW = (g1 - g0).coerceAtLeast(0.2f)
-                            b.addBoxFromBase(doorCx, baseY + 2.02f, cz, spanW + 0.12f, 0.09f, thickness + 0.10f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                            val lintelH = (effectiveH - 2.1f).coerceAtLeast(0f)
+                            b.addBoxFromBase(doorCx, baseY + doorH - 0.08f, cz, spanW + 0.12f, 0.09f, thickness + 0.10f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                            val lintelH = (effectiveH - doorH).coerceAtLeast(0f)
                             if (lintelH > 0.02f) {
-                                b.addBoxFromBase(doorCx, baseY + 2.1f, cz, spanW + 0.12f, lintelH, thickness, wallTint, snowMask = 0f, matId = upperMatId)
+                                b.addBoxFromBase(doorCx, baseY + doorH, cz, spanW + 0.12f, lintelH, thickness, wallTint, snowMask = 0f, matId = upperMatId)
                             }
                             b.addBoxFromBase(doorCx, baseY + effectiveH - 0.16f, cz, spanW + 0.14f, 0.13f, thickness + 0.05f, EXTERIOR_PLASTER.shade(0.90f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
                             if (isSel) {
@@ -1563,33 +1581,44 @@ object Farm3DWorldModels {
                         cursor = kotlin.math.max(cursor, g1)
                     }
                     if (xMax - cursor > 0.12f) {
-                        val spanWins = winWorldXs.filter { it.first in (cursor + 0.25f)..(xMax - 0.25f) }.map { (it.first - cursor) / (xMax - cursor) to it.second }
-                        buildThickWall(b, cursor, cz, xMax, cz, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && showDoors, winColor, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel, windowOffsets = if (showDoors) spanWins.map { it.first } else emptyList(), windowSills = spanWins.map { it.second })
+                        val spanWins = winWorlds.filter { it.first in (cursor + 0.25f)..(xMax - 0.25f) }
+                        buildThickWall(b, cursor, cz, xMax, cz, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && showDoors, winColor, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel,
+                            windowOffsets = if (showDoors) spanWins.map { (it.first - cursor) / (xMax - cursor) } else emptyList(),
+                            windowSills = spanWins.map { it.second },
+                            windowWidths = spanWins.map { it.third.first },
+                            windowHeights = spanWins.map { it.third.second })
                     }
                 } else {
                     val zMin = kotlin.math.min(w.z0, w.z1)
                     val zMax = kotlin.math.max(w.z0, w.z1)
                     val total = (zMax - zMin).coerceAtLeast(0.01f)
-                    val winWorldZs = windowOpenings.map { zMin + total * it.offset.coerceIn(0.08f, 0.92f) to it.sillHeight }
+                    val winWorlds = winInfos.map { (off, sill, wh) -> Triple(zMin + total * off, sill, wh) }
                     var cursor = zMin
                     for (dOp in doorOpenings) {
-                        val doorCz = (zMin + total * dOp.offset.coerceIn(0.08f, 0.92f)).coerceIn(zMin + 0.64f, zMax - 0.64f)
+                        val dDims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(dOp)
+                        val doorHalf = (dDims.width * 0.5f).coerceIn(0.32f, (total * 0.42f).coerceAtLeast(0.32f))
+                        val doorH = dDims.height.coerceIn(1.50f, (effectiveH - 0.06f).coerceAtLeast(1.50f))
+                        val doorCz = (zMin + total * dOp.offset.coerceIn(0.08f, 0.92f)).coerceIn(zMin + doorHalf + 0.06f, zMax - doorHalf - 0.06f)
                         val g0 = (doorCz - doorHalf).coerceAtLeast(cursor)
                         val g1 = (doorCz + doorHalf).coerceAtMost(zMax)
                         if (g0 - cursor > 0.12f) {
-                            val spanWins = winWorldZs.filter { it.first in (cursor + 0.25f)..(g0 - 0.25f) }.map { (it.first - cursor) / (g0 - cursor) to it.second }
-                            buildThickWall(b, cx, cursor, cx, g0, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && showDoors, winColor, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel, windowOffsets = if (showDoors) spanWins.map { it.first } else emptyList(), windowSills = spanWins.map { it.second })
+                            val spanWins = winWorlds.filter { it.first in (cursor + 0.25f)..(g0 - 0.25f) }
+                            buildThickWall(b, cx, cursor, cx, g0, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && showDoors, winColor, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel,
+                                windowOffsets = if (showDoors) spanWins.map { (it.first - cursor) / (g0 - cursor) } else emptyList(),
+                                windowSills = spanWins.map { it.second },
+                                windowWidths = spanWins.map { it.third.first },
+                                windowHeights = spanWins.map { it.third.second })
                         }
                         if (showDoors) {
-                            b.addBoxFromBase(cx, baseY, g0, thickness + 0.08f, 2.1f, 0.12f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                            b.addBoxFromBase(cx, baseY, g1, thickness + 0.08f, 2.1f, 0.12f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                            b.addBoxFromBase(cx, baseY, g0, thickness + 0.08f, doorH, 0.12f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                            b.addBoxFromBase(cx, baseY, g1, thickness + 0.08f, doorH, 0.12f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
                         }
-                        if (effectiveH >= 2.1f) {
+                        if (effectiveH >= doorH) {
                             val spanD = (g1 - g0).coerceAtLeast(0.2f)
-                            b.addBoxFromBase(cx, baseY + 2.02f, doorCz, thickness + 0.10f, 0.09f, spanD + 0.12f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                            val lintelH = (effectiveH - 2.1f).coerceAtLeast(0f)
+                            b.addBoxFromBase(cx, baseY + doorH - 0.08f, doorCz, thickness + 0.10f, 0.09f, spanD + 0.12f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                            val lintelH = (effectiveH - doorH).coerceAtLeast(0f)
                             if (lintelH > 0.02f) {
-                                b.addBoxFromBase(cx, baseY + 2.1f, doorCz, thickness, lintelH, spanD + 0.12f, wallTint, snowMask = 0f, matId = upperMatId)
+                                b.addBoxFromBase(cx, baseY + doorH, doorCz, thickness, lintelH, spanD + 0.12f, wallTint, snowMask = 0f, matId = upperMatId)
                             }
                             b.addBoxFromBase(cx, baseY + effectiveH - 0.16f, doorCz, thickness + 0.05f, 0.13f, spanD + 0.14f, EXTERIOR_PLASTER.shade(0.90f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
                             if (isSel) {
@@ -1601,11 +1630,16 @@ object Farm3DWorldModels {
                         cursor = kotlin.math.max(cursor, g1)
                     }
                     if (zMax - cursor > 0.12f) {
-                        val spanWins = winWorldZs.filter { it.first in (cursor + 0.25f)..(zMax - 0.25f) }.map { (it.first - cursor) / (zMax - cursor) to it.second }
-                        buildThickWall(b, cx, cursor, cx, zMax, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && showDoors, winColor, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel, windowOffsets = if (showDoors) spanWins.map { it.first } else emptyList(), windowSills = spanWins.map { it.second })
+                        val spanWins = winWorlds.filter { it.first in (cursor + 0.25f)..(zMax - 0.25f) }
+                        buildThickWall(b, cx, cursor, cx, zMax, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && showDoors, winColor, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel,
+                            windowOffsets = if (showDoors) spanWins.map { (it.first - cursor) / (zMax - cursor) } else emptyList(),
+                            windowSills = spanWins.map { it.second },
+                            windowWidths = spanWins.map { it.third.first },
+                            windowHeights = spanWins.map { it.third.second })
                     }
                 }
             } else {
+                val winDims = windowOpenings.map { com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(it) }
                 buildThickWall(
                     b, w.x0, w.z0, w.x1, w.z1, effectiveH, thickness,
                     wallC, EXTERIOR_PLASTER, baseY,
@@ -1617,7 +1651,9 @@ object Farm3DWorldModels {
                     openingOffset = w.openingOffset,
                     isSelected = isSel,
                     windowOffsets = if (showDoors) windowOpenings.map { it.offset } else emptyList(),
-                    windowSills = windowOpenings.map { it.sillHeight }
+                    windowSills = windowOpenings.map { it.sillHeight },
+                    windowWidths = winDims.map { it.width },
+                    windowHeights = winDims.map { it.height }
                 )
             }
         }

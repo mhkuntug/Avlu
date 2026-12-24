@@ -515,6 +515,7 @@ fun GardenScreen(
     var selectedOpeningWallId by remember { mutableStateOf<String?>(null) }
     var selectedOpeningOffset by remember { mutableStateOf<Float?>(null) }
     var customizeSession by remember { mutableStateOf<CustomizeSession?>(null) }
+    var activeCustomizeAxisLabel by remember { mutableStateOf<String?>(null) }
     var captureCameraPose by remember { mutableStateOf<(() -> CameraPoseSnapshot)?>(null) }
     var customizeTick by remember { mutableIntStateOf(0) }
     var customizeRestorePose by remember { mutableStateOf<CameraPoseSnapshot?>(null) }
@@ -623,7 +624,8 @@ fun GardenScreen(
             if (server.posX == local.posX && server.posY == local.posY &&
                 server.rotationDeg == local.rotationDeg && server.scale == local.scale &&
                 server.zone == local.zone && server.flipX == local.flipX && server.layerOrder == local.layerOrder &&
-                server.level == local.level && server.wallMount == local.wallMount && draggingDecorId != server.id) {
+                server.level == local.level && server.wallMount == local.wallMount &&
+                server.customSpec == local.customSpec && draggingDecorId != server.id) {
                 localDecorEdits.remove(server.id)
             }
         }
@@ -1193,9 +1195,12 @@ fun GardenScreen(
             label = propName,
             initialSpecRaw = cleanSpec,
             draftSpecRaw = cleanSpec,
+            initialScale = decor.scale,
+            draftScale = decor.scale,
             savedCamera = savedPose,
             framing = framing
         )
+        activeCustomizeAxisLabel = null
         cameraYaw = framing.yawDeg
         customizeTick++
         audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
@@ -1266,12 +1271,27 @@ fun GardenScreen(
         audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
     }
 
+    fun resetCustomize() {
+        val session = customizeSession ?: return
+        customizeSession = when (session) {
+            is CustomizeSession.Decor -> session.copy(
+                draftSpecRaw = "",
+                draftScale = 1.0
+            )
+            is CustomizeSession.Opening -> session.copy(
+                draftSpecRaw = ""
+            )
+        }
+        audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+    }
+
     fun cancelCustomize() {
         val session = customizeSession ?: return
         val saved = session.savedCamera
         cameraYaw = saved.yawDeg
         customizeRestorePose = saved
         customizeRestoreTick++
+        activeCustomizeAxisLabel = null
         customizeSession = null
         audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
     }
@@ -1283,7 +1303,12 @@ fun GardenScreen(
             val normalized = ModelCustomSpec.decode(session.draftSpecRaw).encode().take(240)
             when (session) {
                 is CustomizeSession.Decor -> {
-                    commitDecorTransform(session.original.copy(customSpec = normalized))
+                    commitDecorTransform(
+                        session.original.copy(
+                            customSpec = normalized,
+                            scale = session.draftScale.coerceIn(0.45, 2.0)
+                        )
+                    )
                 }
                 is CustomizeSession.Opening -> {
                     viewModel.updateWallOpeningCustomSpec(
@@ -1299,6 +1324,7 @@ fun GardenScreen(
         cameraYaw = saved.yawDeg
         customizeRestorePose = saved
         customizeRestoreTick++
+        activeCustomizeAxisLabel = null
         customizeSession = null
         audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.CONFIRM)
     }
@@ -2728,10 +2754,43 @@ fun GardenScreen(
         chat?.fridgeOpen, chat?.readyMealsData, chat?.servedMealsData,
         paintSweepWallId, paintSweepColorId, paintSweepIsWood, paintSweepProgress01
     ) {
+        val cSess = customizeSession
+        val liveDecorItems = if (cSess is CustomizeSession.Decor) {
+            mergedDecorItems.map { item ->
+                if (item.id == cSess.original.id) {
+                    item.copy(customSpec = cSess.draftSpecRaw, scale = cSess.draftScale)
+                } else item
+            }
+        } else {
+            mergedDecorItems
+        }
+        val baseWallsForOpening = openingPreview?.let { preview ->
+            allEditableWalls.map { if (it.id == preview.id) preview else it }
+        } ?: if (cSess is CustomizeSession.Opening) {
+            allEditableWalls.map { seg ->
+                if (seg.id != cSess.wallId) seg else {
+                    val ops = seg.effectiveOpenings
+                    val idx = ops.indices.minByOrNull { kotlin.math.abs(ops[it].offset - cSess.openingOffset) }
+                    if (idx == null) seg else {
+                        val updatedOps = ops.mapIndexed { i, op ->
+                            if (i == idx) op.copy(customSpec = cSess.draftSpecRaw) else op
+                        }
+                        seg.copy(openings = updatedOps)
+                    }
+                }
+            }
+        } else {
+            customWalls
+        }
+        val hasCustomBaseOpening = !useDynamicBaseWalls &&
+            allEditableWalls.any { seg -> seg.id.startsWith("hw_") && seg.effectiveOpenings.any { it.customSpec.isNotBlank() } }
+        val effectiveUseDynamicWalls = useDynamicBaseWalls || openingPreview != null ||
+            cSess is CustomizeSession.Opening || hasCustomBaseOpening
+
         Farm3DSceneState(
             plots = plots,
             stoveActive = chat?.activeCookingData.orEmpty().isNotEmpty(),
-            decorItems = mergedDecorItems,
+            decorItems = liveDecorItems,
             avatars = avatarsList,
             pets = pets,
             selfUid = currentUid,
@@ -2765,6 +2824,7 @@ fun GardenScreen(
             customizeActive = customizeSession != null,
             customizeFocusWallId = customizeSession?.framing?.focusWallId,
             customizeHideRoofs = customizeSession?.framing?.hideRoofs ?: false,
+            customizeSession = customizeSession,
             kitchenBarrelWater = (chat?.kitchenBarrelWater ?: 0L).toInt(),
             gardenBarrelWater = (chat?.gardenBarrelWater ?: 10L).toInt(),
             hasWaterBucket = effectiveBucketCharges > 0L,
@@ -2778,8 +2838,8 @@ fun GardenScreen(
             wardrobeOpen = showWardrobeSheet,
             wellAnimActive = wellAnimActive,
             isShivering = isShiveringNow,
-            customWalls = openingPreview?.let { preview -> allEditableWalls.map { if (it.id == preview.id) preview else it } } ?: customWalls,
-            useDynamicBaseWalls = useDynamicBaseWalls || openingPreview != null,
+            customWalls = baseWallsForOpening,
+            useDynamicBaseWalls = effectiveUseDynamicWalls,
             houseRoofs = houseRoofs,
             houseOffsetX = (chat?.houseOffsetX ?: 0.0).toFloat(),
             houseOffsetZ = (chat?.houseOffsetZ ?: 0.0).toFloat(),
@@ -2813,235 +2873,52 @@ fun GardenScreen(
         )
     }
 
+    GardenScopedSection {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // --- Top Bar ---
-        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (showBackButton) {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("garden_back_button")) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Geri")
-                    }
-                }
-                Column(modifier = Modifier.weight(1f).padding(start = 6.dp)) {
-                    Text(
-                        text = chat?.title ?: "Ortak Yaşam Alanı 3D",
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "Sv.$farmLevel · ${season.label} · ${FarmWeather.displayLabel(weather, windSpeedKmh.toDouble())}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                }
-                Surface(
-                    color = (if (isDarkApp) SparkleGoldDark else SparkleGoldLight).copy(alpha = 0.2f),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.padding(end = 4.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.Rounded.AutoAwesome,
-                            contentDescription = "Parıltı",
-                            tint = if (isDarkApp) SparkleGoldDark else SparkleGoldLight,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text(
-                            text = "${chat?.gardenSparkles ?: 40}",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-                if (viewModel.isTesterMode) {
-                    FilterChip(
-                        selected = showTesterControls,
-                        onClick = { showTesterControls = !showTesterControls },
-                        label = { Text("TEST", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Rounded.Science,
-                                contentDescription = "Test kontrolleri",
-                                modifier = Modifier.size(15.dp)
-                            )
-                        },
-                        modifier = Modifier
-                            .padding(end = 4.dp)
-                            .testTag("tester_controls_toggle")
-                    )
-                    if (onExitTesterMode != null) {
-                        IconButton(
-                            onClick = onExitTesterMode,
-                            modifier = Modifier.testTag("tester_exit_to_login_btn")
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Rounded.Login,
-                                contentDescription = "Google ile giriş yap"
-                            )
-                        }
-                    }
-                } else if (onEnterTesterMode != null) {
-                    FilterChip(
-                        selected = false,
-                        onClick = onEnterTesterMode,
-                        label = { Text("Test Bahçesi", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Rounded.Science,
-                                contentDescription = "Test Bahçesi aç",
-                                modifier = Modifier.size(15.dp)
-                            )
-                        },
-                        modifier = Modifier
-                            .padding(end = 4.dp)
-                            .testTag("open_tester_garden_btn")
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        soundEnabled = audioManager.toggleSound()
-                        audioManager.performHaptic(view, FarmHaptic.TICK)
-                        if (soundEnabled) audioManager.play(FarmSfx.UI_TICK)
-                    },
-                    modifier = Modifier.testTag("garden_sound_toggle")
-                ) {
-                    Icon(
-                        imageVector = if (soundEnabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
-                        contentDescription = if (soundEnabled) "Sesi kapat" else "Sesi aç"
-                    )
-                }
-                IconButton(
-                    onClick = { showGraphicsDialog = true },
-                    modifier = Modifier.testTag("garden_graphics_btn")
-                ) {
-                    Icon(Icons.Rounded.Speed, contentDescription = "Grafik Kalitesi")
-                }
-                IconButton(onClick = { showAvatarSheet = true }, modifier = Modifier.testTag("avatar_picker_btn")) {
-                    Icon(Icons.Rounded.Person, contentDescription = "Avatar & Rutin")
-                }
-            }
-        }
-
-        // --- Room Focus + Roof Mode + Weather Strip ---
-        if (customizeSession == null) Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 1.dp) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AnimatedVisibility(visible = isBuildMode || isEditMode) {
-                    FilterChip(
-                        selected = false,
-                        enabled = canUndo,
-                        onClick = {
-                            audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
-                            viewModel.undoLastEdit()
-                            clearStructureSelections()
-                            selectedDecorId = null
-                        },
-                        label = { Text("Geri Al", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Rounded.Undo,
-                                contentDescription = "Son düzenlemeyi geri al",
-                                modifier = Modifier.size(15.dp)
-                            )
-                        },
-                        modifier = Modifier
-                            .padding(start = 8.dp, top = 4.dp, bottom = 4.dp)
-                            .testTag("top_undo_btn")
-                    )
-                }
-                LazyRow(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                item {
-                    val viewLabel = when (roofMode) {
-                        "closed" -> "Görünüm: Kapalı"
-                        "open" -> "Görünüm: Açık"
-                        "full_cutaway" -> "Görünüm: Tam Kesit"
-                        else -> "Görünüm: Kesit"
-                    }
-                    FilterChip(
-                        selected = roofMode != "closed",
-                        onClick = { cycleRoofMode() },
-                        label = { Text(viewLabel, fontSize = 11.sp) },
-                        leadingIcon = { Icon(Icons.Rounded.Roofing, contentDescription = "Görünüm", modifier = Modifier.size(15.dp)) },
-                        modifier = Modifier.testTag("roof_mode_chip")
-                    )
-                }
-                items(FarmLifeCatalog.rooms, key = { it.id }) { room ->
-                    FilterChip(
-                        selected = activeRoomId == room.id,
-                        onClick = { focusRoom(room.id) },
-                        label = { Text(room.label, fontSize = 11.sp) },
-                        modifier = Modifier.testTag("room_focus_${room.id}")
-                    )
-                }
-                item {
-                    FilterChip(
-                        selected = false,
-                        onClick = { viewModel.showHint("2. Kat / Açık Teras · Çiftlik Sv. 5'te açılacak!") },
-                        label = { Text("2.Kat", fontSize = 11.sp) },
-                        leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(13.dp)) }
-                    )
-                }
-                item {
-                    val wIcon = when (weather) {
-                        FarmWeather.STORM, FarmWeather.HEAVY_RAIN -> Icons.Rounded.Thunderstorm
-                        FarmWeather.RAIN -> Icons.Rounded.WaterDrop
-                        FarmWeather.WINDY -> Icons.Rounded.Air
-                        FarmWeather.CLOUDY -> Icons.Rounded.Cloud
-                        FarmWeather.SNOW -> Icons.Rounded.Spa
-                        else -> Icons.Rounded.WbSunny
-                    }
-                    FilterChip(
-                        selected = false,
-                        onClick = { showWeatherSheet = true },
-                        label = { Text("${chat?.gardenCity ?: "Konum"} ${weatherTempC?.let { "${it.toInt()}°" } ?: ""}", fontSize = 11.sp) },
-                        leadingIcon = { Icon(wIcon, contentDescription = null, modifier = Modifier.size(14.dp)) }
-                    )
-                }
-                item {
-                    val phaseIcon = when (atmosphere.phase) {
-                        DayPhase.NIGHT -> Icons.Rounded.DarkMode
-                        DayPhase.DUSK -> Icons.Rounded.WbTwilight
-                        else -> Icons.Rounded.WbSunny
-                    }
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(phaseIcon, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text(atmosphere.label, fontSize = 11.sp)
-                        }
-                    }
-                }
-            }
-            }
-        }
+        GardenTopHeaderHost(
+            chat = chat,
+            showBackButton = showBackButton,
+            onBack = onBack,
+            farmLevel = farmLevel,
+            season = season,
+            weather = weather,
+            windSpeedKmh = windSpeedKmh,
+            weatherTempC = weatherTempC,
+            atmosphere = atmosphere,
+            isDarkApp = isDarkApp,
+            isTesterMode = viewModel.isTesterMode,
+            showTesterControls = showTesterControls,
+            onToggleTesterControls = { showTesterControls = !showTesterControls },
+            onEnterTesterMode = onEnterTesterMode,
+            onExitTesterMode = onExitTesterMode,
+            soundEnabled = soundEnabled,
+            onToggleSound = {
+                soundEnabled = audioManager.toggleSound()
+                audioManager.performHaptic(view, FarmHaptic.TICK)
+                if (soundEnabled) audioManager.play(FarmSfx.UI_TICK)
+            },
+            onOpenGraphics = { showGraphicsDialog = true },
+            onOpenAvatarSheet = { showAvatarSheet = true },
+            hideRoomStrip = customizeSession != null,
+            showUndo = isBuildMode || isEditMode,
+            canUndo = canUndo,
+            onUndo = {
+                audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                viewModel.undoLastEdit()
+                clearStructureSelections()
+                selectedDecorId = null
+            },
+            roofMode = roofMode,
+            onCycleRoofMode = { cycleRoofMode() },
+            activeRoomId = activeRoomId,
+            onFocusRoom = { focusRoom(it) },
+            onHint = { viewModel.showHint(it) },
+            onOpenWeatherSheet = { showWeatherSheet = true }
+        )
 
         // --- Full-Bleed Native OpenGL ES 3D Viewport ---
         Box(
@@ -3065,6 +2942,17 @@ fun GardenScreen(
                     customizeTick = customizeTick,
                     customizeRestorePose = customizeRestorePose,
                     customizeRestoreTick = customizeRestoreTick,
+                    customizeDraftSpecRaw = customizeSession?.draftSpecRaw.orEmpty(),
+                    customizeDraftScale = (customizeSession as? CustomizeSession.Decor)?.draftScale ?: 1.0,
+                    onCustomizeDraftChanged = { nextRaw, nextScale ->
+                        val cur = customizeSession
+                        customizeSession = when (cur) {
+                            is CustomizeSession.Decor -> cur.copy(draftSpecRaw = nextRaw, draftScale = nextScale)
+                            is CustomizeSession.Opening -> cur.copy(draftSpecRaw = nextRaw)
+                            null -> null
+                        }
+                    },
+                    onCustomizeActiveAxisChanged = { activeCustomizeAxisLabel = it },
                     onCapturePoseReady = { captureFn -> captureCameraPose = captureFn },
                     onSingleTap = ::handleSingleTap,
                     onLongPress = ::handleLongPress,
@@ -3369,111 +3257,22 @@ fun GardenScreen(
             }
 
             // Collapsible Offline Test Bahçesi quick controls overlaid at top so toggling never resizes GLSurfaceView
-            androidx.compose.animation.AnimatedVisibility(
+            GardenTesterControlsHost(
                 visible = viewModel.isTesterMode && showTesterControls,
-                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
-                exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+                season = season,
+                weather = weather,
+                windSpeedKmh = windSpeedKmh,
+                testerPhaseOverride = testerPhaseOverride,
+                atmosphere = atmosphere,
+                onPickSeason = { viewModel.setTesterSeason(it) },
+                onPickWeather = { viewModel.setTesterWeather(it) },
+                onToggleStrongWind = { viewModel.setTesterStrongWind(it) },
+                onPickPhase = { viewModel.setTesterPhase(it) },
+                onExitTesterMode = onExitTesterMode,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-            ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.94f),
-                    tonalElevation = 3.dp,
-                    shadowElevation = 4.dp
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            item {
-                                Text(
-                                    text = "Mevsim",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.padding(end = 2.dp)
-                                )
-                            }
-                            items(FarmSeason.entries, key = { "season_${it.id}" }) { s ->
-                                FilterChip(
-                                    selected = season == s,
-                                    onClick = { viewModel.setTesterSeason(s) },
-                                    label = { Text(s.label, fontSize = 11.sp) },
-                                    modifier = Modifier.testTag("tester_season_${s.id}")
-                                )
-                            }
-                            item {
-                                Text(
-                                    text = "Hava",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.padding(start = 6.dp, end = 2.dp)
-                                )
-                            }
-                            items(FarmWeather.entries, key = { "weather_${it.id}" }) { w ->
-                                FilterChip(
-                                    selected = weather == w,
-                                    onClick = { viewModel.setTesterWeather(w.id) },
-                                    label = { Text(w.label, fontSize = 11.sp) },
-                                    modifier = Modifier.testTag("tester_weather_${w.id}")
-                                )
-                            }
-                            item {
-                                val strongWindOn = FarmWeather.isStrongWind(windSpeedKmh.toDouble())
-                                FilterChip(
-                                    selected = strongWindOn,
-                                    onClick = { viewModel.setTesterStrongWind(!strongWindOn) },
-                                    label = { Text("+Rüzgâr", fontSize = 11.sp) },
-                                    leadingIcon = { Icon(Icons.Rounded.Air, contentDescription = null, modifier = Modifier.size(13.dp)) },
-                                    modifier = Modifier.testTag("tester_wind_toggle")
-                                )
-                            }
-                        }
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            item {
-                                Text(
-                                    text = "Zaman",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.padding(end = 2.dp)
-                                )
-                            }
-                            items(DayPhase.entries, key = { "phase_${it.name}" }) { phase ->
-                                FilterChip(
-                                    selected = testerPhaseOverride == phase || (testerPhaseOverride == null && atmosphere.phase == phase),
-                                    onClick = { viewModel.setTesterPhase(phase) },
-                                    label = { Text(phase.label, fontSize = 11.sp) },
-                                    modifier = Modifier.testTag("tester_phase_${phase.name.lowercase()}")
-                                )
-                            }
-                            if (onExitTesterMode != null) {
-                                item {
-                                    TextButton(
-                                        onClick = onExitTesterMode,
-                                        modifier = Modifier.testTag("tester_strip_login_btn")
-                                    ) {
-                                        Text("Giriş Yap", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            )
 
             // Bottom-right upward-expanding collapsible toolbar; X/Tune toggle stays pinned at bottom
             if (customizeSession == null) Column(
@@ -3648,53 +3447,13 @@ fun GardenScreen(
                 }
             }
 
-            // Toast message overlay
-            androidx.compose.animation.AnimatedVisibility(
-                visible = gardenMessage != null,
-                enter = fadeIn() + slideInVertically { -it },
-                exit = fadeOut() + slideOutVertically { -it },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 10.dp, start = 16.dp, end = 64.dp)
-            ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.92f),
-                    shape = RoundedCornerShape(16.dp),
-                    shadowElevation = 6.dp
-                ) {
-                    Text(
-                        text = gardenMessage.orEmpty(),
-                        color = MaterialTheme.colorScheme.inverseOnSurface,
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
-                    )
-                }
-            }
-
-            // Meal ready notification banner (stays visible until dismissed!)
-            androidx.compose.animation.AnimatedVisibility(
-                visible = readyMealNotification != null,
-                enter = fadeIn() + slideInVertically { -it },
-                exit = fadeOut() + slideOutVertically { -it },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 52.dp, start = 16.dp, end = 64.dp)
-            ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                    shape = RoundedCornerShape(16.dp),
-                    shadowElevation = 8.dp,
-                    modifier = Modifier.clickable { viewModel.dismissReadyMealNotification() }
-                ) {
-                    Text(
-                        text = "${readyMealNotification.orEmpty()} (Kapat)",
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
-                    )
-                }
-            }
+            // Toast + Meal ready banners
+            GardenTopBannersHost(
+                gardenMessage = gardenMessage,
+                readyMealNotification = readyMealNotification,
+                onDismissReadyMeal = { viewModel.dismissReadyMealNotification() },
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
 
             // Bottom contextual panels (Dismount Horse / Structure Editor / Build Tools / 3D Transform Gizmo / Room Paint / Decor Catalog)
             Column(
@@ -3702,242 +3461,58 @@ fun GardenScreen(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
             ) {
-                if (activePrepLabel != null) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = RoundedCornerShape(18.dp),
-                        shadowElevation = 6.dp,
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .padding(bottom = 8.dp)
-                            .testTag("kitchen_prep_pill")
-                    ) {
-                        Text(
-                            "Hazırlanıyor: $activePrepLabel",
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
-                        )
+                GardenScopedSection {
+                GardenCarryStatusPillsHost(
+                    activePrepLabel = activePrepLabel,
+                    effectiveBucketCharges = effectiveBucketCharges,
+                    isTransferringBucket = isTransferringBucket,
+                    onDropBucket = { dropWaterBucket() },
+                    isPushingWheelbarrow = isPushingWheelbarrow,
+                    carriedLogsCount = carriedLogsCount,
+                    canDropWheelbarrow = !isParkingWheelbarrow && !isHandlingCartCargo,
+                    onDropWheelbarrow = { dropWheelbarrowInFront() },
+                    isRidingHorse = ridingHorsePetId != null && chat != null,
+                    onDismountHorse = {
+                        val activeChat = chat ?: return@GardenCarryStatusPillsHost
+                        ridingHorsePetId = null
+                        viewModel.setRidingHorseState(activeChat, effectiveSelfAvatar, false, currentUserName)
+                        viewModel.showHint("Attan indin.")
                     }
-                }
-                if (effectiveBucketCharges > 0L) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp)) {
-                            Text("Su kovası: $effectiveBucketCharges/5")
-                            TextButton(enabled = !isTransferringBucket, onClick = {
-                                dropWaterBucket()
-                            }) { Text("Bırak") }
-                        }
-                    }
-                }
-                if (isPushingWheelbarrow) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        shape = RoundedCornerShape(18.dp),
-                        shadowElevation = 6.dp,
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .padding(bottom = 8.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 2.dp, bottom = 2.dp)
-                        ) {
-                            Text(
-                                "El Arabası: $carriedLogsCount/8 odun",
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold
-                            )
-                            TextButton(
-                                onClick = { dropWheelbarrowInFront() },
-                                enabled = !isParkingWheelbarrow && !isHandlingCartCargo,
-                                modifier = Modifier
-                                    .sizeIn(minHeight = 48.dp)
-                                    .testTag("drop_wheelbarrow_btn")
-                            ) {
-                                Text("Bırak", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-                if (ridingHorsePetId != null && chat != null) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = RoundedCornerShape(18.dp),
-                        shadowElevation = 8.dp,
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .padding(bottom = 10.dp)
-                            .sizeIn(minHeight = 48.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .clickable {
-                                ridingHorsePetId = null
-                                viewModel.setRidingHorseState(chat, effectiveSelfAvatar, false, currentUserName)
-                                viewModel.showHint("Attan indin.")
-                            }
-                            .testTag("dismount_horse_btn")
-                    ) {
-                        Text(
-                            "Attan İn",
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
-                        )
-                    }
-                }
+                )
                 val hasStructureSelection = selectedBuildingKind != null || selectedWallId != null ||
                     selectedRoofSpec != null || selectedFloorCell != null || selectedOpeningWallId != null
                 if (customizeSession != null) {
-                    val activeSession = customizeSession!!
-                    CustomizeModeOverlayBar(
-                        modeTitle = activeSession.modeTitle,
-                        label = activeSession.label,
-                        hasChanges = activeSession.hasChanges,
+                    GardenCustomizeBarHost(
+                        activeSession = customizeSession!!,
+                        activeAxisLabel = activeCustomizeAxisLabel,
+                        onReset = { resetCustomize() },
                         onCancel = { cancelCustomize() },
                         onApply = { applyCustomize() }
                     )
                 } else if (hasStructureSelection && chat != null) {
-                    when {
-                        selectedOpeningWallId != null -> {
-                            val wid = selectedOpeningWallId!!
-                            val wallSeg = allEditableWalls.firstOrNull { it.id == wid }
-                            val selectedOp = wallSeg?.effectiveOpenings?.minByOrNull { kotlin.math.abs(it.offset-(selectedOpeningOffset ?: 0.5f)) }
-                            val openingName = if (selectedOp?.kind == "door") "Kapı" else "Pencere"
-                            StructureEditTransformBar(
-                                title = "$openingName Konumu",
-                                subtitle = "Basılı tutup duvar üzerinde sürükle. Pencereler yukarı/aşağı taşınabilir.",
-                                canSlideOpening = selectedOp != null,
-                                canCycleOpening = false,
-                                canNudge = selectedOp?.kind == "window",
-                                onCustomize = if (selectedOp != null) ({ openOpeningCustomize(wid, selectedOp.offset) }) else null,
-                                onNudge = { right, back ->
-                                    val offset = selectedOpeningOffset
-                                    if (offset != null && selectedOp != null) {
-                                        viewModel.transferWallOpeningToWall(chat,wid,wid,offset+right*.06f,offset,targetSill=selectedOp.sillHeight-back*.15f) { saved ->
-                                            selectedOpeningOffset = saved
-                                        }
-                                    }
-                                },
-                                canDelete = true,
-                                onDelete = { selectedOpeningOffset?.let { viewModel.removeWallOpeningAt(chat, wid, it) }; clearStructureSelections() },
-                                onSlideDelta = { d ->
-                                    viewModel.slideWallOpening(chat, wid, d, selectedOpeningOffset) { saved ->
-                                        if (selectedOpeningWallId == wid) selectedOpeningOffset = saved
-                                    }
-                                },
-                                onCycleOpening = {
-                                    viewModel.cycleWallOpeningById(chat, wid) { label ->
-                                        when (label) {
-                                            "pencere" -> audioManager.playRecorded("window", 0.58f)
-                                            "kapı" -> audioManager.playRecorded("door", 0.58f)
-                                        }
-                                    }
-                                },
-                                onDone = { clearStructureSelections() }
-                            )
-                        }
-                        selectedBuildingKind != null -> {
-                            val bName = when (selectedBuildingKind) {
-                                "house" -> "Ana Ev (Bütün Bina)"
-                                "barn" -> "Ahır (Bütün Yapı)"
-                                else -> "Birleşik Yapı"
-                            }
-                            StructureEditTransformBar(
-                                title = bName,
-                                subtitle = "Yön oklarıyla kaydır veya taşımak istediğin yeni noktaya dokun.",
-                                canNudge = true,
-                                onNudge = { dx, dz -> val (x,z) = cameraRelativeStep(dx,dz,cameraYaw); moveSelectedBuilding(x,z) },
-                                onDone = { clearStructureSelections() }
-                            )
-                        }
-                        selectedRoofSpec != null -> {
-                            val rf = selectedRoofSpec!!
-                            StructureEditTransformBar(
-                                title = "Çatı Seçili",
-                                subtitle = "Yön oklarıyla/dokunarak taşı veya çöp kutusuyla kaldır.",
-                                canNudge = true,
-                                canDelete = true,
-                                onNudge = { right, back ->
-                                    val (dx,dz) = cameraRelativeStep(right,back,cameraYaw)
-                                    viewModel.moveCustomRoofBy(chat, rf.id, dx, dz)
-                                    selectedRoofSpec = rf.copy(
-                                        minX = rf.minX + dx, maxX = rf.maxX + dx,
-                                        minZ = rf.minZ + dz, maxZ = rf.maxZ + dz
-                                    )
-                                },
-                                onDelete = {
-                                    viewModel.removeCustomRoofById(chat, rf.id)
-                                    clearStructureSelections()
-                                },
-                                onDone = { clearStructureSelections() }
-                            )
-                        }
-                        selectedWallId != null -> {
-                            val wid = selectedWallId!!
-                            val seg = allEditableWalls.firstOrNull { it.id == wid }
-                            StructureEditTransformBar(
-                                title = if (wid.startsWith("hw_")) "Ev Duvarı" else "Özel Duvar",
-                                subtitle = "Duvarı taşı, sil, açılır kapı/pencereyi düzenle veya 'Tüm Bina' seç.",
-                                canSlideOpening = seg?.effectiveOpenings?.size == 1,
-                                canCycleOpening = true,
-                                canNudge = true,
-                                canDelete = true,
-                                canPromoteWholeBuilding = true,
-                                onSlideDelta = { d -> viewModel.slideWallOpening(chat, wid, d) },
-                                onCycleOpening = {
-                                    viewModel.cycleWallOpeningById(chat, wid) { label ->
-                                        when (label) {
-                                            "pencere" -> audioManager.playRecorded("window", 0.58f)
-                                            "kapı" -> audioManager.playRecorded("door", 0.58f)
-                                        }
-                                    }
-                                },
-                                onNudge = { dx, dz -> val (x,z) = cameraRelativeStep(dx,dz,cameraYaw); viewModel.moveCustomWallBy(chat, wid, x, z, mergedDecorItems, plots) },
-                                onPromoteWholeBuilding = {
-                                    selectedBuildingKind = if (wid.startsWith("hw_")) "house" else "cluster:$wid"
-                                    selectedWallId = null
-                                },
-                                onDelete = {
-                                    if (mergedDecorItems.any { WallMount.decode(it.wallMount)?.wallId == wid }) {
-                                        viewModel.showHint("Önce bu duvara bağlı dekorları taşı veya kaldır.")
-                                    } else {
-                                        viewModel.demolishCustomWallById(chat, wid)
-                                        clearStructureSelections()
-                                    }
-                                },
-                                onDone = { clearStructureSelections() }
-                            )
-                        }
-                        selectedFloorCell != null -> {
-                            val cell = selectedFloorCell!!
-                            StructureEditTransformBar(
-                                title = "Zemin Karosu (${cell.first}, ${cell.second})",
-                                subtitle = "Yön oklarıyla kaydır, hedef yere dokun veya kaldır.",
-                                canNudge = true,
-                                canDelete = true,
-                                onNudge = { right, back ->
-                                    val (dx,dz) = cameraRelativeStep(right,back,cameraYaw)
-                                    val toGx = cell.first + dx.toInt()
-                                    val toGz = cell.second + dz.toInt()
-                                    viewModel.moveFloorTileTo(chat, cell.first, cell.second, toGx, toGz)
-                                    selectedFloorCell = toGx to toGz
-                                },
-                                onDelete = {
-                                    viewModel.removeFloorTile(chat, cell.first + 0.5f, cell.second + 0.5f)
-                                    clearStructureSelections()
-                                },
-                                onDone = { clearStructureSelections() }
-                            )
-                        }
-                    }
+                    GardenStructureTransformHost(
+                        chat = chat,
+                        viewModel = viewModel,
+                        audioManager = audioManager,
+                        allEditableWalls = allEditableWalls,
+                        mergedDecorItems = mergedDecorItems,
+                        plots = plots,
+                        cameraYaw = cameraYaw,
+                        selectedOpeningWallId = selectedOpeningWallId,
+                        selectedOpeningOffset = selectedOpeningOffset,
+                        selectedBuildingKind = selectedBuildingKind,
+                        selectedRoofSpec = selectedRoofSpec,
+                        selectedWallId = selectedWallId,
+                        selectedFloorCell = selectedFloorCell,
+                        onSetOpeningOffset = { selectedOpeningOffset = it },
+                        onSetRoofSpec = { selectedRoofSpec = it },
+                        onSetBuildingKind = { selectedBuildingKind = it },
+                        onClearSelectedWall = { selectedWallId = null },
+                        onSetFloorCell = { selectedFloorCell = it },
+                        onOpenOpeningCustomize = { wid, off -> openOpeningCustomize(wid, off) },
+                        onMoveSelectedBuilding = { x, z -> moveSelectedBuilding(x, z) },
+                        onClearStructureSelections = { clearStructureSelections() }
+                    )
                 } else if (isBuildMode && buildToolMode == BuildToolMode.PAINT_WALL && chat != null) {
                     val pendingChanges = diffWallFinishes(
                         baseColors = chat.roomWallColors,
@@ -4159,113 +3734,1087 @@ fun GardenScreen(
                         onClose = { showPaintBar = false }
                     )
                 } else if ((isEditMode && showEditAddCatalog) || selectedTool == FarmTool.DECOR) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-                        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
-                        tonalElevation = 5.dp,
-                        modifier = Modifier.fillMaxWidth()
+                    GardenDecorCatalogBarHost(
+                        atlas = atlas,
+                        farmLevel = farmLevel,
+                        selectedPropId = selectedPropId,
+                        unlockedOutfits = effectiveSelfAvatar.unlockedOutfits.toSet(),
+                        onSelectProp = { selectedPropId = it },
+                        onOpenWardrobe = { showWardrobeSheet = true },
+                        onUnlockOutfit = { itemId ->
+                            chat?.let { c -> viewModel.unlockWardrobeItem(c, effectiveSelfAvatar, itemId, currentUserName) }
+                        },
+                        onClose = {
+                            showEditAddCatalog = false
+                            selectedTool = FarmTool.HAND
+                        }
+                    )
+                }
+                }
+            }
+        }
+    }
+    }
+
+    // --- Dialogs & Sheets ---
+    GardenScopedSection {
+    GardenDialogsHost(
+        chat = chat,
+        viewModel = viewModel,
+        atlas = atlas,
+        audioManager = audioManager,
+        view = view,
+        context = context,
+        scope = scope,
+        preferences = preferences,
+        graphicsQuality = graphicsQuality,
+        nowMs = nowMs,
+        currentUserName = currentUserName,
+        currentUid = currentUid,
+        plots = plots,
+        pets = pets,
+        avatarsList = avatarsList,
+        mergedDecorItems = mergedDecorItems,
+        effectiveSelfAvatar = effectiveSelfAvatar,
+        weather = weather,
+        weatherTempC = weatherTempC,
+        windSpeedKmh = windSpeedKmh,
+        selfTargetX = selfTargetX,
+        selfTargetZ = selfTargetZ,
+        selfFacingLeft = selfFacingLeft,
+        selfZone = selfZone,
+        roofMode = roofMode,
+        selectedAvatarId = selectedAvatarId,
+        selectedRoutine = selectedRoutine,
+        previewOffline = previewOffline,
+        decorToDelete = decorToDelete,
+        seedPickerSlot = seedPickerSlot,
+        inspectorSlot = inspectorSlot,
+        showAvatarSheet = showAvatarSheet,
+        showSocialSheet = showSocialSheet,
+        showPetsSheet = showPetsSheet,
+        showKitchenSheet = showKitchenSheet,
+        showWeatherSheet = showWeatherSheet,
+        selectedPetIdForCare = selectedPetIdForCare,
+        showWardrobeSheet = showWardrobeSheet,
+        showGraphicsDialog = showGraphicsDialog,
+        handsFree = { handsFree() },
+        onDismissDelete = { decorToDelete = null },
+        onConfirmDelete = { d ->
+            decorToDelete = null
+            selectedDecorId = null
+            if (!d.id.startsWith("std_")) {
+                viewModel.removeDecor(d, chat?.memberUids.orEmpty())
+            } else {
+                localDecorEdits.remove(d.id)
+            }
+        },
+        onDismissSeedPicker = { seedPickerSlot = null },
+        onDismissInspector = { inspectorSlot = null },
+        onPickAvatar = { selectedAvatarId = it },
+        onPickRoutine = { selectedRoutine = it },
+        onTogglePreview = { previewOffline = !previewOffline },
+        onDismissAvatarSheet = { showAvatarSheet = false },
+        onSetRoofMode = { next ->
+            roofMode = next
+            viewModel.setRoofMode(next)
+        },
+        onHandleFurnitureInteraction = { handleFurnitureInteraction(it) },
+        onSendAvatarAction = { wx, wz, act, cont, zone, yaw, petId, em ->
+            sendAvatarAction(
+                wx, wz, act, continuous = cont, zone = zone,
+                facingYawDeg = yaw, targetPetId = petId, emote = em
+            )
+        },
+        onDismissSocialSheet = { showSocialSheet = false },
+        onDismissPetsSheet = { showPetsSheet = false },
+        onCookRecipe = { recipe ->
+            val activeChat = chat ?: return@GardenDialogsHost
+            if (!handsFree()) return@GardenDialogsHost
+            val curLevel = FarmLifeCatalog.levelFromXp(activeChat.gardenXp).first
+            if (curLevel < recipe.unlockLevel) {
+                viewModel.showHint("Bu tarif için Çiftlik Sv. ${recipe.unlockLevel} gerekli.")
+                return@GardenDialogsHost
+            }
+            if (activeChat.kitchenBarrelWater <= 0L) {
+                viewModel.showHint("Mutfak su fıçısı boş! Kuyudan su kovası alıp fıçıyı doldur.")
+                return@GardenDialogsHost
+            }
+            var sparkleFallbackCost = 0L
+            val missingItems = mutableListOf<String>()
+            for ((key, need) in recipe.ingredients) {
+                val have = activeChat.gardenPantry[key] ?: 0L
+                if (have < need) {
+                    val deficit = need - have
+                    if (recipe.id == "popcorn" || recipe.id == "lavender_tea") {
+                        sparkleFallbackCost += deficit * 10L
+                    } else {
+                        missingItems.add(FarmLifeCatalog.ingredientLabel(key))
+                    }
+                }
+            }
+            if (missingItems.isNotEmpty()) {
+                viewModel.showHint("Eksik malzeme: ${missingItems.joinToString(", ")}")
+                return@GardenDialogsHost
+            }
+            if (sparkleFallbackCost > 0L && activeChat.gardenSparkles < sparkleFallbackCost) {
+                viewModel.showHint("Tarladan malzeme yok; $sparkleFallbackCost Parıltı gerekli.")
+                return@GardenDialogsHost
+            }
+            showKitchenSheet = false
+            focusRoom("kitchen")
+            val counter = mergedDecorItems.firstOrNull { it.accessoryId == "kitchen_counter" }
+            val targetWx: Float
+            val targetWz: Float
+            val targetYaw: Float
+            if (counter != null) {
+                val anchor = Farm3DWorld.interactionAnchor(counter, -0.20f, 0.88f, yawOffsetDeg = 180f)
+                targetWx = anchor.wx; targetWz = anchor.wz; targetYaw = anchor.yawDeg
+            } else {
+                targetWx = 0.4f; targetWz = -4.4f; targetYaw = 180f
+            }
+            val prepStyle = FarmLifeCatalog.recipePrepStyle(recipe.id)
+            val initialPrepAction = if (prepStyle == "pot_only") "prep_pot" else "prep_chop"
+            walkAndRunAtArrival(targetWx, targetWz, initialPrepAction, true, "house", targetYaw, targetDecorIdOverride = counter?.id) {
+                prepJob?.cancel()
+                activePrepLabel = recipe.name
+                prepJob = scope.launch {
+                    when (prepStyle) {
+                        "pot_only" -> {
+                            sendAvatarAction(targetWx, targetWz, "prep_pot", true, "house", facingYawDeg = targetYaw, cancelTasks = false, pendingDecorId = counter?.id)
+                            delay(2500L)
+                        }
+                        "kettle_prep" -> {
+                            sendAvatarAction(targetWx, targetWz, "prep_chop", true, "house", facingYawDeg = targetYaw, cancelTasks = false, pendingDecorId = counter?.id)
+                            delay(1800L)
+                            sendAvatarAction(targetWx, targetWz, "prep_pot", true, "house", facingYawDeg = targetYaw, cancelTasks = false, pendingDecorId = counter?.id)
+                            delay(2200L)
+                        }
+                        else -> {
+                            sendAvatarAction(targetWx, targetWz, "prep_chop", true, "house", facingYawDeg = targetYaw, cancelTasks = false, pendingDecorId = counter?.id)
+                            delay(2600L)
+                            sendAvatarAction(targetWx, targetWz, "prep_pot", true, "house", facingYawDeg = targetYaw, cancelTasks = false, pendingDecorId = counter?.id)
+                            delay(2400L)
+                        }
+                    }
+                    activePrepLabel = null
+                    sendAvatarAction(targetWx, targetWz, "idle", true, "house", facingYawDeg = targetYaw, cancelTasks = false, pendingDecorId = counter?.id)
+                    val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+                    val liveAv = avatarsList.firstOrNull { it.userId == currentUid } ?: effectiveSelfAvatar
+                    viewModel.startCookingJob(liveChat, recipe, liveAv, currentUserName)
+                    prepJob = null
+                }
+            }
+        },
+        onDismissKitchenSheet = { showKitchenSheet = false },
+        onRequestLocationPermission = { locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION) },
+        onDismissWeatherSheet = { showWeatherSheet = false },
+        onDismissPetCare = { selectedPetIdForCare = null },
+        onDismissWardrobe = { showWardrobeSheet = false },
+        onDismissGraphicsDialog = { showGraphicsDialog = false }
+    )
+    }
+}
+
+@Composable
+private fun GardenScopedSection(content: @Composable () -> Unit) {
+    content()
+}
+
+@Composable
+private fun GardenTopHeaderHost(
+    chat: ChatRoom?,
+    showBackButton: Boolean,
+    onBack: () -> Unit,
+    farmLevel: Long,
+    season: FarmSeason,
+    weather: FarmWeather,
+    windSpeedKmh: Float,
+    weatherTempC: Double?,
+    atmosphere: GardenAtmosphere,
+    isDarkApp: Boolean,
+    isTesterMode: Boolean,
+    showTesterControls: Boolean,
+    onToggleTesterControls: () -> Unit,
+    onEnterTesterMode: (() -> Unit)?,
+    onExitTesterMode: (() -> Unit)?,
+    soundEnabled: Boolean,
+    onToggleSound: () -> Unit,
+    onOpenGraphics: () -> Unit,
+    onOpenAvatarSheet: () -> Unit,
+    hideRoomStrip: Boolean,
+    showUndo: Boolean,
+    canUndo: Boolean,
+    onUndo: () -> Unit,
+    roofMode: String,
+    onCycleRoofMode: () -> Unit,
+    activeRoomId: String,
+    onFocusRoom: (String) -> Unit,
+    onHint: (String) -> Unit,
+    onOpenWeatherSheet: () -> Unit
+) {
+    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (showBackButton) {
+                IconButton(onClick = onBack, modifier = Modifier.testTag("garden_back_button")) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Geri")
+                }
+            }
+            Column(modifier = Modifier.weight(1f).padding(start = 6.dp)) {
+                Text(
+                    text = chat?.title ?: "Ortak Yaşam Alanı 3D",
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "Sv.$farmLevel · ${season.label} · ${FarmWeather.displayLabel(weather, windSpeedKmh.toDouble())}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+            Surface(
+                color = (if (isDarkApp) SparkleGoldDark else SparkleGoldLight).copy(alpha = 0.2f),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.padding(end = 4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Rounded.AutoAwesome,
+                        contentDescription = "Parıltı",
+                        tint = if (isDarkApp) SparkleGoldDark else SparkleGoldLight,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = "${chat?.gardenSparkles ?: 40}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            if (isTesterMode) {
+                FilterChip(
+                    selected = showTesterControls,
+                    onClick = onToggleTesterControls,
+                    label = { Text("TEST", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Rounded.Science,
+                            contentDescription = "Test kontrolleri",
+                            modifier = Modifier.size(15.dp)
+                        )
+                    },
+                    modifier = Modifier
+                        .padding(end = 4.dp)
+                        .testTag("tester_controls_toggle")
+                )
+                if (onExitTesterMode != null) {
+                    IconButton(
+                        onClick = onExitTesterMode,
+                        modifier = Modifier.testTag("tester_exit_to_login_btn")
                     ) {
-                        Column {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    "Eşya & Dekor Ekle",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                IconButton(
-                                    onClick = {
-                                        showEditAddCatalog = false
-                                        selectedTool = FarmTool.HAND
-                                    },
-                                    modifier = Modifier.testTag("edit_add_close_btn")
-                                ) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Kapat")
-                                }
-                            }
-                            IsometricDecorCatalogStrip(
-                                atlas = atlas,
-                                farmLevel = farmLevel,
-                                selectedPropId = selectedPropId,
-                                onSelect = { selectedPropId = it },
-                                unlockedOutfits = effectiveSelfAvatar.unlockedOutfits.toSet(),
-                                onOpenWardrobe = { showWardrobeSheet = true },
-                                onUnlockOutfitFromShop = { itemId ->
-                                    chat?.let { c -> viewModel.unlockWardrobeItem(c, effectiveSelfAvatar, itemId, currentUserName) }
-                                }
-                            )
+                        Icon(
+                            Icons.AutoMirrored.Rounded.Login,
+                            contentDescription = "Google ile giriş yap"
+                        )
+                    }
+                }
+            } else if (onEnterTesterMode != null) {
+                FilterChip(
+                    selected = false,
+                    onClick = onEnterTesterMode,
+                    label = { Text("Test Bahçesi", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Rounded.Science,
+                            contentDescription = "Test Bahçesi aç",
+                            modifier = Modifier.size(15.dp)
+                        )
+                    },
+                    modifier = Modifier
+                        .padding(end = 4.dp)
+                        .testTag("open_tester_garden_btn")
+                )
+            }
+            IconButton(
+                onClick = onToggleSound,
+                modifier = Modifier.testTag("garden_sound_toggle")
+            ) {
+                Icon(
+                    imageVector = if (soundEnabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
+                    contentDescription = if (soundEnabled) "Sesi kapat" else "Sesi aç"
+                )
+            }
+            IconButton(
+                onClick = onOpenGraphics,
+                modifier = Modifier.testTag("garden_graphics_btn")
+            ) {
+                Icon(Icons.Rounded.Speed, contentDescription = "Grafik Kalitesi")
+            }
+            IconButton(onClick = onOpenAvatarSheet, modifier = Modifier.testTag("avatar_picker_btn")) {
+                Icon(Icons.Rounded.Person, contentDescription = "Avatar & Rutin")
+            }
+        }
+    }
+
+    if (!hideRoomStrip) Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 1.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AnimatedVisibility(visible = showUndo) {
+                FilterChip(
+                    selected = false,
+                    enabled = canUndo,
+                    onClick = onUndo,
+                    label = { Text("Geri Al", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Rounded.Undo,
+                            contentDescription = "Son düzenlemeyi geri al",
+                            modifier = Modifier.size(15.dp)
+                        )
+                    },
+                    modifier = Modifier
+                        .padding(start = 8.dp, top = 4.dp, bottom = 4.dp)
+                        .testTag("top_undo_btn")
+                )
+            }
+            LazyRow(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                item {
+                    val viewLabel = when (roofMode) {
+                        "closed" -> "Görünüm: Kapalı"
+                        "open" -> "Görünüm: Açık"
+                        "full_cutaway" -> "Görünüm: Tam Kesit"
+                        else -> "Görünüm: Kesit"
+                    }
+                    FilterChip(
+                        selected = roofMode != "closed",
+                        onClick = onCycleRoofMode,
+                        label = { Text(viewLabel, fontSize = 11.sp) },
+                        leadingIcon = { Icon(Icons.Rounded.Roofing, contentDescription = "Görünüm", modifier = Modifier.size(15.dp)) },
+                        modifier = Modifier.testTag("roof_mode_chip")
+                    )
+                }
+                items(FarmLifeCatalog.rooms, key = { it.id }) { room ->
+                    FilterChip(
+                        selected = activeRoomId == room.id,
+                        onClick = { onFocusRoom(room.id) },
+                        label = { Text(room.label, fontSize = 11.sp) },
+                        modifier = Modifier.testTag("room_focus_${room.id}")
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = false,
+                        onClick = { onHint("2. Kat / Açık Teras · Çiftlik Sv. 5'te açılacak!") },
+                        label = { Text("2.Kat", fontSize = 11.sp) },
+                        leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(13.dp)) }
+                    )
+                }
+                item {
+                    val wIcon = when (weather) {
+                        FarmWeather.STORM, FarmWeather.HEAVY_RAIN -> Icons.Rounded.Thunderstorm
+                        FarmWeather.RAIN -> Icons.Rounded.WaterDrop
+                        FarmWeather.WINDY -> Icons.Rounded.Air
+                        FarmWeather.CLOUDY -> Icons.Rounded.Cloud
+                        FarmWeather.SNOW -> Icons.Rounded.Spa
+                        else -> Icons.Rounded.WbSunny
+                    }
+                    FilterChip(
+                        selected = false,
+                        onClick = onOpenWeatherSheet,
+                        label = { Text("${chat?.gardenCity ?: "Konum"} ${weatherTempC?.let { "${it.toInt()}°" } ?: ""}", fontSize = 11.sp) },
+                        leadingIcon = { Icon(wIcon, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                    )
+                }
+                item {
+                    val phaseIcon = when (atmosphere.phase) {
+                        DayPhase.NIGHT -> Icons.Rounded.DarkMode
+                        DayPhase.DUSK -> Icons.Rounded.WbTwilight
+                        else -> Icons.Rounded.WbSunny
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(phaseIcon, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text(atmosphere.label, fontSize = 11.sp)
                         }
                     }
                 }
             }
         }
     }
+}
 
-    // --- Dialogs & Sheets ---
+@Composable
+private fun GardenTesterControlsHost(
+    visible: Boolean,
+    season: FarmSeason,
+    weather: FarmWeather,
+    windSpeedKmh: Float,
+    testerPhaseOverride: DayPhase?,
+    atmosphere: GardenAtmosphere,
+    onPickSeason: (FarmSeason) -> Unit,
+    onPickWeather: (String) -> Unit,
+    onToggleStrongWind: (Boolean) -> Unit,
+    onPickPhase: (DayPhase) -> Unit,
+    onExitTesterMode: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    androidx.compose.animation.AnimatedVisibility(
+        visible = visible,
+        enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+        exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+        modifier = modifier
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.94f),
+            tonalElevation = 3.dp,
+            shadowElevation = 4.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    item {
+                        Text(
+                            text = "Mevsim",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(end = 2.dp)
+                        )
+                    }
+                    items(FarmSeason.entries, key = { "season_${it.id}" }) { s ->
+                        FilterChip(
+                            selected = season == s,
+                            onClick = { onPickSeason(s) },
+                            label = { Text(s.label, fontSize = 11.sp) },
+                            modifier = Modifier.testTag("tester_season_${s.id}")
+                        )
+                    }
+                    item {
+                        Text(
+                            text = "Hava",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(start = 6.dp, end = 2.dp)
+                        )
+                    }
+                    items(FarmWeather.entries, key = { "weather_${it.id}" }) { w ->
+                        FilterChip(
+                            selected = weather == w,
+                            onClick = { onPickWeather(w.id) },
+                            label = { Text(w.label, fontSize = 11.sp) },
+                            modifier = Modifier.testTag("tester_weather_${w.id}")
+                        )
+                    }
+                    item {
+                        val strongWindOn = FarmWeather.isStrongWind(windSpeedKmh.toDouble())
+                        FilterChip(
+                            selected = strongWindOn,
+                            onClick = { onToggleStrongWind(!strongWindOn) },
+                            label = { Text("+Rüzgâr", fontSize = 11.sp) },
+                            leadingIcon = { Icon(Icons.Rounded.Air, contentDescription = null, modifier = Modifier.size(13.dp)) },
+                            modifier = Modifier.testTag("tester_wind_toggle")
+                        )
+                    }
+                }
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    item {
+                        Text(
+                            text = "Zaman",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(end = 2.dp)
+                        )
+                    }
+                    items(DayPhase.entries, key = { "phase_${it.name}" }) { phase ->
+                        FilterChip(
+                            selected = testerPhaseOverride == phase || (testerPhaseOverride == null && atmosphere.phase == phase),
+                            onClick = { onPickPhase(phase) },
+                            label = { Text(phase.label, fontSize = 11.sp) },
+                            modifier = Modifier.testTag("tester_phase_${phase.name.lowercase()}")
+                        )
+                    }
+                    if (onExitTesterMode != null) {
+                        item {
+                            TextButton(
+                                onClick = onExitTesterMode,
+                                modifier = Modifier.testTag("tester_strip_login_btn")
+                            ) {
+                                Text("Giriş Yap", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GardenTopBannersHost(
+    gardenMessage: String?,
+    readyMealNotification: String?,
+    onDismissReadyMeal: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+    ) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = gardenMessage != null,
+            enter = fadeIn() + slideInVertically { -it },
+            exit = fadeOut() + slideOutVertically { -it },
+            modifier = Modifier.padding(top = 10.dp, start = 16.dp, end = 64.dp)
+        ) {
+            Surface(
+                color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.92f),
+                shape = RoundedCornerShape(16.dp),
+                shadowElevation = 6.dp
+            ) {
+                Text(
+                    text = gardenMessage.orEmpty(),
+                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                )
+            }
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = readyMealNotification != null,
+            enter = fadeIn() + slideInVertically { -it },
+            exit = fadeOut() + slideOutVertically { -it },
+            modifier = Modifier.padding(top = 8.dp, start = 16.dp, end = 64.dp)
+        ) {
+            Surface(
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                shape = RoundedCornerShape(16.dp),
+                shadowElevation = 8.dp,
+                modifier = Modifier.clickable { onDismissReadyMeal() }
+            ) {
+                Text(
+                    text = "${readyMealNotification.orEmpty()} (Kapat)",
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GardenCarryStatusPillsHost(
+    activePrepLabel: String?,
+    effectiveBucketCharges: Long,
+    isTransferringBucket: Boolean,
+    onDropBucket: () -> Unit,
+    isPushingWheelbarrow: Boolean,
+    carriedLogsCount: Int,
+    canDropWheelbarrow: Boolean,
+    onDropWheelbarrow: () -> Unit,
+    isRidingHorse: Boolean,
+    onDismountHorse: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        if (activePrepLabel != null) {
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = RoundedCornerShape(18.dp),
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                    .padding(bottom = 8.dp)
+                    .testTag("kitchen_prep_pill")
+            ) {
+                Text(
+                    "Hazırlanıyor: $activePrepLabel",
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                )
+            }
+        }
+        if (effectiveBucketCharges > 0L) {
+            Surface(
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.padding(bottom = 8.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp)) {
+                    Text("Su kovası: $effectiveBucketCharges/5")
+                    TextButton(enabled = !isTransferringBucket, onClick = onDropBucket) { Text("Bırak") }
+                }
+            }
+        }
+        if (isPushingWheelbarrow) {
+            Surface(
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                shape = RoundedCornerShape(18.dp),
+                shadowElevation = 6.dp,
+                modifier = Modifier.padding(bottom = 8.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 2.dp, bottom = 2.dp)
+                ) {
+                    Text(
+                        "El Arabası: $carriedLogsCount/8 odun",
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    TextButton(
+                        onClick = onDropWheelbarrow,
+                        enabled = canDropWheelbarrow,
+                        modifier = Modifier
+                            .sizeIn(minHeight = 48.dp)
+                            .testTag("drop_wheelbarrow_btn")
+                    ) {
+                        Text("Bırak", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        if (isRidingHorse) {
+            Surface(
+                color = MaterialTheme.colorScheme.primary,
+                shape = RoundedCornerShape(18.dp),
+                shadowElevation = 8.dp,
+                modifier = Modifier
+                    .padding(bottom = 10.dp)
+                    .sizeIn(minHeight = 48.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable(onClick = onDismountHorse)
+                    .testTag("dismount_horse_btn")
+            ) {
+                Text(
+                    "Attan İn",
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GardenCustomizeBarHost(
+    activeSession: CustomizeSession,
+    activeAxisLabel: String?,
+    onReset: () -> Unit,
+    onCancel: () -> Unit,
+    onApply: () -> Unit
+) {
+    val specDecoded = ModelCustomSpec.decode(activeSession.draftSpecRaw)
+    val dimSummary = when (activeSession) {
+        is CustomizeSession.Decor -> {
+            val cap = ModelCustomizationCatalog.capabilityForDecor(activeSession.original.accessoryId)
+            val dims = ModelCustomizationCatalog.resolvedDecorDimensions(
+                activeSession.original.copy(customSpec = activeSession.draftSpecRaw, scale = activeSession.draftScale)
+            )
+            ModelCustomizationCatalog.formatDimensionSummary(dims, cap, specDecoded, activeSession.draftScale.toFloat())
+        }
+        is CustomizeSession.Opening -> {
+            val cap = ModelCustomizationCatalog.capabilityForOpening(activeSession.openingKind)
+            val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(
+                com.example.data.model.WallOpening(
+                    kind = activeSession.openingKind,
+                    offset = activeSession.openingOffset,
+                    customSpec = activeSession.draftSpecRaw
+                )
+            )
+            ModelCustomizationCatalog.formatDimensionSummary(dims, cap, specDecoded)
+        }
+    }
+    val canReset = when (activeSession) {
+        is CustomizeSession.Decor -> !specDecoded.isDefault || kotlin.math.abs(activeSession.draftScale - 1.0) >= 0.01
+        is CustomizeSession.Opening -> !specDecoded.isDefault
+    }
+    CustomizeModeOverlayBar(
+        modeTitle = activeSession.modeTitle,
+        label = activeSession.label,
+        dimensionText = dimSummary,
+        activeAxisLabel = activeAxisLabel,
+        hasChanges = activeSession.hasChanges,
+        canReset = canReset,
+        onReset = onReset,
+        onCancel = onCancel,
+        onApply = onApply
+    )
+}
+
+@Composable
+private fun GardenStructureTransformHost(
+    chat: ChatRoom,
+    viewModel: GardenViewModel,
+    audioManager: FarmAudioManager,
+    allEditableWalls: List<com.example.data.model.HouseWallSegment>,
+    mergedDecorItems: List<GardenDecor>,
+    plots: List<GardenPlot>,
+    cameraYaw: Float,
+    selectedOpeningWallId: String?,
+    selectedOpeningOffset: Float?,
+    selectedBuildingKind: String?,
+    selectedRoofSpec: com.example.data.model.CustomRoofSpec?,
+    selectedWallId: String?,
+    selectedFloorCell: Pair<Int, Int>?,
+    onSetOpeningOffset: (Float?) -> Unit,
+    onSetRoofSpec: (com.example.data.model.CustomRoofSpec?) -> Unit,
+    onSetBuildingKind: (String?) -> Unit,
+    onClearSelectedWall: () -> Unit,
+    onSetFloorCell: (Pair<Int, Int>?) -> Unit,
+    onOpenOpeningCustomize: (String, Float) -> Unit,
+    onMoveSelectedBuilding: (Float, Float) -> Unit,
+    onClearStructureSelections: () -> Unit
+) {
+    when {
+        selectedOpeningWallId != null -> {
+            val wid = selectedOpeningWallId
+            val wallSeg = allEditableWalls.firstOrNull { it.id == wid }
+            val selectedOp = wallSeg?.effectiveOpenings?.minByOrNull { kotlin.math.abs(it.offset - (selectedOpeningOffset ?: 0.5f)) }
+            val openingName = if (selectedOp?.kind == "door") "Kapı" else "Pencere"
+            StructureEditTransformBar(
+                title = "$openingName Konumu",
+                subtitle = "Basılı tutup duvar üzerinde sürükle. Pencereler yukarı/aşağı taşınabilir.",
+                canSlideOpening = selectedOp != null,
+                canCycleOpening = false,
+                canNudge = selectedOp?.kind == "window",
+                onCustomize = if (selectedOp != null) ({ onOpenOpeningCustomize(wid, selectedOp.offset) }) else null,
+                onNudge = { right, back ->
+                    val offset = selectedOpeningOffset
+                    if (offset != null && selectedOp != null) {
+                        viewModel.transferWallOpeningToWall(chat, wid, wid, offset + right * .06f, offset, targetSill = selectedOp.sillHeight - back * .15f) { saved ->
+                            onSetOpeningOffset(saved)
+                        }
+                    }
+                },
+                canDelete = true,
+                onDelete = { selectedOpeningOffset?.let { viewModel.removeWallOpeningAt(chat, wid, it) }; onClearStructureSelections() },
+                onSlideDelta = { d ->
+                    viewModel.slideWallOpening(chat, wid, d, selectedOpeningOffset) { saved ->
+                        if (selectedOpeningWallId == wid) onSetOpeningOffset(saved)
+                    }
+                },
+                onCycleOpening = {
+                    viewModel.cycleWallOpeningById(chat, wid) { label ->
+                        when (label) {
+                            "pencere" -> audioManager.playRecorded("window", 0.58f)
+                            "kapı" -> audioManager.playRecorded("door", 0.58f)
+                        }
+                    }
+                },
+                onDone = onClearStructureSelections
+            )
+        }
+        selectedBuildingKind != null -> {
+            val bName = when (selectedBuildingKind) {
+                "house" -> "Ana Ev (Bütün Bina)"
+                "barn" -> "Ahır (Bütün Yapı)"
+                else -> "Birleşik Yapı"
+            }
+            StructureEditTransformBar(
+                title = bName,
+                subtitle = "Yön oklarıyla kaydır veya taşımak istediğin yeni noktaya dokun.",
+                canNudge = true,
+                onNudge = { dx, dz -> val (x, z) = cameraRelativeStep(dx, dz, cameraYaw); onMoveSelectedBuilding(x, z) },
+                onDone = onClearStructureSelections
+            )
+        }
+        selectedRoofSpec != null -> {
+            val rf = selectedRoofSpec
+            StructureEditTransformBar(
+                title = "Çatı Seçili",
+                subtitle = "Yön oklarıyla/dokunarak taşı veya çöp kutusuyla kaldır.",
+                canNudge = true,
+                canDelete = true,
+                onNudge = { right, back ->
+                    val (dx, dz) = cameraRelativeStep(right, back, cameraYaw)
+                    viewModel.moveCustomRoofBy(chat, rf.id, dx, dz)
+                    onSetRoofSpec(
+                        rf.copy(
+                            minX = rf.minX + dx, maxX = rf.maxX + dx,
+                            minZ = rf.minZ + dz, maxZ = rf.maxZ + dz
+                        )
+                    )
+                },
+                onDelete = {
+                    viewModel.removeCustomRoofById(chat, rf.id)
+                    onClearStructureSelections()
+                },
+                onDone = onClearStructureSelections
+            )
+        }
+        selectedWallId != null -> {
+            val wid = selectedWallId
+            val seg = allEditableWalls.firstOrNull { it.id == wid }
+            StructureEditTransformBar(
+                title = if (wid.startsWith("hw_")) "Ev Duvarı" else "Özel Duvar",
+                subtitle = "Duvarı taşı, sil, açılır kapı/pencereyi düzenle veya 'Tüm Bina' seç.",
+                canSlideOpening = seg?.effectiveOpenings?.size == 1,
+                canCycleOpening = true,
+                canNudge = true,
+                canDelete = true,
+                canPromoteWholeBuilding = true,
+                onSlideDelta = { d -> viewModel.slideWallOpening(chat, wid, d) },
+                onCycleOpening = {
+                    viewModel.cycleWallOpeningById(chat, wid) { label ->
+                        when (label) {
+                            "pencere" -> audioManager.playRecorded("window", 0.58f)
+                            "kapı" -> audioManager.playRecorded("door", 0.58f)
+                        }
+                    }
+                },
+                onNudge = { dx, dz -> val (x, z) = cameraRelativeStep(dx, dz, cameraYaw); viewModel.moveCustomWallBy(chat, wid, x, z, mergedDecorItems, plots) },
+                onPromoteWholeBuilding = {
+                    onSetBuildingKind(if (wid.startsWith("hw_")) "house" else "cluster:$wid")
+                    onClearSelectedWall()
+                },
+                onDelete = {
+                    if (mergedDecorItems.any { WallMount.decode(it.wallMount)?.wallId == wid }) {
+                        viewModel.showHint("Önce bu duvara bağlı dekorları taşı veya kaldır.")
+                    } else {
+                        viewModel.demolishCustomWallById(chat, wid)
+                        onClearStructureSelections()
+                    }
+                },
+                onDone = onClearStructureSelections
+            )
+        }
+        selectedFloorCell != null -> {
+            val cell = selectedFloorCell
+            StructureEditTransformBar(
+                title = "Zemin Karosu (${cell.first}, ${cell.second})",
+                subtitle = "Yön oklarıyla kaydır, hedef yere dokun veya kaldır.",
+                canNudge = true,
+                canDelete = true,
+                onNudge = { right, back ->
+                    val (dx, dz) = cameraRelativeStep(right, back, cameraYaw)
+                    val toGx = cell.first + dx.toInt()
+                    val toGz = cell.second + dz.toInt()
+                    viewModel.moveFloorTileTo(chat, cell.first, cell.second, toGx, toGz)
+                    onSetFloorCell(toGx to toGz)
+                },
+                onDelete = {
+                    viewModel.removeFloorTile(chat, cell.first + 0.5f, cell.second + 0.5f)
+                    onClearStructureSelections()
+                },
+                onDone = onClearStructureSelections
+            )
+        }
+    }
+}
+
+@Composable
+private fun GardenDecorCatalogBarHost(
+    atlas: FarmSpriteAtlas?,
+    farmLevel: Long,
+    selectedPropId: String,
+    unlockedOutfits: Set<String>,
+    onSelectProp: (String) -> Unit,
+    onOpenWardrobe: () -> Unit,
+    onUnlockOutfit: (String) -> Unit,
+    onClose: () -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+        tonalElevation = 5.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    "Eşya & Dekor Ekle",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.testTag("edit_add_close_btn")
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Kapat")
+                }
+            }
+            IsometricDecorCatalogStrip(
+                atlas = atlas,
+                farmLevel = farmLevel,
+                selectedPropId = selectedPropId,
+                onSelect = onSelectProp,
+                unlockedOutfits = unlockedOutfits,
+                onOpenWardrobe = onOpenWardrobe,
+                onUnlockOutfitFromShop = onUnlockOutfit
+            )
+        }
+    }
+}
+
+@Composable
+private fun GardenDialogsHost(
+    chat: ChatRoom?,
+    viewModel: GardenViewModel,
+    atlas: FarmSpriteAtlas?,
+    audioManager: FarmAudioManager,
+    view: android.view.View,
+    context: android.content.Context,
+    scope: kotlinx.coroutines.CoroutineScope,
+    preferences: com.example.data.local.AvluPreferences,
+    graphicsQuality: com.example.data.model.GraphicsQuality,
+    nowMs: Long,
+    currentUserName: String,
+    currentUid: String,
+    plots: List<GardenPlot>,
+    pets: List<com.example.data.model.GardenPet>,
+    avatarsList: List<com.example.data.model.GardenAvatar>,
+    mergedDecorItems: List<GardenDecor>,
+    effectiveSelfAvatar: com.example.data.model.GardenAvatar,
+    weather: FarmWeather,
+    weatherTempC: Double?,
+    windSpeedKmh: Float,
+    selfTargetX: Float,
+    selfTargetZ: Float,
+    selfFacingLeft: Boolean,
+    selfZone: String,
+    roofMode: String,
+    selectedAvatarId: String,
+    selectedRoutine: OfflineRoutine,
+    previewOffline: Boolean,
+    decorToDelete: GardenDecor?,
+    seedPickerSlot: Pair<Int, GardenPlot?>?,
+    inspectorSlot: Pair<Int, GardenPlot?>?,
+    showAvatarSheet: Boolean,
+    showSocialSheet: Boolean,
+    showPetsSheet: Boolean,
+    showKitchenSheet: Boolean,
+    showWeatherSheet: Boolean,
+    selectedPetIdForCare: String?,
+    showWardrobeSheet: Boolean,
+    showGraphicsDialog: Boolean,
+    handsFree: () -> Boolean,
+    onDismissDelete: () -> Unit,
+    onConfirmDelete: (GardenDecor) -> Unit,
+    onDismissSeedPicker: () -> Unit,
+    onDismissInspector: () -> Unit,
+    onPickAvatar: (String) -> Unit,
+    onPickRoutine: (OfflineRoutine) -> Unit,
+    onTogglePreview: () -> Unit,
+    onDismissAvatarSheet: () -> Unit,
+    onSetRoofMode: (String) -> Unit,
+    onHandleFurnitureInteraction: (GardenDecor) -> Unit,
+    onSendAvatarAction: (Float, Float, String, Boolean, String, Float?, String?, String?) -> Unit,
+    onDismissSocialSheet: () -> Unit,
+    onDismissPetsSheet: () -> Unit,
+    onCookRecipe: (com.example.data.model.KitchenRecipe) -> Unit,
+    onDismissKitchenSheet: () -> Unit,
+    onRequestLocationPermission: () -> Unit,
+    onDismissWeatherSheet: () -> Unit,
+    onDismissPetCare: () -> Unit,
+    onDismissWardrobe: () -> Unit,
+    onDismissGraphicsDialog: () -> Unit
+) {
     if (decorToDelete != null) {
         AlertDialog(
-            onDismissRequest = { decorToDelete = null },
+            onDismissRequest = onDismissDelete,
             title = { Text("Eşyayı Kaldır") },
-            text = { Text("${FarmLifeCatalog.propById(decorToDelete!!.accessoryId).name} sahneden kaldırılsın mı?") },
+            text = { Text("${FarmLifeCatalog.propById(decorToDelete.accessoryId).name} sahneden kaldırılsın mı?") },
             confirmButton = {
-                TextButton(onClick = {
-                    val d = decorToDelete!!
-                    decorToDelete = null
-                    selectedDecorId = null
-                    if (!d.id.startsWith("std_")) {
-                        viewModel.removeDecor(d, chat?.memberUids.orEmpty())
-                    } else {
-                        localDecorEdits.remove(d.id)
-                    }
-                }) { Text("Kaldır", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = { onConfirmDelete(decorToDelete) }) {
+                    Text("Kaldır", color = MaterialTheme.colorScheme.error)
+                }
             },
-            dismissButton = { TextButton(onClick = { decorToDelete = null }) { Text("Vazgeç") } }
+            dismissButton = { TextButton(onClick = onDismissDelete) { Text("Vazgeç") } }
         )
     }
 
     if (seedPickerSlot != null && chat != null) {
-        val (slotIdx, existing) = seedPickerSlot!!
+        val (slotIdx, existing) = seedPickerSlot
         SeedPickerDialog(
             atlas = atlas,
             sparkles = chat.gardenSparkles,
             onPick = { speciesId ->
                 if (!handsFree()) return@SeedPickerDialog
-                seedPickerSlot = null
+                onDismissSeedPicker()
                 val c = Farm3DWorld.plotWorldCenter(slotIdx)
                 audioManager.performHaptic(view, FarmHaptic.CONFIRM)
-                sendAvatarAction(c.x, c.z + 0.65f, "plant", continuous = false, zone = "garden")
+                onSendAvatarAction(c.x, c.z + 0.65f, "plant", false, "garden", null, null, null)
                 viewModel.plant(chat, slotIdx, speciesId, currentUserName, existing)
             },
-            onDismiss = { seedPickerSlot = null }
+            onDismiss = onDismissSeedPicker
         )
     }
 
     if (inspectorSlot != null && chat != null) {
-        val (_, plot) = inspectorSlot!!
+        val (_, plot) = inspectorSlot
         if (plot != null) {
             PlotInspectorDialog(
                 plot = plot,
                 nowMs = nowMs,
                 onWater = {
                     if (!handsFree()) return@PlotInspectorDialog
-                    inspectorSlot = null
+                    onDismissInspector()
                     val c = Farm3DWorld.plotWorldCenter(plot.slotIndex.toInt())
-                    sendAvatarAction(c.x, c.z + 0.65f, "water", continuous = false, zone = "garden")
+                    onSendAvatarAction(c.x, c.z + 0.65f, "water", false, "garden", null, null, null)
                     viewModel.water(chat, plot, currentUserName)
                 },
                 onHarvest = {
                     if (!handsFree()) return@PlotInspectorDialog
-                    inspectorSlot = null
+                    onDismissInspector()
                     val c = Farm3DWorld.plotWorldCenter(plot.slotIndex.toInt())
-                    sendAvatarAction(c.x, c.z + 0.65f, "harvest", continuous = false, zone = "garden")
+                    onSendAvatarAction(c.x, c.z + 0.65f, "harvest", false, "garden", null, null, null)
                     viewModel.harvest(chat, plot, currentUserName)
                 },
-                onDismiss = { inspectorSlot = null }
+                onDismiss = onDismissInspector
             )
         }
     }
@@ -4275,11 +4824,11 @@ fun GardenScreen(
             selectedAvatarId = selectedAvatarId,
             selectedRoutine = selectedRoutine,
             previewOffline = previewOffline,
-            onPickAvatar = { selectedAvatarId = it },
-            onPickRoutine = { selectedRoutine = it },
-            onTogglePreview = { previewOffline = !previewOffline },
+            onPickAvatar = onPickAvatar,
+            onPickRoutine = onPickRoutine,
+            onTogglePreview = onTogglePreview,
             onSave = {
-                showAvatarSheet = false
+                onDismissAvatarSheet()
                 viewModel.selectAvatarAndRoutine(
                     chat = chat,
                     displayName = currentUserName,
@@ -4290,7 +4839,7 @@ fun GardenScreen(
                     currentPosY = Farm3DWorld.worldToNormY(selfTargetZ)
                 )
             },
-            onDismiss = { showAvatarSheet = false }
+            onDismiss = onDismissAvatarSheet
         )
     }
 
@@ -4310,22 +4859,21 @@ fun GardenScreen(
                     else -> null
                 }
                 if (act.zone == "house" && roofMode == "closed") {
-                    roofMode = "cutaway"
-                    viewModel.setRoofMode("cutaway")
+                    onSetRoofMode("cutaway")
                 }
                 val matchingDecor = linkedPropId?.let { id -> mergedDecorItems.firstOrNull { it.accessoryId == id } }
                 if (matchingDecor != null) {
-                    handleFurnitureInteraction(matchingDecor)
+                    onHandleFurnitureInteraction(matchingDecor)
                 } else {
                     val wx = Farm3DWorld.normToWorldX(act.targetX)
                     val wz = Farm3DWorld.normToWorldZ(act.targetY)
-                    sendAvatarAction(wx, wz, act.id, continuous = act.isContinuous, zone = act.zone)
+                    onSendAvatarAction(wx, wz, act.id, act.isContinuous, act.zone, null, null, null)
                     viewModel.performSocialActivity(chat, act, currentUserName)
                 }
             },
             onSelectEmote = { em ->
                 if (!handsFree()) return@SocialEmotesSheet
-                sendAvatarAction(selfTargetX, selfTargetZ, em.id, continuous = em.isContinuous, zone = selfZone, emote = em.id)
+                onSendAvatarAction(selfTargetX, selfTargetZ, em.id, em.isContinuous, selfZone, null, null, em.id)
                 viewModel.sendEmote(
                     chat = chat,
                     actorName = currentUserName,
@@ -4339,7 +4887,7 @@ fun GardenScreen(
                     activeAction = em.id
                 )
             },
-            onDismiss = { showSocialSheet = false }
+            onDismiss = onDismissSocialSheet
         )
     }
 
@@ -4352,97 +4900,19 @@ fun GardenScreen(
                 if (!handsFree()) return@PetsManagerSheet
                 val px = Farm3DWorld.normToWorldX(pet.posX)
                 val pz = Farm3DWorld.normToWorldZ(pet.posY)
-                val faceYaw = 180f
-                sendAvatarAction(px, pz + 0.80f, "pet_animal", continuous = false, zone = pet.zone, facingYawDeg = faceYaw, targetPetId = pet.id)
+                onSendAvatarAction(px, pz + 0.80f, "pet_animal", false, pet.zone, 180f, pet.id, null)
                 viewModel.petAnimal(chat, pet, currentUserName)
             },
             onRemovePet = { pet -> viewModel.removePet(pet) },
-            onDismiss = { showPetsSheet = false }
+            onDismiss = onDismissPetsSheet
         )
     }
 
     if (showKitchenSheet && chat != null) {
         KitchenQuestsSheet(
             chat = chat,
-            onCook = { recipe ->
-                if (!handsFree()) return@KitchenQuestsSheet
-                val curLevel = FarmLifeCatalog.levelFromXp(chat.gardenXp).first
-                if (curLevel < recipe.unlockLevel) {
-                    viewModel.showHint("Bu tarif için Çiftlik Sv. ${recipe.unlockLevel} gerekli.")
-                    return@KitchenQuestsSheet
-                }
-                if (chat.kitchenBarrelWater <= 0L) {
-                    viewModel.showHint("Mutfak su fıçısı boş! Kuyudan su kovası alıp fıçıyı doldur.")
-                    return@KitchenQuestsSheet
-                }
-                var sparkleFallbackCost = 0L
-                val missingItems = mutableListOf<String>()
-                for ((key, need) in recipe.ingredients) {
-                    val have = chat.gardenPantry[key] ?: 0L
-                    if (have < need) {
-                        val deficit = need - have
-                        if (recipe.id == "popcorn" || recipe.id == "lavender_tea") {
-                            sparkleFallbackCost += deficit * 10L
-                        } else {
-                            missingItems.add(FarmLifeCatalog.ingredientLabel(key))
-                        }
-                    }
-                }
-                if (missingItems.isNotEmpty()) {
-                    viewModel.showHint("Eksik malzeme: ${missingItems.joinToString(", ")}")
-                    return@KitchenQuestsSheet
-                }
-                if (sparkleFallbackCost > 0L && chat.gardenSparkles < sparkleFallbackCost) {
-                    viewModel.showHint("Tarladan malzeme yok; $sparkleFallbackCost Parıltı gerekli.")
-                    return@KitchenQuestsSheet
-                }
-
-                showKitchenSheet = false
-                focusRoom("kitchen")
-                val counter = mergedDecorItems.firstOrNull { it.accessoryId == "kitchen_counter" }
-                val targetWx: Float
-                val targetWz: Float
-                val targetYaw: Float
-                if (counter != null) {
-                    val anchor = Farm3DWorld.interactionAnchor(counter, -0.20f, 0.88f, yawOffsetDeg = 180f)
-                    targetWx = anchor.wx; targetWz = anchor.wz; targetYaw = anchor.yawDeg
-                } else {
-                    targetWx = 0.4f; targetWz = -4.4f; targetYaw = 180f
-                }
-                val prepStyle = FarmLifeCatalog.recipePrepStyle(recipe.id)
-                val initialPrepAction = if (prepStyle == "pot_only") "prep_pot" else "prep_chop"
-                walkAndRunAtArrival(targetWx, targetWz, initialPrepAction, true, "house", targetYaw, targetDecorIdOverride = counter?.id) {
-                    prepJob?.cancel()
-                    activePrepLabel = recipe.name
-                    prepJob = scope.launch {
-                        when (prepStyle) {
-                            "pot_only" -> {
-                                sendAvatarAction(targetWx, targetWz, "prep_pot", true, "house", facingYawDeg = targetYaw, cancelTasks = false, pendingDecorId = counter?.id)
-                                delay(2500L)
-                            }
-                            "kettle_prep" -> {
-                                sendAvatarAction(targetWx, targetWz, "prep_chop", true, "house", facingYawDeg = targetYaw, cancelTasks = false, pendingDecorId = counter?.id)
-                                delay(1800L)
-                                sendAvatarAction(targetWx, targetWz, "prep_pot", true, "house", facingYawDeg = targetYaw, cancelTasks = false, pendingDecorId = counter?.id)
-                                delay(2200L)
-                            }
-                            else -> {
-                                sendAvatarAction(targetWx, targetWz, "prep_chop", true, "house", facingYawDeg = targetYaw, cancelTasks = false, pendingDecorId = counter?.id)
-                                delay(2600L)
-                                sendAvatarAction(targetWx, targetWz, "prep_pot", true, "house", facingYawDeg = targetYaw, cancelTasks = false, pendingDecorId = counter?.id)
-                                delay(2400L)
-                            }
-                        }
-                        activePrepLabel = null
-                        sendAvatarAction(targetWx, targetWz, "idle", true, "house", facingYawDeg = targetYaw, cancelTasks = false, pendingDecorId = counter?.id)
-                        val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: chat
-                        val liveAv = avatarsList.firstOrNull { it.userId == currentUid } ?: effectiveSelfAvatar
-                        viewModel.startCookingJob(liveChat, recipe, liveAv, currentUserName)
-                        prepJob = null
-                    }
-                }
-            },
-            onDismiss = { showKitchenSheet = false }
+            onCook = onCookRecipe,
+            onDismiss = onDismissKitchenSheet
         )
     }
 
@@ -4459,11 +4929,11 @@ fun GardenScreen(
                 if (granted) {
                     viewModel.refreshWeatherFromLocation(context, chat, plots)
                 } else {
-                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                    onRequestLocationPermission()
                 }
             },
             onPickCity = { city -> viewModel.refreshWeatherForCity(chat, city, plots) },
-            onDismiss = { showWeatherSheet = false }
+            onDismiss = onDismissWeatherSheet
         )
     }
 
@@ -4492,7 +4962,7 @@ fun GardenScreen(
                 audioManager.performHaptic(view, FarmHaptic.CONFIRM)
                 viewModel.cleanPetMess(chat, activePetForCare, currentUserName)
             },
-            onDismiss = { selectedPetIdForCare = null }
+            onDismiss = onDismissPetCare
         )
     }
 
@@ -4511,7 +4981,7 @@ fun GardenScreen(
             onUnlockItem = { itemId ->
                 viewModel.unlockWardrobeItem(chat, effectiveSelfAvatar, itemId, currentUserName)
             },
-            onDismiss = { showWardrobeSheet = false }
+            onDismiss = onDismissWardrobe
         )
     }
 
@@ -4520,9 +4990,9 @@ fun GardenScreen(
             current = graphicsQuality,
             onSelect = { q ->
                 scope.launch { preferences.setGraphicsQuality(q) }
-                showGraphicsDialog = false
+                onDismissGraphicsDialog()
             },
-            onDismiss = { showGraphicsDialog = false }
+            onDismiss = onDismissGraphicsDialog
         )
     }
 }

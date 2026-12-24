@@ -178,7 +178,7 @@ sealed class CustomizeSession {
     abstract val savedCamera: CameraPoseSnapshot
     abstract val framing: CustomizeFraming
 
-    val hasChanges: Boolean
+    open val hasChanges: Boolean
         get() = ModelCustomSpec.decode(initialSpecRaw).encode() != ModelCustomSpec.decode(draftSpecRaw).encode()
 
     data class Decor(
@@ -186,10 +186,14 @@ sealed class CustomizeSession {
         override val label: String,
         override val initialSpecRaw: String,
         override val draftSpecRaw: String,
+        val initialScale: Double = original.scale,
+        val draftScale: Double = original.scale,
         override val savedCamera: CameraPoseSnapshot,
         override val framing: CustomizeFraming
     ) : CustomizeSession() {
         override val modeTitle: String = "Dekoru Özelleştir"
+        override val hasChanges: Boolean
+            get() = super.hasChanges || abs(initialScale - draftScale) >= 1e-3
     }
 
     data class Opening(
@@ -256,30 +260,34 @@ object ModelCustomizationCatalog {
         "upper_cabinet" -> ModelCapability(accessoryId, "Mutfak Üst Dolabı", false, 1.32f, 0.78f, 0.42f, 0.39f, cabinetWHD, listOf(MaterialRegion.WOOD, MaterialRegion.METAL))
         "range_hood" -> ModelCapability(accessoryId, "Davlumbaz", false, 0.78f, 0.93f, 0.56f, 0.47f, cabinetWHD, listOf(MaterialRegion.METAL))
 
-        // Floor rugs (planar horizontal)
-        "rug_living" -> ModelCapability(accessoryId, "Salon Halısı", true, 3.2f, 0.04f, 2.2f, 0.06f, planarWD, listOf(MaterialRegion.FABRIC))
-        "rug_bedroom" -> ModelCapability(accessoryId, "Yatak Odası Halısı", true, 2.4f, 0.04f, 1.7f, 0.06f, planarWD, listOf(MaterialRegion.FABRIC))
-        "rug_bathroom" -> ModelCapability(accessoryId, "Banyo Paspası", true, 1.4f, 0.04f, 0.95f, 0.06f, planarWD, listOf(MaterialRegion.FABRIC))
+        // Floor rugs (planar horizontal) — aligned to real mesh footprints in Farm3DPropModels
+        "rug_living" -> ModelCapability(accessoryId, "Salon Halısı", true, 3.65f, 0.04f, 2.40f, 0.05f, planarWD, listOf(MaterialRegion.FABRIC))
+        "rug_bedroom" -> ModelCapability(accessoryId, "Yatak Odası Halısı", true, 2.95f, 0.04f, 1.85f, 0.05f, planarWD, listOf(MaterialRegion.FABRIC))
+        "rug_bathroom" -> ModelCapability(accessoryId, "Banyo Paspası", true, 1.42f, 0.04f, 0.78f, 0.05f, planarWD, listOf(MaterialRegion.FABRIC))
 
         // Cabinets / storage / counters
-        "wardrobe" -> ModelCapability(accessoryId, "Gardırop", false, 1.7f, 2.2f, 0.78f, 1.1f, cabinetWHD, listOf(MaterialRegion.WOOD, MaterialRegion.METAL))
-        "bookshelf" -> ModelCapability(accessoryId, "Köşe Kitaplık", false, 1.3f, 1.95f, 0.52f, 0.98f, cabinetWHD, listOf(MaterialRegion.WOOD))
-        "kitchen_counter" -> ModelCapability(accessoryId, "Mutfak Tezgahı", false, 2.4f, 1.0f, 0.85f, 0.55f, cabinetWHD, listOf(MaterialRegion.WOOD, MaterialRegion.STONE, MaterialRegion.METAL))
-        "retro_fridge" -> ModelCapability(accessoryId, "Retro Buzdolabı", false, 0.98f, 1.95f, 0.82f, 0.98f, cabinetWHD, listOf(MaterialRegion.METAL, MaterialRegion.PLASTIC))
+        "wardrobe" -> ModelCapability(accessoryId, "Gardırop", false, 1.55f, 2.05f, 0.72f, 1.03f, cabinetWHD, listOf(MaterialRegion.WOOD, MaterialRegion.METAL))
+        "bookshelf" -> ModelCapability(accessoryId, "Köşe Kitaplık", false, 0.92f, 1.85f, 0.46f, 0.93f, cabinetWHD, listOf(MaterialRegion.WOOD))
+        "kitchen_counter" -> ModelCapability(accessoryId, "Mutfak Tezgahı", false, 2.40f, 1.00f, 0.85f, 0.50f, cabinetWHD, listOf(MaterialRegion.WOOD, MaterialRegion.STONE, MaterialRegion.METAL))
+        "retro_fridge" -> ModelCapability(accessoryId, "Retro Buzdolabı", false, 0.86f, 1.98f, 0.68f, 0.99f, cabinetWHD, listOf(MaterialRegion.METAL, MaterialRegion.PLASTIC))
         "curtain" -> ModelCapability(accessoryId, "Perde", true, 1.62f, 1.56f, 0.12f, 0.78f, planarWH, listOf(MaterialRegion.FABRIC, MaterialRegion.FRAME))
-        "dining_table" -> ModelCapability(accessoryId, "Yemek Masası", false, 1.90f, 0.82f, 1.04f, 0.41f, cabinetWHD, listOf(MaterialRegion.WOOD))
-        "kitchen_bar" -> ModelCapability(accessoryId, "Amerikan Bar", false, 2.08f, 1.05f, 0.72f, 0.52f, cabinetWHD, listOf(MaterialRegion.WOOD, MaterialRegion.STONE))
-        "tv_stand" -> ModelCapability(accessoryId, "Televizyon", false, 1.8f, 1.35f, 0.62f, 0.72f, cabinetWHD, listOf(MaterialRegion.WOOD, MaterialRegion.METAL, MaterialRegion.PLASTIC))
+        "kitchen_bar" -> ModelCapability(accessoryId, "Amerikan Bar", false, 2.12f, 1.03f, 0.78f, 0.52f, cabinetWHD, listOf(MaterialRegion.WOOD, MaterialRegion.STONE))
+        "tv_stand" -> ModelCapability(accessoryId, "Televizyon", false, 1.80f, 1.35f, 0.62f, 0.68f, cabinetWHD, listOf(MaterialRegion.WOOD, MaterialRegion.METAL, MaterialRegion.PLASTIC))
 
         // Tables, seating, beds, tubs (width/depth/leg height)
-        "coffee_table" -> ModelCapability(accessoryId, "Sehpa", false, 1.25f, 0.52f, 0.78f, 0.30f, tableWDL, listOf(MaterialRegion.WOOD, MaterialRegion.METAL))
+        "dining_table" -> ModelCapability(accessoryId, "Yemek Masası", false, 1.92f, 0.83f, 1.06f, 0.42f, tableWDL, listOf(MaterialRegion.WOOD))
+        "coffee_table" -> ModelCapability(accessoryId, "Sehpa", false, 1.25f, 0.52f, 0.78f, 0.26f, tableWDL, listOf(MaterialRegion.WOOD, MaterialRegion.METAL))
         "kitchen_chair" -> ModelCapability(accessoryId, "Mutfak Sandalyesi", false, 0.62f, 0.96f, 0.62f, 0.48f, tableWDL, listOf(MaterialRegion.WOOD, MaterialRegion.FABRIC))
         "bench" -> ModelCapability(accessoryId, "Ahşap Bank", false, 1.75f, 0.88f, 0.72f, 0.44f, tableWDL, listOf(MaterialRegion.WOOD, MaterialRegion.METAL))
-        "cozy_sofa" -> ModelCapability(accessoryId, "Kanepe", false, 2.25f, 0.98f, 1.05f, 0.49f, tableWDL, listOf(MaterialRegion.FABRIC, MaterialRegion.WOOD))
-        "lounge_set", "patio_sofa_set" -> ModelCapability(accessoryId, "Oturma Seti", false, 2.5f, 0.96f, 1.65f, 0.48f, tableWDL, listOf(MaterialRegion.FABRIC, MaterialRegion.WOOD))
-        "double_bed" -> ModelCapability(accessoryId, "Yatak", false, 2.15f, 1.15f, 2.25f, 0.56f, tableWDL, listOf(MaterialRegion.WOOD, MaterialRegion.FABRIC))
-        "bathtub" -> ModelCapability(accessoryId, "Banyo Küveti", false, 1.85f, 0.82f, 0.96f, 0.42f, tableWDL, listOf(MaterialRegion.CERAMIC, MaterialRegion.METAL))
+        "cozy_sofa" -> ModelCapability(accessoryId, "Kanepe", false, 2.08f, 1.08f, 0.92f, 0.54f, tableWDL, listOf(MaterialRegion.FABRIC, MaterialRegion.WOOD))
+        "lounge_set", "patio_sofa_set" -> ModelCapability(accessoryId, "Oturma Seti", false, 2.50f, 0.96f, 1.65f, 0.48f, tableWDL, listOf(MaterialRegion.FABRIC, MaterialRegion.WOOD))
+        "double_bed" -> ModelCapability(accessoryId, "Yatak", false, 2.08f, 1.26f, 2.34f, 0.63f, tableWDL, listOf(MaterialRegion.WOOD, MaterialRegion.FABRIC))
+        "bathtub" -> ModelCapability(accessoryId, "Banyo Küveti", false, 1.94f, 0.70f, 0.98f, 0.35f, tableWDL, listOf(MaterialRegion.CERAMIC, MaterialRegion.METAL))
         "nightstand" -> ModelCapability(accessoryId, "Komodin ve Lamba", false, 0.68f, 1.12f, 0.58f, 0.56f, heightOnly, listOf(MaterialRegion.WOOD, MaterialRegion.FABRIC))
+
+        // Planters & pots (explicitly requested parametric resizing)
+        "ceramic_pot" -> ModelCapability(accessoryId, "Seramik Saksı", false, 0.66f, 0.76f, 0.66f, 0.38f, planarWH, listOf(MaterialRegion.CERAMIC))
+        "garden_planter" -> ModelCapability(accessoryId, "Bahçe Saksısı", false, 1.46f, 0.68f, 0.72f, 0.34f, cabinetWHD, listOf(MaterialRegion.WOOD, MaterialRegion.METAL))
 
         // Vertical-only props (lamps / well)
         "lamp_post", "fairy_lights" -> ModelCapability(accessoryId, "Lamba Direği", false, 0.6f, 2.65f, 0.6f, 1.35f, heightOnly, listOf(MaterialRegion.METAL, MaterialRegion.GLASS))
@@ -296,7 +304,6 @@ object ModelCustomizationCatalog {
         "kitchen_water_barrel", "garden_water_barrel" -> ModelCapability(accessoryId, "Su Fıçısı", false, 0.88f, 1.12f, 0.88f, 0.56f, uniformOnly, listOf(MaterialRegion.WOOD, MaterialRegion.METAL))
         "water_trough" -> ModelCapability(accessoryId, "Suluk", false, 1.65f, 0.68f, 0.78f, 0.35f, uniformOnly, listOf(MaterialRegion.WOOD, MaterialRegion.METAL))
         "birdbath" -> ModelCapability(accessoryId, "Kuş Banyosu", false, 0.92f, 1.18f, 0.92f, 0.60f, uniformOnly, listOf(MaterialRegion.STONE))
-        "ceramic_pot", "garden_planter" -> ModelCapability(accessoryId, "Saksı", false, 0.72f, 0.74f, 0.72f, 0.38f, uniformOnly, listOf(MaterialRegion.CERAMIC, MaterialRegion.WOOD))
         "hay_bale" -> ModelCapability(accessoryId, "Saman Balyası", false, 1.35f, 0.76f, 0.92f, 0.38f, uniformOnly, listOf(MaterialRegion.SURFACE))
         "fence" -> ModelCapability(accessoryId, "Ahşap Çit", false, 1.6f, 1.05f, 0.25f, 0.52f, setOf(CustomizeAxis.WIDTH, CustomizeAxis.HEIGHT), listOf(MaterialRegion.WOOD))
         else -> {
@@ -315,18 +322,58 @@ object ModelCustomizationCatalog {
         }
     }
 
-    /** Single parametric dimension source ready for Paket 11 geometry/collision/anchor consumers. */
+    /** Approximate leg height ratio for table/seating/bed/tub props so leg dragging raises body & frame accurately. */
+    fun legHeightFraction(accessoryId: String): Float = when (accessoryId) {
+        "dining_table" -> 0.74f / 0.83f
+        "coffee_table" -> 0.36f / 0.52f
+        "kitchen_chair" -> 0.44f / 0.96f
+        "bench" -> 0.40f / 0.88f
+        "cozy_sofa" -> 0.20f / 1.08f
+        "lounge_set", "patio_sofa_set" -> 0.22f / 0.96f
+        "double_bed" -> 0.28f / 1.26f
+        "bathtub" -> 0.16f / 0.70f
+        else -> 0f
+    }
+
+    /** Single parametric dimension source shared by Paket 11 geometry/gizmo/collision/anchor consumers. */
     fun resolvedDecorDimensions(decor: GardenDecor): ResolvedModelDimensions {
         val cap = capabilityForDecor(decor.accessoryId)
         val uniform = decor.scale.toFloat().coerceIn(0.45f, 2.0f)
         val spec = ModelCustomSpec.decode(decor.customSpec).clampedTo(cap)
+        val depthScaleEff = if (cap.id == "ceramic_pot") spec.widthScale else spec.depthScale
+        val legFrac = if (CustomizeAxis.LEG_HEIGHT in cap.allowedAxes) legHeightFraction(cap.id) else 0f
+        val extraLegH = cap.refHeight * uniform * legFrac * (spec.legHeightScale - 1f)
+        val baseHeight = cap.refHeight * uniform * spec.heightScale
+        val totalHeight = (baseHeight + extraLegH).coerceAtLeast(0.04f)
+        val centerY = (cap.centerYOffset * uniform * spec.heightScale + extraLegH * 0.5f).coerceAtLeast(0.03f)
         return ResolvedModelDimensions(
             width = cap.refWidth * uniform * spec.widthScale,
-            height = cap.refHeight * uniform * spec.heightScale,
-            depth = cap.refDepth * uniform * spec.depthScale,
+            height = totalHeight,
+            depth = cap.refDepth * uniform * depthScaleEff,
             legHeightScale = spec.legHeightScale,
-            centerYOffset = cap.centerYOffset * uniform * spec.heightScale
+            centerYOffset = centerY
         )
+    }
+
+    fun formatDimensionSummary(
+        dims: ResolvedModelDimensions,
+        cap: ModelCapability,
+        spec: ModelCustomSpec,
+        uniformScale: Float = 1f
+    ): String {
+        val w = String.format(Locale.US, "%.2f", dims.width)
+        val h = String.format(Locale.US, "%.2f", dims.height)
+        val d = String.format(Locale.US, "%.2f", dims.depth)
+        return when {
+            cap.allowedAxes == uniformOnly -> "Ölçek %${(uniformScale * 100f).toInt()}"
+            cap.id == "ceramic_pot" -> "Çap $w m · Y $h m"
+            CustomizeAxis.LEG_HEIGHT in cap.allowedAxes ->
+                "G $w × D $d m · Bacak %${(spec.legHeightScale * 100f).toInt()}"
+            cap.isPlanar && cap.id.startsWith("rug_") -> "G $w × D $d m"
+            cap.isPlanar -> "G $w × Y $h m"
+            cap.allowedAxes == heightOnly -> "Y $h m"
+            else -> "G $w × Y $h × D $d m"
+        }
     }
 
     fun resolvedOpeningDimensions(opening: WallOpening): ResolvedModelDimensions {

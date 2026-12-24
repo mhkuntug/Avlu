@@ -4,6 +4,7 @@ import com.example.data.model.FarmSeason
 import com.example.data.model.GardenDecor
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -88,39 +89,49 @@ object Farm3DPropModels {
 
         // Selection ring + directional gizmo markers when moving
         if (isSelected && !isWallMountedDecor(decor.accessoryId)) {
+            val dims = com.example.data.model.ModelCustomizationCatalog.resolvedDecorDimensions(decor)
+            val ringR = (maxOf(dims.width, dims.depth) * 0.56f / s).coerceAtLeast(0.75f)
             val ringC = if (isMoveMode) Rgba.fromHex(0x32D178) else Rgba.fromHex(0x60C280)
-            b.addCylinder(0f, 0.02f, 0f, 1.12f, 1.06f, 0.055f, ringC, segments = 16, gloss = 0.3f)
+            b.addCylinder(0f, 0.02f, 0f, ringR, (ringR - 0.06f).coerceAtLeast(0.65f), 0.055f, ringC, segments = 16, gloss = 0.3f)
             if (isMoveMode) {
                 val arrowC = Rgba.fromHex(0xEFFBF3)
-                listOf(0f to 1.28f, 0f to -1.28f, 1.28f to 0f, -1.28f to 0f).forEach { (ax, az) ->
+                val off = ringR + 0.16f
+                listOf(0f to off, 0f to -off, off to 0f, -off to 0f).forEach { (ax, az) ->
                     b.addBoxFromBase(ax, 0.03f, az, 0.17f, 0.06f, 0.17f, arrowC)
                 }
             }
         }
 
+        val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
+        val cSpec = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).clampedTo(cap)
+        val ws = cSpec.widthScale
+        val hs = cSpec.heightScale
+        val ds = cSpec.depthScale
+        val ls = cSpec.legHeightScale
+
         onPickGeometryStart?.invoke()
         when (decor.accessoryId) {
             "fireplace" -> buildFireplace(b, lvl, animTime, roofMode, includeDynamicFx)
-            "tv_stand" -> buildTvStand(b, lvl, isNight, animTime, tvOn, includeDynamicFx)
-            "cozy_sofa" -> buildSofa(b, lvl, sofaBlanketProgress, coverOccupancy)
-            "coffee_table" -> buildCoffeeTable(b, lvl, coffeeTableItems)
-            "double_bed" -> buildDoubleBed(b, lvl, bedQuiltProgress, coverOccupancy)
-            "wardrobe" -> buildWardrobe(b, wardrobeOpenAmount)
-            "kitchen_counter" -> buildKitchenCounter(b, lvl, animTime, waterB ?: b)
+            "tv_stand" -> buildTvStand(b, lvl, isNight, animTime, tvOn, includeDynamicFx, ws, hs, ds)
+            "cozy_sofa" -> buildSofa(b, lvl, sofaBlanketProgress, coverOccupancy, ws, ds, ls)
+            "coffee_table" -> buildCoffeeTable(b, lvl, coffeeTableItems, ws, ds, ls)
+            "double_bed" -> buildDoubleBed(b, lvl, bedQuiltProgress, coverOccupancy, ws, ds, ls)
+            "wardrobe" -> buildWardrobe(b, wardrobeOpenAmount, ws, hs, ds)
+            "kitchen_counter" -> buildKitchenCounter(b, lvl, animTime, waterB ?: b, ws, hs, ds)
             "kitchen_water_barrel" -> buildKitchenWaterBarrel(b, waterB ?: b, kitchenBarrelWater)
             "garden_water_barrel" -> buildKitchenWaterBarrel(b, waterB ?: b, gardenBarrelWater, isGardenBarrel = true)
             "bathroom_sink" -> buildBathroomSink(b, lvl, waterB ?: b)
             "toilet" -> buildToilet(b, lvl)
-            "bathtub" -> buildBathtub(b, lvl, isBathtubOccupied, animTime, waterB ?: b)
+            "bathtub" -> buildBathtub(b, lvl, isBathtubOccupied, animTime, waterB ?: b, ws, ds, ls)
             "sprinkler" -> buildSprinkler(b, lvl, if (sprinklerOn) animTime else 0f, includeDynamicFx && sprinklerOn)
-            "lantern" -> buildLantern(b, lvl, isNight)
-            "bench" -> buildBench(b, lvl)
+            "lantern" -> buildLantern(b, lvl, isNight, hs)
+            "bench" -> buildBench(b, lvl, ws, ds, ls)
             "birdbath" -> buildBirdbath(b, waterB ?: b)
             "fairy_lights" -> buildFairyLights(b, isNight)
-            "ceramic_pot" -> buildCeramicPot(b)
-            "fence" -> buildDecorFence(b)
+            "ceramic_pot" -> buildCeramicPot(b, ws, hs)
+            "fence" -> buildDecorFence(b, ws, hs)
             "blossom_bush" -> buildBlossomBush(b, season)
-            "wishing_well" -> buildWishingWell(b, waterB ?: b, includeDynamicBucket = includeDynamicFx)
+            "wishing_well" -> buildWishingWell(b, waterB ?: b, includeDynamicBucket = includeDynamicFx, hs = hs)
             "wheelbarrow" -> buildWheelbarrowStatic(b, carriedLogs = parkedWheelbarrowLogs)
             "woodshed" -> buildWoodshed(b, woodshedLogCount)
             "hay_bale" -> buildHayBale(b)
@@ -128,34 +139,34 @@ object Farm3DPropModels {
             "corner_feed_bowl" -> buildCornerBowl(b, waterB ?: b, isWater = false, fillLevel = cornerFeedBowlLevel)
             "corner_water_bowl" -> buildCornerBowl(b, waterB ?: b, isWater = true, fillLevel = cornerWaterBowlLevel)
             "gazebo" -> buildGazebo(b, lvl, isNight)
-            "lamp_post" -> buildLampPost(b, lvl, isNight)
-            "fence_lamp" -> buildFenceLamp(b, isNight)
-            "lounge_set" -> buildLoungeSet(b, lvl)
-            "patio_sofa_set" -> buildPatioSofaSet(b, lvl)
-            "garden_planter" -> buildGardenPlanter(b, season)
+            "lamp_post" -> buildLampPost(b, lvl, isNight, hs)
+            "fence_lamp" -> buildFenceLamp(b, isNight, hs)
+            "lounge_set" -> buildLoungeSet(b, lvl, ws, ds, ls)
+            "patio_sofa_set" -> buildPatioSofaSet(b, lvl, ws, ds, ls)
+            "garden_planter" -> buildGardenPlanter(b, season, ws, hs, ds)
             "tree_apple", "apple_tree" -> buildTree(b, "apple", season, treeStage, treeHasFruit, animTime, treeGrowth01)
             "tree_cherry" -> buildTree(b, "cherry", season, treeStage, treeHasFruit, animTime, treeGrowth01)
             "tree_lemon" -> buildTree(b, "lemon", season, treeStage, treeHasFruit, animTime, treeGrowth01)
             "tree_peach" -> buildTree(b, "peach", season, treeStage, treeHasFruit, animTime, treeGrowth01)
             "cypress_tree" -> buildCypressTree(b, treeStage, animTime, treeGrowth01)
-            "rug_living" -> buildAreaRugProp(b, 3.65f, 2.40f, Rgba.fromHex(0xB86D56), Rgba.fromHex(0xE8D4B8), Rgba.fromHex(0x88A38E), withFringe = true)
-            "rug_bedroom" -> buildAreaRugProp(b, 2.95f, 1.85f, Rgba.fromHex(0x7F9882), CREAM, Rgba.fromHex(0x5F7862), withFringe = true)
-            "rug_bathroom" -> buildAreaRugProp(b, 1.42f, 0.78f, Rgba.fromHex(0x88B2C2), Rgba.fromHex(0xB4D2DE), Rgba.fromHex(0x88B2C2), withFringe = false)
-            "nightstand" -> buildNightstandProp(b, isNight)
-            "wall_art_botanical" -> buildWallArtProp(b, 0.92f, 0.72f, WOOD_DARK, Rgba.fromHex(0x88A992), isGoldFrame = false)
-            "wall_art_landscape" -> buildWallArtProp(b, 1.08f, 0.82f, GOLD, Rgba.fromHex(0x6FA189), isGoldFrame = true)
-            "bathroom_mirror" -> buildBathroomMirrorProp(b)
-            "shower_head" -> buildShowerHeadProp(b)
-            "towel_shelf" -> buildTowelShelfProp(b)
-            "retro_fridge" -> buildRetroFridgeProp(b, servedMeals.filter { it.target == "retro_fridge" })
-            "upper_cabinet" -> buildUpperCabinetProp(b)
-            "range_hood" -> buildRangeHoodProp(b)
-            "bookshelf" -> buildBookshelfProp(b)
-            "kitchen_chair" -> buildKitchenChair(b)
+            "rug_living" -> buildAreaRugProp(b, 3.65f * ws, 2.40f * ds, Rgba.fromHex(0xB86D56), Rgba.fromHex(0xE8D4B8), Rgba.fromHex(0x88A38E), withFringe = true)
+            "rug_bedroom" -> buildAreaRugProp(b, 2.95f * ws, 1.85f * ds, Rgba.fromHex(0x7F9882), CREAM, Rgba.fromHex(0x5F7862), withFringe = true)
+            "rug_bathroom" -> buildAreaRugProp(b, 1.42f * ws, 0.78f * ds, Rgba.fromHex(0x88B2C2), Rgba.fromHex(0xB4D2DE), Rgba.fromHex(0x88B2C2), withFringe = false)
+            "nightstand" -> buildNightstandProp(b, isNight, hs)
+            "wall_art_botanical" -> buildWallArtProp(b, 0.92f * ws, 0.72f * hs, WOOD_DARK, Rgba.fromHex(0x88A992), isGoldFrame = false)
+            "wall_art_landscape" -> buildWallArtProp(b, 1.08f * ws, 0.82f * hs, GOLD, Rgba.fromHex(0x6FA189), isGoldFrame = true)
+            "bathroom_mirror" -> buildBathroomMirrorProp(b, ws, hs)
+            "shower_head" -> buildShowerHeadProp(b, hs)
+            "towel_shelf" -> buildTowelShelfProp(b, ws, hs)
+            "retro_fridge" -> buildRetroFridgeProp(b, servedMeals.filter { it.target == "retro_fridge" }, ws, hs, ds)
+            "upper_cabinet" -> buildUpperCabinetProp(b, ws, hs, ds)
+            "range_hood" -> buildRangeHoodProp(b, ws, hs, ds)
+            "bookshelf" -> buildBookshelfProp(b, ws, hs, ds)
+            "kitchen_chair" -> buildKitchenChair(b, ws, ds, ls)
             "light_switch" -> buildLightSwitch(b, houseLightsOn)
-            "curtain" -> buildCurtainProp(b, decor.customSpec)
-            "dining_table" -> buildDiningTableProp(b, servedMeals.filter { it.target == "dining_table" })
-            "kitchen_bar" -> buildKitchenBarProp(b, servedMeals.filter { it.target == "kitchen_bar" })
+            "curtain" -> buildCurtainProp(b, decor.customSpec, ws, hs)
+            "dining_table" -> buildDiningTableProp(b, servedMeals.filter { it.target == "dining_table" }, ws, ds, ls)
+            "kitchen_bar" -> buildKitchenBarProp(b, servedMeals.filter { it.target == "kitchen_bar" }, ws, hs, ds)
             else -> buildTree(b, "oak", season, treeStage, false, animTime, treeGrowth01)
         }
 
@@ -196,14 +207,16 @@ object Farm3DPropModels {
         b.translate(wx, fy, wz)
         b.rotateY(decor.rotationDeg.toFloat())
         b.scale(if (decor.flipX) -s else s, s, s)
+        val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
+        val cSpec = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).clampedTo(cap)
         when (decor.accessoryId) {
             "fireplace" -> if (fireplaceWoodLevel > 0) buildFireplaceFlames(b, animTime)
             "sprinkler" -> buildSprinklerHead(b, lvl, if (sprinklerOn) animTime else 0f)
             "wishing_well" -> buildAnimatedWellBucketAndCrank(b, animTime, wellAnimActive)
-            "tv_stand" -> buildTvScreenDynamic(b, lvl, tvOn, animTime)
-            "retro_fridge" -> buildRetroFridgeDoorDynamic(b, fridgeOpenProgress)
-            "curtain" -> buildCurtainDrapesDynamic(b, curtainOpenProgress, decor.customSpec)
-            "kitchen_counter" -> if (readyMealsCount > 0) buildReadyMealBadge(b, animTime)
+            "tv_stand" -> buildTvScreenDynamic(b, lvl, tvOn, animTime, cSpec.widthScale, cSpec.heightScale, cSpec.depthScale)
+            "retro_fridge" -> buildRetroFridgeDoorDynamic(b, fridgeOpenProgress, cSpec.widthScale, cSpec.heightScale, cSpec.depthScale)
+            "curtain" -> buildCurtainDrapesDynamic(b, curtainOpenProgress, decor.customSpec, cSpec.widthScale, cSpec.heightScale)
+            "kitchen_counter" -> if (readyMealsCount > 0) buildReadyMealBadge(b, animTime, cSpec.heightScale)
         }
         b.pop()
     }
@@ -344,93 +357,109 @@ object Farm3DPropModels {
         isNight: Boolean,
         t: Float,
         tvOn: Boolean = false,
-        includeDynamicScreen: Boolean = false
+        includeDynamicScreen: Boolean = false,
+        ws: Float = 1f,
+        hs: Float = 1f,
+        ds: Float = 1f
     ) {
-        val w = 1.62f + (lvl - 1) * 0.34f
+        val w = (1.62f + (lvl - 1) * 0.34f) * ws
+        val d = 0.52f * ds
+        val standH = 0.46f * hs
         val bodyC = if (lvl == 3) WOOD_DARK else WOOD
         b.setMaterial(Farm3DMaterial.WOOD)
         for (sx in listOf(-w * 0.44f, w * 0.44f)) {
-            for (sz in listOf(-0.20f, 0.20f)) {
+            for (sz in listOf(-d * 0.38f, d * 0.38f)) {
                 b.addCylinder(sx, 0f, sz, 0.045f, 0.055f, 0.13f, WOOD_DARK, 8)
             }
         }
-        b.addRoundedBoxFromBase(0f, 0.12f, 0f, w, 0.46f, 0.52f, bodyC, bevel = 0.05f)
-        b.addRoundedBoxFromBase(-w * 0.25f, 0.18f, 0.265f, w * 0.43f, 0.34f, 0.03f, bodyC.shade(0.93f), bevel = 0.015f)
-        b.addRoundedBoxFromBase(w * 0.25f, 0.18f, 0.265f, w * 0.43f, 0.34f, 0.03f, bodyC.shade(0.93f), bevel = 0.015f)
-        // Brushed brass cabinet handles
+        val cabTopY = 0.12f + standH
+        b.addRoundedBoxFromBase(0f, 0.12f, 0f, w, standH, d, bodyC, bevel = 0.05f)
+        b.addRoundedBoxFromBase(-w * 0.25f, 0.18f, d * 0.5f + 0.005f, w * 0.43f, (standH - 0.12f).coerceAtLeast(0.18f), 0.03f, bodyC.shade(0.93f), bevel = 0.015f)
+        b.addRoundedBoxFromBase(w * 0.25f, 0.18f, d * 0.5f + 0.005f, w * 0.43f, (standH - 0.12f).coerceAtLeast(0.18f), 0.03f, bodyC.shade(0.93f), bevel = 0.015f)
+        // Brushed brass cabinet handles (fixed size!)
         b.setMaterial(Farm3DMaterial.METAL)
-        b.addEllipsoid(-0.10f, 0.35f, 0.30f, 0.032f, 0.032f, 0.032f, GOLD, 5, 8, gloss = 0.78f)
-        b.addEllipsoid(0.10f, 0.35f, 0.30f, 0.032f, 0.032f, 0.032f, GOLD, 5, 8, gloss = 0.78f)
+        val handleY = 0.12f + standH * 0.5f
+        b.addEllipsoid(-0.10f, handleY, d * 0.5f + 0.04f, 0.032f, 0.032f, 0.032f, GOLD, 5, 8, gloss = 0.78f)
+        b.addEllipsoid(0.10f, handleY, d * 0.5f + 0.04f, 0.032f, 0.032f, 0.032f, GOLD, 5, 8, gloss = 0.78f)
 
         // Sleek brushed metal soundbar & grille strip
-        b.addRoundedBoxFromBase(0f, 0.58f, 0.18f, w * 0.56f, 0.085f, 0.12f, Rgba.fromHex(0x2B3037), bevel = 0.025f, gloss = 0.45f)
-        b.addBoxFromBase(0f, 0.605f, 0.242f, w * 0.50f, 0.038f, 0.012f, Rgba.fromHex(0x47505A), snowMask = 0f, gloss = 0.6f)
+        val barZ = (d * 0.34f).coerceAtLeast(0.12f)
+        val barW = (w * 0.56f).coerceAtLeast(0.55f)
+        b.addRoundedBoxFromBase(0f, cabTopY, barZ, barW, 0.085f, 0.12f, Rgba.fromHex(0x2B3037), bevel = 0.025f, gloss = 0.45f)
+        b.addBoxFromBase(0f, cabTopY + 0.025f, barZ + 0.062f, (w * 0.50f).coerceAtLeast(0.48f), 0.038f, 0.012f, Rgba.fromHex(0x47505A), snowMask = 0f, gloss = 0.6f)
         // Flat pedestal stand, neck & ultra-thin dark metallic TV bezel
-        val sw = 1.28f + (lvl - 1) * 0.34f
-        val sh = 0.80f + (lvl - 1) * 0.16f
-        b.addRoundedBoxFromBase(0f, 0.58f, -0.02f, 0.46f, 0.045f, 0.24f, METAL.shade(0.88f), bevel = 0.018f, gloss = 0.62f)
-        b.addRoundedBoxFromBase(0f, 0.625f, -0.03f, 0.15f, 0.14f, 0.09f, METAL.shade(0.80f), bevel = 0.018f, gloss = 0.60f)
-        b.addRoundedBoxFromBase(0f, 0.72f, -0.02f, sw, sh, 0.08f, Rgba.fromHex(0x1E2329), bevel = 0.025f, gloss = 0.58f)
+        val sw = (1.28f + (lvl - 1) * 0.34f) * ws
+        val sh = (0.80f + (lvl - 1) * 0.16f) * hs
+        b.addRoundedBoxFromBase(0f, cabTopY, -0.02f, 0.46f.coerceAtMost(w * 0.45f), 0.045f, 0.24f.coerceAtMost(d * 0.65f), METAL.shade(0.88f), bevel = 0.018f, gloss = 0.62f)
+        b.addRoundedBoxFromBase(0f, cabTopY + 0.045f, -0.03f, 0.15f, 0.14f, 0.09f, METAL.shade(0.80f), bevel = 0.018f, gloss = 0.60f)
+        b.addRoundedBoxFromBase(0f, cabTopY + 0.14f, -0.02f, sw, sh, 0.08f, Rgba.fromHex(0x1E2329), bevel = 0.025f, gloss = 0.58f)
 
         if (includeDynamicScreen) {
-            buildTvScreenDynamic(b, lvl, tvOn, t)
+            buildTvScreenDynamic(b, lvl, tvOn, t, ws, hs, ds)
         }
 
         // Small glazed terracotta houseplant sitting neatly beside TV
-        b.addCylinder(-w * 0.42f, 0.58f, 0.02f, 0.08f, 0.10f, 0.15f, TERRA, 12, gloss = 0.55f, matId = Farm3DMaterial.CERAMIC)
-        b.addStylizedCluster(-w * 0.42f, 0.79f, 0.02f, 0.135f, 0.105f, 0.135f, LEAF, segments = 6, snowMask = 0f, matId = Farm3DMaterial.FOLIAGE)
+        b.addCylinder(-w * 0.42f, cabTopY, 0.02f, 0.08f, 0.10f, 0.15f, TERRA, 12, gloss = 0.55f, matId = Farm3DMaterial.CERAMIC)
+        b.addStylizedCluster(-w * 0.42f, cabTopY + 0.21f, 0.02f, 0.135f, 0.105f, 0.135f, LEAF, segments = 6, snowMask = 0f, matId = Farm3DMaterial.FOLIAGE)
         if (lvl >= 2) {
+            val spkX = w * 0.5f + 0.14f
             b.setMaterial(Farm3DMaterial.METAL)
-            b.addRoundedBoxFromBase(-w * 0.56f, 0f, 0.04f, 0.22f, 0.84f, 0.24f, Rgba.fromHex(0x2D3239), bevel = 0.035f, gloss = 0.45f)
-            b.addRoundedBoxFromBase(w * 0.56f, 0f, 0.04f, 0.22f, 0.84f, 0.24f, Rgba.fromHex(0x2D3239), bevel = 0.035f, gloss = 0.45f)
-            b.addCylinder(-w * 0.56f, 0.52f, 0.16f, 0.068f, 0.068f, 0.02f, Rgba.fromHex(0x47505A), 10, gloss = 0.6f)
-            b.addCylinder(w * 0.56f, 0.52f, 0.16f, 0.068f, 0.068f, 0.02f, Rgba.fromHex(0x47505A), 10, gloss = 0.6f)
+            b.addRoundedBoxFromBase(-spkX, 0f, 0.04f, 0.22f, 0.84f * hs, 0.24f, Rgba.fromHex(0x2D3239), bevel = 0.035f, gloss = 0.45f)
+            b.addRoundedBoxFromBase(spkX, 0f, 0.04f, 0.22f, 0.84f * hs, 0.24f, Rgba.fromHex(0x2D3239), bevel = 0.035f, gloss = 0.45f)
+            b.addCylinder(-spkX, 0.52f * hs, 0.16f, 0.068f, 0.068f, 0.02f, Rgba.fromHex(0x47505A), 10, gloss = 0.6f)
+            b.addCylinder(spkX, 0.52f * hs, 0.16f, 0.068f, 0.068f, 0.02f, Rgba.fromHex(0x47505A), 10, gloss = 0.6f)
         }
     }
 
-    private fun buildSofa(b: Farm3DMeshBuilder, lvl: Int, blanketProgress: Float, occupancy: Int) {
-        val w = 2.08f + (lvl - 1) * 0.22f
+    private fun buildSofa(
+        b: Farm3DMeshBuilder,
+        lvl: Int,
+        blanketProgress: Float,
+        occupancy: Int,
+        ws: Float = 1f,
+        ds: Float = 1f,
+        ls: Float = 1f
+    ) {
+        val w = (2.08f + (lvl - 1) * 0.22f) * ws
+        val d = 0.92f * ds
+        val legH = 0.18f * ls
+        val lift = legH - 0.18f
         val fabric = when (lvl) {
             2 -> Rgba.fromHex(0x6D947E)
             3 -> Rgba.fromHex(0xBA6B5E)
             else -> Rgba.fromHex(0xD9AB82)
         }
         for (sx in listOf(-w * 0.44f, w * 0.44f)) {
-            for (sz in listOf(-0.34f, 0.34f)) {
-                b.addCylinder(sx, 0f, sz, 0.055f, 0.068f, 0.18f, WOOD_DARK, 10, matId = Farm3DMaterial.WOOD)
+            for (sz in listOf(-d * 0.37f, d * 0.37f)) {
+                b.addCylinder(sx, 0f, sz, 0.055f, 0.068f, legH, WOOD_DARK, 10, matId = Farm3DMaterial.WOOD)
             }
         }
-        // Plush rounded sofa frame & puffed backrest
         b.setMaterial(Farm3DMaterial.FABRIC)
-        b.addRoundedBoxFromBase(0f, 0.16f, 0f, w, 0.30f, 0.92f, fabric.shade(0.94f), bevel = 0.08f)
-        b.addRoundedBoxFromBase(0f, 0.42f, -0.34f, w, 0.66f, 0.24f, fabric.shade(0.90f), bevel = 0.09f)
-        b.addEllipsoid(-w * 0.22f, 0.78f, -0.18f, w * 0.21f, 0.26f, 0.14f, fabric.shade(1.06f), 6, 12)
-        b.addEllipsoid(w * 0.22f, 0.78f, -0.18f, w * 0.21f, 0.26f, 0.14f, fabric.shade(1.06f), 6, 12)
-        // Puffed rounded armrests
-        b.addRoundedBoxFromBase(-w * 0.46f, 0.40f, 0.04f, 0.24f, 0.34f, 0.88f, fabric.shade(0.89f), bevel = 0.08f)
-        b.addRoundedBoxFromBase(w * 0.46f, 0.40f, 0.04f, 0.24f, 0.34f, 0.88f, fabric.shade(0.89f), bevel = 0.08f)
-        b.addEllipsoid(-w * 0.46f, 0.74f, 0.04f, 0.14f, 0.075f, 0.44f, fabric.shade(0.96f), 5, 10)
-        b.addEllipsoid(w * 0.46f, 0.74f, 0.04f, 0.14f, 0.075f, 0.44f, fabric.shade(0.96f), 5, 10)
-        // Plump dual seat cushions!
-        b.addRoundedBoxFromBase(-w * 0.21f, 0.43f, 0.10f, w * 0.39f, 0.16f, 0.68f, fabric.shade(1.08f), bevel = 0.065f)
-        b.addRoundedBoxFromBase(w * 0.21f, 0.43f, 0.10f, w * 0.39f, 0.16f, 0.68f, fabric.shade(1.08f), bevel = 0.065f)
-        // Soft round accent throw pillows
-        b.addEllipsoid(-w * 0.33f, 0.70f, -0.08f, 0.17f, 0.16f, 0.09f, CREAM, 6, 10)
-        b.addEllipsoid(w * 0.33f, 0.70f, -0.08f, 0.17f, 0.16f, 0.09f, Rgba.fromHex(0xF5D07A), 6, 10)
-        // A thin cloth surface with curved lap contours and a hanging front hem.
+        b.addRoundedBoxFromBase(0f, 0.16f + lift, 0f, w, 0.30f, d, fabric.shade(0.94f), bevel = 0.08f)
+        b.addRoundedBoxFromBase(0f, 0.42f + lift, -d * 0.37f, w, 0.66f, 0.24f, fabric.shade(0.90f), bevel = 0.09f)
+        b.addEllipsoid(-w * 0.22f, 0.78f + lift, -d * 0.20f, w * 0.21f, 0.26f, 0.14f, fabric.shade(1.06f), 6, 12)
+        b.addEllipsoid(w * 0.22f, 0.78f + lift, -d * 0.20f, w * 0.21f, 0.26f, 0.14f, fabric.shade(1.06f), 6, 12)
+        b.addRoundedBoxFromBase(-w * 0.46f, 0.40f + lift, d * 0.04f, 0.24f, 0.34f, d * 0.96f, fabric.shade(0.89f), bevel = 0.08f)
+        b.addRoundedBoxFromBase(w * 0.46f, 0.40f + lift, d * 0.04f, 0.24f, 0.34f, d * 0.96f, fabric.shade(0.89f), bevel = 0.08f)
+        b.addEllipsoid(-w * 0.46f, 0.74f + lift, d * 0.04f, 0.14f, 0.075f, d * 0.48f, fabric.shade(0.96f), 5, 10)
+        b.addEllipsoid(w * 0.46f, 0.74f + lift, d * 0.04f, 0.14f, 0.075f, d * 0.48f, fabric.shade(0.96f), 5, 10)
+        b.addRoundedBoxFromBase(-w * 0.21f, 0.43f + lift, d * 0.11f, w * 0.39f, 0.16f, d * 0.74f, fabric.shade(1.08f), bevel = 0.065f)
+        b.addRoundedBoxFromBase(w * 0.21f, 0.43f + lift, d * 0.11f, w * 0.39f, 0.16f, d * 0.74f, fabric.shade(1.08f), bevel = 0.065f)
+        b.addEllipsoid(-w * 0.33f, 0.70f + lift, -d * 0.09f, 0.17f, 0.16f, 0.09f, CREAM, 6, 10)
+        b.addEllipsoid(w * 0.33f, 0.70f + lift, -d * 0.09f, 0.17f, 0.16f, 0.09f, Rgba.fromHex(0xF5D07A), 6, 10)
         val p = blanketProgress.coerceIn(0f, 1f)
         val e = p * p * (3f - 2f * p)
         val bx = -w * 0.44f * (1f - e)
         val bw = 0.26f + (w * 0.84f - 0.26f) * e
-        val bz = 0.04f + 0.06f * e
-        val bd = 0.48f + 0.42f * e
+        val bz = (0.04f + 0.06f * e) * ds
+        val bd = (0.48f + 0.42f * e) * ds
         val throwC = Rgba.fromHex(0xE89B8B)
-        buildDrapedCloth(b, bx, bw, bz, bz+bd, throwC) { x, v ->
-            val bulge = coverBodyLift(x, 0.44f, 0.09f, occupancy)
-            val hang = ((v-0.53f)/0.47f).coerceIn(0f,1f)
-            val folded = 0.74f + 0.025f * sin(v*PI.toFloat()*3f)
-            val draped = 0.615f + 0.245f*bulge - (0.25f + 0.17f*bulge)*hang*hang + 0.022f*sin(x*21f+v*5f)
-            folded*(1f-e) + draped*e
+        buildDrapedCloth(b, bx, bw, bz, bz + bd, throwC) { x, v ->
+            val bulge = coverBodyLift(x, 0.44f * ws, 0.09f * ws * ws, occupancy)
+            val hang = ((v - 0.53f) / 0.47f).coerceIn(0f, 1f)
+            val folded = 0.74f + lift + 0.025f * sin(v * PI.toFloat() * 3f)
+            val draped = 0.615f + lift + 0.245f * bulge - (0.25f + 0.17f * bulge) * hang * hang + 0.022f * sin(x * 21f + v * 5f)
+            folded * (1f - e) + draped * e
         }
     }
 
@@ -456,47 +485,65 @@ object Farm3DPropModels {
         }
     }
 
-    private fun buildCoffeeTable(b: Farm3DMeshBuilder, lvl: Int, coffeeTableItems: List<String> = emptyList()) {
-        val w = 1.24f + (lvl - 1) * 0.18f
-        val d = 0.76f + (lvl - 1) * 0.08f
+    private fun buildCoffeeTable(
+        b: Farm3DMeshBuilder,
+        lvl: Int,
+        coffeeTableItems: List<String> = emptyList(),
+        ws: Float = 1f,
+        ds: Float = 1f,
+        ls: Float = 1f
+    ) {
+        val w = (1.24f + (lvl - 1) * 0.18f) * ws
+        val d = (0.76f + (lvl - 1) * 0.08f) * ds
+        val legH = 0.42f * ls
+        val topY = legH - 0.02f
+        val shelfY = (legH * 0.34f).coerceAtLeast(0.08f)
         b.setMaterial(Farm3DMaterial.WOOD)
         for (sx in listOf(-w * 0.42f, w * 0.42f)) {
             for (sz in listOf(-d * 0.36f, d * 0.36f)) {
-                b.addCylinder(sx, 0f, sz, 0.042f, 0.055f, 0.42f, WOOD_DARK, 10)
+                b.addCylinder(sx, 0f, sz, 0.042f, 0.055f, legH, WOOD_DARK, 10)
             }
         }
-        b.addRoundedBoxFromBase(0f, 0.14f, 0f, w - 0.12f, 0.045f, d - 0.12f, WOOD_DARK.shade(1.12f), bevel = 0.02f)
-        b.addRoundedBoxFromBase(0f, 0.40f, 0f, w, 0.09f, d, if (lvl == 3) WOOD_LIGHT else WOOD, bevel = 0.04f, gloss = 0.14f)
-        // Books with crisp page blocks on lower shelf
+        b.addRoundedBoxFromBase(0f, shelfY, 0f, (w - 0.12f).coerceAtLeast(0.32f), 0.045f, (d - 0.12f).coerceAtLeast(0.24f), WOOD_DARK.shade(1.12f), bevel = 0.02f)
+        b.addRoundedBoxFromBase(0f, topY, 0f, w, 0.09f, d, if (lvl == 3) WOOD_LIGHT else WOOD, bevel = 0.04f, gloss = 0.14f)
         b.setMaterial(Farm3DMaterial.PLAIN)
-        b.addRoundedBoxFromBase(-0.18f, 0.185f, 0f, 0.30f, 0.06f, 0.22f, Rgba.fromHex(0x63947A), bevel = 0.012f)
-        b.addBoxFromBase(-0.18f, 0.195f, 0.105f, 0.27f, 0.040f, 0.014f, CREAM, snowMask = 0f)
-        b.addRoundedBoxFromBase(-0.15f, 0.245f, 0.02f, 0.26f, 0.05f, 0.20f, Rgba.fromHex(0xD4705C), bevel = 0.012f)
+        b.addRoundedBoxFromBase(-0.18f, shelfY + 0.045f, 0f, 0.30f, 0.06f, 0.22f, Rgba.fromHex(0x63947A), bevel = 0.012f)
+        b.addBoxFromBase(-0.18f, shelfY + 0.055f, 0.105f, 0.27f, 0.040f, 0.014f, CREAM, snowMask = 0f)
+        b.addRoundedBoxFromBase(-0.15f, shelfY + 0.105f, 0.02f, 0.26f, 0.05f, 0.20f, Rgba.fromHex(0xD4705C), bevel = 0.012f)
 
-        // Freshly prepared treats placed on coffee table from the stove!
+        val itemY = topY + 0.09f
         val hasPopcorn = coffeeTableItems.any { it.contains("popcorn") }
         val hasTea = coffeeTableItems.any { it.contains("tea") }
         b.setMaterial(Farm3DMaterial.CERAMIC)
         if (hasTea) {
-            b.addCylinder(-0.26f, 0.49f, 0.08f, 0.062f, 0.070f, 0.12f, PORCELAIN, 12, gloss = 0.72f)
-            b.addCylinder(0.24f, 0.49f, -0.06f, 0.062f, 0.070f, 0.12f, TERRA, 12, gloss = 0.64f)
-            b.addEllipsoid(0.02f, 0.56f, 0.02f, 0.115f, 0.092f, 0.115f, PORCELAIN.shade(0.96f), 6, 12, gloss = 0.76f)
-            b.addCylinder(0.11f, 0.56f, 0.02f, 0.022f, 0.018f, 0.075f, PORCELAIN.shade(0.94f), 8, gloss = 0.68f)
-            b.addEllipsoid(0.02f, 0.66f, 0.02f, 0.040f, 0.030f, 0.040f, GOLD, 4, 8, gloss = 0.82f, matId = Farm3DMaterial.METAL)
+            b.addCylinder(-0.26f, itemY, 0.08f, 0.062f, 0.070f, 0.12f, PORCELAIN, 12, gloss = 0.72f)
+            b.addCylinder(0.24f, itemY, -0.06f, 0.062f, 0.070f, 0.12f, TERRA, 12, gloss = 0.64f)
+            b.addEllipsoid(0.02f, itemY + 0.07f, 0.02f, 0.115f, 0.092f, 0.115f, PORCELAIN.shade(0.96f), 6, 12, gloss = 0.76f)
+            b.addCylinder(0.11f, itemY + 0.07f, 0.02f, 0.022f, 0.018f, 0.075f, PORCELAIN.shade(0.94f), 8, gloss = 0.68f)
+            b.addEllipsoid(0.02f, itemY + 0.17f, 0.02f, 0.040f, 0.030f, 0.040f, GOLD, 4, 8, gloss = 0.82f, matId = Farm3DMaterial.METAL)
         }
         if (hasPopcorn) {
-            // Striped red/cream bowl overflowing with golden buttered popcorn
-            b.addCylinder(-0.02f, 0.49f, -0.14f, 0.11f, 0.15f, 0.14f, Rgba.fromHex(0xC9473E), 12, gloss = 0.35f)
+            b.addCylinder(-0.02f, itemY, -0.14f, 0.11f, 0.15f, 0.14f, Rgba.fromHex(0xC9473E), 12, gloss = 0.35f)
             b.setMaterial(Farm3DMaterial.PLAIN)
             listOf(0f to 0f, -0.06f to 0.04f, 0.06f to -0.03f, 0.04f to 0.05f, -0.05f to -0.04f).forEach { (px, pz) ->
-                b.addEllipsoid(-0.02f + px, 0.64f + (if (px == 0f) 0.03f else 0f), -0.14f + pz, 0.055f, 0.05f, 0.055f, Rgba.fromHex(0xFBE8A6), 4, 7)
+                b.addEllipsoid(-0.02f + px, itemY + 0.15f + (if (px == 0f) 0.03f else 0f), -0.14f + pz, 0.055f, 0.05f, 0.055f, Rgba.fromHex(0xFBE8A6), 4, 7)
             }
         }
     }
 
-    private fun buildDoubleBed(b: Farm3DMeshBuilder, lvl: Int, quiltProgress: Float = 0f, occupancy: Int = 0) {
-        val w = 2.08f + (lvl - 1) * 0.12f
-        val d = 2.34f
+    private fun buildDoubleBed(
+        b: Farm3DMeshBuilder,
+        lvl: Int,
+        quiltProgress: Float = 0f,
+        occupancy: Int = 0,
+        ws: Float = 1f,
+        ds: Float = 1f,
+        ls: Float = 1f
+    ) {
+        val w = (2.08f + (lvl - 1) * 0.12f) * ws
+        val d = 2.34f * ds
+        val legH = 0.28f * ls
+        val lift = legH - 0.28f
         val blanket = when (lvl) {
             2 -> Rgba.fromHex(0x82A68F)
             3 -> Rgba.fromHex(0xC97979)
@@ -504,117 +551,139 @@ object Farm3DPropModels {
         }
         for (sx in listOf(-w * 0.45f, w * 0.45f)) {
             for (sz in listOf(-d * 0.45f, d * 0.45f)) {
-                b.addCylinder(sx, 0f, sz, 0.065f, 0.075f, 0.28f, WOOD_DARK, 10, matId = Farm3DMaterial.WOOD)
+                b.addCylinder(sx, 0f, sz, 0.065f, 0.075f, legH, WOOD_DARK, 10, matId = Farm3DMaterial.WOOD)
             }
         }
         b.setMaterial(Farm3DMaterial.WOOD)
-        b.addRoundedBoxFromBase(0f, 0.12f, 0f, w, 0.24f, d, WOOD_DARK.shade(1.08f), bevel = 0.05f)
-        b.addRoundedBoxFromBase(0f, 0.30f, -d * 0.46f, w + 0.08f, 0.96f, 0.16f, if (lvl >= 2) WOOD_DARK else WOOD, bevel = 0.06f)
+        b.addRoundedBoxFromBase(0f, 0.12f + lift, 0f, w, 0.24f, d, WOOD_DARK.shade(1.08f), bevel = 0.05f)
+        b.addRoundedBoxFromBase(0f, 0.30f + lift, -d * 0.46f, w + 0.08f, 0.96f, 0.16f, if (lvl >= 2) WOOD_DARK else WOOD, bevel = 0.06f)
         b.setMaterial(Farm3DMaterial.FABRIC)
-        b.addRoundedBoxFromBase(0f, 0.46f, -d * 0.38f, w - 0.14f, 0.66f, 0.09f, blanket.shade(1.08f), bevel = 0.04f)
-        b.addRoundedBoxFromBase(0f, 0.34f, 0.04f, w - 0.14f, 0.28f, d - 0.22f, CREAM, bevel = 0.07f)
-        // Stop the moving cuff cleanly at shoulder level (-0.38f), well below the pillow/face (-0.72f).
+        b.addRoundedBoxFromBase(0f, 0.46f + lift, -d * 0.38f, w - 0.14f, 0.66f, 0.09f, blanket.shade(1.08f), bevel = 0.04f)
+        b.addRoundedBoxFromBase(0f, 0.34f + lift, 0.04f * ds, w - 0.14f, 0.28f, d - 0.22f, CREAM, bevel = 0.07f)
         val p = quiltProgress.coerceIn(0f, 1f)
-        val e = p*p*(3f-2f*p)
-        val front = 0.37f - 0.75f*e
-        buildDrapedCloth(b, 0f, w-0.02f, front, 1.10f, blanket) { x, v ->
-            val body = coverBodyLift(x, 0.46f, 0.095f, occupancy)
-            val lift = 0.16f*body*(1f-0.48f*v)
-            val edge = (kotlin.math.abs(x)/(w/2f)).coerceIn(0f,1f)
-            0.635f + 0.085f*(1f-e) + e*lift - 0.19f*edge*edge*edge*edge +
-                0.016f*sin(x*23f+v*9f)
+        val e = p * p * (3f - 2f * p)
+        val front = (0.37f - 0.75f * e) * ds
+        buildDrapedCloth(b, 0f, w - 0.02f, front, 1.10f * ds, blanket) { x, v ->
+            val body = coverBodyLift(x, 0.46f * ws, 0.095f * ws * ws, occupancy)
+            val liftCloth = 0.16f * body * (1f - 0.48f * v)
+            val edge = (kotlin.math.abs(x) / (w / 2f)).coerceIn(0f, 1f)
+            0.635f + lift + 0.085f * (1f - e) + e * liftCloth - 0.19f * edge * edge * edge * edge +
+                0.016f * sin(x * 23f + v * 9f)
         }
-        b.addEllipsoid(-0.48f, 0.68f, -0.72f, 0.37f, 0.12f, 0.24f, PORCELAIN, 6, 12)
-        b.addEllipsoid(0.48f, 0.68f, -0.72f, 0.37f, 0.12f, 0.24f, PORCELAIN, 6, 12)
+        b.addEllipsoid(-0.48f * ws, 0.68f + lift, -0.72f * ds, 0.37f * ws.coerceAtMost(1.25f), 0.12f, 0.24f, PORCELAIN, 6, 12)
+        b.addEllipsoid(0.48f * ws, 0.68f + lift, -0.72f * ds, 0.37f * ws.coerceAtMost(1.25f), 0.12f, 0.24f, PORCELAIN, 6, 12)
         if (lvl == 3) {
             b.setMaterial(Farm3DMaterial.WOOD)
             for (sx in listOf(-w * 0.48f, w * 0.48f)) {
                 for (sz in listOf(-d * 0.48f, d * 0.48f)) {
-                    b.addCylinder(sx, 0f, sz, 0.055f, 0.055f, 2.28f, WOOD_DARK, 10)
-                    b.addRoundedBoxFromBase(sx, 0.45f, sz, 0.18f, 1.75f, 0.18f, CREAM.shade(0.98f), bevel = 0.05f)
+                    b.addCylinder(sx, 0f, sz, 0.055f, 0.055f, 2.28f + lift, WOOD_DARK, 10)
+                    b.addRoundedBoxFromBase(sx, 0.45f + lift, sz, 0.18f, 1.75f, 0.18f, CREAM.shade(0.98f), bevel = 0.05f)
                 }
             }
-            b.addRoundedBoxFromBase(0f, 2.20f, -d * 0.48f, w, 0.09f, 0.09f, WOOD_DARK, bevel = 0.03f)
-            b.addRoundedBoxFromBase(0f, 2.20f, d * 0.48f, w, 0.09f, 0.09f, WOOD_DARK, bevel = 0.03f)
-            b.addRoundedBoxFromBase(-w * 0.48f, 2.20f, 0f, 0.09f, 0.09f, d, WOOD_DARK, bevel = 0.03f)
-            b.addRoundedBoxFromBase(w * 0.48f, 2.20f, 0f, 0.09f, 0.09f, d, WOOD_DARK, bevel = 0.03f)
+            b.addRoundedBoxFromBase(0f, 2.20f + lift, -d * 0.48f, w, 0.09f, 0.09f, WOOD_DARK, bevel = 0.03f)
+            b.addRoundedBoxFromBase(0f, 2.20f + lift, d * 0.48f, w, 0.09f, 0.09f, WOOD_DARK, bevel = 0.03f)
+            b.addRoundedBoxFromBase(-w * 0.48f, 2.20f + lift, 0f, 0.09f, 0.09f, d, WOOD_DARK, bevel = 0.03f)
+            b.addRoundedBoxFromBase(w * 0.48f, 2.20f + lift, 0f, 0.09f, 0.09f, d, WOOD_DARK, bevel = 0.03f)
         }
     }
 
-    private fun buildKitchenCounter(b: Farm3DMeshBuilder, lvl: Int, t: Float, waterB: Farm3DMeshBuilder) {
-        val w = 2.48f + (lvl - 1) * 0.24f
+    private fun buildKitchenCounter(
+        b: Farm3DMeshBuilder,
+        lvl: Int,
+        t: Float,
+        waterB: Farm3DMeshBuilder,
+        ws: Float = 1f,
+        hs: Float = 1f,
+        ds: Float = 1f
+    ) {
+        val w = (2.48f + (lvl - 1) * 0.24f) * ws
+        val baseH = 0.88f * hs
+        val baseD = 0.80f * ds
+        val cDepth = 0.86f * ds
+        val doorCount = (w / 0.82f).roundToInt().coerceIn(2, 6)
+        val doorStep = w / doorCount
+        val doorW = (doorStep - 0.12f).coerceAtLeast(0.28f)
         val cab = if (lvl >= 2) Rgba.fromHex(0x7DA086) else WOOD_LIGHT
         b.setMaterial(if (lvl >= 2) Farm3DMaterial.PAINTED_WOOD else Farm3DMaterial.WOOD)
-        b.addRoundedBoxFromBase(0f, 0f, 0f, w, 0.88f, 0.80f, cab, bevel = 0.04f)
-        for (i in -1..1) {
-            b.addRoundedBoxFromBase(i * (w * 0.31f), 0.12f, 0.405f, w * 0.26f, 0.64f, 0.03f, cab.shade(0.93f), bevel = 0.015f)
-            b.addRoundedBoxFromBase(i * (w * 0.31f), 0.62f, 0.43f, 0.16f, 0.04f, 0.04f, GOLD, bevel = 0.015f, gloss = 0.72f, matId = Farm3DMaterial.METAL)
+        b.addRoundedBoxFromBase(0f, 0f, 0f, w, baseH, baseD, cab, bevel = 0.04f)
+        for (i in 0 until doorCount) {
+            val dx = -w * 0.5f + doorStep * (i + 0.5f)
+            b.addRoundedBoxFromBase(dx, 0.12f, baseD * 0.5f + 0.005f, doorW, (baseH - 0.24f).coerceAtLeast(0.25f), 0.03f, cab.shade(0.93f), bevel = 0.015f)
+            b.addRoundedBoxFromBase(dx, (baseH - 0.26f).coerceAtLeast(0.24f), baseD * 0.5f + 0.03f, 0.16f.coerceAtMost(doorW * 0.65f), 0.04f, 0.04f, GOLD, bevel = 0.015f, gloss = 0.72f, matId = Farm3DMaterial.METAL)
         }
         // Countertop split cleanly around the right-side recessed sink basin!
-        val sinkX = 0.72f
-        val sinkW = 0.70f
-        val sinkD = 0.52f
-        val cDepth = 0.86f
-        val leftSpan = (sinkX - sinkW * 0.5f) - (-w * 0.5f - 0.05f)
-        val leftCx = (-w * 0.5f - 0.05f) + leftSpan * 0.5f
-        b.addRoundedBoxFromBase(leftCx, 0.88f, 0f, leftSpan, 0.09f, cDepth, PORCELAIN, bevel = 0.03f, gloss = 0.65f, matId = Farm3DMaterial.CERAMIC)
+        val sinkX = (w * 0.28f).coerceIn(-w * 0.2f, w * 0.5f - 0.48f)
+        val sinkW = 0.70f.coerceAtMost(w * 0.38f)
+        val sinkD = 0.52f.coerceAtMost(cDepth - 0.22f)
+        val leftEdge = -w * 0.5f - 0.05f
         val rightEdge = w * 0.5f + 0.05f
+        val leftSpan = ((sinkX - sinkW * 0.5f) - leftEdge).coerceAtLeast(0.08f)
+        val leftCx = leftEdge + leftSpan * 0.5f
+        b.addRoundedBoxFromBase(leftCx, baseH, 0f, leftSpan, 0.09f, cDepth, PORCELAIN, bevel = 0.03f, gloss = 0.65f, matId = Farm3DMaterial.CERAMIC)
         val rightSpan = (rightEdge - (sinkX + sinkW * 0.5f)).coerceAtLeast(0.08f)
-        b.addRoundedBoxFromBase(sinkX + sinkW * 0.5f + rightSpan * 0.5f, 0.88f, 0f, rightSpan, 0.09f, cDepth, PORCELAIN, bevel = 0.03f, gloss = 0.65f, matId = Farm3DMaterial.CERAMIC)
-        b.addRoundedBoxFromBase(sinkX, 0.88f, -cDepth * 0.5f + 0.085f, sinkW, 0.09f, 0.17f, PORCELAIN, bevel = 0.02f, gloss = 0.65f, matId = Farm3DMaterial.CERAMIC)
-        b.addRoundedBoxFromBase(sinkX, 0.88f, cDepth * 0.5f - 0.085f, sinkW, 0.09f, 0.17f, PORCELAIN, bevel = 0.02f, gloss = 0.65f, matId = Farm3DMaterial.CERAMIC)
+        b.addRoundedBoxFromBase(sinkX + sinkW * 0.5f + rightSpan * 0.5f, baseH, 0f, rightSpan, 0.09f, cDepth, PORCELAIN, bevel = 0.03f, gloss = 0.65f, matId = Farm3DMaterial.CERAMIC)
+        val railD = ((cDepth - sinkD) * 0.5f).coerceAtLeast(0.09f)
+        b.addRoundedBoxFromBase(sinkX, baseH, -cDepth * 0.5f + railD * 0.5f, sinkW, 0.09f, railD, PORCELAIN, bevel = 0.02f, gloss = 0.65f, matId = Farm3DMaterial.CERAMIC)
+        b.addRoundedBoxFromBase(sinkX, baseH, cDepth * 0.5f - railD * 0.5f, sinkW, 0.09f, railD, PORCELAIN, bevel = 0.02f, gloss = 0.65f, matId = Farm3DMaterial.CERAMIC)
 
         // True recessed hollow sink basin + chrome drain + deep translucent water
         b.addHollowRectBasin(
-            cx = sinkX, bottomY = 0.78f, cz = 0f,
+            cx = sinkX, bottomY = baseH - 0.10f, cz = 0f,
             outerX = sinkW, height = 0.19f, outerZ = sinkD,
             wallThickness = 0.045f, floorThickness = 0.04f,
             outerColor = Rgba.fromHex(0xDCE5EA), rimColor = Rgba.fromHex(0xE8EEF2),
             innerColor = Rgba.fromHex(0xA8B8C2), bevel = 0.015f, gloss = 0.74f, matId = Farm3DMaterial.CERAMIC
         )
-        b.addCylinder(sinkX, 0.822f, 0f, 0.045f, 0.045f, 0.008f, CHROME, 10, gloss = 0.86f, matId = Farm3DMaterial.METAL)
+        b.addCylinder(sinkX, baseH - 0.058f, 0f, 0.045f, 0.045f, 0.008f, CHROME, 10, gloss = 0.86f, matId = Farm3DMaterial.METAL)
         waterB.addWaterRect(
-            cx = sinkX, y = 0.905f, cz = 0f,
+            cx = sinkX, y = baseH + 0.025f, cz = 0f,
             sx = sinkW - 0.10f, sz = sinkD - 0.10f,
             centerColor = Rgba(0.28f, 0.66f, 0.80f, 0.70f),
             edgeColor = Rgba(0.48f, 0.82f, 0.92f, 0.50f)
         )
 
+        val topY = baseH + 0.09f
+        val stoveX = (-w * 0.25f).coerceIn(-w * 0.5f + 0.46f, sinkX - sinkW * 0.5f - 0.48f)
         // Sleek black glass cooktop + 4 burner rings with raised cast-iron grates
         b.setMaterial(Farm3DMaterial.METAL)
-        b.addRoundedBoxFromBase(-0.62f, 0.97f, 0f, 0.84f, 0.036f, 0.64f, Rgba.fromHex(0x23272C), bevel = 0.012f, gloss = 0.78f)
-        listOf(-0.80f to 0.10f, -0.42f to 0.10f, -0.80f to -0.14f, -0.42f to -0.14f).forEach { (bx, bz) ->
-            b.addCylinder(bx, 1.006f, bz, 0.115f, 0.115f, 0.008f, Rgba.fromHex(0x454B52), 12, gloss = 0.5f)
-            b.addBoxFromBase(bx, 1.012f, bz, 0.24f, 0.014f, 0.022f, Rgba.fromHex(0x202428), snowMask = 0f, gloss = 0.4f)
-            b.addBoxFromBase(bx, 1.012f, bz, 0.022f, 0.014f, 0.24f, Rgba.fromHex(0x202428), snowMask = 0f, gloss = 0.4f)
+        b.addRoundedBoxFromBase(stoveX, topY, 0f, 0.84f, 0.036f, 0.64f.coerceAtMost(cDepth - 0.14f), Rgba.fromHex(0x23272C), bevel = 0.012f, gloss = 0.78f)
+        listOf(-0.18f to 0.10f, 0.20f to 0.10f, -0.18f to -0.14f, 0.20f to -0.14f).forEach { (ox, bz) ->
+            val bx = stoveX + ox
+            b.addCylinder(bx, topY + 0.036f, bz, 0.115f, 0.115f, 0.008f, Rgba.fromHex(0x454B52), 12, gloss = 0.5f)
+            b.addBoxFromBase(bx, topY + 0.042f, bz, 0.24f, 0.014f, 0.022f, Rgba.fromHex(0x202428), snowMask = 0f, gloss = 0.4f)
+            b.addBoxFromBase(bx, topY + 0.042f, bz, 0.022f, 0.014f, 0.24f, Rgba.fromHex(0x202428), snowMask = 0f, gloss = 0.4f)
         }
         // Subtle ceramic backsplash tile strip along rear edge of counter
-        b.addRoundedBoxFromBase(0f, 0.97f, -0.395f, w + 0.08f, 0.36f, 0.055f, Rgba.fromHex(0xEFF3F2), bevel = 0.01f, gloss = 0.58f, snowMask = 0f, matId = Farm3DMaterial.TILE)
+        b.addRoundedBoxFromBase(0f, topY, -baseD * 0.5f + 0.005f, w + 0.08f, 0.36f, 0.055f, Rgba.fromHex(0xEFF3F2), bevel = 0.01f, gloss = 0.58f, snowMask = 0f, matId = Farm3DMaterial.TILE)
         // Glazed ceramic pot with brass lid & steel skillet with wooden handle
-        b.addCylinder(-0.80f, 1.026f, 0.10f, 0.18f, 0.16f, 0.20f, TERRA, 14, gloss = 0.62f, matId = Farm3DMaterial.CERAMIC)
-        b.addCylinder(-0.80f, 1.226f + 0.01f * sin(t * 7f), 0.10f, 0.19f, 0.17f, 0.04f, GOLD, 14, gloss = 0.75f, matId = Farm3DMaterial.METAL)
-        b.addEllipsoid(-0.80f, 1.28f, 0.10f, 0.036f, 0.030f, 0.036f, GOLD, 4, 8, gloss = 0.80f, matId = Farm3DMaterial.METAL)
-        b.addCylinder(-0.42f, 1.026f, -0.14f, 0.14f, 0.16f, 0.05f, METAL, 12, gloss = 0.68f, matId = Farm3DMaterial.METAL)
-        b.addRoundedBoxFromBase(-0.24f, 1.046f, -0.14f, 0.22f, 0.03f, 0.05f, WOOD_DARK, bevel = 0.01f, matId = Farm3DMaterial.WOOD)
+        b.addCylinder(stoveX - 0.18f, topY + 0.056f, 0.10f, 0.18f, 0.16f, 0.20f, TERRA, 14, gloss = 0.62f, matId = Farm3DMaterial.CERAMIC)
+        b.addCylinder(stoveX - 0.18f, topY + 0.256f + 0.01f * sin(t * 7f), 0.10f, 0.19f, 0.17f, 0.04f, GOLD, 14, gloss = 0.75f, matId = Farm3DMaterial.METAL)
+        b.addEllipsoid(stoveX - 0.18f, topY + 0.31f, 0.10f, 0.036f, 0.030f, 0.036f, GOLD, 4, 8, gloss = 0.80f, matId = Farm3DMaterial.METAL)
+        b.addCylinder(stoveX + 0.20f, topY + 0.056f, -0.14f, 0.14f, 0.16f, 0.05f, METAL, 12, gloss = 0.68f, matId = Farm3DMaterial.METAL)
+        b.addRoundedBoxFromBase(stoveX + 0.38f, topY + 0.076f, -0.14f, 0.22f, 0.03f, 0.05f, WOOD_DARK, bevel = 0.01f, matId = Farm3DMaterial.WOOD)
         // Wooden cutting board + fresh chopped greens, tomato & resting chef knife
-        b.addRoundedBoxFromBase(0.08f, 0.97f, 0.06f, 0.44f, 0.035f, 0.36f, WOOD, bevel = 0.012f, matId = Farm3DMaterial.WOOD)
-        b.addEllipsoid(0.01f, 1.04f, 0.04f, 0.09f, 0.055f, 0.09f, LEAF, 5, 10, matId = Farm3DMaterial.FOLIAGE)
-        b.addEllipsoid(0.15f, 1.035f, 0.09f, 0.055f, 0.046f, 0.055f, Rgba.fromHex(0xE04C42), 5, 8, gloss = 0.45f, matId = Farm3DMaterial.PLAIN)
-        b.addRoundedBoxFromBase(0.08f, 1.012f, -0.04f, 0.20f, 0.014f, 0.042f, CHROME, bevel = 0.004f, gloss = 0.86f, matId = Farm3DMaterial.METAL)
-        b.addRoundedBoxFromBase(-0.07f, 1.014f, -0.04f, 0.11f, 0.022f, 0.030f, WOOD_DARK, bevel = 0.006f, matId = Farm3DMaterial.WOOD)
+        val prepX = (stoveX + sinkX) * 0.5f + 0.04f
+        b.addRoundedBoxFromBase(prepX, topY, 0.06f, 0.44f.coerceAtMost((sinkX - stoveX) * 0.55f).coerceAtLeast(0.26f), 0.035f, 0.36f, WOOD, bevel = 0.012f, matId = Farm3DMaterial.WOOD)
+        b.addEllipsoid(prepX - 0.07f, topY + 0.07f, 0.04f, 0.09f, 0.055f, 0.09f, LEAF, 5, 10, matId = Farm3DMaterial.FOLIAGE)
+        b.addEllipsoid(prepX + 0.07f, topY + 0.065f, 0.09f, 0.055f, 0.046f, 0.055f, Rgba.fromHex(0xE04C42), 5, 8, gloss = 0.45f, matId = Farm3DMaterial.PLAIN)
+        b.addRoundedBoxFromBase(prepX, topY + 0.042f, -0.04f, 0.20f, 0.014f, 0.042f, CHROME, bevel = 0.004f, gloss = 0.86f, matId = Farm3DMaterial.METAL)
+        b.addRoundedBoxFromBase(prepX - 0.15f, topY + 0.044f, -0.04f, 0.11f, 0.022f, 0.030f, WOOD_DARK, bevel = 0.006f, matId = Farm3DMaterial.WOOD)
         // Mini glass spice jars nestled beside the backsplash
-        listOf(-0.08f to Rgba.fromHex(0xC9473E), 0.04f to Rgba.fromHex(0xE2AE46), 0.16f to Rgba.fromHex(0x5E8B4A)).forEach { (sx, col) ->
-            b.addCylinder(sx, 0.97f, -0.29f, 0.034f, 0.034f, 0.11f, col, 8, gloss = 0.65f, matId = Farm3DMaterial.CERAMIC)
-            b.addCylinder(sx, 1.08f, -0.29f, 0.032f, 0.032f, 0.022f, WOOD_LIGHT, 8, matId = Farm3DMaterial.WOOD)
+        val backZ = -baseD * 0.5f + 0.11f
+        listOf(-0.12f to Rgba.fromHex(0xC9473E), 0f to Rgba.fromHex(0xE2AE46), 0.12f to Rgba.fromHex(0x5E8B4A)).forEach { (ox, col) ->
+            b.addCylinder(prepX + ox, topY, backZ, 0.034f, 0.034f, 0.11f, col, 8, gloss = 0.65f, matId = Farm3DMaterial.CERAMIC)
+            b.addCylinder(prepX + ox, topY + 0.11f, backZ, 0.032f, 0.032f, 0.022f, WOOD_LIGHT, 8, matId = Farm3DMaterial.WOOD)
         }
         // Chrome goose-neck faucet behind recessed sink
-        b.addCylinder(sinkX, 0.97f, -0.32f, 0.032f, 0.032f, 0.34f, CHROME, 10, gloss = 0.85f, matId = Farm3DMaterial.METAL)
-        b.addRoundedBoxFromBase(sinkX, 1.29f, -0.20f, 0.055f, 0.05f, 0.26f, CHROME, bevel = 0.02f, gloss = 0.85f, matId = Farm3DMaterial.METAL)
+        val faucetZ = -sinkD * 0.5f - 0.06f
+        b.addCylinder(sinkX, topY, faucetZ, 0.032f, 0.032f, 0.34f, CHROME, 10, gloss = 0.85f, matId = Farm3DMaterial.METAL)
+        b.addRoundedBoxFromBase(sinkX, topY + 0.32f, faucetZ + 0.12f, 0.055f, 0.05f, 0.26f, CHROME, bevel = 0.02f, gloss = 0.85f, matId = Farm3DMaterial.METAL)
         if (lvl >= 2) {
-            b.addRoundedBoxFromBase(0f, 1.72f, -0.28f, w * 0.82f, 0.08f, 0.28f, WOOD_DARK, bevel = 0.025f, matId = Farm3DMaterial.WOOD)
-            b.addCylinder(-0.38f, 1.80f, -0.28f, 0.07f, 0.07f, 0.18f, TERRA, 10, gloss = 0.62f, matId = Farm3DMaterial.CERAMIC)
-            b.addCylinder(0.0f, 1.80f, -0.28f, 0.07f, 0.07f, 0.16f, GOLD, 10, gloss = 0.72f, matId = Farm3DMaterial.METAL)
-            b.addCylinder(0.38f, 1.80f, -0.28f, 0.07f, 0.07f, 0.18f, PORCELAIN, 10, gloss = 0.75f, matId = Farm3DMaterial.CERAMIC)
+            val shelfY = topY + 0.75f
+            b.addRoundedBoxFromBase(0f, shelfY, -baseD * 0.5f + 0.12f, w * 0.82f, 0.08f, 0.28f, WOOD_DARK, bevel = 0.025f, matId = Farm3DMaterial.WOOD)
+            b.addCylinder(-0.38f, shelfY + 0.08f, -baseD * 0.5f + 0.12f, 0.07f, 0.07f, 0.18f, TERRA, 10, gloss = 0.62f, matId = Farm3DMaterial.CERAMIC)
+            b.addCylinder(0.0f, shelfY + 0.08f, -baseD * 0.5f + 0.12f, 0.07f, 0.07f, 0.16f, GOLD, 10, gloss = 0.72f, matId = Farm3DMaterial.METAL)
+            b.addCylinder(0.38f, shelfY + 0.08f, -baseD * 0.5f + 0.12f, 0.07f, 0.07f, 0.18f, PORCELAIN, 10, gloss = 0.75f, matId = Farm3DMaterial.CERAMIC)
         }
     }
 
@@ -708,85 +777,100 @@ object Farm3DPropModels {
      * Genuine hollow open-topped glazed porcelain clawfoot bathtub (`CERAMIC`, zero stone grout!)
      * with inner basin floor, sloped backrest, chrome drain, rolled rim, and recessed clear water deep inside.
      */
-    private fun buildBathtub(b: Farm3DMeshBuilder, lvl: Int, occupied: Boolean, t: Float, waterB: Farm3DMeshBuilder) {
-        val w = 1.94f + (lvl - 1) * 0.14f
+    private fun buildBathtub(
+        b: Farm3DMeshBuilder,
+        lvl: Int,
+        occupied: Boolean,
+        t: Float,
+        waterB: Farm3DMeshBuilder,
+        ws: Float = 1f,
+        ds: Float = 1f,
+        ls: Float = 1f
+    ) {
+        val w = (1.94f + (lvl - 1) * 0.14f) * ws
+        val d = 0.98f * ds
+        val legH = 0.12f * ls
+        val lift = legH - 0.12f
         val accent = if (lvl >= 2) GOLD else CHROME
         // Sculpted ball-toe brass/chrome clawfoot legs + paneled outer apron trim
         b.setMaterial(Farm3DMaterial.METAL)
         for (sx in listOf(-w * 0.38f, w * 0.38f)) {
-            for (sz in listOf(-0.34f, 0.34f)) {
+            for (sz in listOf(-d * 0.35f, d * 0.35f)) {
                 b.addEllipsoid(sx, 0.045f, sz, 0.082f, 0.055f, 0.082f, accent, 5, 10, gloss = 0.86f)
-                b.addCylinder(sx, 0.05f, sz, 0.068f, 0.054f, 0.12f, accent, 10, gloss = 0.84f)
+                b.addCylinder(sx, 0.05f, sz, 0.068f, 0.054f, (legH).coerceAtLeast(0.05f), accent, 10, gloss = 0.84f)
             }
         }
-        // Hollow porcelain tub shell (inner basin open all the way down to y = 0.21f!)
+        // Hollow porcelain tub shell (inner basin open all the way down to y = 0.21f + lift!)
         b.addHollowRectBasin(
-            cx = 0f, bottomY = 0.12f, cz = 0f,
-            outerX = w, height = 0.54f, outerZ = 0.98f,
+            cx = 0f, bottomY = legH, cz = 0f,
+            outerX = w, height = 0.54f, outerZ = d,
             wallThickness = 0.12f, floorThickness = 0.09f,
             outerColor = PORCELAIN, rimColor = PORCELAIN.shade(1.02f),
             innerColor = Rgba.fromHex(0xE0EDF2), bevel = 0.045f, gloss = 0.76f, matId = Farm3DMaterial.CERAMIC
         )
         // Subtle wainscot outer side molding strips for realistic cast-iron tub silhouette
         b.setMaterial(Farm3DMaterial.CERAMIC)
-        b.addRoundedBoxFromBase(0f, 0.22f, 0.495f, w - 0.16f, 0.06f, 0.03f, PORCELAIN.shade(0.92f), bevel = 0.01f, gloss = 0.76f)
-        b.addRoundedBoxFromBase(0f, 0.22f, -0.495f, w - 0.16f, 0.06f, 0.03f, PORCELAIN.shade(0.92f), bevel = 0.01f, gloss = 0.76f)
+        b.addRoundedBoxFromBase(0f, 0.22f + lift, d * 0.5f + 0.005f, w - 0.16f, 0.06f, 0.03f, PORCELAIN.shade(0.92f), bevel = 0.01f, gloss = 0.76f)
+        b.addRoundedBoxFromBase(0f, 0.22f + lift, -d * 0.5f - 0.005f, w - 0.16f, 0.06f, 0.03f, PORCELAIN.shade(0.92f), bevel = 0.01f, gloss = 0.76f)
         // Wide smooth rolled top rim collar framing the hollow interior (4 rim edges, open center!)
-        val rimY = 0.63f
+        val rimY = 0.63f + lift
         val rimW = 0.15f
-        b.addRoundedBoxFromBase(0f, rimY, 0.44f, w + 0.08f, 0.065f, rimW, PORCELAIN.shade(1.03f), bevel = 0.03f, gloss = 0.80f)
-        b.addRoundedBoxFromBase(0f, rimY, -0.44f, w + 0.08f, 0.065f, rimW, PORCELAIN.shade(1.03f), bevel = 0.03f, gloss = 0.80f)
-        b.addRoundedBoxFromBase(-w * 0.5f + 0.04f, rimY, 0f, rimW, 0.065f, 0.88f, PORCELAIN.shade(1.03f), bevel = 0.03f, gloss = 0.80f)
-        b.addRoundedBoxFromBase(w * 0.5f - 0.04f, rimY, 0f, rimW, 0.065f, 0.88f, PORCELAIN.shade(1.03f), bevel = 0.03f, gloss = 0.80f)
+        b.addRoundedBoxFromBase(0f, rimY, d * 0.45f, w + 0.08f, 0.065f, rimW, PORCELAIN.shade(1.03f), bevel = 0.03f, gloss = 0.80f)
+        b.addRoundedBoxFromBase(0f, rimY, -d * 0.45f, w + 0.08f, 0.065f, rimW, PORCELAIN.shade(1.03f), bevel = 0.03f, gloss = 0.80f)
+        b.addRoundedBoxFromBase(-w * 0.5f + 0.04f, rimY, 0f, rimW, 0.065f, d - 0.10f, PORCELAIN.shade(1.03f), bevel = 0.03f, gloss = 0.80f)
+        b.addRoundedBoxFromBase(w * 0.5f - 0.04f, rimY, 0f, rimW, 0.065f, d - 0.10f, PORCELAIN.shade(1.03f), bevel = 0.03f, gloss = 0.80f)
 
         // Small wooden bath caddy resting neatly near faucet end (+X), clear of bather's torso
-        b.addRoundedBoxFromBase(0.48f, rimY + 0.055f, 0f, 0.24f, 0.032f, 1.02f, WOOD_LIGHT, bevel = 0.01f, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-        b.addRoundedBoxFromBase(0.48f, rimY + 0.088f, -0.22f, 0.17f, 0.055f, 0.22f, Rgba.fromHex(0xB8DCE6), bevel = 0.018f, matId = Farm3DMaterial.FABRIC)
-        b.addCylinder(0.48f, rimY + 0.088f, 0.18f, 0.042f, 0.038f, 0.11f, Rgba.fromHex(0xF5B8B4), 8, gloss = 0.65f, matId = Farm3DMaterial.CERAMIC)
+        val caddyX = w * 0.24f
+        b.addRoundedBoxFromBase(caddyX, rimY + 0.055f, 0f, 0.24f, 0.032f, d + 0.04f, WOOD_LIGHT, bevel = 0.01f, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+        b.addRoundedBoxFromBase(caddyX, rimY + 0.088f, -d * 0.22f, 0.17f, 0.055f, 0.22f, Rgba.fromHex(0xB8DCE6), bevel = 0.018f, matId = Farm3DMaterial.FABRIC)
+        b.addCylinder(caddyX, rimY + 0.088f, d * 0.18f, 0.042f, 0.038f, 0.11f, Rgba.fromHex(0xF5B8B4), 8, gloss = 0.65f, matId = Farm3DMaterial.CERAMIC)
 
         // Ergonomic sloped porcelain backrest on -X end + chrome drain plug inside tub floor
         b.push()
-        b.translate(-w * 0.34f, 0.40f, 0f)
+        b.translate(-w * 0.34f, 0.40f + lift, 0f)
         b.rotateZ(-20f)
-        b.addRoundedBox(0f, 0f, 0f, 0.10f, 0.40f, 0.70f, PORCELAIN.shade(0.95f), bevel = 0.03f, gloss = 0.75f, matId = Farm3DMaterial.CERAMIC)
+        b.addRoundedBox(0f, 0f, 0f, 0.10f, 0.40f, (d - 0.28f).coerceAtLeast(0.42f), PORCELAIN.shade(0.95f), bevel = 0.03f, gloss = 0.75f, matId = Farm3DMaterial.CERAMIC)
         b.pop()
-        b.addCylinder(w * 0.25f, 0.214f, 0f, 0.055f, 0.055f, 0.01f, accent, 12, gloss = 0.88f, matId = Farm3DMaterial.METAL)
+        b.addCylinder(w * 0.25f, 0.214f + lift, 0f, 0.055f, 0.055f, 0.01f, accent, 12, gloss = 0.88f, matId = Farm3DMaterial.METAL)
 
         // Recessed translucent clear turquoise water sitting deep inside the tub so seated legs show clearly underneath!
+        val waterSurfY = 0.47f + lift
         waterB.addWaterRect(
-            cx = 0f, y = 0.47f, cz = 0f,
-            sx = w - 0.26f, sz = 0.72f,
+            cx = 0f, y = waterSurfY, cz = 0f,
+            sx = (w - 0.26f).coerceAtLeast(0.50f), sz = (d - 0.26f).coerceAtLeast(0.40f),
             centerColor = Rgba(0.24f, 0.68f, 0.84f, 0.44f),
             edgeColor = Rgba(0.50f, 0.85f, 0.95f, 0.30f)
         )
 
         // Curved standing faucet & cross handles
         b.setMaterial(Farm3DMaterial.METAL)
-        b.addCylinder(w * 0.44f, 0.66f, 0f, 0.042f, 0.042f, 0.44f, accent, 10, gloss = 0.88f)
-        b.addRoundedBoxFromBase(w * 0.34f, 1.06f, 0f, 0.24f, 0.055f, 0.065f, accent, bevel = 0.02f, gloss = 0.88f)
-        b.addCylinder(w * 0.44f, 0.74f, -0.11f, 0.025f, 0.025f, 0.06f, accent, 8, gloss = 0.86f)
-        b.addCylinder(w * 0.44f, 0.74f, 0.11f, 0.025f, 0.025f, 0.06f, accent, 8, gloss = 0.86f)
+        b.addCylinder(w * 0.44f, 0.66f + lift, 0f, 0.042f, 0.042f, 0.44f, accent, 10, gloss = 0.88f)
+        b.addRoundedBoxFromBase(w * 0.34f, 1.06f + lift, 0f, 0.24f, 0.055f, 0.065f, accent, bevel = 0.02f, gloss = 0.88f)
+        b.addCylinder(w * 0.44f, 0.74f + lift, -0.11f, 0.025f, 0.025f, 0.06f, accent, 8, gloss = 0.86f)
+        b.addCylinder(w * 0.44f, 0.74f + lift, 0.11f, 0.025f, 0.025f, 0.06f, accent, 8, gloss = 0.86f)
 
         // Bobbing yellow rubber duck & light perimeter foam bubbles (clear center window so legs are visible!)
         b.setMaterial(Farm3DMaterial.PLAIN)
-        val waterSurfY = 0.47f
         val duckY = waterSurfY + 0.03f + 0.012f * sin(t * 2.2f)
         val duckX = if (occupied) w * 0.26f else -w * 0.12f
-        b.addEllipsoid(duckX, duckY, 0.20f, 0.09f, 0.065f, 0.105f, Rgba.fromHex(0xFFDC45), 6, 12, gloss = 0.65f)
-        b.addEllipsoid(duckX, duckY + 0.075f, 0.245f, 0.062f, 0.058f, 0.062f, Rgba.fromHex(0xFFDC45), 5, 10, gloss = 0.65f)
-        b.addCone(duckX, duckY + 0.068f, 0.305f, 0.023f, 0.050f, Rgba.fromHex(0xF58A34), 8)
+        val duckZ = (d * 0.20f).coerceAtMost(d * 0.5f - 0.18f)
+        b.addEllipsoid(duckX, duckY, duckZ, 0.09f, 0.065f, 0.105f, Rgba.fromHex(0xFFDC45), 6, 12, gloss = 0.65f)
+        b.addEllipsoid(duckX, duckY + 0.075f, duckZ + 0.045f, 0.062f, 0.058f, 0.062f, Rgba.fromHex(0xFFDC45), 5, 10, gloss = 0.65f)
+        b.addCone(duckX, duckY + 0.068f, duckZ + 0.105f, 0.023f, 0.050f, Rgba.fromHex(0xF58A34), 8)
 
         val foamCount = if (occupied) 12 else 6
         val foamWhite = Rgba(0.99f, 0.995f, 1f)
         val foamPearl = Rgba(0.91f, 0.97f, 1f)
+        val zLim = (d * 0.5f - 0.18f).coerceAtLeast(0.12f)
         for (i in 0 until foamCount) {
             val frac = i / foamCount.toFloat()
             val fx = -w * 0.34f + frac * (w * 0.68f)
-            val edgeSide = if (i % 2 == 0) 0.27f else -0.27f
+            val edgeSide = if (i % 2 == 0) zLim * 0.85f else -zLim * 0.85f
             val fz = edgeSide + 0.035f * sin(i * 2.1f)
             val bob = 0.010f * sin(t * 2.4f + i * 0.8f)
             val r = if (occupied) 0.088f + (i % 3) * 0.016f else 0.078f
-            b.addEllipsoid(fx, waterSurfY + 0.025f + bob, fz.coerceIn(-0.31f, 0.31f), r, r * 0.44f, r, if (i % 2 == 0) foamWhite else foamPearl, 5, 10, gloss = 0.70f)
+            b.addEllipsoid(fx, waterSurfY + 0.025f + bob, fz.coerceIn(-zLim, zLim), r, r * 0.44f, r, if (i % 2 == 0) foamWhite else foamPearl, 5, 10, gloss = 0.70f)
         }
     }
 
@@ -811,12 +895,12 @@ object Farm3DPropModels {
         }
     }
 
-    private fun buildLantern(b: Farm3DMeshBuilder, lvl: Int, isNight: Boolean) {
-        val topH = 0.98f + (lvl - 1) * 0.15f
+    private fun buildLantern(b: Farm3DMeshBuilder, lvl: Int, isNight: Boolean, hs: Float = 1f) {
+        val topH = (0.98f + (lvl - 1) * 0.15f) * hs
         b.setMaterial(Farm3DMaterial.STONE)
         b.addCylinder(0f, 0f, 0f, 0.28f, 0.21f, 0.16f, STONE, 8, snowMask = 0.5f)
         b.addCylinder(0f, 0.16f, 0f, 0.19f, 0.14f, 0.16f, STONE_LIGHT, 8, snowMask = 0.4f)
-        b.addCylinder(0f, 0.32f, 0f, 0.085f, 0.085f, topH - 0.32f, STONE_LIGHT, 8)
+        b.addCylinder(0f, 0.32f, 0f, 0.085f, 0.085f, (topH - 0.32f).coerceAtLeast(0.18f), STONE_LIGHT, 8)
         val glow = if (isNight) Rgba.fromHex(0xFFE994) else Rgba.fromHex(0xEFE0AE)
         b.addRoundedBoxFromBase(0f, topH, 0f, 0.28f, 0.34f, 0.28f, glow, bevel = 0.04f, gloss = 0.4f, matId = Farm3DMaterial.PLAIN)
         // Thin decorative corner cage bars
@@ -829,23 +913,32 @@ object Farm3DPropModels {
         b.addEllipsoid(0f, topH + 0.63f, 0f, 0.06f, 0.06f, 0.06f, GOLD, 4, 6, gloss = 0.7f, matId = Farm3DMaterial.METAL)
     }
 
-    private fun buildBench(b: Farm3DMeshBuilder, lvl: Int) {
-        val w = 1.72f + (lvl - 1) * 0.20f
+    private fun buildBench(b: Farm3DMeshBuilder, lvl: Int, ws: Float = 1f, ds: Float = 1f, ls: Float = 1f) {
+        val w = (1.72f + (lvl - 1) * 0.20f) * ws
+        val d = 0.50f * ds
+        val seatY = 0.46f * ls
+        val lift = seatY - 0.46f
+        val zHalf = d * 0.44f
         // Cast-iron legs & curved-feel side supports + armrests
         for (sx in listOf(-w * 0.40f, w * 0.40f)) {
-            b.addRoundedBoxFromBase(sx, 0f, -0.22f, 0.09f, 0.96f, 0.09f, METAL, bevel = 0.02f, gloss = 0.45f, matId = Farm3DMaterial.METAL)
-            b.addRoundedBoxFromBase(sx, 0f, 0.22f, 0.09f, 0.64f, 0.09f, METAL, bevel = 0.02f, gloss = 0.45f, matId = Farm3DMaterial.METAL)
-            b.addRoundedBoxFromBase(sx, 0.40f, 0f, 0.08f, 0.07f, 0.50f, METAL, bevel = 0.02f, gloss = 0.45f, matId = Farm3DMaterial.METAL)
+            b.addRoundedBoxFromBase(sx, 0f, -zHalf, 0.09f, (0.96f + lift).coerceAtLeast(0.65f), 0.09f, METAL, bevel = 0.02f, gloss = 0.45f, matId = Farm3DMaterial.METAL)
+            b.addRoundedBoxFromBase(sx, 0f, zHalf, 0.09f, (0.64f + lift).coerceAtLeast(0.45f), 0.09f, METAL, bevel = 0.02f, gloss = 0.45f, matId = Farm3DMaterial.METAL)
+            b.addRoundedBoxFromBase(sx, (seatY - 0.06f).coerceAtLeast(0.18f), 0f, 0.08f, 0.07f, d, METAL, bevel = 0.02f, gloss = 0.45f, matId = Farm3DMaterial.METAL)
             // Wooden armrest caps
-            b.addRoundedBoxFromBase(sx, 0.66f, 0.02f, 0.13f, 0.055f, 0.52f, WOOD_DARK, bevel = 0.02f, snowMask = 0.5f, matId = Farm3DMaterial.WOOD)
+            b.addRoundedBoxFromBase(sx, seatY + 0.20f, 0.02f, 0.13f, 0.055f, d + 0.02f, WOOD_DARK, bevel = 0.02f, snowMask = 0.5f, matId = Farm3DMaterial.WOOD)
         }
         // Spaced slatted wooden seat & backrest
         b.setMaterial(Farm3DMaterial.WOOD)
-        b.addRoundedBoxFromBase(0f, 0.46f, -0.11f, w, 0.07f, 0.15f, WOOD, bevel = 0.02f, snowMask = 0.9f)
-        b.addRoundedBoxFromBase(0f, 0.46f, 0.06f, w, 0.07f, 0.15f, WOOD.shade(1.06f), bevel = 0.02f, snowMask = 0.9f)
-        b.addRoundedBoxFromBase(0f, 0.46f, 0.22f, w, 0.07f, 0.14f, WOOD.shade(0.95f), bevel = 0.02f, snowMask = 0.9f)
-        b.addRoundedBoxFromBase(0f, 0.64f, -0.22f, w, 0.13f, 0.07f, WOOD.shade(0.92f), bevel = 0.02f, snowMask = 0.3f)
-        b.addRoundedBoxFromBase(0f, 0.82f, -0.22f, w, 0.13f, 0.07f, WOOD.shade(1.04f), bevel = 0.02f, snowMask = 0.4f)
+        val slatCount = (d / 0.165f).roundToInt().coerceIn(2, 6)
+        val slatStep = d / slatCount
+        val slatD = (slatStep - 0.018f).coerceAtLeast(0.08f)
+        for (i in 0 until slatCount) {
+            val sz = -d * 0.5f + slatStep * (i + 0.5f)
+            val tint = if (i % 3 == 1) WOOD.shade(1.06f) else if (i % 3 == 2) WOOD.shade(0.95f) else WOOD
+            b.addRoundedBoxFromBase(0f, seatY, sz, w, 0.07f, slatD, tint, bevel = 0.02f, snowMask = 0.9f)
+        }
+        b.addRoundedBoxFromBase(0f, seatY + 0.18f, -zHalf, w, 0.13f, 0.07f, WOOD.shade(0.92f), bevel = 0.02f, snowMask = 0.3f)
+        b.addRoundedBoxFromBase(0f, seatY + 0.36f, -zHalf, w, 0.13f, 0.07f, WOOD.shade(1.04f), bevel = 0.02f, snowMask = 0.4f)
     }
 
     private fun buildBirdbath(b: Farm3DMeshBuilder, waterB: Farm3DMeshBuilder) {
@@ -904,32 +997,44 @@ object Farm3DPropModels {
         }
     }
 
-    private fun buildCeramicPot(b: Farm3DMeshBuilder) {
+    private fun buildCeramicPot(b: Farm3DMeshBuilder, ws: Float = 1f, hs: Float = 1f) {
+        val rBot = 0.22f * ws
+        val rTop = 0.30f * ws
+        val wall = 0.06f
+        val bodyH = 0.42f * hs
         b.setMaterial(Farm3DMaterial.CERAMIC)
-        b.addHollowCylinder(0f, 0f, 0f, outerRBot = 0.22f, outerRTop = 0.30f, innerR = 0.24f, height = 0.42f, color = TERRA, segments = 14, gloss = 0.52f)
-        b.addHollowCylinder(0f, 0.38f, 0f, outerRBot = 0.33f, outerRTop = 0.33f, innerR = 0.25f, height = 0.075f, color = TERRA.shade(1.08f), segments = 14, gloss = 0.58f)
-        b.addCylinder(0f, 0.36f, 0f, 0.245f, 0.245f, 0.04f, Rgba.fromHex(0x523622), 12, matId = Farm3DMaterial.SOIL)
-        b.addStylizedCluster(0f, 0.56f, 0f, 0.30f, 0.22f, 0.30f, LEAF, segments = 7, snowMask = 0.4f, matId = Farm3DMaterial.FOLIAGE)
-        b.addStylizedCluster(0.10f, 0.72f, 0.07f, 0.10f, 0.07f, 0.10f, Rgba.fromHex(0xF0787E), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
-        b.addStylizedCluster(-0.11f, 0.68f, -0.06f, 0.085f, 0.06f, 0.085f, Rgba.fromHex(0xFFD85E), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+        b.addHollowCylinder(0f, 0f, 0f, outerRBot = rBot, outerRTop = rTop, innerR = (rTop - wall).coerceAtLeast(0.10f), height = bodyH, color = TERRA, segments = 14, gloss = 0.52f)
+        b.addHollowCylinder(0f, (bodyH - 0.04f).coerceAtLeast(0.08f), 0f, outerRBot = rTop + 0.03f, outerRTop = rTop + 0.03f, innerR = (rTop - 0.05f).coerceAtLeast(0.10f), height = 0.075f, color = TERRA.shade(1.08f), segments = 14, gloss = 0.58f)
+        b.addCylinder(0f, (bodyH - 0.06f).coerceAtLeast(0.06f), 0f, (rTop - 0.055f).coerceAtLeast(0.09f), (rTop - 0.055f).coerceAtLeast(0.09f), 0.04f, Rgba.fromHex(0x523622), 12, matId = Farm3DMaterial.SOIL)
+        b.addStylizedCluster(0f, bodyH + 0.14f, 0f, rTop, 0.22f * hs.coerceIn(0.8f, 1.35f), rTop, LEAF, segments = 7, snowMask = 0.4f, matId = Farm3DMaterial.FOLIAGE)
+        b.addStylizedCluster(rTop * 0.33f, bodyH + 0.30f, rTop * 0.23f, 0.10f, 0.07f, 0.10f, Rgba.fromHex(0xF0787E), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+        b.addStylizedCluster(-rTop * 0.36f, bodyH + 0.26f, -rTop * 0.20f, 0.085f, 0.06f, 0.085f, Rgba.fromHex(0xFFD85E), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
     }
 
-    private fun buildDecorFence(b: Farm3DMeshBuilder) {
-        // Stone post footings
+    private fun buildDecorFence(b: Farm3DMeshBuilder, ws: Float = 1f, hs: Float = 1f) {
+        val totalW = 1.48f * ws
+        val postX = (totalW * 0.46f).coerceAtLeast(0.32f)
+        val postH = 0.88f * hs
+        // Stone post footings (fixed thickness!)
         b.setMaterial(Farm3DMaterial.STONE)
-        b.addRoundedBoxFromBase(-0.68f, 0f, 0f, 0.20f, 0.14f, 0.20f, STONE, bevel = 0.025f, snowMask = 0.4f)
-        b.addRoundedBoxFromBase(0.68f, 0f, 0f, 0.20f, 0.14f, 0.20f, STONE, bevel = 0.025f, snowMask = 0.4f)
-        // Posts with beveled pyramid finials, horizontal rails & pointed pickets
+        b.addRoundedBoxFromBase(-postX, 0f, 0f, 0.20f, 0.14f, 0.20f, STONE, bevel = 0.025f, snowMask = 0.4f)
+        b.addRoundedBoxFromBase(postX, 0f, 0f, 0.20f, 0.14f, 0.20f, STONE, bevel = 0.025f, snowMask = 0.4f)
+        // Posts with beveled pyramid finials, horizontal rails & repeated pointed pickets
         b.setMaterial(Farm3DMaterial.WOOD)
-        b.addRoundedBoxFromBase(-0.68f, 0.12f, 0f, 0.14f, 0.88f, 0.14f, WOOD_DARK, bevel = 0.025f, snowMask = 0.6f)
-        b.addRoundedBoxFromBase(0.68f, 0.12f, 0f, 0.14f, 0.88f, 0.14f, WOOD_DARK, bevel = 0.025f, snowMask = 0.6f)
-        b.addCone(-0.68f, 1.0f, 0f, 0.115f, 0.11f, WOOD_DARK.shade(1.08f), 4, snowMask = 0.9f)
-        b.addCone(0.68f, 1.0f, 0f, 0.115f, 0.11f, WOOD_DARK.shade(1.08f), 4, snowMask = 0.9f)
-        b.addRoundedBoxFromBase(0f, 0.30f, 0f, 1.48f, 0.085f, 0.075f, WOOD, bevel = 0.02f, snowMask = 0.4f)
-        b.addRoundedBoxFromBase(0f, 0.72f, 0f, 1.48f, 0.085f, 0.075f, WOOD, bevel = 0.02f, snowMask = 0.8f)
-        for (px in listOf(-0.42f, -0.14f, 0.14f, 0.42f)) {
-            b.addRoundedBoxFromBase(px, 0.16f, 0.045f, 0.11f, 0.70f, 0.036f, WOOD_LIGHT, bevel = 0.012f, snowMask = 0.4f)
-            b.addCone(px, 0.86f, 0.045f, 0.068f, 0.095f, WOOD_LIGHT.shade(1.04f), 4, snowMask = 0.85f)
+        b.addRoundedBoxFromBase(-postX, 0.12f, 0f, 0.14f, postH, 0.14f, WOOD_DARK, bevel = 0.025f, snowMask = 0.6f)
+        b.addRoundedBoxFromBase(postX, 0.12f, 0f, 0.14f, postH, 0.14f, WOOD_DARK, bevel = 0.025f, snowMask = 0.6f)
+        b.addCone(-postX, 0.12f + postH, 0f, 0.115f, 0.11f, WOOD_DARK.shade(1.08f), 4, snowMask = 0.9f)
+        b.addCone(postX, 0.12f + postH, 0f, 0.115f, 0.11f, WOOD_DARK.shade(1.08f), 4, snowMask = 0.9f)
+        b.addRoundedBoxFromBase(0f, 0.12f + postH * 0.22f, 0f, totalW, 0.085f, 0.075f, WOOD, bevel = 0.02f, snowMask = 0.4f)
+        b.addRoundedBoxFromBase(0f, 0.12f + postH * 0.70f, 0f, totalW, 0.085f, 0.075f, WOOD, bevel = 0.02f, snowMask = 0.8f)
+        val innerSpan = (postX * 2f - 0.28f).coerceAtLeast(0.24f)
+        val picketCount = (innerSpan / 0.26f).roundToInt().coerceIn(2, 14)
+        val pStep = innerSpan / picketCount
+        val picketH = (postH * 0.80f).coerceAtLeast(0.30f)
+        for (i in 0 until picketCount) {
+            val px = -innerSpan * 0.5f + pStep * (i + 0.5f)
+            b.addRoundedBoxFromBase(px, 0.16f, 0.045f, 0.11f, picketH, 0.036f, WOOD_LIGHT, bevel = 0.012f, snowMask = 0.4f)
+            b.addCone(px, 0.16f + picketH, 0.045f, 0.068f, 0.095f, WOOD_LIGHT.shade(1.04f), 4, snowMask = 0.85f)
         }
     }
 
@@ -970,8 +1075,12 @@ object Farm3DPropModels {
     private fun buildWishingWell(
         b: Farm3DMeshBuilder,
         waterB: Farm3DMeshBuilder,
-        includeDynamicBucket: Boolean = true
+        includeDynamicBucket: Boolean = true,
+        hs: Float = 1f
     ) {
+        val postH = 1.36f * hs
+        val roofY = 0.82f + postH - 0.10f
+        val topLift = postH - 1.36f
         // Genuine hollow stone masonry well shaft + stone course banding + wide annular rim + deep water!
         b.setMaterial(Farm3DMaterial.STONE)
         b.addHollowCylinder(
@@ -1010,15 +1119,15 @@ object Farm3DPropModels {
         )
         // Heavy timber posts with iron mounting brackets & knee braces
         b.setMaterial(Farm3DMaterial.WOOD)
-        b.addBoxFromBase(-0.76f, 0.82f, 0f, 0.15f, 1.36f, 0.15f, WOOD_DARK)
-        b.addBoxFromBase(0.76f, 0.82f, 0f, 0.15f, 1.36f, 0.15f, WOOD_DARK)
+        b.addBoxFromBase(-0.76f, 0.82f, 0f, 0.15f, postH, 0.15f, WOOD_DARK)
+        b.addBoxFromBase(0.76f, 0.82f, 0f, 0.15f, postH, 0.15f, WOOD_DARK)
         b.addBoxFromBase(-0.76f, 0.84f, 0f, 0.19f, 0.11f, 0.19f, METAL, snowMask = 0f, matId = Farm3DMaterial.METAL)
         b.addBoxFromBase(0.76f, 0.84f, 0f, 0.19f, 0.11f, 0.19f, METAL, snowMask = 0f, matId = Farm3DMaterial.METAL)
         b.addBoxFromBase(-0.76f, 1.48f, 0f, 0.19f, 0.15f, 0.19f, METAL, snowMask = 0f, matId = Farm3DMaterial.METAL)
         b.addBoxFromBase(0.76f, 1.48f, 0f, 0.19f, 0.15f, 0.19f, METAL, snowMask = 0f, matId = Farm3DMaterial.METAL)
         for (side in listOf(-1f, 1f)) {
             b.push()
-            b.translate(side * 0.56f, 1.94f, 0f)
+            b.translate(side * 0.56f, 1.94f + topLift, 0f)
             b.rotateZ(side * 42f)
             b.addBox(0f, 0f, 0f, 0.085f, 0.44f, 0.085f, WOOD_DARK)
             b.pop()
@@ -1033,49 +1142,63 @@ object Farm3DPropModels {
         if (includeDynamicBucket) {
             buildAnimatedWellBucketAndCrank(b, 0f, active = false)
         }
-        b.addGabledRoof(0f, 2.08f, 0f, 2.10f, 1.62f, 0.74f, Rgba.fromHex(0xB56046), WOOD_DARK, snowMask = 1.0f)
+        b.addGabledRoof(0f, roofY, 0f, 2.10f, 1.62f, 0.74f, Rgba.fromHex(0xB56046), WOOD_DARK, snowMask = 1.0f)
         // Timber ridge beam & copper cap finial
-        b.addRoundedBoxFromBase(0f, 2.80f, 0f, 2.16f, 0.09f, 0.12f, WOOD_DARK, bevel = 0.02f, snowMask = 0.9f, matId = Farm3DMaterial.WOOD)
+        b.addRoundedBoxFromBase(0f, roofY + 0.72f, 0f, 2.16f, 0.09f, 0.12f, WOOD_DARK, bevel = 0.02f, snowMask = 0.9f, matId = Farm3DMaterial.WOOD)
     }
 
-    private fun buildWardrobe(b: Farm3DMeshBuilder, openAmount: Float) {
-        val w = 1.55f
-        val d = 0.72f
-        val h = 2.05f
+    private fun buildWardrobe(
+        b: Farm3DMeshBuilder,
+        openAmount: Float,
+        ws: Float = 1f,
+        hs: Float = 1f,
+        ds: Float = 1f
+    ) {
+        val w = 1.55f * ws
+        val d = 0.72f * ds
+        val h = 2.05f * hs
+        val panelT = 0.10f
         b.setMaterial(Farm3DMaterial.WOOD)
         // Outer carcass & interior hanging rail + soft colored clothes visible when doors swing open!
-        b.addBoxFromBase(0f, 0f, -d * 0.44f, w, h, 0.10f, WOOD_DARK, snowMask = 0f)
-        b.addBoxFromBase(-w * 0.46f, 0f, 0f, 0.10f, h, d, WOOD_DARK, snowMask = 0f)
-        b.addBoxFromBase(w * 0.46f, 0f, 0f, 0.10f, h, d, WOOD_DARK, snowMask = 0f)
+        b.addBoxFromBase(0f, 0f, -d * 0.5f + panelT * 0.5f, w, h, panelT, WOOD_DARK, snowMask = 0f)
+        b.addBoxFromBase(-w * 0.5f + panelT * 0.5f, 0f, 0f, panelT, h, d, WOOD_DARK, snowMask = 0f)
+        b.addBoxFromBase(w * 0.5f - panelT * 0.5f, 0f, 0f, panelT, h, d, WOOD_DARK, snowMask = 0f)
         b.addBoxFromBase(0f, 0f, 0f, w, 0.14f, d, WOOD_DARK, snowMask = 0f)
         b.addBoxFromBase(0f, h - 0.10f, 0f, w + 0.08f, 0.12f, d + 0.08f, WOOD, snowMask = 0f)
-        // Chrome hanging rail inside + cozy hanging shirts
-        b.addCylinder(0f, 1.62f, -0.04f, 0.03f, 0.03f, w - 0.24f, CHROME, 8, matId = Farm3DMaterial.METAL)
-        b.push(); b.translate(0f, 1.62f, -0.04f); b.rotateZ(90f)
-        b.addCylinder(0f, -(w - 0.24f) * 0.5f, 0f, 0.025f, 0.025f, w - 0.24f, CHROME, 8, matId = Farm3DMaterial.METAL)
+        // Chrome hanging rail inside + cozy hanging shirts (repeated to fill width!)
+        val railY = (h - 0.43f).coerceAtLeast(0.85f)
+        val innerW = (w - panelT * 2f - 0.04f).coerceAtLeast(0.32f)
+        b.push(); b.translate(0f, railY, -0.04f); b.rotateZ(90f)
+        b.addCylinder(0f, -innerW * 0.5f, 0f, 0.025f, 0.025f, innerW, CHROME, 8, matId = Farm3DMaterial.METAL)
         b.pop()
         b.setMaterial(Farm3DMaterial.FABRIC)
         val hangColors = listOf(Rgba.fromHex(0xE07A5F), Rgba.fromHex(0x81B29A), Rgba.fromHex(0x6D8DB5), Rgba.fromHex(0xE9C46A))
-        hangColors.forEachIndexed { idx, col ->
-            b.addBoxFromBase(-0.42f + idx * 0.28f, 0.88f, -0.04f, 0.16f, 0.68f, 0.34f, col, snowMask = 0f)
+        val shirtCount = (innerW / 0.28f).roundToInt().coerceIn(2, 10)
+        val shirtStep = innerW / shirtCount
+        val shirtH = (railY - 0.80f).coerceIn(0.38f, 0.90f)
+        for (idx in 0 until shirtCount) {
+            val sx = -innerW * 0.5f + shirtStep * (idx + 0.5f)
+            b.addBoxFromBase(sx, railY - shirtH - 0.06f, -0.04f, 0.16f.coerceAtMost(shirtStep * 0.82f), shirtH, (d * 0.48f).coerceAtLeast(0.20f), hangColors[idx % hangColors.size], snowMask = 0f)
         }
         // Double hinged doors swinging outward based on openAmount (0..1)
         val angle = openAmount.coerceIn(0f, 1f) * 85f
         val doorW = (w - 0.14f) * 0.5f
+        val doorH = (h - 0.24f).coerceAtLeast(0.55f)
+        val doorZ = d * 0.5f - 0.04f
         b.setMaterial(Farm3DMaterial.WOOD)
-        // Left door hinged at (-w/2 + 0.07, d/2)
+        // Left door hinged at (-w/2 + 0.07, doorZ)
         b.push()
-        b.translate(-w * 0.5f + 0.07f, 0.14f, d * 0.44f)
+        b.translate(-w * 0.5f + 0.07f, 0.14f, doorZ)
         b.rotateY(-angle)
-        b.addBoxFromBase(doorW * 0.5f, 0f, 0f, doorW - 0.02f, h - 0.24f, 0.07f, WOOD_LIGHT, snowMask = 0f)
-        b.addEllipsoid(doorW - 0.12f, 0.88f, 0.07f, 0.04f, 0.04f, 0.04f, GOLD, 4, 6, matId = Farm3DMaterial.METAL)
+        b.addBoxFromBase(doorW * 0.5f, 0f, 0f, doorW - 0.02f, doorH, 0.07f, WOOD_LIGHT, snowMask = 0f)
+        b.addEllipsoid(doorW - 0.12f, doorH * 0.48f, 0.07f, 0.04f, 0.04f, 0.04f, GOLD, 4, 6, matId = Farm3DMaterial.METAL)
         b.pop()
-        // Right door hinged at (+w/2 - 0.07, d/2)
+        // Right door hinged at (+w/2 - 0.07, doorZ)
         b.push()
-        b.translate(w * 0.5f - 0.07f, 0.14f, d * 0.44f)
+        b.translate(w * 0.5f - 0.07f, 0.14f, doorZ)
         b.rotateY(angle)
-        b.addBoxFromBase(-doorW * 0.5f, 0f, 0f, doorW - 0.02f, h - 0.24f, 0.07f, WOOD_LIGHT, snowMask = 0f)
-        b.addEllipsoid(-(doorW - 0.12f), 0.88f, 0.07f, 0.04f, 0.04f, 0.04f, GOLD, 4, 6, matId = Farm3DMaterial.METAL)
+        b.addBoxFromBase(-doorW * 0.5f, 0f, 0f, doorW - 0.02f, doorH, 0.07f, WOOD_LIGHT, snowMask = 0f)
+        b.addEllipsoid(-(doorW - 0.12f), doorH * 0.48f, 0.07f, 0.04f, 0.04f, 0.04f, GOLD, 4, 6, matId = Farm3DMaterial.METAL)
         b.pop()
     }
 
@@ -1330,12 +1453,12 @@ object Farm3DPropModels {
         b.addEllipsoid(0f, roofY - 0.36f, 0f, 0.16f, 0.18f, 0.16f, lampGlow, 5, 10, gloss = 0.5f, matId = Farm3DMaterial.PLAIN)
     }
 
-    private fun buildLampPost(b: Farm3DMeshBuilder, lvl: Int, isNight: Boolean) {
-        val h = 2.45f + (lvl - 1) * 0.20f
+    private fun buildLampPost(b: Farm3DMeshBuilder, lvl: Int, isNight: Boolean, hs: Float = 1f) {
+        val h = (2.45f + (lvl - 1) * 0.20f) * hs
         b.setMaterial(Farm3DMaterial.METAL)
         b.addCylinder(0f, 0f, 0f, 0.24f, 0.16f, 0.18f, Rgba.fromHex(0x2F363D), 10, snowMask = 0.4f, gloss = 0.5f)
         b.addCylinder(0f, 0.18f, 0f, 0.11f, 0.08f, 0.34f, Rgba.fromHex(0x2F363D), 10, gloss = 0.5f)
-        b.addCylinder(0f, 0.52f, 0f, 0.055f, 0.044f, h - 0.52f, Rgba.fromHex(0x363D45), 10, gloss = 0.58f)
+        b.addCylinder(0f, 0.52f, 0f, 0.055f, 0.044f, (h - 0.52f).coerceAtLeast(0.45f), Rgba.fromHex(0x363D45), 10, gloss = 0.58f)
         // Curved arm & hanging Victorian lantern
         b.addRoundedBoxFromBase(0.16f, h - 0.04f, 0f, 0.38f, 0.055f, 0.055f, Rgba.fromHex(0x363D45), bevel = 0.015f, gloss = 0.6f)
         b.addCylinder(0.32f, h - 0.16f, 0f, 0.022f, 0.022f, 0.14f, GOLD, 6, gloss = 0.78f)
@@ -1345,97 +1468,133 @@ object Farm3DPropModels {
         b.addCylinder(0.32f, h - 0.46f, 0f, 0.12f, 0.09f, 0.04f, Rgba.fromHex(0x2B3036), 6, gloss = 0.6f)
     }
 
-    private fun buildFenceLamp(b: Farm3DMeshBuilder, isNight: Boolean) {
+    private fun buildFenceLamp(b: Farm3DMeshBuilder, isNight: Boolean, hs: Float = 1f) {
+        val postH = 0.94f * hs
         b.setMaterial(Farm3DMaterial.STONE)
         b.addRoundedBoxFromBase(0f, 0f, 0f, 0.24f, 0.12f, 0.24f, STONE, bevel = 0.025f, snowMask = 0.4f)
         b.setMaterial(Farm3DMaterial.WOOD)
-        b.addRoundedBoxFromBase(0f, 0.12f, 0f, 0.15f, 0.94f, 0.15f, WOOD_DARK, bevel = 0.02f, snowMask = 0.3f)
+        b.addRoundedBoxFromBase(0f, 0.12f, 0f, 0.15f, postH, 0.15f, WOOD_DARK, bevel = 0.02f, snowMask = 0.3f)
+        val topY = 0.12f + postH
         val glow = if (isNight) Rgba.fromHex(0xFFEA8E) else Rgba.fromHex(0xF3E6BA)
-        b.addRoundedBoxFromBase(0f, 1.06f, 0f, 0.22f, 0.26f, 0.22f, glow, bevel = 0.03f, gloss = 0.45f, matId = Farm3DMaterial.PLAIN)
+        b.addRoundedBoxFromBase(0f, topY, 0f, 0.22f, 0.26f, 0.22f, glow, bevel = 0.03f, gloss = 0.45f, matId = Farm3DMaterial.PLAIN)
         b.setMaterial(Farm3DMaterial.METAL)
-        b.addRoundedBoxFromBase(0f, 1.04f, 0f, 0.27f, 0.04f, 0.27f, Rgba.fromHex(0x363C42), bevel = 0.01f, gloss = 0.6f)
-        b.addCone(0f, 1.32f, 0f, 0.21f, 0.16f, Rgba.fromHex(0x363C42), 4, snowMask = 0.9f, gloss = 0.6f)
+        b.addRoundedBoxFromBase(0f, topY - 0.02f, 0f, 0.27f, 0.04f, 0.27f, Rgba.fromHex(0x363C42), bevel = 0.01f, gloss = 0.6f)
+        b.addCone(0f, topY + 0.26f, 0f, 0.21f, 0.16f, Rgba.fromHex(0x363C42), 4, snowMask = 0.9f, gloss = 0.6f)
     }
 
-    private fun buildLoungeSet(b: Farm3DMeshBuilder, lvl: Int) {
+    private fun buildLoungeSet(b: Farm3DMeshBuilder, lvl: Int, ws: Float = 1f, ds: Float = 1f, ls: Float = 1f) {
         val cushionC = if (lvl >= 2) Rgba.fromHex(0x7FA68C) else Rgba.fromHex(0xE2BA8A)
+        val legLift = 0.34f * ls - 0.34f
+        val tableH = (0.42f + legLift).coerceAtLeast(0.24f)
+        val chairOffsetX = 0.92f * ws
+        val chairD = 0.66f * ds
+        val chairSeatY = (0.32f + legLift).coerceAtLeast(0.18f)
         // Center low round wooden coffee table + tea mug
         b.setMaterial(Farm3DMaterial.WOOD)
-        b.addCylinder(0f, 0f, 0f, 0.07f, 0.09f, 0.42f, WOOD_DARK, 10)
-        b.addCylinder(0f, 0.40f, 0f, 0.48f, 0.48f, 0.06f, WOOD_LIGHT, 14)
-        b.addCylinder(-0.10f, 0.46f, 0.04f, 0.055f, 0.065f, 0.10f, PORCELAIN, 10, gloss = 0.72f, matId = Farm3DMaterial.CERAMIC)
-        b.addCylinder(0.12f, 0.46f, -0.04f, 0.055f, 0.065f, 0.10f, TERRA, 10, gloss = 0.68f, matId = Farm3DMaterial.CERAMIC)
+        b.addCylinder(0f, 0f, 0f, 0.07f, 0.09f, tableH, WOOD_DARK, 10)
+        b.addCylinder(0f, tableH - 0.02f, 0f, 0.48f * ds.coerceIn(0.8f, 1.35f), 0.48f * ds.coerceIn(0.8f, 1.35f), 0.06f, WOOD_LIGHT, 14)
+        b.addCylinder(-0.10f, tableH + 0.04f, 0.04f, 0.055f, 0.065f, 0.10f, PORCELAIN, 10, gloss = 0.72f, matId = Farm3DMaterial.CERAMIC)
+        b.addCylinder(0.12f, tableH + 0.04f, -0.04f, 0.055f, 0.065f, 0.10f, TERRA, 10, gloss = 0.68f, matId = Farm3DMaterial.CERAMIC)
         // Left & right angled wooden lounge armchairs with plush cushions
         for (side in listOf(-1f, 1f)) {
             b.push()
-            b.translate(side * 0.92f, 0f, 0.06f)
+            b.translate(side * chairOffsetX, 0f, 0.06f)
             b.rotateY(side * -72f)
             b.setMaterial(Farm3DMaterial.WOOD)
             for (sx in listOf(-0.30f, 0.30f)) {
-                for (sz in listOf(-0.26f, 0.26f)) {
-                    b.addCylinder(sx, 0f, sz, 0.04f, 0.045f, 0.34f, WOOD_DARK, 8)
+                for (sz in listOf(-chairD * 0.40f, chairD * 0.40f)) {
+                    b.addCylinder(sx, 0f, sz, 0.04f, 0.045f, (chairSeatY + 0.02f).coerceAtLeast(0.18f), WOOD_DARK, 8)
                 }
-                b.addRoundedBoxFromBase(sx, 0.56f, 0f, 0.08f, 0.05f, 0.62f, WOOD, bevel = 0.02f)
+                b.addRoundedBoxFromBase(sx, chairSeatY + 0.24f, 0f, 0.08f, 0.05f, chairD - 0.04f, WOOD, bevel = 0.02f)
             }
-            b.addRoundedBoxFromBase(0f, 0.32f, 0f, 0.68f, 0.08f, 0.66f, WOOD, bevel = 0.02f)
-            b.addRoundedBoxFromBase(0f, 0.40f, 0.03f, 0.58f, 0.12f, 0.56f, cushionC, bevel = 0.05f, matId = Farm3DMaterial.FABRIC)
-            b.addRoundedBoxFromBase(0f, 0.40f, -0.28f, 0.66f, 0.54f, 0.10f, WOOD, bevel = 0.03f)
-            b.addRoundedBoxFromBase(0f, 0.48f, -0.20f, 0.56f, 0.42f, 0.11f, cushionC.shade(1.06f), bevel = 0.05f, matId = Farm3DMaterial.FABRIC)
+            b.addRoundedBoxFromBase(0f, chairSeatY, 0f, 0.68f, 0.08f, chairD, WOOD, bevel = 0.02f)
+            b.addRoundedBoxFromBase(0f, chairSeatY + 0.08f, 0.03f, 0.58f, 0.12f, (chairD - 0.10f).coerceAtLeast(0.36f), cushionC, bevel = 0.05f, matId = Farm3DMaterial.FABRIC)
+            b.addRoundedBoxFromBase(0f, chairSeatY + 0.08f, -chairD * 0.42f, 0.66f, 0.54f, 0.10f, WOOD, bevel = 0.03f)
+            b.addRoundedBoxFromBase(0f, chairSeatY + 0.16f, -chairD * 0.30f, 0.56f, 0.42f, 0.11f, cushionC.shade(1.06f), bevel = 0.05f, matId = Farm3DMaterial.FABRIC)
             b.pop()
         }
     }
 
-    private fun buildPatioSofaSet(b: Farm3DMeshBuilder, lvl: Int) {
+    private fun buildPatioSofaSet(b: Farm3DMeshBuilder, lvl: Int, ws: Float = 1f, ds: Float = 1f, ls: Float = 1f) {
         val wickerC = Rgba.fromHex(0xB88B56)
         val padC = if (lvl >= 2) Rgba.fromHex(0x749CA6) else CREAM.shade(0.96f)
-        // Woven wicker 2-seater patio sofa + side table
+        val sofaW = 1.78f * ws
+        val sofaD = 0.82f * ds
+        val baseY = (0.06f * ls).coerceAtLeast(0.02f)
+        val lift = baseY - 0.06f
+        val seatTopY = 0.38f + lift
+        val cushionCount = (sofaW / 0.88f).roundToInt().coerceIn(2, 5)
+        val cStep = (sofaW - 0.34f) / cushionCount
+        val cW = (cStep - 0.04f).coerceAtLeast(0.34f)
+        val sofaCenterX = -0.18f * ws
+        val sofaCenterZ = -0.18f * ds
+        // Woven wicker patio sofa + side table
         b.setMaterial(Farm3DMaterial.WICKER_STRAW)
-        b.addRoundedBoxFromBase(-0.18f, 0.06f, -0.18f, 1.78f, 0.34f, 0.82f, wickerC, bevel = 0.06f, snowMask = 0.2f)
-        b.addRoundedBoxFromBase(-0.18f, 0.38f, -0.50f, 1.78f, 0.52f, 0.18f, wickerC.shade(0.92f), bevel = 0.05f)
-        b.addRoundedBoxFromBase(-1.00f, 0.34f, -0.14f, 0.18f, 0.34f, 0.78f, wickerC.shade(0.90f), bevel = 0.05f)
-        b.addRoundedBoxFromBase(0.64f, 0.34f, -0.14f, 0.18f, 0.34f, 0.78f, wickerC.shade(0.90f), bevel = 0.05f)
-        // Soft linen seat & backrest cushions
+        b.addRoundedBoxFromBase(sofaCenterX, baseY, sofaCenterZ, sofaW, 0.34f, sofaD, wickerC, bevel = 0.06f, snowMask = 0.2f)
+        b.addRoundedBoxFromBase(sofaCenterX, seatTopY, sofaCenterZ - sofaD * 0.39f, sofaW, 0.52f, 0.18f, wickerC.shade(0.92f), bevel = 0.05f)
+        b.addRoundedBoxFromBase(sofaCenterX - sofaW * 0.46f, seatTopY - 0.04f, sofaCenterZ + 0.04f, 0.18f, 0.34f, (sofaD - 0.04f).coerceAtLeast(0.42f), wickerC.shade(0.90f), bevel = 0.05f)
+        b.addRoundedBoxFromBase(sofaCenterX + sofaW * 0.46f, seatTopY - 0.04f, sofaCenterZ + 0.04f, 0.18f, 0.34f, (sofaD - 0.04f).coerceAtLeast(0.42f), wickerC.shade(0.90f), bevel = 0.05f)
+        // Soft linen seat & backrest cushions (repeated cleanly with sofa width!)
         b.setMaterial(Farm3DMaterial.FABRIC)
-        b.addRoundedBoxFromBase(-0.56f, 0.38f, -0.12f, 0.72f, 0.13f, 0.64f, padC, bevel = 0.05f)
-        b.addRoundedBoxFromBase(0.20f, 0.38f, -0.12f, 0.72f, 0.13f, 0.64f, padC, bevel = 0.05f)
-        b.addEllipsoid(-0.56f, 0.66f, -0.34f, 0.32f, 0.20f, 0.10f, padC.shade(1.04f), 5, 10)
-        b.addEllipsoid(0.20f, 0.66f, -0.34f, 0.32f, 0.20f, 0.10f, padC.shade(1.04f), 5, 10)
+        for (i in 0 until cushionCount) {
+            val cx = (sofaCenterX - (sofaW - 0.34f) * 0.5f) + cStep * (i + 0.5f)
+            b.addRoundedBoxFromBase(cx, seatTopY, sofaCenterZ + 0.06f, cW, 0.13f, (sofaD - 0.18f).coerceAtLeast(0.38f), padC, bevel = 0.05f)
+            b.addEllipsoid(cx, seatTopY + 0.28f, sofaCenterZ - sofaD * 0.20f, (cW * 0.44f).coerceAtMost(0.38f), 0.20f, 0.10f, padC.shade(1.04f), 5, 10)
+        }
         // Matching wicker side coffee table with ceramic planter succulent
+        val tableX = sofaCenterX + sofaW * 0.5f + 0.37f
+        val tableZ = 0.18f * ds
+        val tableH = (0.38f + lift).coerceAtLeast(0.24f)
         b.setMaterial(Farm3DMaterial.WICKER_STRAW)
-        b.addRoundedBoxFromBase(1.08f, 0f, 0.18f, 0.58f, 0.38f, 0.58f, wickerC.shade(0.96f), bevel = 0.04f, snowMask = 0.3f)
-        b.addCylinder(1.08f, 0.38f, 0.18f, 0.09f, 0.11f, 0.14f, TERRA, 10, gloss = 0.62f, matId = Farm3DMaterial.CERAMIC)
-        b.addStylizedCluster(1.08f, 0.55f, 0.18f, 0.13f, 0.09f, 0.13f, Rgba.fromHex(0x699E76), segments = 6, snowMask = 0f, matId = Farm3DMaterial.FOLIAGE)
+        b.addRoundedBoxFromBase(tableX, 0f, tableZ, 0.58f, tableH, 0.58f.coerceAtMost(sofaD), wickerC.shade(0.96f), bevel = 0.04f, snowMask = 0.3f)
+        b.addCylinder(tableX, tableH, tableZ, 0.09f, 0.11f, 0.14f, TERRA, 10, gloss = 0.62f, matId = Farm3DMaterial.CERAMIC)
+        b.addStylizedCluster(tableX, tableH + 0.17f, tableZ, 0.13f, 0.09f, 0.13f, Rgba.fromHex(0x699E76), segments = 6, snowMask = 0f, matId = Farm3DMaterial.FOLIAGE)
     }
 
-    private fun buildGardenPlanter(b: Farm3DMeshBuilder, season: FarmSeason) {
+    private fun buildGardenPlanter(
+        b: Farm3DMeshBuilder,
+        season: FarmSeason,
+        ws: Float = 1f,
+        hs: Float = 1f,
+        ds: Float = 1f
+    ) {
+        val w = 1.46f * ws
+        val h = 0.48f * hs
+        val d = 0.72f * ds
         // Raised slatted wooden planter box with rich soil and seasonal blooms
         b.addHollowRectBasin(
             cx = 0f, bottomY = 0f, cz = 0f,
-            outerX = 1.46f, height = 0.48f, outerZ = 0.72f,
+            outerX = w, height = h, outerZ = d,
             wallThickness = 0.08f, floorThickness = 0.08f,
             outerColor = WOOD, rimColor = WOOD_LIGHT,
             innerColor = WOOD_DARK, bevel = 0.025f, snowMask = 0.4f, matId = Farm3DMaterial.WOOD
         )
         b.setMaterial(Farm3DMaterial.METAL)
-        b.addBoxFromBase(0f, 0.12f, 0.365f, 1.48f, 0.04f, 0.02f, METAL, snowMask = 0f, gloss = 0.5f)
-        b.addBoxFromBase(0f, 0.34f, 0.365f, 1.48f, 0.04f, 0.02f, METAL, snowMask = 0f, gloss = 0.5f)
-        b.addBoxFromBase(0f, 0.36f, 0f, 1.28f, 0.08f, 0.54f, Rgba.fromHex(0x4F3321), snowMask = 0.2f, matId = Farm3DMaterial.SOIL)
+        b.addBoxFromBase(0f, h * 0.25f, d * 0.5f + 0.005f, w + 0.02f, 0.04f, 0.02f, METAL, snowMask = 0f, gloss = 0.5f)
+        b.addBoxFromBase(0f, h * 0.70f, d * 0.5f + 0.005f, w + 0.02f, 0.04f, 0.02f, METAL, snowMask = 0f, gloss = 0.5f)
+        val innerW = (w - 0.18f).coerceAtLeast(0.28f)
+        val innerD = (d - 0.18f).coerceAtLeast(0.22f)
+        val soilY = (h - 0.12f).coerceAtLeast(0.08f)
+        b.addBoxFromBase(0f, soilY, 0f, innerW, 0.08f, innerD, Rgba.fromHex(0x4F3321), snowMask = 0.2f, matId = Farm3DMaterial.SOIL)
         val leafC = when (season) {
             FarmSeason.AUTUMN -> Rgba.fromHex(0xB8783A)
             FarmSeason.WINTER -> Rgba.fromHex(0x6E8E80)
             else -> LEAF
         }
-        for (i in -2..2) {
-            val fx = i * 0.24f
-            val fz = if (i % 2 == 0) 0.10f else -0.10f
-            b.addStylizedCluster(fx, 0.52f, fz, 0.16f, 0.12f, 0.15f, leafC, segments = 6, snowMask = 0.4f, matId = Farm3DMaterial.FOLIAGE)
+        val plantCols = (innerW / 0.26f).roundToInt().coerceIn(2, 12)
+        val pStep = innerW / plantCols
+        val zOffset = (innerD * 0.22f).coerceAtMost(0.16f)
+        for (i in 0 until plantCols) {
+            val fx = -innerW * 0.5f + pStep * (i + 0.5f)
+            val fz = if (i % 2 == 0) zOffset else -zOffset
+            b.addStylizedCluster(fx, soilY + 0.16f, fz, 0.16f, 0.12f, 0.15f, leafC, segments = 6, snowMask = 0.4f, matId = Farm3DMaterial.FOLIAGE)
             if (season != FarmSeason.WINTER) {
                 val bloomC = when (i.mod(3)) {
                     0 -> Rgba.fromHex(0xF07884)
                     1 -> Rgba.fromHex(0xF8D658)
                     else -> Rgba.fromHex(0xC69CE6)
                 }
-                b.addStylizedCluster(fx, 0.64f, fz, 0.075f, 0.055f, 0.075f, bloomC, segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+                b.addStylizedCluster(fx, soilY + 0.28f, fz, 0.075f, 0.055f, 0.075f, bloomC, segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
             }
         }
     }
@@ -1635,7 +1794,7 @@ object Farm3DPropModels {
             b.addBoxFromBase(0f, 0f, 0f, innerW, h, innerD, midC, snowMask = 0f)
         }
         if (withFringe) {
-            val fringeCount = 8
+            val fringeCount = (d / 0.24f).roundToInt().coerceIn(4, 18)
             for (i in 0 until fringeCount) {
                 val zOff = -d * 0.44f + (d * 0.88f) * (i.toFloat() / (fringeCount - 1))
                 b.addBoxFromBase(-w * 0.5f - 0.06f, 0f, zOff, 0.12f, h * 0.72f, 0.055f, CREAM, snowMask = 0f)
@@ -1644,13 +1803,14 @@ object Farm3DPropModels {
         }
     }
 
-    private fun buildNightstandProp(b: Farm3DMeshBuilder, isNight: Boolean) {
+    private fun buildNightstandProp(b: Farm3DMeshBuilder, isNight: Boolean, hs: Float = 1f) {
+        val h = 0.56f * hs
         val lampGlow = if (isNight) Rgba.fromHex(0xFFE184) else Rgba.fromHex(0xF6E8BE)
         b.setMaterial(Farm3DMaterial.WOOD)
-        b.addRoundedBoxFromBase(0f, 0f, 0f, 0.58f, 0.56f, 0.48f, WOOD, bevel = 0.02f, snowMask = 0f)
-        b.addBoxFromBase(0f, 0.28f, 0.25f, 0.42f, 0.04f, 0.04f, GOLD, snowMask = 0f, matId = Farm3DMaterial.METAL)
-        b.addCylinder(0f, 0.56f, 0f, 0.08f, 0.06f, 0.18f, CREAM, 8, gloss = 0.72f, matId = Farm3DMaterial.CERAMIC)
-        b.addCone(0f, 0.72f, 0f, 0.18f, 0.24f, lampGlow, 10, matId = Farm3DMaterial.FABRIC)
+        b.addRoundedBoxFromBase(0f, 0f, 0f, 0.58f, h, 0.48f, WOOD, bevel = 0.02f, snowMask = 0f)
+        b.addBoxFromBase(0f, h * 0.5f, 0.25f, 0.42f, 0.04f, 0.04f, GOLD, snowMask = 0f, matId = Farm3DMaterial.METAL)
+        b.addCylinder(0f, h, 0f, 0.08f, 0.06f, 0.18f, CREAM, 8, gloss = 0.72f, matId = Farm3DMaterial.CERAMIC)
+        b.addCone(0f, h + 0.16f, 0f, 0.18f, 0.24f, lampGlow, 10, matId = Farm3DMaterial.FABRIC)
     }
 
     private fun buildWallArtProp(
@@ -1666,37 +1826,58 @@ object Farm3DPropModels {
         b.addBoxFromBase(0f, 1.70f, 0.04f, width - 0.16f, height - 0.16f, 0.03f, canvasColor, snowMask = 0f, matId = Farm3DMaterial.PLASTER)
     }
 
-    private fun buildBathroomMirrorProp(b: Farm3DMeshBuilder) {
+    private fun buildBathroomMirrorProp(b: Farm3DMeshBuilder, ws: Float = 1f, hs: Float = 1f) {
+        val w = 0.98f * ws
+        val h = 1.04f * hs
         b.setMaterial(Farm3DMaterial.WOOD)
-        b.addRoundedBoxFromBase(0f, 1.46f, 0f, 0.98f, 1.04f, 0.08f, WOOD_LIGHT, bevel = 0.025f, snowMask = 0f)
-        b.addRoundedBoxFromBase(0f, 1.54f, 0.04f, 0.82f, 0.88f, 0.04f, Rgba.fromHex(0xCBE6F0), bevel = 0.02f, snowMask = 0f, gloss = 0.92f, matId = Farm3DMaterial.PLAIN)
+        b.addRoundedBoxFromBase(0f, 1.46f, 0f, w, h, 0.08f, WOOD_LIGHT, bevel = 0.025f, snowMask = 0f)
+        b.addRoundedBoxFromBase(0f, 1.54f, 0.04f, (w - 0.16f).coerceAtLeast(0.24f), (h - 0.16f).coerceAtLeast(0.24f), 0.04f, Rgba.fromHex(0xCBE6F0), bevel = 0.02f, snowMask = 0f, gloss = 0.92f, matId = Farm3DMaterial.PLAIN)
     }
 
-    private fun buildShowerHeadProp(b: Farm3DMeshBuilder) {
+    private fun buildShowerHeadProp(b: Farm3DMeshBuilder, hs: Float = 1f) {
+        val pipeH = 1.62f * hs
+        val armY = 0.72f + pipeH - 0.04f
         b.setMaterial(Farm3DMaterial.METAL)
-        b.addCylinder(0f, 0.72f, 0f, 0.036f, 0.036f, 1.62f, METAL, 10, gloss = 0.85f)
-        b.addRoundedBoxFromBase(0f, 2.30f, 0.18f, 0.06f, 0.06f, 0.36f, METAL, bevel = 0.02f, snowMask = 0f, gloss = 0.85f)
-        b.addCone(0f, 2.18f, 0.36f, 0.16f, 0.12f, METAL.shade(1.1f), 12, gloss = 0.85f)
+        b.addCylinder(0f, 0.72f, 0f, 0.036f, 0.036f, pipeH, METAL, 10, gloss = 0.85f)
+        b.addRoundedBoxFromBase(0f, armY, 0.18f, 0.06f, 0.06f, 0.36f, METAL, bevel = 0.02f, snowMask = 0f, gloss = 0.85f)
+        b.addCone(0f, armY - 0.12f, 0.36f, 0.16f, 0.12f, METAL.shade(1.1f), 12, gloss = 0.85f)
     }
 
-    private fun buildTowelShelfProp(b: Farm3DMeshBuilder) {
+    private fun buildTowelShelfProp(b: Farm3DMeshBuilder, ws: Float = 1f, hs: Float = 1f) {
+        val w = 0.95f * ws
+        val shelfY = 1.38f + (hs - 1f) * 0.25f
+        val towelCount = (w / 0.42f).roundToInt().coerceIn(2, 6)
+        val step = w / towelCount
         b.setMaterial(Farm3DMaterial.WOOD)
-        b.addRoundedBoxFromBase(0f, 1.38f, 0f, 0.95f, 0.06f, 0.34f, WOOD_LIGHT, bevel = 0.02f, snowMask = 0f)
-        b.addCylinder(-0.20f, 1.44f, 0.02f, 0.10f, 0.10f, 0.28f, CREAM, 10, matId = Farm3DMaterial.FABRIC)
-        b.addCylinder(0.18f, 1.44f, 0.02f, 0.10f, 0.10f, 0.28f, Rgba.fromHex(0x88B8C8), 10, matId = Farm3DMaterial.FABRIC)
+        b.addRoundedBoxFromBase(0f, shelfY, 0f, w, 0.06f, 0.34f, WOOD_LIGHT, bevel = 0.02f, snowMask = 0f)
+        for (i in 0 until towelCount) {
+            val tx = -w * 0.5f + step * (i + 0.5f)
+            val col = if (i % 2 == 0) CREAM else Rgba.fromHex(0x88B8C8)
+            b.addCylinder(tx, shelfY + 0.06f, 0.02f, 0.10f, 0.10f, 0.28f * hs.coerceIn(0.75f, 1.4f), col, 10, matId = Farm3DMaterial.FABRIC)
+        }
     }
 
-    private fun buildTvScreenDynamic(b: Farm3DMeshBuilder, lvl: Int, tvOn: Boolean, t: Float) {
-        val sw = 1.28f + (lvl - 1) * 0.34f
-        val sh = 0.80f + (lvl - 1) * 0.16f
-        val scrW = sw - 0.10f
-        val scrH = sh - 0.10f
-        val baseY = 0.77f
+    private fun buildTvScreenDynamic(
+        b: Farm3DMeshBuilder,
+        lvl: Int,
+        tvOn: Boolean,
+        t: Float,
+        ws: Float = 1f,
+        hs: Float = 1f,
+        @Suppress("UNUSED_PARAMETER") ds: Float = 1f
+    ) {
+        val sw = (1.28f + (lvl - 1) * 0.34f) * ws
+        val sh = (0.80f + (lvl - 1) * 0.16f) * hs
+        val cabTopY = 0.12f + 0.46f * hs
+        val scrW = (sw - 0.10f).coerceAtLeast(0.45f)
+        val scrH = (sh - 0.10f).coerceAtLeast(0.30f)
+        val baseY = cabTopY + 0.19f
+        val ledY = cabTopY + 0.162f
         b.setMaterial(Farm3DMaterial.PLAIN)
         if (!tvOn) {
             // Pure glossy black screen when TV is off + subtle red standby LED
             b.addBoxFromBase(0f, baseY, 0.026f, scrW, scrH, 0.016f, Rgba.fromHex(0x0B0E12), snowMask = 0f, gloss = 0.82f)
-            b.addEllipsoid(sw * 0.42f, 0.742f, 0.024f, 0.014f, 0.014f, 0.012f, Rgba.fromHex(0x8C2B2B), 4, 6)
+            b.addEllipsoid(sw * 0.42f, ledY, 0.024f, 0.014f, 0.014f, 0.012f, Rgba.fromHex(0x8C2B2B), 4, 6)
             return
         }
         val scene = ((t / 6f).toInt() % 3 + 3) % 3
@@ -1745,72 +1926,112 @@ object Farm3DPropModels {
             }
         }
         // Bright green power indicator LED when TV is on
-        b.addEllipsoid(sw * 0.42f, 0.742f, 0.024f, 0.014f, 0.014f, 0.012f, Rgba.fromHex(0x5CE38C), 4, 6)
+        b.addEllipsoid(sw * 0.42f, ledY, 0.024f, 0.014f, 0.014f, 0.012f, Rgba.fromHex(0x5CE38C), 4, 6)
     }
 
     private fun buildRetroFridgeProp(
         b: Farm3DMeshBuilder,
-        storedMeals: List<com.example.data.model.ServedMeal> = emptyList()
+        storedMeals: List<com.example.data.model.ServedMeal> = emptyList(),
+        ws: Float = 1f,
+        hs: Float = 1f,
+        ds: Float = 1f
     ) {
         val retroMint = Rgba.fromHex(0x8ECAB6)
+        val w = 0.86f * ws
+        val h = 1.98f * hs
+        val d = 0.68f * ds
+        val backZ = -0.10f * ds
+        val cheekZ = backZ + d * 0.5f - 0.06f
+        val innerW = (w - 0.14f).coerceAtLeast(0.32f)
+        val innerH = (h - 0.22f).coerceAtLeast(0.70f)
+        val wallT = 0.06f
         b.setMaterial(Farm3DMaterial.METAL)
         // Outer shell with recessed lit interior visible when hinged door opens
-        b.addRoundedBoxFromBase(0f, 0f, -0.10f, 0.86f, 1.98f, 0.68f, retroMint, bevel = 0.04f, snowMask = 0f, gloss = 0.42f)
+        b.addRoundedBoxFromBase(0f, 0f, backZ, w, h, d, retroMint, bevel = 0.04f, snowMask = 0f, gloss = 0.42f)
         // Side cheeks
-        b.addBoxFromBase(-0.40f, 0.06f, 0.18f, 0.06f, 1.86f, 0.26f, retroMint.shade(0.95f), snowMask = 0f)
-        b.addBoxFromBase(0.40f, 0.06f, 0.18f, 0.06f, 1.86f, 0.26f, retroMint.shade(0.95f), snowMask = 0f)
-        b.addBoxFromBase(0f, 0.06f, 0.18f, 0.82f, 0.06f, 0.26f, retroMint.shade(0.95f), snowMask = 0f)
-        b.addBoxFromBase(0f, 1.88f, 0.18f, 0.82f, 0.06f, 0.26f, retroMint.shade(0.95f), snowMask = 0f)
-        // Warm illuminated interior back wall + 3 shelves
+        b.addBoxFromBase(-w * 0.5f + wallT * 0.5f, 0.06f, cheekZ, wallT, h - 0.12f, 0.26f, retroMint.shade(0.95f), snowMask = 0f)
+        b.addBoxFromBase(w * 0.5f - wallT * 0.5f, 0.06f, cheekZ, wallT, h - 0.12f, 0.26f, retroMint.shade(0.95f), snowMask = 0f)
+        b.addBoxFromBase(0f, 0.06f, cheekZ, w - 0.04f, 0.06f, 0.26f, retroMint.shade(0.95f), snowMask = 0f)
+        b.addBoxFromBase(0f, h - 0.10f, cheekZ, w - 0.04f, 0.06f, 0.26f, retroMint.shade(0.95f), snowMask = 0f)
+        // Warm illuminated interior back wall + repeated shelves
         b.setMaterial(Farm3DMaterial.PLAIN)
-        b.addBoxFromBase(0f, 0.12f, 0.23f, 0.72f, 1.76f, 0.04f, Rgba.fromHex(0xFFF9EC), snowMask = 0f)
-        for (sy in listOf(0.55f, 1.02f, 1.46f)) {
-            b.addBoxFromBase(0f, sy, 0.30f, 0.72f, 0.03f, 0.22f, Rgba.fromHex(0xD8EEF2), snowMask = 0f, gloss = 0.7f)
+        val innerZ = cheekZ + 0.05f
+        val shelfZ = cheekZ + 0.12f
+        b.addBoxFromBase(0f, 0.12f, innerZ, innerW, innerH, 0.04f, Rgba.fromHex(0xFFF9EC), snowMask = 0f)
+        val shelfCount = (innerH / 0.52f).roundToInt().coerceIn(2, 6)
+        val shelfStep = innerH / (shelfCount + 1)
+        for (i in 1..shelfCount) {
+            val sy = 0.12f + shelfStep * i
+            b.addBoxFromBase(0f, sy, shelfZ, innerW, 0.03f, 0.22f, Rgba.fromHex(0xD8EEF2), snowMask = 0f, gloss = 0.7f)
         }
         // Default milk carton & berry jar inside
-        b.addBoxFromBase(-0.22f, 1.05f, 0.31f, 0.12f, 0.26f, 0.10f, Rgba.fromHex(0xFAF8F2), snowMask = 0f)
-        b.addCylinder(0.18f, 1.05f, 0.31f, 0.07f, 0.07f, 0.16f, Rgba.fromHex(0xD65858), 8, gloss = 0.65f)
+        val midShelfY = 0.12f + shelfStep * (shelfCount / 2 + 1) + 0.03f
+        b.addBoxFromBase(-innerW * 0.28f, midShelfY, shelfZ + 0.01f, 0.12f, 0.26f, 0.10f, Rgba.fromHex(0xFAF8F2), snowMask = 0f)
+        b.addCylinder(innerW * 0.25f, midShelfY, shelfZ + 0.01f, 0.07f, 0.07f, 0.16f, Rgba.fromHex(0xD65858), 8, gloss = 0.65f)
         // Any stored served meals appear as covered plates inside the fridge!
         storedMeals.take(3).forEachIndexed { idx, _ ->
-            val my = if (idx == 0) 0.58f else if (idx == 1) 1.49f else 0.58f
-            val mx = if (idx == 2) 0.18f else if (idx == 0) -0.14f else 0f
-            b.addCylinder(mx, my, 0.31f, 0.14f, 0.15f, 0.04f, PORCELAIN, 10)
-            b.addEllipsoid(mx, my + 0.06f, 0.31f, 0.11f, 0.055f, 0.11f, Rgba.fromHex(0xE89B4E), 4, 8)
+            val slotShelf = (idx.coerceAtMost(shelfCount - 1)) + 1
+            val my = 0.12f + shelfStep * slotShelf + 0.03f
+            val mx = if (idx == 2) innerW * 0.22f else if (idx == 0) -innerW * 0.18f else 0f
+            b.addCylinder(mx, my, shelfZ + 0.01f, 0.14f, 0.15f, 0.04f, PORCELAIN, 10)
+            b.addEllipsoid(mx, my + 0.06f, shelfZ + 0.01f, 0.11f, 0.055f, 0.11f, Rgba.fromHex(0xE89B4E), 4, 8)
         }
     }
 
-    private fun buildRetroFridgeDoorDynamic(b: Farm3DMeshBuilder, openProgress: Float) {
+    private fun buildRetroFridgeDoorDynamic(
+        b: Farm3DMeshBuilder,
+        openProgress: Float,
+        ws: Float = 1f,
+        hs: Float = 1f,
+        ds: Float = 1f
+    ) {
         val retroMint = Rgba.fromHex(0x8ECAB6)
+        val w = 0.86f * ws
+        val h = 1.98f * hs
+        val backZ = -0.10f * ds
+        val doorZ = backZ + 0.68f * ds * 0.5f + 0.15f
+        val doorW = (w - 0.02f).coerceAtLeast(0.42f)
+        val doorH = (h - 0.08f).coerceAtLeast(0.85f)
         val openDeg = openProgress.coerceIn(0f, 1f) * 98f
         b.setMaterial(Farm3DMaterial.METAL)
         b.push()
-        b.translate(-0.42f, 0f, 0.39f)
+        b.translate(-doorW * 0.5f, 0f, doorZ)
         b.rotateY(-openDeg)
-        b.addRoundedBoxFromBase(0.42f, 0.04f, 0.05f, 0.84f, 1.90f, 0.09f, retroMint.shade(1.02f), bevel = 0.03f, snowMask = 0f, gloss = 0.45f)
-        b.addBoxFromBase(0.42f, 1.24f, 0.10f, 0.80f, 0.04f, 0.03f, METAL, snowMask = 0f, gloss = 0.78f)
-        b.addBoxFromBase(0.70f, 1.42f, 0.11f, 0.05f, 0.28f, 0.07f, METAL, snowMask = 0f, gloss = 0.78f)
-        b.addBoxFromBase(0.70f, 0.82f, 0.11f, 0.05f, 0.36f, 0.07f, METAL, snowMask = 0f, gloss = 0.78f)
+        b.addRoundedBoxFromBase(doorW * 0.5f, 0.04f, 0.05f, doorW, doorH, 0.09f, retroMint.shade(1.02f), bevel = 0.03f, snowMask = 0f, gloss = 0.45f)
+        b.addBoxFromBase(doorW * 0.5f, doorH * 0.64f, 0.10f, doorW - 0.04f, 0.04f, 0.03f, METAL, snowMask = 0f, gloss = 0.78f)
+        b.addBoxFromBase(doorW - 0.14f, doorH * 0.73f, 0.11f, 0.05f, 0.28f, 0.07f, METAL, snowMask = 0f, gloss = 0.78f)
+        b.addBoxFromBase(doorW - 0.14f, doorH * 0.42f, 0.11f, 0.05f, 0.36f, 0.07f, METAL, snowMask = 0f, gloss = 0.78f)
         b.pop()
     }
 
-    private fun buildCurtainProp(b: Farm3DMeshBuilder, customSpec: String) {
+    private fun buildCurtainProp(b: Farm3DMeshBuilder, customSpec: String, ws: Float = 1f, hs: Float = 1f) {
+        val rodLen = 1.72f * ws
+        val rodY = 0.98f + 1.44f * hs
         // Wooden curtain rod + decorative brass finials mounted across window top
         b.setMaterial(Farm3DMaterial.WOOD)
         b.push()
-        b.translate(0f, 2.42f, 0.06f)
+        b.translate(0f, rodY, 0.06f)
         b.rotateZ(90f)
-        b.addCylinder(0f, -0.86f, 0f, 0.028f, 0.028f, 1.72f, WOOD_DARK, 8)
+        b.addCylinder(0f, -rodLen * 0.5f, 0f, 0.028f, 0.028f, rodLen, WOOD_DARK, 8)
         b.pop()
         b.setMaterial(Farm3DMaterial.METAL)
-        b.addEllipsoid(-0.88f, 2.42f, 0.06f, 0.05f, 0.05f, 0.05f, GOLD, 5, 8)
-        b.addEllipsoid(0.88f, 2.42f, 0.06f, 0.05f, 0.05f, 0.05f, GOLD, 5, 8)
+        b.addEllipsoid(-rodLen * 0.5f - 0.02f, rodY, 0.06f, 0.05f, 0.05f, 0.05f, GOLD, 5, 8)
+        b.addEllipsoid(rodLen * 0.5f + 0.02f, rodY, 0.06f, 0.05f, 0.05f, 0.05f, GOLD, 5, 8)
     }
 
-    private fun buildCurtainDrapesDynamic(b: Farm3DMeshBuilder, openProgress: Float, customSpec: String) {
+    private fun buildCurtainDrapesDynamic(
+        b: Farm3DMeshBuilder,
+        openProgress: Float,
+        customSpec: String,
+        ws: Float = 1f,
+        hs: Float = 1f
+    ) {
         val open = openProgress.coerceIn(0f, 1f)
-        val panelW = 0.72f - open * 0.42f
-        val leftX = -0.80f + panelW * 0.5f
-        val rightX = 0.80f - panelW * 0.5f
+        val totalSpan = 1.60f * ws
+        val drapeH = 1.44f * hs
+        val panelW = (totalSpan * 0.45f) * (1f - open * 0.58f)
+        val leftX = -totalSpan * 0.5f + panelW * 0.5f
+        val rightX = totalSpan * 0.5f - panelW * 0.5f
         val matId = com.example.data.model.ModelCustomSpec.decode(customSpec)
             .materials[com.example.data.model.MaterialRegion.FABRIC.id]
         val fabricHex = when (matId) {
@@ -1824,50 +2045,77 @@ object Farm3DPropModels {
         }
         val fabricC = Rgba.fromHex(fabricHex)
         b.setMaterial(Farm3DMaterial.FABRIC)
-        b.addRoundedBoxFromBase(leftX, 0.98f, 0.08f, panelW, 1.44f, 0.07f, fabricC, bevel = 0.02f, snowMask = 0f)
-        b.addRoundedBoxFromBase(rightX, 0.98f, 0.08f, panelW, 1.44f, 0.07f, fabricC.shade(0.97f), bevel = 0.02f, snowMask = 0f)
+        b.addRoundedBoxFromBase(leftX, 0.98f, 0.08f, panelW, drapeH, 0.07f, fabricC, bevel = 0.02f, snowMask = 0f)
+        b.addRoundedBoxFromBase(rightX, 0.98f, 0.08f, panelW, drapeH, 0.07f, fabricC.shade(0.97f), bevel = 0.02f, snowMask = 0f)
         // Tie-back ribbons when drawn open
         if (open > 0.4f) {
-            b.addBoxFromBase(leftX, 1.42f, 0.11f, panelW + 0.02f, 0.06f, 0.03f, GOLD, snowMask = 0f)
-            b.addBoxFromBase(rightX, 1.42f, 0.11f, panelW + 0.02f, 0.06f, 0.03f, GOLD, snowMask = 0f)
+            val tieY = 0.98f + drapeH * 0.30f
+            b.addBoxFromBase(leftX, tieY, 0.11f, panelW + 0.02f, 0.06f, 0.03f, GOLD, snowMask = 0f)
+            b.addBoxFromBase(rightX, tieY, 0.11f, panelW + 0.02f, 0.06f, 0.03f, GOLD, snowMask = 0f)
         }
     }
 
-    private fun buildDiningTableProp(b: Farm3DMeshBuilder, meals: List<com.example.data.model.ServedMeal>) {
+    private fun buildDiningTableProp(
+        b: Farm3DMeshBuilder,
+        meals: List<com.example.data.model.ServedMeal>,
+        ws: Float = 1f,
+        ds: Float = 1f,
+        ls: Float = 1f
+    ) {
+        val w = 1.88f * ws
+        val d = 1.04f * ds
+        val legH = 0.74f * ls
+        val topY = legH - 0.02f
+        val lxOff = (w * 0.5f - 0.16f).coerceAtLeast(0.24f)
+        val lzOff = (d * 0.5f - 0.14f).coerceAtLeast(0.20f)
         b.setMaterial(Farm3DMaterial.WOOD)
-        for (lx in listOf(-0.78f, 0.78f)) {
-            for (lz in listOf(-0.38f, 0.38f)) {
-                b.addBoxFromBase(lx, 0f, lz, 0.09f, 0.74f, 0.09f, WOOD_DARK, snowMask = 0f)
+        for (lx in listOf(-lxOff, lxOff)) {
+            for (lz in listOf(-lzOff, lzOff)) {
+                b.addBoxFromBase(lx, 0f, lz, 0.09f, legH, 0.09f, WOOD_DARK, snowMask = 0f)
             }
         }
-        b.addRoundedBoxFromBase(0f, 0.72f, 0f, 1.88f, 0.09f, 1.04f, WOOD_LIGHT, bevel = 0.025f, snowMask = 0f)
+        b.addRoundedBoxFromBase(0f, topY, 0f, w, 0.09f, d, WOOD_LIGHT, bevel = 0.025f, snowMask = 0f)
         // Soft linen table runner & small vase
         b.setMaterial(Farm3DMaterial.FABRIC)
-        b.addBoxFromBase(0f, 0.812f, 0f, 1.72f, 0.012f, 0.34f, CREAM, snowMask = 0f)
-        b.addCylinder(0f, 0.82f, 0f, 0.055f, 0.075f, 0.16f, TERRA, 8, matId = Farm3DMaterial.CERAMIC)
-        b.addStylizedCluster(0f, 1.02f, 0f, 0.095f, 0.07f, 0.095f, LEAF, segments = 6, snowMask = 0f, matId = Farm3DMaterial.FOLIAGE)
+        b.addBoxFromBase(0f, topY + 0.092f, 0f, (w - 0.16f).coerceAtLeast(0.30f), 0.012f, 0.34f.coerceAtMost(d * 0.55f), CREAM, snowMask = 0f)
+        b.addCylinder(0f, topY + 0.10f, 0f, 0.055f, 0.075f, 0.16f, TERRA, 8, matId = Farm3DMaterial.CERAMIC)
+        b.addStylizedCluster(0f, topY + 0.30f, 0f, 0.095f, 0.07f, 0.095f, LEAF, segments = 6, snowMask = 0f, matId = Farm3DMaterial.FOLIAGE)
         meals.take(4).forEachIndexed { i, _ ->
-            val mx = if (i % 2 == 0) -0.46f else 0.46f
-            val mz = if (i < 2) -0.22f else 0.22f
-            buildServedDish(b, mx, 0.825f, mz)
+            val mx = if (i % 2 == 0) -w * 0.25f else w * 0.25f
+            val mz = if (i < 2) -d * 0.22f else d * 0.22f
+            buildServedDish(b, mx, topY + 0.105f, mz)
         }
     }
 
-    private fun buildKitchenBarProp(b: Farm3DMeshBuilder, meals: List<com.example.data.model.ServedMeal>) {
-        // American kitchen island bar with stone top & 2 bar stools
+    private fun buildKitchenBarProp(
+        b: Farm3DMeshBuilder,
+        meals: List<com.example.data.model.ServedMeal>,
+        ws: Float = 1f,
+        hs: Float = 1f,
+        ds: Float = 1f
+    ) {
+        val w = 2.12f * ws
+        val baseH = 0.94f * hs
+        val topD = 0.78f * ds
+        val baseD = (topD - 0.22f).coerceAtLeast(0.34f)
+        // American kitchen island bar with stone top & repeated bar stools
         b.setMaterial(Farm3DMaterial.WOOD)
-        b.addRoundedBoxFromBase(0f, 0f, -0.08f, 2.04f, 0.94f, 0.56f, Rgba.fromHex(0xF0E6D6), bevel = 0.025f, snowMask = 0f)
+        b.addRoundedBoxFromBase(0f, 0f, -0.08f * ds, (w - 0.08f).coerceAtLeast(0.65f), baseH, baseD, Rgba.fromHex(0xF0E6D6), bevel = 0.025f, snowMask = 0f)
         b.setMaterial(Farm3DMaterial.STONE)
-        b.addRoundedBoxFromBase(0f, 0.94f, 0f, 2.12f, 0.09f, 0.78f, Rgba.fromHex(0xDDD7CC), bevel = 0.025f, snowMask = 0f, gloss = 0.58f)
-        // Two bar stools tucked neatly under the overhang side (+Z)
-        for (sx in listOf(-0.56f, 0.56f)) {
+        b.addRoundedBoxFromBase(0f, baseH, 0f, w, 0.09f, topD, Rgba.fromHex(0xDDD7CC), bevel = 0.025f, snowMask = 0f, gloss = 0.58f)
+        val stoolCount = (w / 1.0f).roundToInt().coerceIn(2, 5)
+        val stoolSpan = (w - 0.60f).coerceAtLeast(0.65f)
+        val stoolH = (baseH - 0.28f).coerceAtLeast(0.34f)
+        val stoolZ = topD * 0.49f
+        for (i in 0 until stoolCount) {
+            val sx = if (stoolCount == 1) 0f else -stoolSpan * 0.5f + stoolSpan * (i.toFloat() / (stoolCount - 1))
             b.setMaterial(Farm3DMaterial.WOOD)
-            b.addCylinder(sx, 0f, 0.38f, 0.16f, 0.18f, 0.66f, WOOD_DARK, 8)
-            b.addCylinder(sx, 0.66f, 0.38f, 0.20f, 0.20f, 0.06f, WOOD_LIGHT, 12)
+            b.addCylinder(sx, 0f, stoolZ, 0.16f, 0.18f, stoolH, WOOD_DARK, 8)
+            b.addCylinder(sx, stoolH, stoolZ, 0.20f, 0.20f, 0.06f, WOOD_LIGHT, 12)
         }
         meals.take(3).forEachIndexed { i, _ ->
-            val mx = (i - 1) * 0.56f
-            buildServedDish(b, mx, 1.035f, -0.04f)
+            val mx = (i - 1) * (w * 0.26f)
+            buildServedDish(b, mx, baseH + 0.095f, -0.04f * ds)
         }
     }
 
@@ -1879,9 +2127,9 @@ object Farm3DPropModels {
         b.addEllipsoid(x - 0.03f, y + 0.09f, z + 0.02f, 0.03f, 0.025f, 0.03f, Rgba.fromHex(0x63A658), 4, 6)
     }
 
-    private fun buildReadyMealBadge(b: Farm3DMeshBuilder, t: Float) {
+    private fun buildReadyMealBadge(b: Farm3DMeshBuilder, t: Float, hs: Float = 1f) {
         val bob = sin(t * 4.2f) * 0.08f
-        val y = 1.62f + bob
+        val y = 0.88f * hs + 0.74f + bob
         b.setMaterial(Farm3DMaterial.PLAIN)
         // Glowing golden platter cloche above the stove when a meal finishes cooking
         b.addCylinder(0f, y, 0.10f, 0.24f, 0.26f, 0.05f, GOLD, 14, gloss = 0.72f)
@@ -1889,52 +2137,84 @@ object Farm3DPropModels {
         b.addEllipsoid(0f, y + 0.28f, 0.10f, 0.045f, 0.045f, 0.045f, GOLD, 4, 8)
     }
 
-    private fun buildUpperCabinetProp(b: Farm3DMeshBuilder) {
+    private fun buildUpperCabinetProp(b: Farm3DMeshBuilder, ws: Float = 1f, hs: Float = 1f, ds: Float = 1f) {
+        val w = 1.32f * ws
+        val h = 0.78f * hs
+        val d = 0.42f * ds
+        val doorCount = (w / 0.66f).roundToInt().coerceIn(2, 5)
+        val doorStep = w / doorCount
+        val frontZ = d * 0.5f + 0.01f
         b.setMaterial(Farm3DMaterial.WOOD)
-        b.addRoundedBoxFromBase(0f, 1.78f, 0f, 1.32f, 0.78f, 0.42f, WOOD_LIGHT, bevel = 0.02f, snowMask = 0f)
-        b.addBoxFromBase(0f, 1.80f, 0.22f, 0.04f, 0.74f, 0.03f, WOOD_DARK, snowMask = 0f)
-        b.addBoxFromBase(-0.10f, 1.92f, 0.23f, 0.04f, 0.14f, 0.03f, GOLD, snowMask = 0f, matId = Farm3DMaterial.METAL)
-        b.addBoxFromBase(0.10f, 1.92f, 0.23f, 0.04f, 0.14f, 0.03f, GOLD, snowMask = 0f, matId = Farm3DMaterial.METAL)
-    }
-
-    private fun buildRangeHoodProp(b: Farm3DMeshBuilder) {
-        b.setMaterial(Farm3DMaterial.METAL)
-        b.addRoundedBoxFromBase(0f, 1.88f, 0f, 0.78f, 0.28f, 0.56f, METAL, bevel = 0.02f, snowMask = 0f, gloss = 0.70f)
-        b.addBoxFromBase(0f, 2.16f, -0.09f, 0.36f, 0.65f, 0.34f, METAL.shade(0.92f), snowMask = 0f, gloss = 0.70f)
-    }
-
-    private fun buildBookshelfProp(b: Farm3DMeshBuilder) {
-        b.setMaterial(Farm3DMaterial.WOOD)
-        b.addRoundedBoxFromBase(0f, 0f, 0f, 0.92f, 1.85f, 0.46f, WOOD_DARK, bevel = 0.02f, snowMask = 0f)
-        for (sy in listOf(0.45f, 0.92f, 1.38f)) {
-            b.addBoxFromBase(0f, sy, 0.07f, 0.84f, 0.05f, 0.38f, WOOD_LIGHT, snowMask = 0f)
-            b.addBoxFromBase(-0.17f, sy + 0.05f, 0.09f, 0.14f, 0.26f, 0.22f, Rgba.fromHex(0xC25E4A), snowMask = 0f, matId = Farm3DMaterial.PLAIN)
-            b.addBoxFromBase(0.03f, sy + 0.05f, 0.09f, 0.12f, 0.22f, 0.22f, Rgba.fromHex(0x527B65), snowMask = 0f, matId = Farm3DMaterial.PLAIN)
-            b.addBoxFromBase(0.20f, sy + 0.05f, 0.09f, 0.12f, 0.28f, 0.22f, Rgba.fromHex(0xDFB452), snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+        b.addRoundedBoxFromBase(0f, 1.78f, 0f, w, h, d, WOOD_LIGHT, bevel = 0.02f, snowMask = 0f)
+        for (i in 1 until doorCount) {
+            val sx = -w * 0.5f + doorStep * i
+            b.addBoxFromBase(sx, 1.80f, frontZ, 0.04f, (h - 0.04f).coerceAtLeast(0.20f), 0.03f, WOOD_DARK, snowMask = 0f)
+        }
+        for (i in 0 until doorCount) {
+            val hx = -w * 0.5f + doorStep * (i + 0.5f)
+            b.addBoxFromBase(hx, 1.92f, frontZ + 0.01f, 0.04f, 0.14f.coerceAtMost(h * 0.35f), 0.03f, GOLD, snowMask = 0f, matId = Farm3DMaterial.METAL)
         }
     }
 
-    private fun buildKitchenChair(b: Farm3DMeshBuilder) {
+    private fun buildRangeHoodProp(b: Farm3DMeshBuilder, ws: Float = 1f, hs: Float = 1f, ds: Float = 1f) {
+        val w = 0.78f * ws
+        val d = 0.56f * ds
+        val flueH = 0.65f * hs
+        b.setMaterial(Farm3DMaterial.METAL)
+        b.addRoundedBoxFromBase(0f, 1.88f, 0f, w, 0.28f, d, METAL, bevel = 0.02f, snowMask = 0f, gloss = 0.70f)
+        b.addBoxFromBase(0f, 2.16f, -d * 0.16f, (w * 0.46f).coerceAtLeast(0.26f), flueH, (d * 0.60f).coerceAtLeast(0.24f), METAL.shade(0.92f), snowMask = 0f, gloss = 0.70f)
+    }
+
+    private fun buildBookshelfProp(b: Farm3DMeshBuilder, ws: Float = 1f, hs: Float = 1f, ds: Float = 1f) {
+        val w = 0.92f * ws
+        val h = 1.85f * hs
+        val d = 0.46f * ds
+        val innerW = (w - 0.08f).coerceAtLeast(0.32f)
+        val shelfCount = (h / 0.46f).roundToInt().coerceIn(2, 7)
+        val stepY = h / (shelfCount + 1)
+        val bookColors = listOf(Rgba.fromHex(0xC25E4A), Rgba.fromHex(0x527B65), Rgba.fromHex(0xDFB452), Rgba.fromHex(0x5D7CA6))
+        val bookCols = (innerW / 0.20f).roundToInt().coerceIn(2, 10)
+        val bStep = innerW / bookCols
         b.setMaterial(Farm3DMaterial.WOOD)
-        // Four sturdy wooden legs
-        for (lx in listOf(-0.20f, 0.20f)) {
-            for (lz in listOf(-0.20f, 0.20f)) {
-                b.addBoxFromBase(lx, 0f, lz, 0.07f, 0.46f, 0.07f, WOOD_DARK, snowMask = 0f)
+        b.addRoundedBoxFromBase(0f, 0f, 0f, w, h, d, WOOD_DARK, bevel = 0.02f, snowMask = 0f)
+        for (sIdx in 1..shelfCount) {
+            val sy = stepY * sIdx
+            b.addBoxFromBase(0f, sy, d * 0.15f, innerW, 0.05f, (d - 0.08f).coerceAtLeast(0.18f), WOOD_LIGHT, snowMask = 0f)
+            for (bi in 0 until bookCols) {
+                val bx = -innerW * 0.5f + bStep * (bi + 0.5f)
+                val bh = (stepY - 0.14f).coerceIn(0.16f, 0.30f) - (if ((bi + sIdx) % 3 == 1) 0.04f else 0f)
+                b.addBoxFromBase(bx, sy + 0.05f, d * 0.19f, 0.12f.coerceAtMost(bStep * 0.80f), bh, (d * 0.48f).coerceAtLeast(0.16f), bookColors[(bi + sIdx) % bookColors.size], snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+            }
+        }
+    }
+
+    private fun buildKitchenChair(b: Farm3DMeshBuilder, ws: Float = 1f, ds: Float = 1f, ls: Float = 1f) {
+        val seatW = 0.50f * ws
+        val seatD = 0.50f * ds
+        val legH = 0.46f * ls
+        val lxOff = (seatW * 0.5f - 0.05f).coerceAtLeast(0.12f)
+        val lzOff = (seatD * 0.5f - 0.05f).coerceAtLeast(0.12f)
+        b.setMaterial(Farm3DMaterial.WOOD)
+        // Four sturdy wooden legs (fixed cross section!)
+        for (lx in listOf(-lxOff, lxOff)) {
+            for (lz in listOf(-lzOff, lzOff)) {
+                b.addBoxFromBase(lx, 0f, lz, 0.07f, legH, 0.07f, WOOD_DARK, snowMask = 0f)
             }
         }
         // Cross stretchers
-        b.addBoxFromBase(0f, 0.16f, -0.20f, 0.36f, 0.04f, 0.04f, WOOD_DARK, snowMask = 0f)
-        b.addBoxFromBase(0f, 0.16f, 0.20f, 0.36f, 0.04f, 0.04f, WOOD_DARK, snowMask = 0f)
-        b.addBoxFromBase(-0.20f, 0.16f, 0f, 0.04f, 0.04f, 0.36f, WOOD_DARK, snowMask = 0f)
-        b.addBoxFromBase(0.20f, 0.16f, 0f, 0.04f, 0.04f, 0.36f, WOOD_DARK, snowMask = 0f)
+        val strY = legH * 0.35f
+        b.addBoxFromBase(0f, strY, -lzOff, lxOff * 1.85f, 0.04f, 0.04f, WOOD_DARK, snowMask = 0f)
+        b.addBoxFromBase(0f, strY, lzOff, lxOff * 1.85f, 0.04f, 0.04f, WOOD_DARK, snowMask = 0f)
+        b.addBoxFromBase(-lxOff, strY, 0f, 0.04f, 0.04f, lzOff * 1.85f, WOOD_DARK, snowMask = 0f)
+        b.addBoxFromBase(lxOff, strY, 0f, 0.04f, 0.04f, lzOff * 1.85f, WOOD_DARK, snowMask = 0f)
         // Seat plank + soft cream cushion
-        b.addRoundedBoxFromBase(0f, 0.46f, 0f, 0.50f, 0.06f, 0.50f, WOOD_LIGHT, bevel = 0.02f, snowMask = 0f)
-        b.addRoundedBoxFromBase(0f, 0.52f, 0.02f, 0.42f, 0.04f, 0.42f, Rgba.fromHex(0xE8DEC8), bevel = 0.015f, snowMask = 0f, matId = Farm3DMaterial.FABRIC)
+        b.addRoundedBoxFromBase(0f, legH, 0f, seatW, 0.06f, seatD, WOOD_LIGHT, bevel = 0.02f, snowMask = 0f)
+        b.addRoundedBoxFromBase(0f, legH + 0.06f, 0.02f, (seatW - 0.08f).coerceAtLeast(0.24f), 0.04f, (seatD - 0.08f).coerceAtLeast(0.24f), Rgba.fromHex(0xE8DEC8), bevel = 0.015f, snowMask = 0f, matId = Farm3DMaterial.FABRIC)
         // Backrest posts + horizontal slats (at -Z so avatar faces +Z when seated)
-        b.addBoxFromBase(-0.20f, 0.52f, -0.21f, 0.065f, 0.56f, 0.065f, WOOD_DARK, snowMask = 0f)
-        b.addBoxFromBase(0.20f, 0.52f, -0.21f, 0.065f, 0.56f, 0.065f, WOOD_DARK, snowMask = 0f)
-        b.addRoundedBoxFromBase(0f, 0.96f, -0.21f, 0.48f, 0.12f, 0.055f, WOOD_LIGHT, bevel = 0.015f, snowMask = 0f)
-        b.addBoxFromBase(0f, 0.72f, -0.21f, 0.38f, 0.07f, 0.045f, WOOD_LIGHT, snowMask = 0f)
+        b.addBoxFromBase(-lxOff, legH + 0.06f, -lzOff - 0.01f, 0.065f, 0.56f, 0.065f, WOOD_DARK, snowMask = 0f)
+        b.addBoxFromBase(lxOff, legH + 0.06f, -lzOff - 0.01f, 0.065f, 0.56f, 0.065f, WOOD_DARK, snowMask = 0f)
+        b.addRoundedBoxFromBase(0f, legH + 0.50f, -lzOff - 0.01f, (seatW - 0.02f).coerceAtLeast(0.28f), 0.12f, 0.055f, WOOD_LIGHT, bevel = 0.015f, snowMask = 0f)
+        b.addBoxFromBase(0f, legH + 0.26f, -lzOff - 0.01f, (seatW - 0.12f).coerceAtLeast(0.22f), 0.07f, 0.045f, WOOD_LIGHT, snowMask = 0f)
     }
 
     private fun buildLightSwitch(b: Farm3DMeshBuilder, lightsOn: Boolean) {

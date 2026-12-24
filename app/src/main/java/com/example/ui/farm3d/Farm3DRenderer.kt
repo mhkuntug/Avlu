@@ -117,6 +117,7 @@ data class Farm3DSceneState(
     val customizeActive: Boolean = false,
     val customizeFocusWallId: String? = null,
     val customizeHideRoofs: Boolean = false,
+    val customizeSession: com.example.data.model.CustomizeSession? = null,
     val nowMs: Long = System.currentTimeMillis()
 )
 
@@ -192,9 +193,13 @@ class Farm3DRenderer(
     private val viewMatrix = FloatArray(16)
     private val vpMatrix = FloatArray(16)
     private val invVPMatrix = FloatArray(16)
+    private val rayVPMatrix = FloatArray(16)
     private val rayInvVPMatrix = FloatArray(16)
     private val rayLock = Any()
     private val identityModel = FloatArray(16)
+    @Volatile private var activeCustomizeFrame: CustomizeGizmoFrame? = null
+    @Volatile private var activeCustomizeHandles: List<CustomizeHandle> = emptyList()
+    @Volatile private var activeCustomizeHandleKind: CustomizeHandleKind? = null
 
     // GL handles
     private var litProgram = 0
@@ -221,6 +226,7 @@ class Farm3DRenderer(
     private val dynamicActorsBatch by lazy { Farm3DMeshBuilder(12_000) }
     private val dynamicWaterBatch by lazy { Farm3DMeshBuilder(2_048) }
     private val blobShadowBatch by lazy { Farm3DMeshBuilder(4_096) }
+    private val customizeGizmoBatch by lazy { Farm3DMeshBuilder(2_048) }
     private var worldCacheKey: Int? = null
     private var propsCacheKey: Int? = null
     private var initStage = 0 // 0 = fast first clear for SurfaceSyncGroup, 1 = compile shaders, 2 = full 3D
@@ -568,13 +574,14 @@ class Farm3DRenderer(
                 val tOff = op.offset.coerceIn(0.08f, 0.92f)
                 val cx = seg.x0 + dx * tOff
                 val cz = seg.z0 + dz * tOff
-                val halfSpan = if (op.kind == "door") 0.72f else 0.78f
+                val opDims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(op)
+                val halfSpan = (opDims.width * 0.5f + 0.14f).coerceAtLeast(0.50f)
                 val minX = if (isHoriz) cx - halfSpan else cx - 0.34f
                 val maxX = if (isHoriz) cx + halfSpan else cx + 0.34f
                 val minZ = if (isHoriz) cz - 0.34f else cz - halfSpan
                 val maxZ = if (isHoriz) cz + 0.34f else cz + halfSpan
-                val y0 = if (op.kind == "door") baseY else baseY + op.sillHeight - .26f
-                val y1 = if (op.kind == "door") baseY + 2.45f else baseY + op.sillHeight + 1.30f
+                val y0 = if (op.kind == "door") baseY else baseY + op.sillHeight - 0.24f
+                val y1 = if (op.kind == "door") baseY + opDims.height + 0.22f else baseY + op.sillHeight + opDims.height + 0.14f
                 val hitT = Farm3DWorld.intersectRayAABB(ray, minX, y0, minZ, maxX, y1, maxZ)
                 val visibleHeight = heights[seg.id] ?: Farm3DWorld.cutawayWallHeight(seg.id, snap.roofMode, cameraYaw)
                 if (visibleHeight < y0 - baseY + 0.1f || (op.kind == "door" && visibleHeight < 1f)) continue
@@ -582,6 +589,42 @@ class Farm3DRenderer(
                     bestT = hitT
                     best = WallHitInfo(seg, tOff, true)
                 }
+            }
+        }
+        return best
+    }
+
+    fun setActiveCustomizeHandle(kind: CustomizeHandleKind?) {
+        activeCustomizeHandleKind = kind
+        boostFps(0.8f)
+    }
+
+    fun getCustomizeFrame(): CustomizeGizmoFrame? = activeCustomizeFrame
+
+    fun screenRay(sx: Float, sy: Float): Ray3D? =
+        Farm3DWorld.screenToRay(sx, sy, viewportW, viewportH, currentRayInvVP())
+
+    fun hitTestCustomizeHandle(sx: Float, sy: Float, captureRadiusPx: Float): CustomizeHandle? {
+        val handles = activeCustomizeHandles
+        if (handles.isEmpty() || viewportW <= 0 || viewportH <= 0) return null
+        val vpCopy = FloatArray(16)
+        synchronized(rayLock) { System.arraycopy(rayVPMatrix, 0, vpCopy, 0, 16) }
+        val clip = FloatArray(4)
+        var best: CustomizeHandle? = null
+        var bestDist = captureRadiusPx
+        for (h in handles) {
+            val pos = floatArrayOf(h.tipWorld.x, h.tipWorld.y, h.tipWorld.z, 1f)
+            Matrix.multiplyMV(clip, 0, vpCopy, 0, pos, 0)
+            if (clip[3] <= 0.05f) continue
+            val ndcX = clip[0] / clip[3]
+            val ndcY = clip[1] / clip[3]
+            if (ndcX !in -1.15f..1.15f || ndcY !in -1.15f..1.15f) continue
+            val px = (ndcX * 0.5f + 0.5f) * viewportW
+            val py = (0.5f - ndcY * 0.5f) * viewportH
+            val d = hypot(sx - px, sy - py)
+            if (d <= bestDist) {
+                bestDist = d
+                best = h
             }
         }
         return best
@@ -1243,6 +1286,7 @@ class Farm3DRenderer(
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
         Matrix.invertM(invVPMatrix, 0, vpMatrix, 0)
         synchronized(rayLock) {
+            System.arraycopy(vpMatrix, 0, rayVPMatrix, 0, 16)
             System.arraycopy(invVPMatrix, 0, rayInvVPMatrix, 0, 16)
         }
 
@@ -1629,7 +1673,9 @@ class Farm3DRenderer(
                 val lo = if (horizontal) minOf(wall.x0,wall.x1) else minOf(wall.z0,wall.z1)
                 val reversed = if (horizontal) wall.x0>wall.x1 else wall.z0>wall.z1
                 val along = if (reversed) 1f-opening.offset else opening.offset
-                val center = if (short) lo + len/2f else (lo + len*along.coerceIn(0.08f,0.92f)).coerceIn(lo+0.64f,lo+len-0.64f)
+                val opDims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(opening)
+                val doorHalf = (opDims.width * 0.5f).coerceIn(0.32f, (len * 0.5f - 0.10f).coerceAtLeast(0.32f))
+                val center = if (short) lo + len/2f else (lo + len*along.coerceIn(0.08f,0.92f)).coerceIn(lo+doorHalf+0.06f,lo+len-doorHalf-0.06f)
                 val cx = if (horizontal) center else (wall.x0+wall.x1)/2f
                 val cz = if (horizontal) (wall.z0+wall.z1)/2f else center
                 val near = hypot(selfCurX-cx,selfCurZ-cz) < 1.9f || snap.avatars.any {
@@ -1646,8 +1692,9 @@ class Farm3DRenderer(
                 doorProgress[key] = next
                 if (next != prev) boostFps(0.4f)
                 val base = if (wall.id.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f
-                val width = if (short) (len-0.24f).coerceAtLeast(0.15f) else 1.04f
-                Farm3DWorldModels.buildAnimatedDoor(dynamicActorsBatch,cx,cz,base,horizontal,width,if(short) 2.25f else 2.1f,next)
+                val width = if (short) (len-0.24f).coerceAtLeast(0.15f) else opDims.width.coerceAtMost((len-0.20f).coerceAtLeast(0.35f))
+                val height = if (short) 2.25f else opDims.height.coerceAtMost(Farm3DWorld.WALL_HEIGHT - 0.12f)
+                Farm3DWorldModels.buildAnimatedDoor(dynamicActorsBatch,cx,cz,base,horizontal,width,height,next)
             }
             for ((wIdx, opening) in wall.effectiveOpenings.filter { it.kind == "window" }.sortedBy { it.offset }.withIndex()) {
                 val wKey = "${wall.id}:w:$wIdx"
@@ -1657,14 +1704,18 @@ class Farm3DRenderer(
                 windowProgress[wKey] = wNext
                 if (wNext != wPrev) boostFps(0.4f)
                 if (wNext > 0.02f) {
+                    val wDims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(opening)
+                    val winHalf = (wDims.width * 0.5f).coerceIn(0.30f, (len * 0.5f - 0.10f).coerceAtLeast(0.30f))
                     val lo = if (horizontal) minOf(wall.x0, wall.x1) else minOf(wall.z0, wall.z1)
                     val reversed = if (horizontal) wall.x0 > wall.x1 else wall.z0 > wall.z1
                     val along = if (reversed) 1f - opening.offset else opening.offset
-                    val center = (lo + len * along.coerceIn(0.08f, 0.92f)).coerceIn(lo + 0.64f, lo + len - 0.64f)
+                    val center = (lo + len * along.coerceIn(0.08f, 0.92f)).coerceIn(lo + winHalf + 0.06f, lo + len - winHalf - 0.06f)
                     val cx = if (horizontal) center else (wall.x0 + wall.x1) / 2f
                     val cz = if (horizontal) (wall.z0 + wall.z1) / 2f else center
                     val base = (if (wall.id.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f) + opening.sillHeight
-                    Farm3DWorldModels.buildAnimatedWindow(dynamicActorsBatch, cx, cz, base, horizontal, 1.08f, 1.06f, wNext, isNight)
+                    val winW = wDims.width.coerceAtMost((len - 0.24f).coerceAtLeast(0.40f))
+                    val winH = (wDims.height - 0.12f).coerceIn(0.48f, (Farm3DWorld.WALL_HEIGHT - opening.sillHeight - 0.18f).coerceAtLeast(0.48f))
+                    Farm3DWorldModels.buildAnimatedWindow(dynamicActorsBatch, cx, cz, base, horizontal, winW, winH, wNext, isNight)
                 }
             }
         }
@@ -1738,22 +1789,43 @@ class Farm3DRenderer(
                 isWallMountedDecor(decor.accessoryId)
             ) continue
             val ds = decor.scale.toFloat().coerceIn(0.45f, 2.0f)
+            val dDims = com.example.data.model.ModelCustomizationCatalog.resolvedDecorDimensions(decor)
             val (rx, rz, alpha) = when {
                 decor.accessoryId.startsWith("tree_") || decor.accessoryId in listOf("oak_tree", "apple_tree", "cypress_tree") -> {
                     val r = if (decor.accessoryId == "cypress_tree") 0.85f else 1.28f
                     Triple(r * ds, r * ds, 0.25f)
                 }
                 decor.accessoryId in listOf("double_bed", "cozy_sofa", "bathtub", "kitchen_counter", "fireplace", "lounge_set", "patio_sofa_set", "dining_table", "kitchen_bar") ->
-                    Triple(1.05f * ds, 0.78f * ds, 0.18f)
+                    Triple((dDims.width * 0.54f).coerceAtLeast(0.45f), (dDims.depth * 0.56f).coerceAtLeast(0.38f), 0.19f)
                 decor.accessoryId == "gazebo" ->
                     Triple(1.65f * ds, 1.45f * ds, 0.22f)
                 decor.accessoryId in listOf("wishing_well", "water_trough", "hay_bale", "wheelbarrow", "birdbath") ->
                     Triple(0.92f * ds, 0.78f * ds, 0.22f)
-                decor.accessoryId in listOf("bench", "coffee_table", "tv_stand", "blossom_bush", "garden_planter") ->
-                    Triple(0.84f * ds, 0.62f * ds, 0.20f)
-                else -> Triple(0.48f * ds, 0.44f * ds, 0.18f)
+                decor.accessoryId in listOf("bench", "coffee_table", "tv_stand", "blossom_bush", "garden_planter", "wardrobe", "bookshelf", "retro_fridge") ->
+                    Triple((dDims.width * 0.55f).coerceAtLeast(0.36f), (dDims.depth * 0.55f).coerceAtLeast(0.32f), 0.20f)
+                else -> Triple((dDims.width * 0.62f).coerceAtLeast(0.34f), (dDims.depth * 0.62f).coerceAtLeast(0.34f), 0.18f)
             }
             blobShadowBatch.addBlobShadow(dwx, dfy, dwz, rx, rz, alpha, segments = 8)
+        }
+
+        // Rebuild 3D customize gizmo frame & grab handles
+        customizeGizmoBatch.reset()
+        val cSession = snap.customizeSession
+        if (cSession != null) {
+            val gFrame = FarmCustomizeHandles.buildFrameForSession(cSession, doorWalls)
+            if (gFrame != null) {
+                val gHandles = FarmCustomizeHandles.buildHandles(gFrame)
+                activeCustomizeFrame = gFrame
+                activeCustomizeHandles = gHandles
+                FarmCustomizeHandles.buildGizmoMesh(customizeGizmoBatch, gFrame, gHandles, activeCustomizeHandleKind)
+            } else {
+                activeCustomizeFrame = null
+                activeCustomizeHandles = emptyList()
+            }
+        } else {
+            activeCustomizeFrame = null
+            activeCustomizeHandles = emptyList()
+            activeCustomizeHandleKind = null
         }
 
         // Live translucent wall-drag preview box (green valid / red blocked!)
@@ -1986,6 +2058,19 @@ class Farm3DRenderer(
 
         GLES20.glDepthMask(true)
         GLES20.glDisable(GLES20.GL_BLEND)
+
+        // --- Always-visible 3D Customize Gizmo Handles Pass ---
+        if (customizeGizmoBatch.vertexCount > 0) {
+            GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            GLES20.glUniform1f(uIsShadowPass, 0f)
+            GLES20.glUniformMatrix4fv(uMVP, 1, false, vpMatrix, 0)
+            GLES20.glUniformMatrix4fv(uModel, 1, false, identityModel, 0)
+            customizeGizmoBatch.uploadAndDraw(aPos, aNormal, aColor, aSnowMask, aGloss, aMatId)
+            GLES20.glDisable(GLES20.GL_BLEND)
+            GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+        }
 
         // --- World-Space 3D Weather & Action FX Particles (wind-driven + lightning + quality scaled!) ---
         particles.update(

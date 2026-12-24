@@ -1016,7 +1016,11 @@ fun StructureEditTransformBar(
 fun CustomizeModeOverlayBar(
     modeTitle: String,
     label: String,
+    dimensionText: String = "",
+    activeAxisLabel: String? = null,
     hasChanges: Boolean,
+    canReset: Boolean = false,
+    onReset: () -> Unit = {},
     onCancel: () -> Unit,
     onApply: () -> Unit,
     modifier: Modifier = Modifier
@@ -1064,15 +1068,46 @@ fun CustomizeModeOverlayBar(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                if (dimensionText.isNotBlank()) {
+                    Surface(
+                        color = if (activeAxisLabel != null) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.testTag("customize_dimension_badge")
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            if (activeAxisLabel != null) {
+                                Text(
+                                    text = activeAxisLabel,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Text(
+                                text = dimensionText,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
             }
             Text(
-                text = "İki parmakla çevir ve yakınlaştır · Geri ile çık",
+                text = "3B tutamaçları sürükle · İki parmakla çevir ve yakınlaştır",
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1084,12 +1119,33 @@ fun CustomizeModeOverlayBar(
                         .clickable(onClick = onCancel)
                         .testTag("customize_cancel_btn")
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)) {
                         Text(
                             text = "İptal",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
+                    }
+                }
+                if (canReset) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1.15f)
+                            .sizeIn(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(onClick = onReset)
+                            .testTag("customize_reset_btn")
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp)) {
+                            Text(
+                                text = "Varsayılan",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
                 Surface(
@@ -1102,7 +1158,7 @@ fun CustomizeModeOverlayBar(
                         .clickable(onClick = onApply)
                         .testTag("customize_apply_btn")
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)) {
                         Text(
                             text = "Uygula",
                             style = MaterialTheme.typography.labelLarge,

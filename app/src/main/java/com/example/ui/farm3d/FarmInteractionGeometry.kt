@@ -203,40 +203,51 @@ internal fun mountBounds(id: String): MountBounds? = when (id) {
 
 internal fun wallBaseY(wallId: String) = if (wallId.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f
 
-/** Clamp the entire model to the supporting wall, including its scaled dimensions. */
+/** Clamp the entire model to the supporting wall, including its scaled/parametric dimensions. */
 internal fun clampMount(wall: com.example.data.model.HouseWallSegment, bounds: MountBounds, scale: Float,
-                        offset: Float, side: Int, bottom: Float, checkOpenings: Boolean = true): WallMount? {
+                        offset: Float, side: Int, bottom: Float, checkOpenings: Boolean = true,
+                        widthScale: Float = 1f, heightScale: Float = 1f): WallMount? {
     val len = hypot(wall.x1-wall.x0,wall.z1-wall.z0)
-    val margin = (bounds.width*scale/2f + .04f)/len
-    val maxBottom = Farm3DWorld.WALL_HEIGHT - .18f - (bounds.high-bounds.low)*scale
+    val effW = bounds.width * scale * widthScale
+    val effH = (bounds.high - bounds.low) * scale * heightScale
+    val margin = (effW / 2f + .04f) / len
+    val maxBottom = Farm3DWorld.WALL_HEIGHT - .18f - effH
     if (!margin.isFinite() || margin > .5f || maxBottom < .08f) return null
-    val t = offset.coerceIn(margin,1f-margin)
-    val y = bottom.coerceIn(.08f,maxBottom)
-    // No attachment across an opening. Conservative horizontal clearance also protects frames/curtains.
+    val t = offset.coerceIn(margin, 1f - margin)
+    val y = bottom.coerceIn(.08f, maxBottom)
+    // No attachment across an opening. Uses resolved opening dimensions so custom doors/windows stay clear.
     if (checkOpenings && wall.effectiveOpenings.any { op ->
+        val opDims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(op)
         val low = if (op.kind == "door") 0f else op.sillHeight - .26f
-        val high = if (op.kind == "door") 2.25f else op.sillHeight + 1.30f
-        abs(op.offset-t)*len < bounds.width*scale/2f + .95f &&
-            y < high && y+(bounds.high-bounds.low)*scale > low
+        val high = if (op.kind == "door") opDims.height + .15f else op.sillHeight + opDims.height + .12f
+        val opHalfW = opDims.width * 0.5f + .16f
+        abs(op.offset - t) * len < effW / 2f + opHalfW &&
+            y < high && y + effH > low
     }) return null
-    return WallMount(wall.id,t,side,y)
+    return WallMount(wall.id, t, side, y)
 }
 
 internal fun attachDecor(decor: com.example.data.model.GardenDecor, wall: com.example.data.model.HouseWallSegment,
                          offset: Float, side: Int, bottom: Float, checkOpenings: Boolean = true): com.example.data.model.GardenDecor? {
     val bounds = mountBounds(decor.accessoryId) ?: return null
     val enforceOpenings = checkOpenings && decor.accessoryId != "curtain"
-    val scale = decor.scale.toFloat().coerceIn(.45f,2f)
-    val mount = clampMount(wall,bounds,scale,offset,side,bottom,enforceOpenings) ?: return null
-    val dx = wall.x1-wall.x0; val dz = wall.z1-wall.z0
-    val len = hypot(dx,dz)
-    val nx = -dz/len*side; val nz = dx/len*side
-    val depth = (if (wall.id.startsWith("hw_mid_")) .11f else Farm3DWorld.WALL_THICKNESS/2f) + bounds.back*scale + .006f
-    val x = wall.x0+dx*mount.offset+nx*depth
-    val z = wall.z0+dz*mount.offset+nz*depth
-    val yaw = Math.toDegrees(atan2(nx,nz).toDouble())
-    return decor.copy(posX=Farm3DWorld.worldToNormX(x),posY=Farm3DWorld.worldToNormY(z),
-        rotationDeg=yaw,wallMount=mount.encode(),zone=Farm3DWorld.zoneAt(x,z))
+    val scale = decor.scale.toFloat().coerceIn(.45f, 2f)
+    val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
+    val spec = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).clampedTo(cap)
+    val mount = clampMount(
+        wall, bounds, scale, offset, side, bottom, enforceOpenings,
+        widthScale = spec.widthScale,
+        heightScale = spec.heightScale
+    ) ?: return null
+    val dx = wall.x1 - wall.x0; val dz = wall.z1 - wall.z0
+    val len = hypot(dx, dz)
+    val nx = -dz / len * side; val nz = dx / len * side
+    val depth = (if (wall.id.startsWith("hw_mid_")) .11f else Farm3DWorld.WALL_THICKNESS / 2f) + bounds.back * scale * spec.depthScale + .006f
+    val x = wall.x0 + dx * mount.offset + nx * depth
+    val z = wall.z0 + dz * mount.offset + nz * depth
+    val yaw = Math.toDegrees(atan2(nx, nz).toDouble())
+    return decor.copy(posX = Farm3DWorld.worldToNormX(x), posY = Farm3DWorld.worldToNormY(z),
+        rotationDeg = yaw, wallMount = mount.encode(), zone = Farm3DWorld.zoneAt(x, z))
 }
 
 internal fun inferWallMount(decor: com.example.data.model.GardenDecor, walls: List<com.example.data.model.HouseWallSegment>): com.example.data.model.GardenDecor? {
