@@ -170,3 +170,101 @@ internal fun isParkedWheelbarrowNearLogPile(
 
 internal fun twoFingerAngleDeg(x0: Float, y0: Float, x1: Float, y1: Float): Float =
     Math.toDegrees(atan2((y1 - y0).toDouble(), (x1 - x0).toDouble())).toFloat()
+
+/** Attachment is stored relative to the wall, not to the camera or the ground. */
+internal data class WallMount(val wallId: String, val offset: Float, val side: Int, val bottom: Float) {
+    fun encode() = "$wallId|$offset|$side|$bottom"
+    companion object {
+        fun decode(raw: String): WallMount? {
+            val p = raw.split('|')
+            if (p.size != 4 || p[0].isBlank()) return null
+            val t = p[1].toFloatOrNull()?.takeIf { it.isFinite() && it in 0f..1f } ?: return null
+            val side = p[2].toIntOrNull()?.takeIf { it == 1 || it == -1 } ?: return null
+            val y = p[3].toFloatOrNull()?.takeIf { it.isFinite() && it in 0f..3.25f } ?: return null
+            return WallMount(p[0], t, side, y)
+        }
+    }
+}
+
+internal data class MountBounds(val width: Float, val low: Float, val high: Float, val back: Float)
+internal fun mountBounds(id: String): MountBounds? = when (id) {
+    "wall_art_botanical" -> MountBounds(.92f, 1.62f, 2.34f, .035f)
+    "wall_art_landscape" -> MountBounds(1.08f, 1.62f, 2.44f, .035f)
+    "bathroom_mirror" -> MountBounds(.98f, 1.46f, 2.50f, .04f)
+    "shower_head" -> MountBounds(.32f, .72f, 2.36f, .036f)
+    "towel_shelf" -> MountBounds(.95f, 1.38f, 1.72f, .17f)
+    "upper_cabinet" -> MountBounds(1.32f, 1.78f, 2.56f, .21f)
+    "range_hood" -> MountBounds(.78f, 1.88f, 2.81f, .28f)
+    "light_switch" -> MountBounds(.32f, 1.18f, 1.62f, 0f)
+    else -> null
+}
+
+internal fun wallBaseY(wallId: String) = if (wallId.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f
+
+/** Clamp the entire model to the supporting wall, including its scaled dimensions. */
+internal fun clampMount(wall: com.example.data.model.HouseWallSegment, bounds: MountBounds, scale: Float,
+                        offset: Float, side: Int, bottom: Float, checkOpenings: Boolean = true): WallMount? {
+    val len = hypot(wall.x1-wall.x0,wall.z1-wall.z0)
+    val margin = (bounds.width*scale/2f + .04f)/len
+    val maxBottom = Farm3DWorld.WALL_HEIGHT - .18f - (bounds.high-bounds.low)*scale
+    if (!margin.isFinite() || margin > .5f || maxBottom < .08f) return null
+    val t = offset.coerceIn(margin,1f-margin)
+    val y = bottom.coerceIn(.08f,maxBottom)
+    // No attachment across an opening. Conservative horizontal clearance also protects frames/curtains.
+    if (checkOpenings && wall.effectiveOpenings.any { op ->
+        val low = if (op.kind == "door") 0f else op.sillHeight - .26f
+        val high = if (op.kind == "door") 2.25f else op.sillHeight + 1.30f
+        abs(op.offset-t)*len < bounds.width*scale/2f + .95f &&
+            y < high && y+(bounds.high-bounds.low)*scale > low
+    }) return null
+    return WallMount(wall.id,t,side,y)
+}
+
+internal fun attachDecor(decor: com.example.data.model.GardenDecor, wall: com.example.data.model.HouseWallSegment,
+                         offset: Float, side: Int, bottom: Float, checkOpenings: Boolean = true): com.example.data.model.GardenDecor? {
+    val bounds = mountBounds(decor.accessoryId) ?: return null
+    val scale = decor.scale.toFloat().coerceIn(.45f,2f)
+    val mount = clampMount(wall,bounds,scale,offset,side,bottom,checkOpenings) ?: return null
+    val dx = wall.x1-wall.x0; val dz = wall.z1-wall.z0
+    val len = hypot(dx,dz)
+    val nx = -dz/len*side; val nz = dx/len*side
+    val depth = (if (wall.id.startsWith("hw_mid_")) .11f else Farm3DWorld.WALL_THICKNESS/2f) + bounds.back*scale + .006f
+    val x = wall.x0+dx*mount.offset+nx*depth
+    val z = wall.z0+dz*mount.offset+nz*depth
+    val yaw = Math.toDegrees(atan2(nx,nz).toDouble())
+    return decor.copy(posX=Farm3DWorld.worldToNormX(x),posY=Farm3DWorld.worldToNormY(z),
+        rotationDeg=yaw,wallMount=mount.encode(),zone=Farm3DWorld.zoneAt(x,z))
+}
+
+internal fun inferWallMount(decor: com.example.data.model.GardenDecor, walls: List<com.example.data.model.HouseWallSegment>): com.example.data.model.GardenDecor? {
+    val bounds = mountBounds(decor.accessoryId) ?: return null
+    val x=Farm3DWorld.normToWorldX(decor.posX); val z=Farm3DWorld.normToWorldZ(decor.posY)
+    return walls.sortedBy { pointToSegmentDistance(x,z,it.x0,it.z0,it.x1,it.z1) }.firstNotNullOfOrNull { wall ->
+        val dx=wall.x1-wall.x0; val dz=wall.z1-wall.z0; val lenSq=dx*dx+dz*dz
+        if (lenSq < .01f || pointToSegmentDistance(x,z,wall.x0,wall.z0,wall.x1,wall.z1) > 1.5f) null
+        else attachDecor(decor,wall,((x-wall.x0)*dx+(z-wall.z0)*dz)/lenSq,
+            if ((x-wall.x0)*(-dz)+(z-wall.z0)*dx >= 0f) 1 else -1,
+            bounds.low*decor.scale.toFloat())
+    }
+}
+
+internal fun resolveWallDecor(decor: com.example.data.model.GardenDecor, walls: List<com.example.data.model.HouseWallSegment>): com.example.data.model.GardenDecor? {
+    if (!isWallMountedDecor(decor.accessoryId)) return decor
+    val mount = WallMount.decode(decor.wallMount) ?: return inferWallMount(decor,walls) ?: decor
+    val wall = walls.firstOrNull { it.id == mount.wallId } ?: return null
+    return attachDecor(decor,wall,mount.offset,mount.side,mount.bottom,checkOpenings=false)
+}
+
+internal data class WallPlanePoint(val offset: Float, val height: Float, val side: Int)
+internal fun wallPlanePoint(ray: Ray3D, wall: com.example.data.model.HouseWallSegment): WallPlanePoint? {
+    val dx=wall.x1-wall.x0; val dz=wall.z1-wall.z0; val lenSq=dx*dx+dz*dz
+    if (lenSq < .01f) return null
+    val n = Vec3(-dz,0f,dx)
+    val denom = ray.dir.x*n.x+ray.dir.z*n.z
+    if (abs(denom) < 1e-5f) return null
+    val t = ((wall.x0-ray.origin.x)*n.x+(wall.z0-ray.origin.z)*n.z)/denom
+    if (t < 0f) return null
+    val p=ray.origin+ray.dir*t
+    return WallPlanePoint(((p.x-wall.x0)*dx+(p.z-wall.z0)*dz)/lenSq,p.y-wallBaseY(wall.id),
+        if (denom < 0f) 1 else -1)
+}
