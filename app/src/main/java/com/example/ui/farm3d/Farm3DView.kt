@@ -55,6 +55,7 @@ fun Farm3DWorldView(
     onDragDecorCancel: () -> Unit = {},
     onDragMountedDecor: (String, Float, Int, Float) -> Unit = { _, _, _, _ -> },
     onDragOpeningCommit: (String, Float, Float, Float) -> Unit = { _, _, _, _ -> },
+    onDragOpeningPreview: (String?, Float, Float, Float) -> Unit = { _, _, _, _ -> },
     isWallDecorPlacement: Boolean = false,
     onWallDecorTap: (String, Float, Int, Float) -> Unit = { _, _, _, _ -> },
     onWallDragUpdate: (x0: Float, z0: Float, x1: Float, z1: Float, active: Boolean) -> Unit = { _, _, _, _, _ -> },
@@ -99,6 +100,7 @@ fun Farm3DWorldView(
     val currentOnDragCancel by rememberUpdatedState(onDragDecorCancel)
     val currentOnDragMounted by rememberUpdatedState(onDragMountedDecor)
     val currentOnOpeningCommit by rememberUpdatedState(onDragOpeningCommit)
+    val currentOnOpeningPreview by rememberUpdatedState(onDragOpeningPreview)
     val currentWallDecorPlacement by rememberUpdatedState(isWallDecorPlacement)
     val currentOnWallDecorTap by rememberUpdatedState(onWallDecorTap)
     val currentOnWallDragUpdate by rememberUpdatedState(onWallDragUpdate)
@@ -479,6 +481,7 @@ fun Farm3DWorldView(
             override fun onTouchEvent(event: MotionEvent): Boolean {
                 if (event.pointerCount > 1) {
                     openingDrag = null; openingStart = null
+                    currentOnOpeningPreview(null,0f,0f,0f)
                     if (isDraggingDecor) {
                         isDraggingDecor = false
                         downOnSelectedDecor = false
@@ -555,7 +558,15 @@ fun Farm3DWorldView(
 
                 when (event.actionMasked) {
                     MotionEvent.ACTION_MOVE -> {
-                        if (isDraggingWall && !isScaling && !isTwoFingerRotating) {
+                        val opening = openingDrag
+                        val start = openingStart
+                        if (opening != null && start != null && !isScaling && !isTwoFingerRotating) {
+                            val point = renderer.dragWallPoint(opening.wall.id,event.x,event.y)
+                            val op = opening.wall.effectiveOpenings.minByOrNull { kotlin.math.abs(it.offset-opening.hitTNorm) }
+                            if (point != null && op != null) {
+                                currentOnOpeningPreview(opening.wall.id,op.offset,op.offset+point.offset-start.offset,op.sillHeight+point.height-start.height)
+                            }
+                        } else if (isDraggingWall && !isScaling && !isTwoFingerRotating) {
                             val gHit = renderer.rayCastGroundOnly(event.x, event.y)
                             if (gHit != null) {
                                 // Axis-lock straight wall lines along dominant drag direction
@@ -581,6 +592,7 @@ fun Farm3DWorldView(
                         val opening = openingDrag
                         val start = openingStart
                         openingDrag = null; openingStart = null
+                        if (opening != null) currentOnOpeningPreview(null,0f,0f,0f)
                         if (opening != null && start != null && event.actionMasked == MotionEvent.ACTION_UP) {
                             val point = renderer.dragWallPoint(opening.wall.id,event.x,event.y)
                             val op = opening.wall.effectiveOpenings.minByOrNull { kotlin.math.abs(it.offset-opening.hitTNorm) }
