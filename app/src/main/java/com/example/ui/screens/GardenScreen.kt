@@ -940,6 +940,7 @@ fun GardenScreen(
         ) + customWalls
     }
 
+    var openingPreview by remember(chat?.id) { mutableStateOf<HouseWallSegment?>(null) }
     val houseRoofs = remember(chat?.houseRoofsData, chat?.houseOffsetX, chat?.houseOffsetZ) {
         Farm3DWorld.effectiveRoofs(chat?.houseRoofsData.orEmpty(), chat?.houseOffsetX?.toFloat() ?: 0f,
             chat?.houseOffsetZ?.toFloat() ?: 0f)
@@ -2398,7 +2399,7 @@ fun GardenScreen(
         effectiveBucketCharges, sofaBlanketCovered, bedQuiltCovered, selfActionPhase01,
         chat?.cornerFeedBowlLevel, chat?.cornerWaterBowlLevel, chat?.coffeeTableItems,
         chat?.tvRemoteHolderUid, chat?.forestCutData, chat?.clearedPileIds, localFallTriggersSnapshot,
-        customWalls, useDynamicBaseWalls, houseRoofs, chat?.houseOffsetX, chat?.houseOffsetZ,
+        customWalls, useDynamicBaseWalls, openingPreview, houseRoofs, chat?.houseOffsetX, chat?.houseOffsetZ,
         chat?.barnOffsetX, chat?.barnOffsetZ, selectedWallIdsForHighlight, selectedRoofSpec?.id, selectedBuildingKind,
         isPushingWheelbarrow, carriedLogsCount, floorOverrides, wallDragPreview, showWardrobeSheet, wellAnimActive,
         isShiveringNow, graphicsQuality, activeBubble, season, weather.id, windSpeedKmh,
@@ -2450,8 +2451,8 @@ fun GardenScreen(
             wardrobeOpen = showWardrobeSheet,
             wellAnimActive = wellAnimActive,
             isShivering = isShiveringNow,
-            customWalls = customWalls,
-            useDynamicBaseWalls = useDynamicBaseWalls,
+            customWalls = openingPreview?.let { preview -> allEditableWalls.map { if (it.id == preview.id) preview else it } } ?: customWalls,
+            useDynamicBaseWalls = useDynamicBaseWalls || openingPreview != null,
             houseRoofs = houseRoofs,
             houseOffsetX = (chat?.houseOffsetX ?: 0.0).toFloat(),
             houseOffsetZ = (chat?.houseOffsetZ ?: 0.0).toFloat(),
@@ -2787,7 +2788,9 @@ fun GardenScreen(
                     },
                     onDemolishWallTap = { wallId ->
                         val activeChat = chat ?: return@Farm3DWorldView
-                        viewModel.demolishCustomWallById(activeChat, wallId)
+                        if (mergedDecorItems.any { WallMount.decode(it.wallMount)?.wallId == wallId }) {
+                            viewModel.showHint("Önce bu duvara bağlı dekorları taşı veya kaldır.")
+                        } else viewModel.demolishCustomWallById(activeChat, wallId)
                     },
                     onDemolishFloorOrRoofTap = { floorCell, roofId ->
                         val activeChat = chat ?: return@Farm3DWorldView
@@ -2877,6 +2880,23 @@ fun GardenScreen(
                         if (attached == null) viewModel.showHint("Bu noktada dekor için yeterli duvar alanı yok.")
                         else if (moving != null) commitDecorTransform(attached,showMovedHint=true)
                         else viewModel.placeDecor(activeChat,selectedPropId,attached.posX,attached.posY,currentUserName,attached.zone,attached.wallMount,attached.rotationDeg)
+                    },
+                    onDragOpeningPreview = { id, oldOffset, offset, sill ->
+                        if (id == null) openingPreview = null
+                        else {
+                            val wall = allEditableWalls.firstOrNull { it.id == id }
+                            val ops = wall?.effectiveOpenings.orEmpty()
+                            val chosen = com.example.ui.farm3d.selectedOpeningIndex(ops,oldOffset)
+                            if (wall != null && chosen != null) {
+                                val others = ops.filterIndexed { index, _ -> index != chosen }
+                                val len = kotlin.math.hypot(wall.x1-wall.x0,wall.z1-wall.z0)
+                                val valid = com.example.ui.farm3d.validOpeningOffset(len,offset,others)
+                                if (valid != null) {
+                                    val op = ops[chosen]
+                                    openingPreview = wall.withOpenings(others + op.copy(offset=valid,sillHeight=if (op.kind=="door") 0f else sill.coerceIn(.45f,1.80f)))
+                                }
+                            }
+                        }
                     },
                     onDragOpeningCommit = { id, oldOffset, offset, sill ->
                         val activeChat = chat ?: return@Farm3DWorldView
@@ -3518,8 +3538,12 @@ fun GardenScreen(
                                     selectedWallId = null
                                 },
                                 onDelete = {
-                                    viewModel.demolishCustomWallById(chat, wid)
-                                    clearStructureSelections()
+                                    if (mergedDecorItems.any { WallMount.decode(it.wallMount)?.wallId == wid }) {
+                                        viewModel.showHint("Önce bu duvara bağlı dekorları taşı veya kaldır.")
+                                    } else {
+                                        viewModel.demolishCustomWallById(chat, wid)
+                                        clearStructureSelections()
+                                    }
                                 },
                                 onDone = { clearStructureSelections() }
                             )
