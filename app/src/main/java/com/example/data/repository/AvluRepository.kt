@@ -1147,10 +1147,10 @@ class AvluRepository(private val db: FirebaseFirestore) {
         "posX" to d.posX, "posY" to d.posY, "rotationDeg" to d.rotationDeg,
         "scale" to d.scale, "zone" to d.zone, "flipX" to d.flipX,
         "layerOrder" to d.layerOrder, "level" to d.level
-    )
+    ) + if (d.wallMount.isNotEmpty()) mapOf("wallMount" to d.wallMount) else emptyMap()
 
     private fun matchesDecor(actual: GardenDecor, expected: GardenDecor): Boolean =
-        actual.accessoryId == expected.accessoryId && actual.variant == expected.variant &&
+        actual.accessoryId == expected.accessoryId && actual.variant == expected.variant && actual.wallMount == expected.wallMount &&
             decorTransform(expected).all { (k, v) -> sameFirestoreValue(decorTransform(actual)[k], v) }
 
     private fun roomValue(doc: DocumentSnapshot, key: String): Any? {
@@ -1243,7 +1243,7 @@ class AvluRepository(private val db: FirebaseFirestore) {
                 check(matchesDecor(current, expected)) { "Eşya değişmiş" }
                 val progress = if (sparkleDelta != 0L || xpDelta != 0L)
                     progressUpdates(tx.get(chatRef), sparkleDelta, xpDelta) else null
-                tx.update(ref, decorTransform(restore) + ("updatedAt" to FieldValue.serverTimestamp()))
+                tx.update(ref, decorTransform(restore) + (if (expected.wallMount.isNotEmpty() && restore.wallMount.isEmpty()) mapOf("wallMount" to "") else emptyMap()) + ("updatedAt" to FieldValue.serverTimestamp()))
                 if (progress != null) tx.update(chatRef, progress)
             }.await()
             Result.success(Unit)
@@ -2027,7 +2027,8 @@ class AvluRepository(private val db: FirebaseFirestore) {
         posY: Double,
         actorName: String,
         zone: String = "garden",
-        decorIdOverride: String? = null
+        decorIdOverride: String? = null,
+        wallMount: String = "", rotationDeg: Double = 0.0
     ): Result<GardenDecor> {
         return try {
             requireUserId()
@@ -2042,7 +2043,7 @@ class AvluRepository(private val db: FirebaseFirestore) {
                 "posY" to posY.coerceIn(0.10, 0.94),
                 "placedBy" to actorName.take(80),
                 "zone" to safeZone,
-                "rotationDeg" to 0.0,
+                "rotationDeg" to rotationDeg,
                 "scale" to 1.0,
                 "flipX" to false,
                 "layerOrder" to 0L,
@@ -2051,6 +2052,7 @@ class AvluRepository(private val db: FirebaseFirestore) {
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
+            if (wallMount.isNotEmpty()) createMap["wallMount"] = wallMount
             if (prop.isTree) {
                 createMap["plantedAt"] = FieldValue.serverTimestamp()
             }
@@ -2066,7 +2068,7 @@ class AvluRepository(private val db: FirebaseFirestore) {
             }.await()
             Result.success(GardenDecor(id = decorId, memberUids = chat.memberUids,
                 accessoryId = prop.id, posX = posX.coerceIn(0.05, 0.95),
-                posY = posY.coerceIn(0.10, 0.94), placedBy = actorName.take(80), zone = safeZone))
+                posY = posY.coerceIn(0.10, 0.94), placedBy = actorName.take(80), zone = safeZone, wallMount = wallMount, rotationDeg = rotationDeg))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -2084,7 +2086,8 @@ class AvluRepository(private val db: FirebaseFirestore) {
         scale: Double,
         flipX: Boolean,
         layerOrder: Long,
-        zone: String
+        zone: String,
+        wallMount: String = ""
     ): Result<Unit> {
         return try {
             requireUserId()
@@ -2101,7 +2104,7 @@ class AvluRepository(private val db: FirebaseFirestore) {
                         "layerOrder" to layerOrder.coerceIn(-5L, 5L),
                         "zone" to safeZone,
                         "updatedAt" to FieldValue.serverTimestamp()
-                    )
+                    ) + if (wallMount.isNotEmpty()) mapOf("wallMount" to wallMount) else emptyMap()
                 ).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -2199,6 +2202,7 @@ class AvluRepository(private val db: FirebaseFirestore) {
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
+            if (decor.wallMount.isNotEmpty()) createMap["wallMount"] = decor.wallMount
             if (prop.isTree && decor.plantedAt != null) {
                 createMap["plantedAt"] = decor.plantedAt
             }
