@@ -52,6 +52,11 @@ fun Farm3DWorldView(
     onDragDecorStart: (GardenDecor) -> Unit = {},
     onDragDecorMove: (wx: Float, wz: Float, zone: String) -> Unit = { _, _, _ -> },
     onDragDecorEnd: () -> Unit = {},
+    onDragDecorCancel: () -> Unit = {},
+    onDragMountedDecor: (String, Float, Int, Float) -> Unit = { _, _, _, _ -> },
+    onDragOpeningCommit: (String, Float, Float, Float) -> Unit = { _, _, _, _ -> },
+    isWallDecorPlacement: Boolean = false,
+    onWallDecorTap: (String, Float, Int, Float) -> Unit = { _, _, _, _ -> },
     onWallDragUpdate: (x0: Float, z0: Float, x1: Float, z1: Float, active: Boolean) -> Unit = { _, _, _, _, _ -> },
     onWallDragCommit: (x0: Float, z0: Float, x1: Float, z1: Float) -> Unit = { _, _, _, _ -> },
     onFloorPaintTap: (cellX: Float, cellZ: Float) -> Unit = { _, _ -> },
@@ -91,6 +96,11 @@ fun Farm3DWorldView(
     val currentOnDragStart by rememberUpdatedState(onDragDecorStart)
     val currentOnDragMove by rememberUpdatedState(onDragDecorMove)
     val currentOnDragEnd by rememberUpdatedState(onDragDecorEnd)
+    val currentOnDragCancel by rememberUpdatedState(onDragDecorCancel)
+    val currentOnDragMounted by rememberUpdatedState(onDragMountedDecor)
+    val currentOnOpeningCommit by rememberUpdatedState(onDragOpeningCommit)
+    val currentWallDecorPlacement by rememberUpdatedState(isWallDecorPlacement)
+    val currentOnWallDecorTap by rememberUpdatedState(onWallDecorTap)
     val currentOnWallDragUpdate by rememberUpdatedState(onWallDragUpdate)
     val currentOnWallDragCommit by rememberUpdatedState(onWallDragCommit)
     val currentOnFloorPaintTap by rememberUpdatedState(onFloorPaintTap)
@@ -150,6 +160,26 @@ fun Farm3DWorldView(
             private var lastTwoFingerAngleDeg = Float.NaN
             private var lastYawEmitMs = 0L
             private var isDraggingDecor = false
+            private var mountedDrag: WallMount? = null
+            private var mountedStart: WallPlanePoint? = null
+            private var openingDrag: Farm3DRenderer.WallHitInfo? = null
+            private var openingStart: WallPlanePoint? = null
+
+            private fun startOpeningDrag(hit: Farm3DRenderer.WallHitInfo, x: Float, y: Float) {
+                openingStart = renderer.dragWallPoint(hit.wall.id,x,y)
+                openingDrag = hit.takeIf { openingStart != null }
+            }
+
+            private fun dragDecorAt(x: Float, y: Float) {
+                val mount = mountedDrag
+                if (mount != null) {
+                    val start = mountedStart ?: return
+                    val point = renderer.dragWallPoint(mount.wallId,x,y) ?: return
+                    currentOnDragMounted(mount.wallId,mount.offset+point.offset-start.offset,mount.side,mount.bottom+point.height-start.height)
+                } else {
+                    renderer.rayCastGroundOnly(x,y)?.let { currentOnDragMove(it.worldX,it.worldZ,it.zone) }
+                }
+            }
             private var downOnSelectedDecor = false
             private var isDraggingWall = false
             private var wallStartX = 0f
@@ -187,10 +217,7 @@ fun Farm3DWorldView(
                     if (panDx != 0f || panDy != 0f) {
                         renderer.panByScreenPixels(panDx, panDy)
                         renderer.boostFps(1.0f)
-                        val gHit = renderer.rayCastGroundOnly(lastDragScreenX, lastDragScreenY)
-                        if (gHit != null) {
-                            currentOnDragMove(gHit.worldX, gHit.worldZ, gHit.zone)
-                        }
+                        dragDecorAt(lastDragScreenX,lastDragScreenY)
                     }
                     postDelayed(this, 16L)
                 }
@@ -349,6 +376,16 @@ fun Farm3DWorldView(
                                 return true
                             }
                         }
+                        if (currentWallDecorPlacement) {
+                            val wall = renderer.rayCastWallHit(e.x,e.y)
+                            val point = wall?.let { renderer.dragWallPoint(it.wall.id,e.x,e.y) }
+                            if (wall != null && point != null) {
+                                post { currentOnWallDecorTap(wall.wall.id,point.offset,point.side,point.height) }
+                            } else {
+                                renderer.rayCastGroundOnly(e.x,e.y)?.let { hit -> post { currentOnSingleTap(hit) } }
+                            }
+                            return true
+                        }
                         val hit = if (currentIsMoveMode && currentSelectedDecorId != null) {
                             renderer.rayCastGroundOnly(e.x, e.y)
                         } else {
@@ -369,6 +406,7 @@ fun Farm3DWorldView(
                                 val opHit = renderer.rayCastOpeningHit(e.x, e.y)
                                 if (opHit != null) {
                                     performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                    startOpeningDrag(opHit,e.x,e.y)
                                     post { currentOnLongPressStructure(null, opHit, null, null) }
                                 }
                                 return
@@ -394,6 +432,8 @@ fun Farm3DWorldView(
                             if (decorHit != null) {
                                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                                 if (currentIsMoveMode) {
+                                    mountedDrag = renderer.resolvedWallMount(decorHit.decor)
+                                    mountedStart = mountedDrag?.let { renderer.dragWallPoint(it.wallId,e.x,e.y) }
                                     isDraggingDecor = true
                                     lastDragScreenX = e.x
                                     lastDragScreenY = e.y
@@ -408,7 +448,8 @@ fun Farm3DWorldView(
                             val opHit = renderer.rayCastOpeningHit(e.x, e.y)
                             if (opHit != null) {
                                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                post { currentOnLongPressStructure(null, opHit, null, null) }
+                                startOpeningDrag(opHit,e.x,e.y)
+                                    post { currentOnLongPressStructure(null, opHit, null, null) }
                                 return
                             }
                         }
@@ -427,7 +468,7 @@ fun Farm3DWorldView(
                         distanceX: Float,
                         distanceY: Float
                     ): Boolean {
-                        if (isDraggingDecor || isScaling || isDraggingWall || isTwoFingerRotating || e2.pointerCount > 1) return true
+                        if (openingDrag != null || isDraggingDecor || isScaling || isDraggingWall || isTwoFingerRotating || e2.pointerCount > 1) return true
                         renderer.panByScreenPixels(-distanceX, -distanceY)
                         renderer.boostFps(1.6f)
                         return true
@@ -437,11 +478,13 @@ fun Farm3DWorldView(
 
             override fun onTouchEvent(event: MotionEvent): Boolean {
                 if (event.pointerCount > 1) {
+                    openingDrag = null; openingStart = null
                     if (isDraggingDecor) {
                         isDraggingDecor = false
                         downOnSelectedDecor = false
                         stopEdgeAutoPan()
-                        post { currentOnDragEnd() }
+                        mountedDrag = null; mountedStart = null
+                        post { currentOnDragCancel() }
                     }
                     if (isDraggingWall) {
                         isDraggingWall = false
@@ -531,13 +574,20 @@ fun Farm3DWorldView(
                             lastDragScreenX = event.x
                             lastDragScreenY = event.y
                             startEdgeAutoPan()
-                            val gHit = renderer.rayCastGroundOnly(event.x, event.y)
-                            if (gHit != null) {
-                                post { currentOnDragMove(gHit.worldX, gHit.worldZ, gHit.zone) }
-                            }
+                            dragDecorAt(event.x,event.y)
                         }
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        val opening = openingDrag
+                        val start = openingStart
+                        openingDrag = null; openingStart = null
+                        if (opening != null && start != null && event.actionMasked == MotionEvent.ACTION_UP) {
+                            val point = renderer.dragWallPoint(opening.wall.id,event.x,event.y)
+                            val op = opening.wall.effectiveOpenings.minByOrNull { kotlin.math.abs(it.offset-opening.hitTNorm) }
+                            if (point != null && op != null && (kotlin.math.abs(point.offset-start.offset) > .005f || kotlin.math.abs(point.height-start.height) > .02f)) {
+                                post { currentOnOpeningCommit(opening.wall.id,op.offset,op.offset+point.offset-start.offset,op.sillHeight+point.height-start.height) }
+                            }
+                        }
                         if (isDraggingWall) {
                             isDraggingWall = false
                             val sx = wallStartX; val sz = wallStartZ
@@ -555,7 +605,9 @@ fun Farm3DWorldView(
                             isDraggingDecor = false
                             downOnSelectedDecor = false
                             stopEdgeAutoPan()
-                            post { currentOnDragEnd() }
+                            mountedDrag = null; mountedStart = null
+                            val cancelled = event.actionMasked == MotionEvent.ACTION_CANCEL
+                            post { if (cancelled) currentOnDragCancel() else currentOnDragEnd() }
                         }
                     }
                 }
