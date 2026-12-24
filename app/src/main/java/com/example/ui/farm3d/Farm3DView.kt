@@ -6,6 +6,7 @@ import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
+import android.view.ViewConfiguration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -45,10 +46,8 @@ fun Farm3DWorldView(
     onLongPress: (Farm3DHitResult) -> Unit,
     onAvatarWalked: (wx: Float, wz: Float, facingLeft: Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    isMoveMode: Boolean = false,
     isEditMode: Boolean = false,
     isBuildMode: Boolean = false,
-    selectedDecorId: String? = null,
     selectedOpeningWallId: String? = null,
     buildToolMode: BuildToolMode = BuildToolMode.NONE,
     onDragDecorStart: (GardenDecor) -> Unit = {},
@@ -102,10 +101,8 @@ fun Farm3DWorldView(
     val currentOnSingleTap by rememberUpdatedState(onSingleTap)
     val currentOnLongPress by rememberUpdatedState(onLongPress)
     val currentOnAvatarWalked by rememberUpdatedState(onAvatarWalked)
-    val currentIsMoveMode by rememberUpdatedState(isMoveMode)
     val currentIsEditMode by rememberUpdatedState(isEditMode)
     val currentIsBuildMode by rememberUpdatedState(isBuildMode)
-    val currentSelectedDecorId by rememberUpdatedState(selectedDecorId)
     val currentSelectedOpeningWallId by rememberUpdatedState(selectedOpeningWallId)
     val currentBuildToolMode by rememberUpdatedState(buildToolMode)
     val currentOnDragStart by rememberUpdatedState(onDragDecorStart)
@@ -200,6 +197,28 @@ fun Farm3DWorldView(
             private var rotatePointerId1 = MotionEvent.INVALID_POINTER_ID
             private var lastTwoFingerAngleDeg = Float.NaN
             private var lastYawEmitMs = 0L
+            private var customizeOrbitEligible = false
+            private var isCustomizeOrbiting = false
+            private var orbitStartX = 0f
+            private var orbitLastX = 0f
+            private val orbitSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+
+            private fun emitCameraYaw(yaw: Float, force: Boolean = false) {
+                val nowMs = System.currentTimeMillis()
+                if (force || nowMs - lastYawEmitMs >= 60L) {
+                    lastYawEmitMs = nowMs
+                    currentOnCameraYawChanged(yaw)
+                }
+            }
+
+            private fun finishCustomizeOrbit() {
+                customizeOrbitEligible = false
+                if (isCustomizeOrbiting) {
+                    isCustomizeOrbiting = false
+                    emitCameraYaw(renderer.getCameraYaw(), force = true)
+                    gestureRotating.set(false)
+                }
+            }
             private var isDraggingDecor = false
             private var mountedDrag: WallMount? = null
             private var mountedStart: WallPlanePoint? = null
@@ -444,12 +463,8 @@ fun Farm3DWorldView(
                             }
                             return true
                         }
-                        val hit = if (currentIsMoveMode && currentSelectedDecorId != null) {
-                            renderer.rayCastGroundOnly(e.x, e.y)
-                        } else {
-                            renderer.rayCastTap(e.x, e.y)
-                        }
-                        if (!currentIsEditMode && !currentIsBuildMode && !currentIsMoveMode && tool == BuildToolMode.NONE &&
+                        val hit = renderer.rayCastTap(e.x, e.y)
+                        if (!currentIsEditMode && !currentIsBuildMode && tool == BuildToolMode.NONE &&
                             (hit == null || hit is Farm3DHitResult.GroundHit || hit is Farm3DHitResult.PlotHit)
                         ) {
                             val opHit = renderer.rayCastOpeningHit(e.x, e.y)
@@ -504,18 +519,16 @@ fun Farm3DWorldView(
                             val decorHit = renderer.rayCastDecorOnly(e.x, e.y)
                             if (decorHit != null) {
                                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                if (currentIsMoveMode) {
-                                    mountedDrag = renderer.resolvedWallMount(decorHit.decor)
-                                    mountedStart = mountedDrag?.let { renderer.dragWallPoint(it.wallId,e.x,e.y) }
-                                    isDraggingDecor = true
-                                    lastDragScreenX = e.x
-                                    lastDragScreenY = e.y
-                                    startEdgeAutoPan()
-                                    post {
-                                        currentOnLongPress(decorHit)
-                                        currentOnDragStart(decorHit.decor)
-                                    }
-                                } else post { currentOnLongPress(decorHit) }
+                                mountedDrag = renderer.resolvedWallMount(decorHit.decor)
+                                mountedStart = mountedDrag?.let { renderer.dragWallPoint(it.wallId,e.x,e.y) }
+                                isDraggingDecor = true
+                                lastDragScreenX = e.x
+                                lastDragScreenY = e.y
+                                startEdgeAutoPan()
+                                post {
+                                    currentOnLongPress(decorHit)
+                                    currentOnDragStart(decorHit.decor)
+                                }
                                 return
                             }
                             val opHit = renderer.rayCastOpeningHit(e.x, e.y)
@@ -551,6 +564,7 @@ fun Farm3DWorldView(
 
             override fun onTouchEvent(event: MotionEvent): Boolean {
                 if (event.pointerCount > 1) {
+                    finishCustomizeOrbit()
                     if (activeHandle != null) {
                         activeHandle = null
                         handleStartFrame = null
@@ -571,8 +585,17 @@ fun Farm3DWorldView(
                         post { currentOnWallDragUpdate(0f, 0f, 0f, 0f, false) }
                     }
                 }
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    finishCustomizeOrbit()
+                }
                 if (currentIsCustomizeMode && event.actionMasked == MotionEvent.ACTION_DOWN) {
                     val h = renderer.hitTestCustomizeHandle(event.x, event.y, handleCaptureRadiusPx)
+                    // Handles have priority; only empty scene space starts an orbit.
+                    customizeOrbitEligible = h == null &&
+                        renderer.rayCastDecorOnly(event.x, event.y) == null &&
+                        renderer.rayCastOpeningHit(event.x, event.y) == null
+                    orbitStartX = event.x
+                    orbitLastX = event.x
                     val frame = renderer.getCustomizeFrame()
                     val ray = renderer.screenRay(event.x, event.y)
                     if (h != null && frame != null && ray != null) {
@@ -618,12 +641,7 @@ fun Farm3DWorldView(
                                 val delta = shortestAngleDeltaDeg(lastTwoFingerAngleDeg, angle)
                                 lastTwoFingerAngleDeg = angle
                                 if (kotlin.math.abs(delta) > 0.05f && kotlin.math.abs(delta) < 45f) {
-                                    val nextYaw = renderer.rotateByDegrees(-delta)
-                                    val nowMs = System.currentTimeMillis()
-                                    if (nowMs - lastYawEmitMs >= 60L) {
-                                        lastYawEmitMs = nowMs
-                                        currentOnCameraYawChanged(nextYaw)
-                                    }
+                                    emitCameraYaw(renderer.rotateByDegrees(delta))
                                 }
                             }
                         }
@@ -640,6 +658,7 @@ fun Farm3DWorldView(
                         }
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        finishCustomizeOrbit()
                         if (isTwoFingerRotating) {
                             isTwoFingerRotating = false
                             rotatePointerId0 = MotionEvent.INVALID_POINTER_ID
@@ -656,6 +675,22 @@ fun Farm3DWorldView(
 
                 when (event.actionMasked) {
                     MotionEvent.ACTION_MOVE -> {
+                        if (currentIsCustomizeMode && customizeOrbitEligible &&
+                            event.pointerCount == 1 && !isScaling && !isTwoFingerRotating && activeHandle == null) {
+                            if (!isCustomizeOrbiting && kotlin.math.abs(event.x - orbitStartX) >= orbitSlop) {
+                                isCustomizeOrbiting = true
+                                gestureRotating.set(true)
+                                orbitLastX = event.x
+                            }
+                            if (isCustomizeOrbiting) {
+                                val dx = event.x - orbitLastX
+                                orbitLastX = event.x
+                                // Horizontal swipe moves the scene with the finger around the focus.
+                                val degrees = -dx * 180f / width.coerceAtLeast(1)
+                                emitCameraYaw(renderer.rotateByDegrees(degrees))
+                            }
+                            return true
+                        }
                         val h = activeHandle
                         val hFrame = handleStartFrame
                         if (h != null && hFrame != null && event.pointerCount == 1 && !isScaling && !isTwoFingerRotating) {

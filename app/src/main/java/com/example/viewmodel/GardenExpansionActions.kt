@@ -1005,7 +1005,12 @@ fun GardenViewModel.commitCustomWall(
 
 private fun editableWallList(chat: ChatRoom): MutableList<String> {
     return if (BASE_WALLS_INIT_MARKER in chat.houseWallsData) {
-        chat.houseWallsData.toMutableList()
+        mutableListOf(BASE_WALLS_INIT_MARKER).apply {
+            val relocated = Farm3DWorld.relocateLegacyFrontDoor(chat.houseWallsData.mapNotNull { HouseWallSegment.decode(it) }).associateBy { it.id }
+            addAll(chat.houseWallsData.filterNot { it == BASE_WALLS_INIT_MARKER }.map { raw ->
+                HouseWallSegment.decode(raw)?.let { relocated[it.id]?.encode() } ?: raw
+            })
+        }
     } else {
         val base = Farm3DWorld.shiftedDefaultHouseWalls(
             chat.houseOffsetX.toFloat(),
@@ -1213,12 +1218,12 @@ fun GardenViewModel.transferWallOpeningToWall(
     val remaining = openings.filterIndexed { idx, _ -> idx != chosen }
     val destination = if (srcIdx == dstIdx) remaining else dst.effectiveOpenings
     val length = kotlin.math.hypot(dst.x1 - dst.x0, dst.z1 - dst.z0)
-    val offset = com.example.ui.farm3d.validOpeningOffset(length, targetOffset, destination)
+    val offset = com.example.ui.farm3d.validOpeningOffset(length, targetOffset, destination, moved)
     if (offset == null) {
         _gardenMessage.value = "Kapı/pencere burada başka bir açıklığa veya duvar kenarına denk geliyor."
         return
     }
-    val nextSill = if (moved.kind == "door") 0f else (targetSill ?: moved.sillHeight).coerceIn(.45f,1.80f)
+    val nextSill = if (moved.kind == "door") 0f else (targetSill ?: moved.sillHeight).coerceIn(0f, (3.10f - com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(moved).height).coerceAtLeast(0f))
     if (srcIdx == dstIdx && kotlin.math.abs(offset-moved.offset) < .001f && kotlin.math.abs(nextSill-moved.sillHeight) < .001f) return
     if (srcIdx != dstIdx) list[srcIdx] = src.withOpenings(remaining).encode()
     list[dstIdx] = dst.withOpenings(destination + moved.copy(offset = offset, sillHeight = nextSill)).encode()
@@ -1249,13 +1254,13 @@ fun GardenViewModel.updateWallOpeningCustomSpec(
     val openings = seg.effectiveOpenings
     val chosen = com.example.ui.farm3d.selectedOpeningIndex(openings, selectedOffset) ?: return
     val current = openings[chosen]
-    val normalizedSpec = com.example.data.model.ModelCustomSpec.decode(customSpec).encode().take(240)
-    if (com.example.data.model.ModelCustomSpec.decode(current.customSpec).encode() == normalizedSpec) {
+    val candidate = com.example.data.model.ModelCustomizationCatalog.applyOpeningDraft(current, customSpec)
+    if (current == candidate) {
         onSaved()
         return
     }
     val updated = openings.mapIndexed { i, op ->
-        if (i == chosen) op.copy(customSpec = normalizedSpec) else op
+        if (i == chosen) candidate else op
     }
     list[idx] = seg.withOpenings(updated).encode()
     val label = if (current.kind == "door") "Kapı" else "Pencere"

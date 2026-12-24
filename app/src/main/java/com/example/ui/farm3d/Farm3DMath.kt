@@ -465,8 +465,9 @@ object Farm3DWorld {
         val cosR = kotlin.math.cos(rad).toFloat()
         val sinR = kotlin.math.sin(rad).toFloat()
         val s = decor.scale.toFloat().coerceIn(0.45f, 2.0f)
-        val lx = (if (decor.flipX) -localX else localX) * s
-        val lz = localZ * s
+        val spec = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).clampedTo(com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId))
+        val lx = (if (decor.flipX) -localX else localX) * s * spec.widthScale
+        val lz = localZ * s * spec.depthScale
         val wx = baseWx + lx * cosR + lz * sinR
         val wz = baseWz - lx * sinR + lz * cosR
         val yawDeg = normalizeYawDeg(decor.rotationDeg.toFloat() + yawOffsetDeg)
@@ -535,10 +536,10 @@ object Farm3DWorld {
         // East wall
         com.example.data.model.HouseWallSegment("hw_east_bath", HOUSE_MAX_X, HOUSE_MIN_Z, HOUSE_MAX_X, HOUSE_MID_Z, opening = "none", colorId = "sky", isExterior = true),
         com.example.data.model.HouseWallSegment("hw_east_kitchen", HOUSE_MAX_X, HOUSE_MID_Z, HOUSE_MAX_X, HOUSE_MAX_Z, opening = "window", colorId = "warm_white", isExterior = true),
-        // South (front) wall with front doorway between -4.15 and -2.25
-        com.example.data.model.HouseWallSegment("hw_south_left", HOUSE_MIN_X, HOUSE_MAX_Z, -4.15f, HOUSE_MAX_Z, opening = "window", colorId = "cream", isExterior = true),
-        com.example.data.model.HouseWallSegment("hw_south_door", -4.15f, HOUSE_MAX_Z, -2.25f, HOUSE_MAX_Z, opening = "door", colorId = "cream", isExterior = true),
-        com.example.data.model.HouseWallSegment("hw_south_right", -2.25f, HOUSE_MAX_Z, HOUSE_MAX_X, HOUSE_MAX_Z, opening = "window", colorId = "warm_white", isExterior = true),
+        // South (front) wall with front doorway between -6.75 and -4.85
+        com.example.data.model.HouseWallSegment("hw_south_left", HOUSE_MIN_X, HOUSE_MAX_Z, -6.75f, HOUSE_MAX_Z, opening = "window", colorId = "cream", isExterior = true),
+        com.example.data.model.HouseWallSegment("hw_south_door", -6.75f, HOUSE_MAX_Z, -4.85f, HOUSE_MAX_Z, opening = "door", colorId = "cream", isExterior = true),
+        com.example.data.model.HouseWallSegment("hw_south_right", -4.85f, HOUSE_MAX_Z, HOUSE_MAX_X, HOUSE_MAX_Z, opening = "window", colorId = "warm_white", isExterior = true),
         // Interior vertical divider (X = HOUSE_MID_X) with 2 open doorway gaps
         com.example.data.model.HouseWallSegment("hw_mid_v1", HOUSE_MID_X, HOUSE_MIN_Z, HOUSE_MID_X, -9.0f, opening = "none", colorId = "sage", isExterior = false),
         com.example.data.model.HouseWallSegment("hw_mid_v2", HOUSE_MID_X, -7.6f, HOUSE_MID_X, -4.6f, opening = "none", colorId = "cream", isExterior = false),
@@ -555,6 +556,27 @@ object Farm3DWorld {
         "hw_west_living", "hw_south_left", "hw_south_door", "hw_mid_v2", "hw_mid_v3" -> "living"
         "hw_east_kitchen", "hw_south_right", "hw_mid_h3" -> "kitchen"
         else -> null
+    }
+
+    /** Migrate only the unchanged original three front segments; preserve user-built layouts. */
+    fun relocateLegacyFrontDoor(walls: List<com.example.data.model.HouseWallSegment>): List<com.example.data.model.HouseWallSegment> {
+        val left = walls.firstOrNull { it.id == "hw_south_left" } ?: return walls
+        val door = walls.firstOrNull { it.id == "hw_south_door" } ?: return walls
+        val right = walls.firstOrNull { it.id == "hw_south_right" } ?: return walls
+        val ox = left.x0 - HOUSE_MIN_X
+        fun close(a: Float, b: Float) = kotlin.math.abs(a-b) < 0.01f
+        fun untouched(w: com.example.data.model.HouseWallSegment, kind: String) =
+            w.effectiveOpenings.singleOrNull()?.let { it.kind == kind && close(it.offset,0.5f) && it.customSpec.isBlank() && (kind == "door" || close(it.sillHeight,1.15f)) } == true
+        if (!close(left.x1, -4.15f+ox) || !close(door.x0,left.x1) || !close(door.x1,-2.25f+ox) ||
+            !close(right.x0,door.x1) || !close(right.x1,HOUSE_MAX_X+ox) ||
+            !close(left.z0,left.z1) || !close(door.z0,left.z0) || !close(door.z1,left.z0) || !close(right.z0,left.z0) || !close(right.z1,left.z0) ||
+            !untouched(left,"window") || !untouched(door,"door") || !untouched(right,"window")) return walls
+        return walls.map { when(it.id) {
+            left.id -> it.copy(x1 = -6.75f+ox)
+            door.id -> it.copy(x0 = -6.75f+ox, x1 = -4.85f+ox)
+            right.id -> it.copy(x0 = -4.85f+ox)
+            else -> it
+        } }
     }
 
     fun shiftedDefaultHouseWalls(
@@ -610,8 +632,8 @@ object Farm3DWorld {
         // House East wall
         WallBox(HOUSE_MAX_X + hox - 0.16f, HOUSE_MAX_X + hox + 0.16f, HOUSE_MIN_Z + hoz - 0.16f, HOUSE_MAX_Z + hoz + 0.16f),
         // House South (front) wall with generous center doorway X=-4.15..-2.25
-        WallBox(HOUSE_MIN_X + hox - 0.16f, -4.15f + hox, HOUSE_MAX_Z + hoz - 0.16f, HOUSE_MAX_Z + hoz + 0.16f),
-        WallBox(-2.25f + hox, HOUSE_MAX_X + hox + 0.16f, HOUSE_MAX_Z + hoz - 0.16f, HOUSE_MAX_Z + hoz + 0.16f),
+        WallBox(HOUSE_MIN_X + hox - 0.16f, -6.75f + hox, HOUSE_MAX_Z + hoz - 0.16f, HOUSE_MAX_Z + hoz + 0.16f),
+        WallBox(-4.85f + hox, HOUSE_MAX_X + hox + 0.16f, HOUSE_MAX_Z + hoz - 0.16f, HOUSE_MAX_Z + hoz + 0.16f),
         // Interior vertical divider (X = HOUSE_MID_X) with 2 doorways
         WallBox(HOUSE_MID_X + hox - 0.13f, HOUSE_MID_X + hox + 0.13f, HOUSE_MIN_Z + hoz, -9.0f + hoz),
         WallBox(HOUSE_MID_X + hox - 0.13f, HOUSE_MID_X + hox + 0.13f, -7.6f + hoz, -4.6f + hoz),

@@ -570,8 +570,12 @@ object Farm3DPropModels {
             0.635f + lift + 0.085f * (1f - e) + e * liftCloth - 0.19f * edge * edge * edge * edge +
                 0.016f * sin(x * 23f + v * 9f)
         }
-        b.addEllipsoid(-0.48f * ws, 0.68f + lift, -0.72f * ds, 0.37f * ws.coerceAtMost(1.25f), 0.12f, 0.24f, PORCELAIN, 6, 12)
-        b.addEllipsoid(0.48f * ws, 0.68f + lift, -0.72f * ds, 0.37f * ws.coerceAtMost(1.25f), 0.12f, 0.24f, PORCELAIN, 6, 12)
+        val pillowCount = (w / 0.96f).roundToInt().coerceIn(1, 8)
+        val pillowStep = (w - 0.18f) / pillowCount
+        for (i in 0 until pillowCount) {
+            val px = (i + 0.5f - pillowCount * 0.5f) * pillowStep
+            b.addEllipsoid(px, 0.68f + lift, -0.72f * ds, minOf(0.40f, pillowStep * 0.43f), 0.12f, 0.24f, PORCELAIN, 6, 12)
+        }
         if (lvl == 3) {
             b.setMaterial(Farm3DMaterial.WOOD)
             for (sx in listOf(-w * 0.48f, w * 0.48f)) {

@@ -847,6 +847,40 @@ class Farm3DRenderer(
         return pickClosestUnoccludedCandidate(structureLimit + 0.18f, floors)
     }
 
+    // Use the same seat and mattress heights as the parametric mesh, for both avatars.
+    private fun furniturePoseLift(items: List<com.example.data.model.GardenDecor>, x: Float, z: Float, action: String): Float {
+        val types = when (action) {
+            "sit_sofa", "cozy_tv", "pull_blanket" -> setOf("cozy_sofa")
+            "sit_bench" -> setOf("bench", "kitchen_chair")
+            "sit_patio" -> setOf("patio_sofa_set", "lounge_set")
+            "sleep", "pull_quilt" -> setOf("double_bed")
+            "bath" -> setOf("bathtub")
+            else -> return 0f
+        }
+        val item = items.filter { it.accessoryId in types }.minByOrNull {
+            val dx = Farm3DWorld.normToWorldX(it.posX) - x
+            val dz = Farm3DWorld.normToWorldZ(it.posY) - z
+            dx*dx + dz*dz
+        } ?: return 0f
+        val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(item.accessoryId)
+        val spec = com.example.data.model.ModelCustomSpec.decode(item.customSpec).clampedTo(cap)
+        val scale = item.scale.toFloat().coerceIn(0.45f, 2f)
+        val ls = spec.legHeightScale
+        val distance = kotlin.math.hypot(Farm3DWorld.normToWorldX(item.posX)-x, Farm3DWorld.normToWorldZ(item.posY)-z)
+        if (distance > maxOf(cap.refWidth * spec.widthScale, cap.refDepth * spec.depthScale) * scale * 0.65f + 0.5f) return 0f
+        val (surface, originalHip) = when (item.accessoryId) {
+            "cozy_sofa" -> (0.59f + 0.18f*(ls-1f) + 0.055f) to 0.57f
+            "kitchen_chair" -> (0.46f*ls + 0.10f + 0.055f) to 0.54f
+            "bench" -> (0.46f*ls + 0.07f + 0.055f) to 0.54f
+            "patio_sofa_set" -> (0.51f + 0.06f*(ls-1f) + 0.055f) to 0.54f
+            "lounge_set" -> ((0.32f + 0.34f*(ls-1f)).coerceAtLeast(0.18f) + 0.20f + 0.055f) to 0.54f
+            "double_bed" -> (0.62f + 0.28f*(ls-1f)) to 0.62f
+            "bathtub" -> (0.28f + 0.12f*(ls-1f)) to 0.28f
+            else -> return 0f
+        }
+        return surface * scale - originalHip
+    }
+
     private fun inferYawForAvatar(
         wx: Float,
         wz: Float,
@@ -1705,15 +1739,15 @@ class Farm3DRenderer(
                 if (wNext != wPrev) boostFps(0.4f)
                 if (wNext > 0.02f) {
                     val wDims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(opening)
-                    val winHalf = (wDims.width * 0.5f).coerceIn(0.30f, (len * 0.5f - 0.10f).coerceAtLeast(0.30f))
+                    val winHalf = (wDims.width * 0.5f).coerceIn(0.225f, (len * 0.5f - 0.07f).coerceAtLeast(0.225f))
                     val lo = if (horizontal) minOf(wall.x0, wall.x1) else minOf(wall.z0, wall.z1)
                     val reversed = if (horizontal) wall.x0 > wall.x1 else wall.z0 > wall.z1
                     val along = if (reversed) 1f - opening.offset else opening.offset
-                    val center = (lo + len * along.coerceIn(0.08f, 0.92f)).coerceIn(lo + winHalf + 0.06f, lo + len - winHalf - 0.06f)
+                    val center = (lo + len * along.coerceIn(0.08f, 0.92f)).coerceIn(lo + winHalf + 0.04f, lo + len - winHalf - 0.04f)
                     val cx = if (horizontal) center else (wall.x0 + wall.x1) / 2f
                     val cz = if (horizontal) (wall.z0 + wall.z1) / 2f else center
                     val base = (if (wall.id.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f) + opening.sillHeight
-                    val winW = wDims.width.coerceAtMost((len - 0.24f).coerceAtLeast(0.40f))
+                    val winW = winHalf * 2f
                     val winH = (wDims.height - 0.12f).coerceIn(0.48f, (Farm3DWorld.WALL_HEIGHT - opening.sillHeight - 0.18f).coerceAtLeast(0.48f))
                     Farm3DWorldModels.buildAnimatedWindow(dynamicActorsBatch, cx, cz, base, horizontal, winW, winH, wNext, isNight)
                 }
@@ -1841,7 +1875,7 @@ class Farm3DRenderer(
         Farm3DActorModels.buildAvatar(
             b = dynamicActorsBatch,
             wx = selfCurX,
-            wy = fySelf,
+            wy = fySelf + if (!selfMoving && !isRiding) furniturePoseLift(snap.decorItems, selfCurX, selfCurZ, effectiveSelfAction) else 0f,
             wz = selfCurZ,
             yawDeg = selfYawDeg,
             avatarId = snap.selfAvatarId,
@@ -1874,7 +1908,7 @@ class Farm3DRenderer(
             Farm3DActorModels.buildAvatar(
                 b = dynamicActorsBatch,
                 wx = ox,
-                wy = oy,
+                wy = oy + furniturePoseLift(snap.decorItems, ox, oz, other.activeAction),
                 wz = oz,
                 yawDeg = yaw,
                 avatarId = other.avatarId,
