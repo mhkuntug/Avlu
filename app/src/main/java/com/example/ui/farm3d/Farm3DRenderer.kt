@@ -591,6 +591,55 @@ class Farm3DRenderer(
         return best
     }
 
+    data class WindowTapHit(
+        val wall: com.example.data.model.HouseWallSegment,
+        val windowIndex: Int,
+        val hitT: Float
+    )
+
+    /** Ray-casts visible window openings using exact rendered dimensions and casing depth so curtains/furniture in front take priority while background objects behind glass never swallow window taps. */
+    fun rayCastWindowTapHit(sx: Float, sy: Float): WindowTapHit? {
+        val ray = Farm3DWorld.screenToRay(sx, sy, viewportW, viewportH, currentRayInvVP()) ?: return null
+        val snap = state
+        if (!isDoorVisibleInRoofMode(snap.roofMode)) return null
+        val walls = if (snap.useDynamicBaseWalls) {
+            snap.customWalls
+        } else {
+            Farm3DWorld.shiftedDefaultHouseWalls(snap.houseOffsetX, snap.houseOffsetZ) + snap.customWalls
+        }
+        val heights = Farm3DWorld.customCutawayHeights(snap.customWalls, snap.roofMode, cameraYaw)
+        var structureLimit = Float.MAX_VALUE
+        for (mesh in structurePickMeshes) mesh.hit(ray, structureLimit)?.let { structureLimit = it }
+        var best: WindowTapHit? = null
+        var bestT = Float.MAX_VALUE
+        for (seg in walls) {
+            val wallLen = hypot(seg.x1 - seg.x0, seg.z1 - seg.z0)
+            if (wallLen < 1.25f) continue
+            val visibleHeight = heights[seg.id] ?: Farm3DWorld.cutawayWallHeight(seg.id, snap.roofMode, cameraYaw)
+            if (visibleHeight <= 2.35f) continue
+            val windows = seg.effectiveOpenings.filter { it.kind == "window" }.sortedBy { it.offset }
+            if (windows.isEmpty()) continue
+            val baseY = if (seg.id.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f
+            for ((wIdx, op) in windows.withIndex()) {
+                val p = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningPlacement(seg, op, baseY)
+                val halfSpan = p.width * 0.5f + 0.04f
+                val halfDepth = 0.16f
+                val minX = if (p.isHorizontal) p.cx - halfSpan else p.cx - halfDepth
+                val maxX = if (p.isHorizontal) p.cx + halfSpan else p.cx + halfDepth
+                val minZ = if (p.isHorizontal) p.cz - halfDepth else p.cz - halfSpan
+                val maxZ = if (p.isHorizontal) p.cz + halfDepth else p.cz + halfSpan
+                val y0 = (p.baseY + p.sillHeight - 0.04f).coerceAtLeast(p.baseY)
+                val y1 = p.baseY + p.sillHeight + p.height + 0.04f
+                val hitT = Farm3DWorld.intersectRayAABB(ray, minX, y0, minZ, maxX, y1, maxZ)
+                if (hitT != null && hitT <= structureLimit + 0.22f && hitT < bestT) {
+                    bestT = hitT
+                    best = WindowTapHit(seg, wIdx, hitT)
+                }
+            }
+        }
+        return best
+    }
+
     fun setActiveCustomizeHandle(kind: CustomizeHandleKind?) {
         activeCustomizeHandleKind = kind
         boostFps(0.8f)
@@ -733,6 +782,7 @@ class Farm3DRenderer(
     @Volatile private var structurePickMeshes: List<FarmPickMesh> = emptyList()
     @Volatile private var forestPickMeshes: List<Pair<Farm3DHitResult, FarmPickMesh>> = emptyList()
     @Volatile private var roofPickMeshes: List<Pair<com.example.data.model.CustomRoofSpec, FarmPickMesh>> = emptyList()
+    @Volatile private var hiddenWallDecorIdsCache: Set<String> = emptySet()
 
     private fun nearestDecorHit(ray: Ray3D, items: List<GardenDecor>): Pair<GardenDecor, Float>? {
         val byId = items.associateBy { it.id }
@@ -745,13 +795,66 @@ class Farm3DRenderer(
             limit = distance
             best = decor to distance
         }
+        val snap = state
+        val walls = if (snap.useDynamicBaseWalls) snap.customWalls
+        else Farm3DWorld.shiftedDefaultHouseWalls(snap.houseOffsetX, snap.houseOffsetZ) + snap.customWalls
+        val hidden = hiddenWallDecorIdsCache
+        for (rawDecor in items) {
+            if (rawDecor.id in hidden) continue
+            val accId = rawDecor.accessoryId
+            if (accId != "curtain" && accId != "retro_fridge") continue
+            val resolved = resolveWallDecor(rawDecor, walls) ?: continue
+            val wx = Farm3DWorld.normToWorldX(resolved.posX)
+            val wz = Farm3DWorld.normToWorldZ(resolved.posY)
+            val fy = WallMount.decode(resolved.wallMount)?.let { mount ->
+                mountBounds(accId)?.let { wallBaseY(mount.wallId) + mount.bottom - it.low * resolved.scale.toFloat() }
+            } ?: Farm3DWorld.floorYAt(wx, wz)
+            val localRay = worldRayToLocalDecor(
+                ray = ray,
+                wx = wx,
+                fy = fy,
+                wz = wz,
+                rotationDeg = resolved.rotationDeg.toFloat(),
+                scale = resolved.scale.toFloat(),
+                flipX = resolved.flipX
+            )
+            val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(accId)
+            val cSpec = com.example.data.model.ModelCustomSpec.decode(resolved.customSpec).clampedTo(cap)
+            if (accId == "curtain") {
+                val open = curtainProgress[rawDecor.id] ?: if (rawDecor.id in snap.openCurtainIds) 1f else 0f
+                for (box in curtainDrapeLocalBoxes(open, cSpec.widthScale, cSpec.heightScale)) {
+                    val t = Farm3DWorld.intersectRayAABB(localRay, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ)
+                    if (t != null && t < limit) {
+                        limit = t
+                        best = rawDecor to t
+                    }
+                }
+            } else if (accId == "retro_fridge" && fridgeOpenProgress > 0.04f) {
+                val w = 0.86f * cSpec.widthScale
+                val h = 1.98f * cSpec.heightScale
+                val doorZ = -0.10f * cSpec.depthScale + 0.68f * cSpec.depthScale * 0.5f + 0.15f
+                val doorW = (w - 0.02f).coerceAtLeast(0.42f)
+                val doorH = (h - 0.08f).coerceAtLeast(0.85f)
+                val openDeg = fridgeOpenProgress.coerceIn(0f, 1f) * 98f
+                val hingeOrigin = rotateVecY(Vec3(localRay.origin.x + doorW * 0.5f, localRay.origin.y, localRay.origin.z - doorZ), openDeg)
+                val hingeDir = rotateVecY(localRay.dir, openDeg)
+                val t = Farm3DWorld.intersectRayAABB(Ray3D(hingeOrigin, hingeDir), 0f, 0.04f, -0.01f, doorW, 0.04f + doorH, 0.15f)
+                if (t != null && t < limit) {
+                    limit = t
+                    best = rawDecor to t
+                }
+            }
+        }
         return best
     }
 
     private fun findBestDecorHit(ray: Ray3D, items: List<GardenDecor>): GardenDecor? =
         nearestDecorHit(ray, items)?.first
 
-    fun rayCastTap(sx: Float, sy: Float): Farm3DHitResult? {
+    fun rayCastTap(sx: Float, sy: Float): Farm3DHitResult? =
+        rayCastTapWithDistance(sx, sy)?.first
+
+    internal fun rayCastTapWithDistance(sx: Float, sy: Float): Pair<Farm3DHitResult, Float>? {
         val ray = Farm3DWorld.screenToRay(sx, sy, viewportW, viewportH, currentRayInvVP()) ?: return null
         val snap = state
 
@@ -819,7 +922,7 @@ class Farm3DRenderer(
             }
         }
 
-        if (bestResult != null) return bestResult
+        if (bestResult != null) return bestResult to bestT
 
         // Floor planes compete at their actual rendered height, including the raised barn.
         val floors = mutableListOf<RayCandidate<Farm3DHitResult>>()
@@ -841,7 +944,15 @@ class Farm3DRenderer(
             if (slot != null) Farm3DHitResult.PlotHit(slot)
             else Farm3DHitResult.GroundHit(x, z, Farm3DWorld.zoneAt(x, z, snap.houseOffsetX, snap.houseOffsetZ, snap.barnOffsetX, snap.barnOffsetZ))
         }
-        return pickClosestUnoccludedCandidate(structureLimit + 0.18f, floors)
+        var floorBestT = structureLimit + 0.18f
+        var floorBest: Farm3DHitResult? = null
+        for (c in floors) {
+            if (c.t < floorBestT) {
+                floorBestT = c.t
+                floorBest = c.value
+            }
+        }
+        return floorBest?.let { it to floorBestT }
     }
 
     // Use the same seat and mattress heights as the parametric mesh, for both avatars.
@@ -1581,6 +1692,7 @@ class Farm3DRenderer(
             }
             .map { it.id }
             .toSet()
+        hiddenWallDecorIdsCache = hiddenWallDecorIds
         val yardGrowthBucket = if (snap.decorItems.any {
                 val p = it.plantedAt
                 !it.id.startsWith("std_") && p != null && (snap.nowMs - p.toDate().time) < 18 * 3_600_000L
@@ -1692,11 +1804,19 @@ class Farm3DRenderer(
         dynamicWaterBatch.reset()
         blobShadowBatch.reset()
         val liveDoors = mutableSetOf<String>()
+        val liveWindows = mutableSetOf<String>()
+        val houseMidX = Farm3DWorld.HOUSE_MID_X + snap.houseOffsetX
+        val houseMidZ = Farm3DWorld.HOUSE_MID_Z + snap.houseOffsetZ
         for (wall in doorWalls) {
             if (!isDoorVisibleInRoofMode(effectiveRoofMode)) continue
             val horizontal = kotlin.math.abs(wall.x1-wall.x0) >= kotlin.math.abs(wall.z1-wall.z0)
             val len = if (horizontal) kotlin.math.abs(wall.x1-wall.x0) else kotlin.math.abs(wall.z1-wall.z0)
             if (len < 0.35f) continue
+            val wallH = if (focusWallId != null) {
+                if (wall.id == focusWallId) Farm3DWorld.WALL_HEIGHT else 0.18f
+            } else {
+                sectionHeights[wall.id] ?: Farm3DWorld.cutawayWallHeight(wall.id, effectiveRoofMode, yaw)
+            }
             for ((index, opening) in wall.effectiveOpenings.filter { it.kind == "door" }.sortedBy { it.offset }.withIndex()) {
                 val key = "${wall.id}:$index"
                 liveDoors.add(key)
@@ -1717,22 +1837,41 @@ class Farm3DRenderer(
                 if (next != prev) boostFps(0.4f)
                 Farm3DWorldModels.buildAnimatedDoor(dynamicActorsBatch,p.cx,p.cz,p.baseY,p.isHorizontal,p.width,p.height,next)
             }
+            val showWindowsOnWall = wallH > 2.35f && len >= 1.25f
             for ((wIdx, opening) in wall.effectiveOpenings.filter { it.kind == "window" }.sortedBy { it.offset }.withIndex()) {
                 val wKey = "${wall.id}:w:$wIdx"
+                liveWindows.add(wKey)
                 val wTarget = if (wKey in snap.openWindowKeys) 1f else 0f
                 val wPrev = windowProgress[wKey] ?: 0f
                 val wNext = advanceDoorProgress(wPrev, wTarget > 0.5f, dt)
                 windowProgress[wKey] = wNext
                 if (wNext != wPrev) boostFps(0.4f)
-                if (wNext > 0.02f) {
+                if (showWindowsOnWall) {
                     val wallBase = if (wall.id.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f
                     val p = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningPlacement(wall, opening, wallBase)
-                    val winH = (p.height - 0.12f).coerceAtLeast(0.36f)
-                    Farm3DWorldModels.buildAnimatedWindow(dynamicActorsBatch, p.cx, p.cz, p.baseY + p.sillHeight, p.isHorizontal, p.width, winH, wNext, isNight)
+                    val outwardSign = if (p.isHorizontal) {
+                        if (p.cz >= houseMidZ) 1f else -1f
+                    } else {
+                        if (p.cx <= houseMidX) 1f else -1f
+                    }
+                    Farm3DWorldModels.buildAnimatedWindow(
+                        dynamicActorsBatch,
+                        dynamicWaterBatch,
+                        p.cx,
+                        p.cz,
+                        p.baseY + p.sillHeight,
+                        p.isHorizontal,
+                        p.width,
+                        p.height,
+                        wNext,
+                        isNight,
+                        outwardSign
+                    )
                 }
             }
         }
         doorProgress.keys.retainAll(liveDoors)
+        windowProgress.keys.retainAll(liveWindows)
         audioDoorTargets.keys.retainAll(liveDoors)
         if (doorReachTimer > 0f) doorReachTimer = (doorReachTimer - dt).coerceAtLeast(0f)
 
@@ -1741,6 +1880,8 @@ class Farm3DRenderer(
         if (kotlin.math.abs(fridgeOpenProgress - fridgeTarget) > 0.005f) {
             fridgeOpenProgress = advanceDoorProgress(fridgeOpenProgress, snap.fridgeOpen, dt)
             boostFps(0.4f)
+        } else {
+            fridgeOpenProgress = fridgeTarget
         }
 
         // Paint / wood-panel sweep cinematic overlay

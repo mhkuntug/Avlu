@@ -665,6 +665,7 @@ object Farm3DWorldModels {
 
     fun buildAnimatedWindow(
         b: Farm3DMeshBuilder,
+        glassB: Farm3DMeshBuilder,
         cx: Float,
         cz: Float,
         baseY: Float,
@@ -672,30 +673,86 @@ object Farm3DWorldModels {
         width: Float,
         height: Float,
         progress: Float,
-        isNight: Boolean
+        isNight: Boolean,
+        outwardSign: Float = 1f
     ) {
-        val sashW = (width * 0.48f).coerceAtLeast(0.18f)
-        val glassC = if (isNight) Rgba.fromHex(0xF6D98C) else Rgba.fromHex(0xA8D6EB)
+        val innerW = (width - 0.15f).coerceAtLeast(0.24f)
+        val innerH = (height - 0.15f).coerceAtLeast(0.24f)
+        val innerBaseY = baseY + 0.075f
+        val sashW = (innerW * 0.5f).coerceAtLeast(0.12f)
+        val stile = (minOf(sashW, innerH) * 0.14f).coerceIn(0.032f, 0.052f)
+        val paneW = (sashW - 2f * stile).coerceAtLeast(0.06f)
+        val paneH = (innerH - 2f * stile).coerceAtLeast(0.06f)
+        val frameD = 0.044f
+        val glassC = if (isNight) Rgba(0.68f, 0.80f, 0.94f, 0.28f) else Rgba(0.76f, 0.90f, 0.98f, 0.22f)
         val frameC = CREAM.shade(0.96f)
-        val openDeg = progress.coerceIn(0f, 1f) * 76f
-        b.push()
-        b.translate(cx, baseY, cz)
-        if (!horizontal) b.rotateY(-90f)
-        // Left casement sash hinged on left edge
-        b.push()
-        b.translate(-width * 0.5f, 0f, 0.06f)
-        b.rotateY(-openDeg)
-        b.addBoxFromBase(sashW * 0.5f, 0.02f, 0f, sashW, height - 0.04f, 0.05f, frameC, snowMask = 0f, matId = Farm3DMaterial.PAINTED_WOOD)
-        b.addBoxFromBase(sashW * 0.5f, 0.09f, 0.01f, sashW - 0.12f, height - 0.18f, 0.036f, glassC, snowMask = 0f, matId = Farm3DMaterial.PLAIN, gloss = 0.78f)
+        val clampedP = progress.coerceIn(0f, 1f)
+        val openDeg = clampedP * 82f
+        val hingeZ = 0.05f * outwardSign * (clampedP * 3f).coerceAtMost(1f)
+
+        fun pushBase(target: Farm3DMeshBuilder) {
+            target.push()
+            target.translate(cx, innerBaseY, cz)
+            if (!horizontal) target.rotateY(-90f)
+        }
+
+        // Left casement sash hinged on outer left jamb
+        pushBase(b)
+        b.translate(-innerW * 0.5f, 0f, hingeZ)
+        b.rotateY(-openDeg * outwardSign)
+        b.setMaterial(Farm3DMaterial.PAINTED_WOOD)
+        b.addBoxFromBase(sashW * 0.5f, 0f, 0f, sashW, stile, frameD, frameC, snowMask = 0f)
+        b.addBoxFromBase(sashW * 0.5f, innerH - stile, 0f, sashW, stile, frameD, frameC, snowMask = 0f)
+        b.addBoxFromBase(stile * 0.5f, stile, 0f, stile, paneH, frameD, frameC, snowMask = 0f)
+        b.addBoxFromBase(sashW - stile * 0.5f, stile, 0f, stile, paneH, frameD, frameC, snowMask = 0f)
+        if (innerH >= 0.55f) {
+            b.addBoxFromBase(sashW * 0.5f, innerH * 0.5f - 0.014f, 0f, paneW, 0.028f, frameD * 0.72f, frameC, snowMask = 0f)
+        }
         b.pop()
-        // Right casement sash hinged on right edge
-        b.push()
-        b.translate(width * 0.5f, 0f, 0.06f)
-        b.rotateY(openDeg)
-        b.addBoxFromBase(-sashW * 0.5f, 0.02f, 0f, sashW, height - 0.04f, 0.05f, frameC, snowMask = 0f, matId = Farm3DMaterial.PAINTED_WOOD)
-        b.addBoxFromBase(-sashW * 0.5f, 0.09f, 0.01f, sashW - 0.12f, height - 0.18f, 0.036f, glassC, snowMask = 0f, matId = Farm3DMaterial.PLAIN, gloss = 0.78f)
+
+        pushBase(glassB)
+        glassB.translate(-innerW * 0.5f, 0f, hingeZ)
+        glassB.rotateY(-openDeg * outwardSign)
+        glassB.addQuad(
+            stile, stile, 0f,
+            sashW - stile, stile, 0f,
+            sashW - stile, innerH - stile, 0f,
+            stile, innerH - stile, 0f,
+            glassC,
+            snowMask = 0f,
+            gloss = 0.90f,
+            matId = Farm3DMaterial.GLASS
+        )
+        glassB.pop()
+
+        // Right casement sash hinged on outer right jamb
+        pushBase(b)
+        b.translate(innerW * 0.5f, 0f, hingeZ)
+        b.rotateY(openDeg * outwardSign)
+        b.setMaterial(Farm3DMaterial.PAINTED_WOOD)
+        b.addBoxFromBase(-sashW * 0.5f, 0f, 0f, sashW, stile, frameD, frameC, snowMask = 0f)
+        b.addBoxFromBase(-sashW * 0.5f, innerH - stile, 0f, sashW, stile, frameD, frameC, snowMask = 0f)
+        b.addBoxFromBase(-stile * 0.5f, stile, 0f, stile, paneH, frameD, frameC, snowMask = 0f)
+        b.addBoxFromBase(-(sashW - stile * 0.5f), stile, 0f, stile, paneH, frameD, frameC, snowMask = 0f)
+        if (innerH >= 0.55f) {
+            b.addBoxFromBase(-sashW * 0.5f, innerH * 0.5f - 0.014f, 0f, paneW, 0.028f, frameD * 0.72f, frameC, snowMask = 0f)
+        }
         b.pop()
-        b.pop()
+
+        pushBase(glassB)
+        glassB.translate(innerW * 0.5f, 0f, hingeZ)
+        glassB.rotateY(openDeg * outwardSign)
+        glassB.addQuad(
+            -(sashW - stile), stile, 0f,
+            -stile, stile, 0f,
+            -stile, innerH - stile, 0f,
+            -(sashW - stile), innerH - stile, 0f,
+            glassC,
+            snowMask = 0f,
+            gloss = 0.90f,
+            matId = Farm3DMaterial.GLASS
+        )
+        glassB.pop()
     }
 
     /** Dynamic sweeping paint or wood-panel plank overlay used during the ~2s/wall save animation. */
@@ -858,52 +915,54 @@ object Farm3DWorldModels {
         if (height > 2.0f) {
             b.addBoxFromBase(cx, baseY + height - 0.16f, cz, sx + 0.05f, 0.13f, sz + 0.05f, outerColor.shade(0.90f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
         }
-        // Framed glowing window panes supporting multiple parametrically sized windows per wall!
+        // Framed open window casings supporting multiple parametrically sized windows per wall;
+        // translucent glass sashes are rendered by buildAnimatedWindow so closed and open windows stay see-through.
         if (windowOffsets.isNotEmpty() && height > 2.35f && len >= 1.25f) {
+            val fBar = 0.075f
             for ((index, rawT) in windowOffsets.withIndex()) {
                 val maxSill = (height - com.example.data.model.WallOpeningGeometry.CEILING_CLEARANCE - 0.45f).coerceAtLeast(0f)
                 val sill = windowSills.getOrElse(index) { com.example.data.model.WallOpeningGeometry.DEFAULT_WINDOW_SILL }.coerceIn(0f, maxSill)
                 val winW = resolvedWinW(index)
                 val winH = resolvedWinH(index, sill)
                 val wy = baseY + sill
-                val columns = (winW / 0.62f).toInt().coerceIn(2, 24)
-                val rows = (winH / 0.59f).toInt().coerceIn(2, 8)
+                val jambH = (winH - 2f * fBar).coerceAtLeast(0.05f)
                 if (isHorizontal) {
                     val xMin = kotlin.math.min(x0, x1)
                     val xMax = kotlin.math.max(x0, x1)
                     val wx = com.example.data.model.WallOpeningGeometry.clampedCenterAlong(xMin, xMax, rawT, winW * 0.5f)
-                    b.addBoxFromBase(wx, wy, cz, winW, winH, thickness + 0.10f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    b.addBoxFromBase(wx, wy, cz, winW, fBar, thickness + 0.10f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    b.addBoxFromBase(wx, wy + winH - fBar, cz, winW, fBar, thickness + 0.10f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    b.addBoxFromBase(wx - winW * 0.5f + fBar * 0.5f, wy + fBar, cz, fBar, jambH, thickness + 0.10f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    b.addBoxFromBase(wx + winW * 0.5f - fBar * 0.5f, wy + fBar, cz, fBar, jambH, thickness + 0.10f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
                     b.addBoxFromBase(wx, maxOf(baseY, wy - 0.06f), cz, winW + 0.17f, 0.08f, thickness + 0.24f, WOOD_WARM, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                    b.addBoxFromBase(wx, wy + 0.10f, cz, (winW - 0.22f).coerceAtLeast(0.20f), (winH - 0.20f).coerceAtLeast(0.20f), thickness + 0.14f, winColor, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
-                    for (row in 1 until rows) b.addBoxFromBase(wx, wy + winH * row / rows - 0.03f, cz, (winW - 0.18f).coerceAtLeast(0.24f), 0.06f, thickness + 0.17f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                    for (col in 1 until columns) b.addBoxFromBase(wx - winW/2f + winW * col / columns, wy + 0.10f, cz, 0.06f, (winH - 0.20f).coerceAtLeast(0.20f), thickness + 0.17f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
                     if (sill >= 0.45f && winW <= 3f) {
-                    b.addBoxFromBase(wx, wy + winH + 0.06f, cz + 0.16f, winW + 0.42f, 0.05f, 0.05f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                    b.addBoxFromBase(wx - winW * 0.52f, wy - 0.10f, cz + 0.18f, 0.22f, winH + 0.16f, 0.09f, curtainColor, snowMask = 0f, matId = Farm3DMaterial.FABRIC)
-                    b.addBoxFromBase(wx + winW * 0.52f, wy - 0.10f, cz + 0.18f, 0.22f, winH + 0.16f, 0.09f, curtainColor, snowMask = 0f, matId = Farm3DMaterial.FABRIC)
-                    val extDir = if (cz >= Farm3DWorld.HOUSE_MAX_Z + Farm3DWorld.activeHouseOffsetZ - 0.5f) 1f else -1f
-                    b.addBoxFromBase(wx, wy - 0.26f, cz + extDir * 0.30f, (winW - 0.06f).coerceAtLeast(0.32f), 0.22f, 0.28f, WOOD_WARM, snowMask = 0.3f, matId = Farm3DMaterial.WOOD)
-                    val fOff = (winW * 0.20f).coerceAtMost(0.34f)
-                    b.addStylizedCluster(wx - fOff, wy - 0.02f, cz + extDir * 0.30f, 0.18f, 0.12f, 0.14f, Rgba.fromHex(0x4E8E46), segments = 6, snowMask = 0f)
-                    b.addStylizedCluster(wx, wy + 0.02f, cz + extDir * 0.30f, 0.20f, 0.14f, 0.14f, Rgba.fromHex(0xE87A88), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
-                    b.addStylizedCluster(wx + fOff, wy - 0.02f, cz + extDir * 0.30f, 0.18f, 0.12f, 0.14f, Rgba.fromHex(0xF6D356), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+                        val sideDrapeX = maxOf(winW * 0.52f, winW * 0.5f + 0.10f)
+                        b.addBoxFromBase(wx, wy + winH + 0.06f, cz + 0.16f, winW + 0.42f, 0.05f, 0.05f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                        b.addBoxFromBase(wx - sideDrapeX, wy - 0.10f, cz + 0.18f, 0.22f, winH + 0.16f, 0.09f, curtainColor, snowMask = 0f, matId = Farm3DMaterial.FABRIC)
+                        b.addBoxFromBase(wx + sideDrapeX, wy - 0.10f, cz + 0.18f, 0.22f, winH + 0.16f, 0.09f, curtainColor, snowMask = 0f, matId = Farm3DMaterial.FABRIC)
+                        val extDir = if (cz >= Farm3DWorld.HOUSE_MAX_Z + Farm3DWorld.activeHouseOffsetZ - 0.5f) 1f else -1f
+                        b.addBoxFromBase(wx, wy - 0.26f, cz + extDir * 0.30f, (winW - 0.06f).coerceAtLeast(0.32f), 0.22f, 0.28f, WOOD_WARM, snowMask = 0.3f, matId = Farm3DMaterial.WOOD)
+                        val fOff = (winW * 0.20f).coerceAtMost(0.34f)
+                        b.addStylizedCluster(wx - fOff, wy - 0.02f, cz + extDir * 0.30f, 0.18f, 0.12f, 0.14f, Rgba.fromHex(0x4E8E46), segments = 6, snowMask = 0f)
+                        b.addStylizedCluster(wx, wy + 0.02f, cz + extDir * 0.30f, 0.20f, 0.14f, 0.14f, Rgba.fromHex(0xE87A88), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+                        b.addStylizedCluster(wx + fOff, wy - 0.02f, cz + extDir * 0.30f, 0.18f, 0.12f, 0.14f, Rgba.fromHex(0xF6D356), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
                     }
                 } else {
                     val zMin = kotlin.math.min(z0, z1)
                     val zMax = kotlin.math.max(z0, z1)
                     val wz = com.example.data.model.WallOpeningGeometry.clampedCenterAlong(zMin, zMax, rawT, winW * 0.5f)
-                    b.addBoxFromBase(cx, wy, wz, thickness + 0.10f, winH, winW, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    b.addBoxFromBase(cx, wy, wz, thickness + 0.10f, fBar, winW, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    b.addBoxFromBase(cx, wy + winH - fBar, wz, thickness + 0.10f, fBar, winW, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    b.addBoxFromBase(cx, wy + fBar, wz - winW * 0.5f + fBar * 0.5f, thickness + 0.10f, jambH, fBar, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    b.addBoxFromBase(cx, wy + fBar, wz + winW * 0.5f - fBar * 0.5f, thickness + 0.10f, jambH, fBar, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
                     b.addBoxFromBase(cx, maxOf(baseY, wy - 0.06f), wz, thickness + 0.24f, 0.08f, winW + 0.17f, WOOD_WARM, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                    b.addBoxFromBase(cx, wy + 0.10f, wz, thickness + 0.14f, (winH - 0.20f).coerceAtLeast(0.20f), (winW - 0.22f).coerceAtLeast(0.20f), winColor, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
-                    for (row in 1 until rows) b.addBoxFromBase(cx, wy + winH * row / rows - 0.03f, wz, thickness + 0.17f, 0.06f, (winW - 0.18f).coerceAtLeast(0.24f), WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                    for (col in 1 until columns) b.addBoxFromBase(cx, wy + 0.10f, wz - winW/2f + winW * col / columns, thickness + 0.17f, (winH - 0.20f).coerceAtLeast(0.20f), 0.06f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
                     if (sill >= 0.45f && winW <= 3f) {
-                    val extDirX = if (cx >= Farm3DWorld.HOUSE_MAX_X + Farm3DWorld.activeHouseOffsetX - 0.5f) 1f else -1f
-                    b.addBoxFromBase(cx + extDirX * 0.30f, wy - 0.26f, wz, 0.28f, 0.22f, (winW - 0.06f).coerceAtLeast(0.32f), WOOD_WARM, snowMask = 0.3f, matId = Farm3DMaterial.WOOD)
-                    val fOff = (winW * 0.20f).coerceAtMost(0.34f)
-                    b.addStylizedCluster(cx + extDirX * 0.30f, wy - 0.02f, wz - fOff, 0.14f, 0.12f, 0.18f, Rgba.fromHex(0x4E8E46), segments = 6, snowMask = 0f)
-                    b.addStylizedCluster(cx + extDirX * 0.30f, wy + 0.02f, wz, 0.14f, 0.14f, 0.20f, Rgba.fromHex(0xF6D356), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
-                    b.addStylizedCluster(cx + extDirX * 0.30f, wy - 0.02f, wz + fOff, 0.14f, 0.12f, 0.18f, Rgba.fromHex(0xE87A88), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+                        val extDirX = if (cx >= Farm3DWorld.HOUSE_MAX_X + Farm3DWorld.activeHouseOffsetX - 0.5f) 1f else -1f
+                        b.addBoxFromBase(cx + extDirX * 0.30f, wy - 0.26f, wz, 0.28f, 0.22f, (winW - 0.06f).coerceAtLeast(0.32f), WOOD_WARM, snowMask = 0.3f, matId = Farm3DMaterial.WOOD)
+                        val fOff = (winW * 0.20f).coerceAtMost(0.34f)
+                        b.addStylizedCluster(cx + extDirX * 0.30f, wy - 0.02f, wz - fOff, 0.14f, 0.12f, 0.18f, Rgba.fromHex(0x4E8E46), segments = 6, snowMask = 0f)
+                        b.addStylizedCluster(cx + extDirX * 0.30f, wy + 0.02f, wz, 0.14f, 0.14f, 0.20f, Rgba.fromHex(0xF6D356), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+                        b.addStylizedCluster(cx + extDirX * 0.30f, wy - 0.02f, wz + fOff, 0.14f, 0.12f, 0.18f, Rgba.fromHex(0xE87A88), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
                     }
                 }
             }

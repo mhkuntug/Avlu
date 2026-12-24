@@ -298,3 +298,74 @@ internal fun wallPlanePoint(ray: Ray3D, wall: com.example.data.model.HouseWallSe
     return WallPlanePoint(((p.x-wall.x0)*dx+(p.z-wall.z0)*dz)/lenSq,p.y-wallBaseY(wall.id),
         if (denom < 0f) 1 else -1)
 }
+
+internal data class LocalBox3D(
+    val minX: Float,
+    val minY: Float,
+    val minZ: Float,
+    val maxX: Float,
+    val maxY: Float,
+    val maxZ: Float
+)
+
+internal fun curtainDrapeLocalBoxes(
+    openProgress: Float,
+    widthScale: Float = 1f,
+    heightScale: Float = 1f
+): List<LocalBox3D> {
+    val open = openProgress.coerceIn(0f, 1f)
+    val totalSpan = 1.60f * widthScale
+    val drapeH = 1.44f * heightScale
+    val panelW = (totalSpan * 0.50f) * (1f - open * 0.62f)
+    val leftX = -totalSpan * 0.5f + panelW * 0.5f
+    val rightX = totalSpan * 0.5f - panelW * 0.5f
+    val padX = 0.03f
+    val minY = 0.96f
+    val maxY = 0.98f + drapeH + 0.04f
+    val minZ = 0.02f
+    val maxZ = 0.14f
+    return listOf(
+        LocalBox3D(leftX - panelW * 0.5f - padX, minY, minZ, leftX + panelW * 0.5f + padX, maxY, maxZ),
+        LocalBox3D(rightX - panelW * 0.5f - padX, minY, minZ, rightX + panelW * 0.5f + padX, maxY, maxZ)
+    )
+}
+
+internal fun rotateVecY(v: Vec3, deg: Float): Vec3 {
+    if (deg == 0f) return v
+    val r = Math.toRadians(deg.toDouble())
+    val c = cos(r).toFloat()
+    val s = sin(r).toFloat()
+    return Vec3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c)
+}
+
+internal fun worldRayToLocalDecor(
+    ray: Ray3D,
+    wx: Float,
+    fy: Float,
+    wz: Float,
+    rotationDeg: Float,
+    scale: Float,
+    flipX: Boolean
+): Ray3D {
+    val s = scale.coerceIn(0.45f, 2.0f)
+    val translatedOrigin = Vec3(ray.origin.x - wx, ray.origin.y - fy, ray.origin.z - wz)
+    val rotOrigin = rotateVecY(translatedOrigin, -rotationDeg)
+    val rotDir = rotateVecY(ray.dir, -rotationDeg)
+    val invX = 1f / (if (flipX) -s else s)
+    val invYZ = 1f / s
+    return Ray3D(
+        origin = Vec3(rotOrigin.x * invX, rotOrigin.y * invYZ, rotOrigin.z * invYZ),
+        dir = Vec3(rotDir.x * invX, rotDir.y * invYZ, rotDir.z * invYZ)
+    )
+}
+
+internal fun shouldPreferWindowTap(
+    windowHitT: Float?,
+    tapResult: Farm3DHitResult?,
+    tapHitT: Float?
+): Boolean {
+    if (windowHitT == null) return false
+    if (tapResult == null || tapHitT == null) return true
+    if (tapResult is Farm3DHitResult.GroundHit || tapResult is Farm3DHitResult.PlotHit) return true
+    return windowHitT <= tapHitT + 0.03f
+}

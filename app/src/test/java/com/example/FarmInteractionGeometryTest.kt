@@ -221,5 +221,45 @@ class FarmInteractionGeometryTest {
         assertEquals(90f, twoFingerAngleDeg(0f, 0f, 0f, 10f), 0.001f)
         assertEquals(-90f, twoFingerAngleDeg(0f, 0f, 0f, -10f), 0.001f)
     }
+
+    @Test fun windowTapPriorityAndCurtainDrapeBounds() {
+        val tree = ForestTreeDef("t1", 0f, 0f)
+        val treeHit = Farm3DHitResult.ForestTreeHit(tree)
+        val curtain = GardenDecor(id = "c1", accessoryId = "curtain")
+        val curtainHit = Farm3DHitResult.DecorHit(curtain)
+        val groundHit = Farm3DHitResult.GroundHit(0f, 0f, "garden")
+
+        // Background tree/decor seen behind transparent window never steals the window tap
+        assertTrue(shouldPreferWindowTap(windowHitT = 6.0f, tapResult = treeHit, tapHitT = 12.0f))
+        assertTrue(shouldPreferWindowTap(windowHitT = 6.0f, tapResult = groundHit, tapHitT = 5.5f))
+        assertTrue(shouldPreferWindowTap(windowHitT = 6.0f, tapResult = null, tapHitT = null))
+
+        // Foreground curtain or furniture strictly in front of window keeps priority
+        assertFalse(shouldPreferWindowTap(windowHitT = 6.0f, tapResult = curtainHit, tapHitT = 5.75f))
+        assertFalse(shouldPreferWindowTap(windowHitT = null, tapResult = curtainHit, tapHitT = 5.75f))
+
+        // Closed curtain covers center X=0; open curtain pulls drapes aside leaving center X=0 exposed
+        val centerRay = worldRayToLocalDecor(
+            ray = Ray3D(Vec3(0f, 1.6f, 2f), Vec3(0f, 0f, -1f)),
+            wx = 0f, fy = 0f, wz = 0f, rotationDeg = 0f, scale = 1f, flipX = false
+        )
+        val closedHitsCenter = curtainDrapeLocalBoxes(0f).any { box ->
+            Farm3DWorld.intersectRayAABB(centerRay, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ) != null
+        }
+        val openHitsCenter = curtainDrapeLocalBoxes(1f).any { box ->
+            Farm3DWorld.intersectRayAABB(centerRay, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ) != null
+        }
+        assertTrue(closedHitsCenter)
+        assertFalse(openHitsCenter)
+
+        val sideRay = worldRayToLocalDecor(
+            ray = Ray3D(Vec3(0.68f, 1.6f, 2f), Vec3(0f, 0f, -1f)),
+            wx = 0f, fy = 0f, wz = 0f, rotationDeg = 0f, scale = 1f, flipX = false
+        )
+        val openHitsSideDrape = curtainDrapeLocalBoxes(1f).any { box ->
+            Farm3DWorld.intersectRayAABB(sideRay, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ) != null
+        }
+        assertTrue(openHitsSideDrape)
+    }
 }
 

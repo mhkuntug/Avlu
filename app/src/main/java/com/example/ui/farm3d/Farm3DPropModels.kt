@@ -2038,7 +2038,7 @@ object Farm3DPropModels {
         val open = openProgress.coerceIn(0f, 1f)
         val totalSpan = 1.60f * ws
         val drapeH = 1.44f * hs
-        val panelW = (totalSpan * 0.45f) * (1f - open * 0.58f)
+        val panelW = (totalSpan * 0.50f) * (1f - open * 0.62f)
         val leftX = -totalSpan * 0.5f + panelW * 0.5f
         val rightX = totalSpan * 0.5f - panelW * 0.5f
         val matId = com.example.data.model.ModelCustomSpec.decode(customSpec)

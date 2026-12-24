@@ -2230,7 +2230,13 @@ fun GardenScreen(
             }
             "retro_fridge" -> {
                 audioManager.playRecorded("cabinet", 0.56f)
+                audioManager.performHaptic(view, FarmHaptic.TICK)
                 viewModel.setFridgeOpen(activeChat, !activeChat.fridgeOpen, currentUserName)
+            }
+            "curtain" -> {
+                audioManager.playRecorded("curtain", 0.50f)
+                audioManager.performHaptic(view, FarmHaptic.TICK)
+                viewModel.toggleCurtainOpen(activeChat, decor.id, currentUserName)
             }
             "nightstand" -> {
                 audioManager.playRecorded("drawer", 0.56f)
@@ -2536,7 +2542,8 @@ fun GardenScreen(
                     clearStructureSelections()
                     selectedDecorId = hit.decor.id
                 } else {
-                    val primaryDirectProps = setOf("double_bed", "cozy_sofa", "fireplace", "bathtub", "tv_stand", "kitchen_chair", "light_switch")
+                    val directToggleProps = setOf("light_switch", "curtain", "retro_fridge")
+                    val primaryDirectProps = setOf("double_bed", "cozy_sofa", "fireplace", "bathtub", "tv_stand", "kitchen_chair")
                     val isPrimaryActive = when (hit.decor.accessoryId) {
                         "double_bed" -> selfAction == "sleep"
                         "cozy_sofa" -> selfAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")
@@ -2551,10 +2558,13 @@ fun GardenScreen(
                         "kitchen_water_barrel", "garden_water_barrel", "woodshed", "kitchen_counter",
                         "coffee_table", "corner_feed_bowl", "corner_water_bowl",
                         "water_trough", "double_bed", "bathtub", "tv_stand", "hay_bale",
-                        "wheelbarrow", "sprinkler", "curtain", "retro_fridge",
+                        "wheelbarrow", "sprinkler",
                         "dining_table", "kitchen_bar"
                     )
-                    if (hit.decor.accessoryId in primaryDirectProps && !isPrimaryActive) {
+                    if (hit.decor.accessoryId in directToggleProps) {
+                        activeBubble = null
+                        handleFurnitureInteraction(hit.decor)
+                    } else if (hit.decor.accessoryId in primaryDirectProps && !isPrimaryActive) {
                         activeBubble = null
                         if (activeFurnitureDecor != null && activeFurnitureDecor?.id != hit.decor.id) {
                             leaveActiveFurnitureIfNeeded { handleFurnitureInteraction(hit.decor) }

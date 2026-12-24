@@ -32,6 +32,7 @@ object Farm3DMaterial {
     const val WICKER_STRAW = 20f
     const val BARK = 21f
     const val CONCRETE = 22f
+    const val GLASS = 23f
 }
 
 /**
@@ -341,6 +342,14 @@ object Farm3DShaders {
                 float speck = vnoise(uv * 16.0);
                 baseColor *= mix(0.92, 1.07, trowel * 0.65 + speck * 0.35);
                 bumpShade = mix(0.95, 1.04, speck);
+            } else if (mat == 23.0) {
+                // GLASS: crystal-clear translucent architectural window glass with subtle Fresnel reflection
+                float gNdv = abs(dot(n, viewD));
+                float gFresnel = pow(1.0 - clamp(gNdv, 0.0, 1.0), 2.8);
+                baseColor = mix(baseColor, vec3(0.84, 0.93, 1.0), gFresnel * 0.42);
+                effGloss = 0.88;
+                bumpShade = 1.0;
+                outAlpha = clamp(vColor.a + gFresnel * 0.22, 0.16, 0.56);
             }
 
             // Soft natural Lambert + slight wrap for realistic grounded 3D form (not flat Minecraft!)

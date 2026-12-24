@@ -126,7 +126,7 @@ jobs:
 
           umask 077
           printf '%s' "$AVLU_FIREBASE_CONFIG_JSON" > app/google-services.json
-          python - <<'PY'
+          python3 - <<'PY'
           import json
           from pathlib import Path
           cfg = json.loads(Path("app/google-services.json").read_text())
@@ -143,7 +143,7 @@ jobs:
               raise SystemExit("Firebase config lacks the Google sign-in web client.")
           PY
           echo "Firebase configuration validated."
-          if ! printf '%s' "$AVLU_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"; then
+          if ! printf '%s' "$AVLU_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_PATH"; then
             echo "::error::AVLU_KEYSTORE_BASE64 is not valid Base64. Copy the file again with the documented PowerShell command."
             exit 1
           fi
@@ -170,7 +170,28 @@ jobs:
             exit 1
           fi
           rm -f "$keylog"
-          echo "Keystore and upload alias validated."
+          cert_sha1="$(keytool -exportcert -storetype PKCS12 -keystore "$KEYSTORE_PATH" \
+              -storepass:env STORE_PASSWORD -alias upload | sha1sum | awk '{print tolower($1)}')"
+          export CERT_SHA1="$cert_sha1"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          expected = os.environ["CERT_SHA1"]
+          cfg = json.loads(Path("app/google-services.json").read_text())
+          matching = [c for c in cfg.get("client", [])
+                      if c.get("client_info", {}).get("android_client_info", {}).get("package_name") == "com.aistudio.avlu.krmxzt"]
+          hashes = {
+              o.get("android_info", {}).get("certificate_hash", "").replace(":", "").lower()
+              for c in matching for o in c.get("oauth_client", [])
+              if o.get("client_type") == 1
+          }
+          if expected not in hashes:
+              raise SystemExit(
+                  "AVLU_FIREBASE_CONFIG_JSON does not include the upload keystore SHA-1. "
+                  "Add SHA-1/SHA-256 in Firebase Console and update AVLU_FIREBASE_CONFIG_JSON."
+              )
+          PY
+          echo "Keystore, upload alias, and Firebase SHA-1 fingerprint validated."
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Build signed Avlu APK
