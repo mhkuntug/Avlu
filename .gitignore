@@ -18,3 +18,9 @@ local.properties
 debug.keystore
 .android-preview/
 *-debug.log
+
+# Local distribution credentials and generated Firebase configuration
+*.jks
+*.p12
+*.keystore
+app/google-services.json

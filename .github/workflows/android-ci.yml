@@ -98,3 +98,86 @@ jobs:
             app/build/reports/tests/testDebugUnitTest/
           if-no-files-found: ignore
           retention-days: 7
+
+      # Unit tests above always use fake Firebase configuration. Publish ONLY a
+      # separately signed release with the real configuration on trusted main.
+      - name: Prepare release distribution
+        id: distribution
+        if: success() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        shell: bash
+        env:
+          AVLU_FIREBASE_CONFIG_JSON: ${{ secrets.AVLU_FIREBASE_CONFIG_JSON }}
+          AVLU_KEYSTORE_BASE64: ${{ secrets.AVLU_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.AVLU_KEYSTORE_PASSWORD }}
+          KEYSTORE_PATH: ${{ runner.temp }}/avlu-upload.p12
+        run: |
+          set -euo pipefail
+          missing=()
+          [[ -n "$AVLU_FIREBASE_CONFIG_JSON" ]] || missing+=(AVLU_FIREBASE_CONFIG_JSON)
+          [[ -n "$AVLU_KEYSTORE_BASE64" ]] || missing+=(AVLU_KEYSTORE_BASE64)
+          [[ -n "$STORE_PASSWORD" ]] || missing+=(AVLU_KEYSTORE_PASSWORD)
+          if (( ${#missing[@]} )); then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Avlu release APK not built. Configure repository secrets: ${missing[*]}"
+            echo "### Avlu APK: waiting for signing/Firebase setup" >> "$GITHUB_STEP_SUMMARY"
+            echo "Missing repository secrets: ${missing[*]}" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          umask 077
+          printf '%s' "$AVLU_FIREBASE_CONFIG_JSON" > app/google-services.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          cfg = json.loads(Path("app/google-services.json").read_text())
+          project = cfg.get("project_info", {}).get("project_id", "")
+          matching = [c for c in cfg.get("client", [])
+                      if c.get("client_info", {}).get("android_client_info", {}).get("package_name") == "com.aistudio.avlu.krmxzt"]
+          if not project or project.startswith("demo-") or not matching:
+              raise SystemExit("Firebase config is missing, a demo project, or for the wrong application ID.")
+          if not any(k.get("current_key") and "PLACEHOLDER" not in k["current_key"]
+                     for c in matching for k in c.get("api_key", [])):
+              raise SystemExit("Firebase config has no real Android API key.")
+          if not any(o.get("client_type") == 3 and o.get("client_id")
+                     for c in matching for o in c.get("oauth_client", [])):
+              raise SystemExit("Firebase config lacks the Google sign-in web client.")
+          PY
+          printf '%s' "$AVLU_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass:env STORE_PASSWORD -alias upload > /dev/null
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build signed Avlu APK
+        if: success() && steps.distribution.outputs.ready == 'true'
+        shell: bash
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/avlu-upload.p12
+          STORE_PASSWORD: ${{ secrets.AVLU_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.AVLU_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # The regular AI Studio version code is unaffected by CI.
+          export AVLU_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
+          bash gradlew --no-daemon --no-configuration-cache --stacktrace :app:assembleRelease
+          mkdir -p "$RUNNER_TEMP/avlu-apk"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/avlu-apk/Avlu.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/avlu-apk/Avlu.apk"
+          (cd "$RUNNER_TEMP/avlu-apk" && sha256sum Avlu.apk > SHA256SUMS.txt)
+          echo "### Avlu APK: signed and verified" >> "$GITHUB_STEP_SUMMARY"
+          echo "Download the Avlu-APK artifact below, extract Avlu.apk, then share it with testers." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload signed Avlu APK
+        if: success() && steps.distribution.outputs.ready == 'true'
+        uses: actions/upload-artifact@v5
+        with:
+          name: Avlu-APK-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/avlu-apk/Avlu.apk
+            ${{ runner.temp }}/avlu-apk/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Clean release signing inputs
+        if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          rm -f "$RUNNER_TEMP/avlu-upload.p12" app/google-services.json
