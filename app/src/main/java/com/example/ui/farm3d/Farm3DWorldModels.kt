@@ -455,20 +455,20 @@ object Farm3DWorldModels {
 
         if (!useDynamicBaseWalls) {
             if (frontWallH > 2.2f) {
-                buildThickWall(b, minX, maxZ, -6.75f, maxZ, frontWallH, wt, livingWall, EXTERIOR_PLASTER, fy, hasWindow = true, winColor = winColor, isSelected = isSelected)
-                buildThickWall(b, -4.85f, maxZ, maxX, maxZ, frontWallH, wt, kitchenWall, EXTERIOR_PLASTER, fy, hasWindow = true, winColor = winColor, isSelected = isSelected)
-                b.addBoxFromBase(-5.80f, fy, maxZ, 2.0f, 0.24f, wt + 0.08f, WOOD_DARK, snowMask = 0f)
-                b.addBoxFromBase(-5.80f, fy+2.25f, maxZ, 1.90f, (frontWallH-4.85f).coerceAtLeast(0.01f), wt, EXTERIOR_PLASTER, snowMask = 0f)
-                b.addBoxFromBase(-5.80f, fy + 2.55f, maxZ + 0.85f, 3.6f, 0.14f, 1.5f, ROOF_TERRA.shade(0.95f), snowMask = 1.0f)
-                b.addBoxFromBase(-7.35f, 0.16f, maxZ + 1.38f, 0.14f, 2.65f, 0.14f, WOOD_DARK, snowMask = 0f)
-                b.addBoxFromBase(-4.25f, 0.16f, maxZ + 1.38f, 0.14f, 2.65f, 0.14f, WOOD_DARK, snowMask = 0f)
+                buildThickWall(b, minX, maxZ, -4.85f, maxZ, frontWallH, wt, livingWall, EXTERIOR_PLASTER, fy, hasWindow = true, winColor = winColor, isSelected = isSelected)
+                buildThickWall(b, -3.35f, maxZ, maxX, maxZ, frontWallH, wt, kitchenWall, EXTERIOR_PLASTER, fy, hasWindow = true, winColor = winColor, isSelected = isSelected)
+                b.addBoxFromBase(-4.10f, fy, maxZ, 1.60f, 0.24f, wt + 0.08f, WOOD_DARK, snowMask = 0f)
+                b.addBoxFromBase(-4.10f, fy + 2.25f, maxZ, 1.50f, (frontWallH - 2.25f).coerceAtLeast(0.01f), wt, EXTERIOR_PLASTER, snowMask = 0f)
+                b.addBoxFromBase(-4.10f, fy + 2.55f, maxZ + 0.85f, 3.6f, 0.14f, 1.5f, ROOF_TERRA.shade(0.95f), snowMask = 1.0f)
+                b.addBoxFromBase(-5.65f, 0.16f, maxZ + 1.38f, 0.14f, 2.65f, 0.14f, WOOD_DARK, snowMask = 0f)
+                b.addBoxFromBase(-2.55f, 0.16f, maxZ + 1.38f, 0.14f, 2.65f, 0.14f, WOOD_DARK, snowMask = 0f)
             } else {
                 b.addBoxFromBase((minX + maxX) * 0.5f, fy, maxZ, maxX - minX, frontWallH, wt, STONE_TRIM, snowMask = 0f, matId = Farm3DMaterial.STONE)
-                val doorX = -5.80f
-                val doorHalf = 0.88f
+                val doorX = -4.10f
+                val doorHalf = 0.72f
                 val jambH = if (roofMode == "cutaway") 0.36f else 0.30f
-                b.addRoundedBoxFromBase(doorX, fy + 0.01f, maxZ, 1.96f, 0.17f, wt + 0.12f, WOOD_WARM, bevel = 0.025f, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                b.addBoxFromBase(doorX, fy + 0.16f, maxZ, 1.62f, 0.03f, wt + 0.16f, STONE_TRIM.shade(1.04f), snowMask = 0f, matId = Farm3DMaterial.FLAGSTONE)
+                b.addRoundedBoxFromBase(doorX, fy + 0.01f, maxZ, 1.64f, 0.17f, wt + 0.12f, WOOD_WARM, bevel = 0.025f, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                b.addBoxFromBase(doorX, fy + 0.16f, maxZ, 1.32f, 0.03f, wt + 0.16f, STONE_TRIM.shade(1.04f), snowMask = 0f, matId = Farm3DMaterial.FLAGSTONE)
                 for (side in listOf(-1f, 1f)) {
                     val jx = doorX + side * doorHalf
                     b.addRoundedBoxFromBase(jx, fy + 0.16f, maxZ, 0.15f, jambH, wt + 0.08f, CREAM.shade(0.96f), bevel = 0.02f, snowMask = 0f, matId = Farm3DMaterial.PAINTED_WOOD)
@@ -476,7 +476,7 @@ object Farm3DWorldModels {
                     b.addBoxFromBase(jx, fy + 0.16f + jambH, maxZ, 0.23f, 0.055f, wt + 0.16f, WOOD_WARM, snowMask = 0f, matId = Farm3DMaterial.WOOD)
                 }
                 if (jambH >= 1.15f) {
-                    b.addEllipsoid(doorX + doorHalf - 0.10f, fy + 1.00f, maxZ + 0.04f, 0.042f, 0.042f, 0.05f, GOLD, 4, 8, gloss = 0.80f, matId = Farm3DMaterial.METAL)
+                    b.addEllipsoid(doorX - doorHalf + 0.10f, fy + 1.00f, maxZ + 0.04f, 0.042f, 0.042f, 0.05f, GOLD, 4, 8, gloss = 0.80f, matId = Farm3DMaterial.METAL)
                 }
             }
         }
@@ -648,17 +648,30 @@ object Farm3DWorldModels {
         }
     }
 
-    fun buildAnimatedDoor(b: Farm3DMeshBuilder, cx: Float, cz: Float, base: Float,
-        horizontal: Boolean, width: Float, height: Float, progress: Float) {
+    fun buildAnimatedDoor(
+        b: Farm3DMeshBuilder,
+        cx: Float,
+        cz: Float,
+        base: Float,
+        horizontal: Boolean,
+        width: Float,
+        height: Float,
+        progress: Float,
+        rightHinged: Boolean = false
+    ) {
+        val hingeX = if (rightHinged) width * 0.5f else -width * 0.5f
+        val sweep = if (rightHinged) -progress * 100f else progress * 100f
+        val bodyOffsetX = if (rightHinged) -width * 0.5f else width * 0.5f
+        val handleX = if (rightHinged) -width * 0.83f else width * 0.83f
         b.push()
         b.translate(cx, base, cz)
         if (!horizontal) b.rotateY(-90f)
-        b.translate(-width/2f, 0f, 0f)
-        b.rotateY(progress * 100f)
-        b.addBoxFromBase(width/2f, 0.04f, 0f, width, height-0.07f, 0.12f, WOOD_WARM.shade(0.88f), snowMask=0f, matId=Farm3DMaterial.WOOD)
+        b.translate(hingeX, 0f, 0f)
+        b.rotateY(sweep)
+        b.addBoxFromBase(bodyOffsetX, 0.04f, 0f, width, height - 0.07f, 0.12f, WOOD_WARM.shade(0.88f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
         for (side in listOf(-1f, 1f)) {
-            b.addBoxFromBase(width/2f, 1.45f, side*0.067f, width*0.58f, 0.47f, 0.018f, Rgba.fromHex(0xB8D5DF), snowMask=0f, matId=Farm3DMaterial.PLAIN)
-            b.addEllipsoid(width*0.83f, 1.02f, side*0.10f, 0.045f,0.045f,0.045f,GOLD,4,8)
+            b.addBoxFromBase(bodyOffsetX, 1.45f, side * 0.067f, width * 0.58f, 0.47f, 0.018f, Rgba.fromHex(0xB8D5DF), snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+            b.addEllipsoid(handleX, 1.02f, side * 0.10f, 0.045f, 0.045f, 0.045f, GOLD, 4, 8)
         }
         b.pop()
     }
@@ -674,85 +687,19 @@ object Farm3DWorldModels {
         height: Float,
         progress: Float,
         isNight: Boolean,
-        outwardSign: Float = 1f
+        outwardSign: Float = 1f,
+        spec: com.example.data.model.WindowSpec = com.example.data.model.WindowSpec.DEFAULT
     ) {
-        val innerW = (width - 0.15f).coerceAtLeast(0.24f)
-        val innerH = (height - 0.15f).coerceAtLeast(0.24f)
-        val innerBaseY = baseY + 0.075f
-        val sashW = (innerW * 0.5f).coerceAtLeast(0.12f)
-        val stile = (minOf(sashW, innerH) * 0.14f).coerceIn(0.032f, 0.052f)
-        val paneW = (sashW - 2f * stile).coerceAtLeast(0.06f)
-        val paneH = (innerH - 2f * stile).coerceAtLeast(0.06f)
-        val frameD = 0.044f
-        val glassC = if (isNight) Rgba(0.68f, 0.80f, 0.94f, 0.28f) else Rgba(0.76f, 0.90f, 0.98f, 0.22f)
-        val frameC = CREAM.shade(0.96f)
-        val clampedP = progress.coerceIn(0f, 1f)
-        val openDeg = clampedP * 82f
-        val hingeZ = 0.05f * outwardSign * (clampedP * 3f).coerceAtMost(1f)
-
-        fun pushBase(target: Farm3DMeshBuilder) {
-            target.push()
-            target.translate(cx, innerBaseY, cz)
-            if (!horizontal) target.rotateY(-90f)
-        }
-
-        // Left casement sash hinged on outer left jamb
-        pushBase(b)
-        b.translate(-innerW * 0.5f, 0f, hingeZ)
-        b.rotateY(-openDeg * outwardSign)
-        b.setMaterial(Farm3DMaterial.PAINTED_WOOD)
-        b.addBoxFromBase(sashW * 0.5f, 0f, 0f, sashW, stile, frameD, frameC, snowMask = 0f)
-        b.addBoxFromBase(sashW * 0.5f, innerH - stile, 0f, sashW, stile, frameD, frameC, snowMask = 0f)
-        b.addBoxFromBase(stile * 0.5f, stile, 0f, stile, paneH, frameD, frameC, snowMask = 0f)
-        b.addBoxFromBase(sashW - stile * 0.5f, stile, 0f, stile, paneH, frameD, frameC, snowMask = 0f)
-        if (innerH >= 0.55f) {
-            b.addBoxFromBase(sashW * 0.5f, innerH * 0.5f - 0.014f, 0f, paneW, 0.028f, frameD * 0.72f, frameC, snowMask = 0f)
-        }
-        b.pop()
-
-        pushBase(glassB)
-        glassB.translate(-innerW * 0.5f, 0f, hingeZ)
-        glassB.rotateY(-openDeg * outwardSign)
-        glassB.addQuad(
-            stile, stile, 0f,
-            sashW - stile, stile, 0f,
-            sashW - stile, innerH - stile, 0f,
-            stile, innerH - stile, 0f,
-            glassC,
-            snowMask = 0f,
-            gloss = 0.90f,
-            matId = Farm3DMaterial.GLASS
+        val layout = com.example.data.model.ModularWindowGeometry.computeLayout(
+            outerWidth = width,
+            outerHeight = height,
+            sillHeight = 0f,
+            spec = spec,
+            outwardSign = outwardSign,
+            baseY = baseY,
+            groupProgress = { progress }
         )
-        glassB.pop()
-
-        // Right casement sash hinged on outer right jamb
-        pushBase(b)
-        b.translate(innerW * 0.5f, 0f, hingeZ)
-        b.rotateY(openDeg * outwardSign)
-        b.setMaterial(Farm3DMaterial.PAINTED_WOOD)
-        b.addBoxFromBase(-sashW * 0.5f, 0f, 0f, sashW, stile, frameD, frameC, snowMask = 0f)
-        b.addBoxFromBase(-sashW * 0.5f, innerH - stile, 0f, sashW, stile, frameD, frameC, snowMask = 0f)
-        b.addBoxFromBase(-stile * 0.5f, stile, 0f, stile, paneH, frameD, frameC, snowMask = 0f)
-        b.addBoxFromBase(-(sashW - stile * 0.5f), stile, 0f, stile, paneH, frameD, frameC, snowMask = 0f)
-        if (innerH >= 0.55f) {
-            b.addBoxFromBase(-sashW * 0.5f, innerH * 0.5f - 0.014f, 0f, paneW, 0.028f, frameD * 0.72f, frameC, snowMask = 0f)
-        }
-        b.pop()
-
-        pushBase(glassB)
-        glassB.translate(innerW * 0.5f, 0f, hingeZ)
-        glassB.rotateY(openDeg * outwardSign)
-        glassB.addQuad(
-            -(sashW - stile), stile, 0f,
-            -stile, stile, 0f,
-            -stile, innerH - stile, 0f,
-            -(sashW - stile), innerH - stile, 0f,
-            glassC,
-            snowMask = 0f,
-            gloss = 0.90f,
-            matId = Farm3DMaterial.GLASS
-        )
-        glassB.pop()
+        Farm3DModularWindowRenderer.buildModularWindowPanels(b, glassB, cx, cz, horizontal, layout, isNight)
     }
 
     /** Dynamic sweeping paint or wood-panel plank overlay used during the ~2s/wall save animation. */
@@ -814,7 +761,9 @@ object Farm3DWorldModels {
         windowOffsets: List<Float> = if (hasWindow) listOf(openingOffset) else emptyList(),
         windowSills: List<Float> = windowOffsets.map { 1.15f },
         windowWidths: List<Float> = emptyList(),
-        windowHeights: List<Float> = emptyList()
+        windowHeights: List<Float> = emptyList(),
+        windowSpecs: List<com.example.data.model.WindowSpec> = emptyList(),
+        isExteriorWall: Boolean = true
     ) {
         val dx = x1 - x0
         val dz = z1 - z0
@@ -915,56 +864,40 @@ object Farm3DWorldModels {
         if (height > 2.0f) {
             b.addBoxFromBase(cx, baseY + height - 0.16f, cz, sx + 0.05f, 0.13f, sz + 0.05f, outerColor.shade(0.90f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
         }
-        // Framed open window casings supporting multiple parametrically sized windows per wall;
-        // translucent glass sashes are rendered by buildAnimatedWindow so closed and open windows stay see-through.
-        if (windowOffsets.isNotEmpty() && height > 2.35f && len >= 1.25f) {
-            val fBar = 0.075f
+        if (cutWindows) {
             for ((index, rawT) in windowOffsets.withIndex()) {
                 val maxSill = (height - com.example.data.model.WallOpeningGeometry.CEILING_CLEARANCE - 0.45f).coerceAtLeast(0f)
                 val sill = windowSills.getOrElse(index) { com.example.data.model.WallOpeningGeometry.DEFAULT_WINDOW_SILL }.coerceIn(0f, maxSill)
                 val winW = resolvedWinW(index)
                 val winH = resolvedWinH(index, sill)
-                val wy = baseY + sill
-                val jambH = (winH - 2f * fBar).coerceAtLeast(0.05f)
-                if (isHorizontal) {
-                    val xMin = kotlin.math.min(x0, x1)
-                    val xMax = kotlin.math.max(x0, x1)
-                    val wx = com.example.data.model.WallOpeningGeometry.clampedCenterAlong(xMin, xMax, rawT, winW * 0.5f)
-                    b.addBoxFromBase(wx, wy, cz, winW, fBar, thickness + 0.10f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                    b.addBoxFromBase(wx, wy + winH - fBar, cz, winW, fBar, thickness + 0.10f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                    b.addBoxFromBase(wx - winW * 0.5f + fBar * 0.5f, wy + fBar, cz, fBar, jambH, thickness + 0.10f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                    b.addBoxFromBase(wx + winW * 0.5f - fBar * 0.5f, wy + fBar, cz, fBar, jambH, thickness + 0.10f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                    b.addBoxFromBase(wx, maxOf(baseY, wy - 0.06f), cz, winW + 0.17f, 0.08f, thickness + 0.24f, WOOD_WARM, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                    if (sill >= 0.45f && winW <= 3f) {
-                        val sideDrapeX = maxOf(winW * 0.52f, winW * 0.5f + 0.10f)
-                        b.addBoxFromBase(wx, wy + winH + 0.06f, cz + 0.16f, winW + 0.42f, 0.05f, 0.05f, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                        b.addBoxFromBase(wx - sideDrapeX, wy - 0.10f, cz + 0.18f, 0.22f, winH + 0.16f, 0.09f, curtainColor, snowMask = 0f, matId = Farm3DMaterial.FABRIC)
-                        b.addBoxFromBase(wx + sideDrapeX, wy - 0.10f, cz + 0.18f, 0.22f, winH + 0.16f, 0.09f, curtainColor, snowMask = 0f, matId = Farm3DMaterial.FABRIC)
-                        val extDir = if (cz >= Farm3DWorld.HOUSE_MAX_Z + Farm3DWorld.activeHouseOffsetZ - 0.5f) 1f else -1f
-                        b.addBoxFromBase(wx, wy - 0.26f, cz + extDir * 0.30f, (winW - 0.06f).coerceAtLeast(0.32f), 0.22f, 0.28f, WOOD_WARM, snowMask = 0.3f, matId = Farm3DMaterial.WOOD)
-                        val fOff = (winW * 0.20f).coerceAtMost(0.34f)
-                        b.addStylizedCluster(wx - fOff, wy - 0.02f, cz + extDir * 0.30f, 0.18f, 0.12f, 0.14f, Rgba.fromHex(0x4E8E46), segments = 6, snowMask = 0f)
-                        b.addStylizedCluster(wx, wy + 0.02f, cz + extDir * 0.30f, 0.20f, 0.14f, 0.14f, Rgba.fromHex(0xE87A88), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
-                        b.addStylizedCluster(wx + fOff, wy - 0.02f, cz + extDir * 0.30f, 0.18f, 0.12f, 0.14f, Rgba.fromHex(0xF6D356), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
-                    }
-                } else {
-                    val zMin = kotlin.math.min(z0, z1)
-                    val zMax = kotlin.math.max(z0, z1)
-                    val wz = com.example.data.model.WallOpeningGeometry.clampedCenterAlong(zMin, zMax, rawT, winW * 0.5f)
-                    b.addBoxFromBase(cx, wy, wz, thickness + 0.10f, fBar, winW, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                    b.addBoxFromBase(cx, wy + winH - fBar, wz, thickness + 0.10f, fBar, winW, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                    b.addBoxFromBase(cx, wy + fBar, wz - winW * 0.5f + fBar * 0.5f, thickness + 0.10f, jambH, fBar, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                    b.addBoxFromBase(cx, wy + fBar, wz + winW * 0.5f - fBar * 0.5f, thickness + 0.10f, jambH, fBar, WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                    b.addBoxFromBase(cx, maxOf(baseY, wy - 0.06f), wz, thickness + 0.24f, 0.08f, winW + 0.17f, WOOD_WARM, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                    if (sill >= 0.45f && winW <= 3f) {
-                        val extDirX = if (cx >= Farm3DWorld.HOUSE_MAX_X + Farm3DWorld.activeHouseOffsetX - 0.5f) 1f else -1f
-                        b.addBoxFromBase(cx + extDirX * 0.30f, wy - 0.26f, wz, 0.28f, 0.22f, (winW - 0.06f).coerceAtLeast(0.32f), WOOD_WARM, snowMask = 0.3f, matId = Farm3DMaterial.WOOD)
-                        val fOff = (winW * 0.20f).coerceAtMost(0.34f)
-                        b.addStylizedCluster(cx + extDirX * 0.30f, wy - 0.02f, wz - fOff, 0.14f, 0.12f, 0.18f, Rgba.fromHex(0x4E8E46), segments = 6, snowMask = 0f)
-                        b.addStylizedCluster(cx + extDirX * 0.30f, wy + 0.02f, wz, 0.14f, 0.14f, 0.20f, Rgba.fromHex(0xF6D356), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
-                        b.addStylizedCluster(cx + extDirX * 0.30f, wy - 0.02f, wz + fOff, 0.14f, 0.12f, 0.18f, Rgba.fromHex(0xE87A88), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
-                    }
-                }
+                val lo = if (isHorizontal) kotlin.math.min(x0, x1) else kotlin.math.min(z0, z1)
+                val hi = lo + len
+                val alongC = com.example.data.model.WallOpeningGeometry.clampedCenterAlong(lo, hi, rawT, winW * 0.5f)
+                val wx = if (isHorizontal) alongC else cx
+                val wz = if (isHorizontal) cz else alongC
+                val wSpec = windowSpecs.getOrElse(index) { com.example.data.model.WindowSpec.DEFAULT }
+                val outward = Farm3DModularWindowRenderer.outwardSignForOpening(wx, wz, isHorizontal)
+                val layout = com.example.data.model.ModularWindowGeometry.computeLayout(
+                    outerWidth = winW,
+                    outerHeight = winH,
+                    sillHeight = sill,
+                    spec = wSpec,
+                    outwardSign = outward,
+                    baseY = baseY,
+                    isExteriorWall = isExteriorWall
+                )
+                Farm3DModularWindowRenderer.buildWindowStaticStructure(
+                    b = b,
+                    cx = wx,
+                    cz = wz,
+                    wallBaseY = baseY,
+                    isHorizontal = isHorizontal,
+                    wallThickness = thickness,
+                    layout = layout,
+                    outwardSign = outward,
+                    curtainColor = curtainColor,
+                    isSelected = isSelected
+                )
             }
         }
     }
@@ -1629,30 +1562,43 @@ object Farm3DWorldModels {
                     }
                 }
             } else if (doorOpenings.isNotEmpty() && len >= com.example.data.model.WallOpeningGeometry.SHORT_DOOR_WALL_THRESHOLD_M) {
+                val curtainC = if (w.id.contains("living") || w.id.contains("west_bed") || w.id.contains("north_bath")) CURTAIN_SAGE else CURTAIN_CREAM
+                data class WinSpanInfo(
+                    val alongWorld: Float,
+                    val sill: Float,
+                    val width: Float,
+                    val height: Float,
+                    val spec: com.example.data.model.WindowSpec
+                )
+                val loAxis = if (isHoriz) kotlin.math.min(w.x0, w.x1) else kotlin.math.min(w.z0, w.z1)
+                val hiAxis = if (isHoriz) kotlin.math.max(w.x0, w.x1) else kotlin.math.max(w.z0, w.z1)
+                val totalAxis = (hiAxis - loAxis).coerceAtLeast(0.01f)
                 val winInfos = windowOpenings.map { op ->
                     val wd = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(op, wallLength = len, maxWallHeight = effectiveH)
-                    Triple(com.example.data.model.WallOpeningGeometry.clampRawOffset(op.offset), op.sillHeight, wd.width to wd.height)
+                    val rawOff = com.example.data.model.WallOpeningGeometry.clampRawOffset(op.offset)
+                    val wSpec = com.example.data.model.ModelCustomSpec.decode(op.customSpec).windowSpec
+                    WinSpanInfo(loAxis + totalAxis * rawOff, op.sillHeight, wd.width, wd.height, wSpec)
                 }
                 if (isHoriz) {
-                    val xMin = kotlin.math.min(w.x0, w.x1)
-                    val xMax = kotlin.math.max(w.x0, w.x1)
-                    val total = (xMax - xMin).coerceAtLeast(0.01f)
-                    val winWorlds = winInfos.map { (off, sill, wh) -> Triple(xMin + total * off, sill, wh) }
+                    val xMin = loAxis
+                    val xMax = hiAxis
                     var cursor = xMin
                     for (dOp in doorOpenings) {
-                        val dDims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(dOp, wallLength = total, maxWallHeight = effectiveH)
+                        val dDims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(dOp, wallLength = totalAxis, maxWallHeight = effectiveH)
                         val doorHalf = (dDims.width * 0.5f).coerceAtLeast(0.225f)
                         val doorH = dDims.height.coerceIn(1.50f, (effectiveH - com.example.data.model.WallOpeningGeometry.CEILING_CLEARANCE).coerceAtLeast(1.50f))
                         val doorCx = com.example.data.model.WallOpeningGeometry.clampedCenterAlong(xMin, xMax, dOp.offset, doorHalf)
                         val g0 = (doorCx - doorHalf).coerceAtLeast(cursor)
                         val g1 = (doorCx + doorHalf).coerceAtMost(xMax)
                         if (g0 - cursor > 0.12f) {
-                            val spanWins = winWorlds.filter { it.first in (cursor + 0.25f)..(g0 - 0.25f) }
-                            buildThickWall(b, cursor, cz, g0, cz, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && showDoors, winColor, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel,
-                                windowOffsets = if (showDoors) spanWins.map { (it.first - cursor) / (g0 - cursor) } else emptyList(),
-                                windowSills = spanWins.map { it.second },
-                                windowWidths = spanWins.map { it.third.first },
-                                windowHeights = spanWins.map { it.third.second })
+                            val spanWins = winInfos.filter { it.alongWorld in (cursor + 0.25f)..(g0 - 0.25f) }
+                            buildThickWall(b, cursor, cz, g0, cz, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && showDoors, winColor, curtainColor = curtainC, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel,
+                                windowOffsets = if (showDoors) spanWins.map { (it.alongWorld - cursor) / (g0 - cursor) } else emptyList(),
+                                windowSills = spanWins.map { it.sill },
+                                windowWidths = spanWins.map { it.width },
+                                windowHeights = spanWins.map { it.height },
+                                windowSpecs = spanWins.map { it.spec },
+                                isExteriorWall = w.isExterior)
                         }
                         if (showDoors) {
                             b.addBoxFromBase(g0, baseY, cz, 0.12f, doorH, thickness + 0.08f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
@@ -1675,33 +1621,35 @@ object Farm3DWorldModels {
                         cursor = kotlin.math.max(cursor, g1)
                     }
                     if (xMax - cursor > 0.12f) {
-                        val spanWins = winWorlds.filter { it.first in (cursor + 0.25f)..(xMax - 0.25f) }
-                        buildThickWall(b, cursor, cz, xMax, cz, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && showDoors, winColor, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel,
-                            windowOffsets = if (showDoors) spanWins.map { (it.first - cursor) / (xMax - cursor) } else emptyList(),
-                            windowSills = spanWins.map { it.second },
-                            windowWidths = spanWins.map { it.third.first },
-                            windowHeights = spanWins.map { it.third.second })
+                        val spanWins = winInfos.filter { it.alongWorld in (cursor + 0.25f)..(xMax - 0.25f) }
+                        buildThickWall(b, cursor, cz, xMax, cz, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && showDoors, winColor, curtainColor = curtainC, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel,
+                            windowOffsets = if (showDoors) spanWins.map { (it.alongWorld - cursor) / (xMax - cursor) } else emptyList(),
+                            windowSills = spanWins.map { it.sill },
+                            windowWidths = spanWins.map { it.width },
+                            windowHeights = spanWins.map { it.height },
+                            windowSpecs = spanWins.map { it.spec },
+                            isExteriorWall = w.isExterior)
                     }
                 } else {
-                    val zMin = kotlin.math.min(w.z0, w.z1)
-                    val zMax = kotlin.math.max(w.z0, w.z1)
-                    val total = (zMax - zMin).coerceAtLeast(0.01f)
-                    val winWorlds = winInfos.map { (off, sill, wh) -> Triple(zMin + total * off, sill, wh) }
+                    val zMin = loAxis
+                    val zMax = hiAxis
                     var cursor = zMin
                     for (dOp in doorOpenings) {
-                        val dDims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(dOp, wallLength = total, maxWallHeight = effectiveH)
+                        val dDims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(dOp, wallLength = totalAxis, maxWallHeight = effectiveH)
                         val doorHalf = (dDims.width * 0.5f).coerceAtLeast(0.225f)
                         val doorH = dDims.height.coerceIn(1.50f, (effectiveH - com.example.data.model.WallOpeningGeometry.CEILING_CLEARANCE).coerceAtLeast(1.50f))
                         val doorCz = com.example.data.model.WallOpeningGeometry.clampedCenterAlong(zMin, zMax, dOp.offset, doorHalf)
                         val g0 = (doorCz - doorHalf).coerceAtLeast(cursor)
                         val g1 = (doorCz + doorHalf).coerceAtMost(zMax)
                         if (g0 - cursor > 0.12f) {
-                            val spanWins = winWorlds.filter { it.first in (cursor + 0.25f)..(g0 - 0.25f) }
-                            buildThickWall(b, cx, cursor, cx, g0, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && showDoors, winColor, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel,
-                                windowOffsets = if (showDoors) spanWins.map { (it.first - cursor) / (g0 - cursor) } else emptyList(),
-                                windowSills = spanWins.map { it.second },
-                                windowWidths = spanWins.map { it.third.first },
-                                windowHeights = spanWins.map { it.third.second })
+                            val spanWins = winInfos.filter { it.alongWorld in (cursor + 0.25f)..(g0 - 0.25f) }
+                            buildThickWall(b, cx, cursor, cx, g0, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && showDoors, winColor, curtainColor = curtainC, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel,
+                                windowOffsets = if (showDoors) spanWins.map { (it.alongWorld - cursor) / (g0 - cursor) } else emptyList(),
+                                windowSills = spanWins.map { it.sill },
+                                windowWidths = spanWins.map { it.width },
+                                windowHeights = spanWins.map { it.height },
+                                windowSpecs = spanWins.map { it.spec },
+                                isExteriorWall = w.isExterior)
                         }
                         if (showDoors) {
                             b.addBoxFromBase(cx, baseY, g0, thickness + 0.08f, doorH, 0.12f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
@@ -1724,21 +1672,25 @@ object Farm3DWorldModels {
                         cursor = kotlin.math.max(cursor, g1)
                     }
                     if (zMax - cursor > 0.12f) {
-                        val spanWins = winWorlds.filter { it.first in (cursor + 0.25f)..(zMax - 0.25f) }
-                        buildThickWall(b, cx, cursor, cx, zMax, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && showDoors, winColor, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel,
-                            windowOffsets = if (showDoors) spanWins.map { (it.first - cursor) / (zMax - cursor) } else emptyList(),
-                            windowSills = spanWins.map { it.second },
-                            windowWidths = spanWins.map { it.third.first },
-                            windowHeights = spanWins.map { it.third.second })
+                        val spanWins = winInfos.filter { it.alongWorld in (cursor + 0.25f)..(zMax - 0.25f) }
+                        buildThickWall(b, cx, cursor, cx, zMax, effectiveH, thickness, wallC, EXTERIOR_PLASTER, baseY, spanWins.isNotEmpty() && showDoors, winColor, curtainColor = curtainC, addCap = roofMode != "closed", hasWainscot = hasWainscot, hasTileWainscot = hasTileWainscot, isSelected = isSel,
+                            windowOffsets = if (showDoors) spanWins.map { (it.alongWorld - cursor) / (zMax - cursor) } else emptyList(),
+                            windowSills = spanWins.map { it.sill },
+                            windowWidths = spanWins.map { it.width },
+                            windowHeights = spanWins.map { it.height },
+                            windowSpecs = spanWins.map { it.spec },
+                            isExteriorWall = w.isExterior)
                     }
                 }
             } else {
+                val curtainC = if (w.id.contains("living") || w.id.contains("west_bed") || w.id.contains("north_bath")) CURTAIN_SAGE else CURTAIN_CREAM
                 val winDims = windowOpenings.map { com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(it, wallLength = len, maxWallHeight = effectiveH) }
                 buildThickWall(
                     b, w.x0, w.z0, w.x1, w.z1, effectiveH, thickness,
                     wallC, EXTERIOR_PLASTER, baseY,
                     hasWindow = windowOpenings.isNotEmpty() && showDoors,
                     winColor = winColor,
+                    curtainColor = curtainC,
                     addCap = roofMode != "closed",
                     hasWainscot = hasWainscot,
                     hasTileWainscot = hasTileWainscot,
@@ -1747,7 +1699,9 @@ object Farm3DWorldModels {
                     windowOffsets = if (showDoors) windowOpenings.map { it.offset } else emptyList(),
                     windowSills = windowOpenings.map { it.sillHeight },
                     windowWidths = winDims.map { it.width },
-                    windowHeights = winDims.map { it.height }
+                    windowHeights = winDims.map { it.height },
+                    windowSpecs = windowOpenings.map { com.example.data.model.ModelCustomSpec.decode(it.customSpec).windowSpec },
+                    isExteriorWall = w.isExterior
                 )
             }
         }

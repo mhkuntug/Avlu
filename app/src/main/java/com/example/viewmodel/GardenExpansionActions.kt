@@ -754,6 +754,59 @@ fun GardenViewModel.toggleWindowOpen(chat: ChatRoom, windowKey: String, actorNam
     return nowOpen
 }
 
+fun GardenViewModel.toggleModularWindowGroup(
+    chat: ChatRoom,
+    wallId: String,
+    windowIndex: Int,
+    groupIndex: Int,
+    actorName: String
+): Boolean {
+    if (groupIndex < 0) return false
+    val walls = editableWallList(chat).mapNotNull { HouseWallSegment.decode(it) }
+    val wall = walls.firstOrNull { it.id == wallId } ?: return false
+    val windows = wall.effectiveOpenings.filter { it.kind == "window" }.sortedBy { it.offset }
+    val opening = windows.getOrNull(windowIndex) ?: return false
+    val baseKey = com.example.data.model.ModularWindowGeometry.windowBaseKey(wallId, opening, windowIndex)
+    val parsed = com.example.data.model.ModelCustomSpec.decode(opening.customSpec)
+    val dims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(opening, wallLength = wall.wallLength)
+    val layout = com.example.data.model.ModularWindowGeometry.computeLayout(
+        outerWidth = dims.width,
+        outerHeight = dims.height,
+        sillHeight = opening.sillHeight,
+        spec = parsed.windowSpec
+    )
+    if (groupIndex !in 0 until layout.groupCount) return false
+    val (nextSet, nowOpen) = com.example.data.model.ModularWindowGeometry.toggledOpenWindowKeys(
+        current = chat.openWindowKeys.toSet(),
+        baseKey = baseKey,
+        groupIndex = groupIndex,
+        groupCount = layout.groupCount
+    )
+    val nextList = nextSet.toList().takeLast(96)
+    val actionWord = if (layout.sillHeight <= com.example.data.model.ModularWindowGeometry.MAX_WALKABLE_SILL_M &&
+        layout.spec.type in setOf(com.example.data.model.WindowType.SLIDING, com.example.data.model.WindowType.FOLDING)
+    ) {
+        if (nowOpen) "Cam kapı açıldı." else "Cam kapı kapatıldı."
+    } else if (layout.groupCount > 1) {
+        val label = if (layout.spec.type == com.example.data.model.WindowType.CASEMENT) "Kanat" else "Panel"
+        if (nowOpen) "$label ${groupIndex + 1} açıldı." else "$label ${groupIndex + 1} kapatıldı."
+    } else {
+        if (nowOpen) "Pencere açıldı." else "Pencere kapatıldı."
+    }
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(openWindowKeys = nextList) }
+        _gardenMessage.value = actionWord
+        return nowOpen
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf("openWindowKeys" to nextList, "gardenLastAction" to "$actorName: $actionWord")
+        )?.onSuccess { _gardenMessage.value = actionWord }
+    }
+    return nowOpen
+}
+
 fun GardenViewModel.toggleCurtainOpen(chat: ChatRoom, curtainId: String, actorName: String): Boolean {
     val openSet = chat.openCurtainIds.toMutableSet()
     val nowOpen = if (curtainId in openSet) { openSet.remove(curtainId); false } else { openSet.add(curtainId); true }
@@ -951,12 +1004,29 @@ fun GardenViewModel.commitCustomWall(
         _gardenMessage.value = "Duvar için $costSparkles Parıltı gerekli."
         return
     }
+    val initialOpenings = when (opening) {
+        "window" -> {
+            val wid = com.example.data.model.ModularWindowGeometry.ensureStableWindowId("")
+            listOf(
+                com.example.data.model.WallOpening(
+                    kind = "window",
+                    offset = 0.5f,
+                    customSpec = com.example.data.model.ModelCustomSpec(
+                        windowSpec = com.example.data.model.WindowSpec(stableId = wid)
+                    ).encode()
+                )
+            )
+        }
+        "door" -> listOf(com.example.data.model.WallOpening("door", 0.5f))
+        else -> emptyList()
+    }
     val seg = HouseWallSegment(
         id = "w_${UUID.randomUUID().toString().take(8)}",
         x0 = minOf(x0,x1), z0 = minOf(z0,z1), x1 = maxOf(x0,x1), z1 = maxOf(z0,z1),
         opening = opening,
         colorId = "cream",
-        isExterior = true
+        isExterior = true,
+        openings = initialOpenings
     )
     val nextWalls = (chat.houseWallsData + seg.encode()).take(180)
     val decodedWalls = nextWalls.mapNotNull { HouseWallSegment.decode(it) }
@@ -1043,7 +1113,19 @@ fun GardenViewModel.demolishCustomWallById(chat: ChatRoom, wallId: String) {
         _gardenMessage.value = "Bu duvar artık mevcut değil."
         return
     }
+    val removedSeg = HouseWallSegment.decode(list[targetIdx])
+    var nextKeys = chat.openWindowKeys.toSet()
+    if (removedSeg != null) {
+        val winOps = removedSeg.effectiveOpenings.filter { it.kind == "window" }.sortedBy { it.offset }
+        for ((wIdx, op) in winOps.withIndex()) {
+            val baseKey = com.example.data.model.ModularWindowGeometry.windowBaseKey(wallId, op, wIdx)
+            nextKeys = com.example.data.model.ModularWindowGeometry.pruneStaleGroupKeys(nextKeys, baseKey, validGroupCount = 0)
+            nextKeys = com.example.data.model.ModularWindowGeometry.pruneStaleGroupKeys(nextKeys, "$wallId:w:$wIdx", validGroupCount = 0)
+        }
+    }
     list.removeAt(targetIdx)
+    val nextOpenList = nextKeys.toList().takeLast(96)
+    val openChanged = nextKeys != chat.openWindowKeys.toSet()
     val isCustom = !wallId.startsWith("hw_")
     val refund = if (isCustom) 3L else 0L
     val msg = if (isCustom) "Seçilen duvar kaldırıldı (+3 Parıltı iade)." else "Ana ev duvarı kaldırıldı."
@@ -1051,6 +1133,7 @@ fun GardenViewModel.demolishCustomWallById(chat: ChatRoom, wallId: String) {
         mutateTrackedStructure {
             it.copy(
                 houseWallsData = list,
+                openWindowKeys = if (openChanged) nextOpenList else it.openWindowKeys,
                 gardenSparkles = it.gardenSparkles + refund
             )
         }
@@ -1058,13 +1141,17 @@ fun GardenViewModel.demolishCustomWallById(chat: ChatRoom, wallId: String) {
         return
     }
     viewModelScope.launch {
-        updateTrackedStructure(
+        val res = updateTrackedStructure(
             chat,
             mapOf(
                 "houseWallsData" to list,
                 "gardenSparkles" to (chat.gardenSparkles + refund)
             )
-        )?.onSuccess {
+        )
+        if (res?.isSuccess == true) {
+            if (openChanged) {
+                repository?.updateRoomExpansionFields(chat.id, mapOf("openWindowKeys" to nextOpenList))
+            }
             _gardenMessage.value = msg
         }
     }
@@ -1086,14 +1173,28 @@ fun GardenViewModel.addOpeningToWall(
         _gardenMessage.value = "Bu duvar bulunamadı."
         return
     }
-    val seg = HouseWallSegment.decode(list[idx]) ?: return
+    val rawSeg = HouseWallSegment.decode(list[idx]) ?: return
+    val (seg, migratedKeys) = if (kind == "window") {
+        com.example.data.model.ModularWindowGeometry.migrateWallWindowsToStableIds(
+            rawSeg,
+            chat.openWindowKeys.toSet()
+        )
+    } else {
+        rawSeg to chat.openWindowKeys.toSet()
+    }
     val wallLen = seg.wallLength
     if (wallLen < com.example.data.model.WallOpeningGeometry.MIN_WALL_LENGTH_M) {
         _gardenMessage.value = "Bu duvar kapı veya pencere için çok kısa."
         return
     }
     val existing = seg.effectiveOpenings
-    val candidate = com.example.data.model.WallOpening(kind, tNorm)
+    val initialCustomSpec = if (kind == "window") {
+        val wid = com.example.data.model.ModularWindowGeometry.ensureStableWindowId("")
+        com.example.data.model.ModelCustomSpec(
+            windowSpec = com.example.data.model.WindowSpec(stableId = wid)
+        ).encode()
+    } else ""
+    val candidate = com.example.data.model.WallOpening(kind, tNorm, customSpec = initialCustomSpec)
     val validOffset = com.example.ui.farm3d.validOpeningOffset(wallLen, tNorm, existing, candidate)
     if (validOffset == null) {
         _gardenMessage.value = "Bu noktada zaten bir kapı veya pencere var."
@@ -1101,19 +1202,30 @@ fun GardenViewModel.addOpeningToWall(
     }
     val updated = seg.withOpenings(existing + candidate.copy(offset = validOffset))
     list[idx] = updated.encode()
+    val nextOpenList = migratedKeys.toList().takeLast(96)
+    val openChanged = migratedKeys != chat.openWindowKeys.toSet()
     val label = if (kind == "door") "Kapı" else "Pencere"
     val msg = "$label duvara eklendi! (Bu duvarda toplam ${updated.effectiveOpenings.size})"
     if (isTesterMode) {
-        mutateTrackedStructure { it.copy(houseWallsData = list) }
+        mutateTrackedStructure {
+            it.copy(
+                houseWallsData = list,
+                openWindowKeys = if (openChanged) nextOpenList else it.openWindowKeys
+            )
+        }
         _gardenMessage.value = msg
         onAdded()
         return
     }
     viewModelScope.launch {
-        updateTrackedStructure(
+        val res = updateTrackedStructure(
             chat,
             mapOf("houseWallsData" to list)
-        )?.onSuccess {
+        )
+        if (res?.isSuccess == true) {
+            if (openChanged) {
+                repository?.updateRoomExpansionFields(chat.id, mapOf("openWindowKeys" to nextOpenList))
+            }
             _gardenMessage.value = msg
             onAdded()
         }
@@ -1124,18 +1236,43 @@ fun GardenViewModel.removeWallOpeningAt(chat: ChatRoom, wallId: String, offset: 
     val list = editableWallList(chat)
     val index = list.indexOfFirst { HouseWallSegment.decode(it)?.id == wallId }
     if (index < 0) return
-    val seg = HouseWallSegment.decode(list[index]) ?: return
+    val rawSeg = HouseWallSegment.decode(list[index]) ?: return
+    val (seg, migratedKeys) = com.example.data.model.ModularWindowGeometry.migrateWallWindowsToStableIds(
+        rawSeg,
+        chat.openWindowKeys.toSet()
+    )
     val openings = seg.effectiveOpenings
     val chosen = com.example.ui.farm3d.selectedOpeningIndex(openings, offset) ?: return
+    val removed = openings[chosen]
+    var nextKeys = migratedKeys
+    if (removed.kind == "window") {
+        val sortedWinIdx = openings.filter { it.kind == "window" }.sortedBy { it.offset }.indexOfFirst {
+            kotlin.math.abs(it.offset - removed.offset) < 1e-4f && it.customSpec == removed.customSpec
+        }.coerceAtLeast(0)
+        val baseKey = com.example.data.model.ModularWindowGeometry.windowBaseKey(wallId, removed, sortedWinIdx)
+        nextKeys = com.example.data.model.ModularWindowGeometry.pruneStaleGroupKeys(nextKeys, baseKey, validGroupCount = 0)
+    }
     list[index] = seg.withOpenings(openings.filterIndexed { idx, _ -> idx != chosen }).encode()
+    val nextOpenList = nextKeys.toList().takeLast(96)
+    val openChanged = nextKeys != chat.openWindowKeys.toSet()
     if (isTesterMode) {
-        mutateTrackedStructure { it.copy(houseWallsData = list) }
+        mutateTrackedStructure {
+            it.copy(
+                houseWallsData = list,
+                openWindowKeys = if (openChanged) nextOpenList else it.openWindowKeys
+            )
+        }
         _gardenMessage.value = "Seçilen kapı/pencere kaldırıldı."
         return
     }
     viewModelScope.launch {
-        updateTrackedStructure(chat, mapOf("houseWallsData" to list))
-            ?.onSuccess { _gardenMessage.value = "Seçilen kapı/pencere kaldırıldı." }
+        val res = updateTrackedStructure(chat, mapOf("houseWallsData" to list))
+        if (res?.isSuccess == true) {
+            if (openChanged) {
+                repository?.updateRoomExpansionFields(chat.id, mapOf("openWindowKeys" to nextOpenList))
+            }
+            _gardenMessage.value = "Seçilen kapı/pencere kaldırıldı."
+        }
     }
 }
 
@@ -1152,37 +1289,64 @@ fun GardenViewModel.cycleWallOpeningById(
         _gardenMessage.value = "Bu duvar bulunamadı."
         return
     }
-    val seg = HouseWallSegment.decode(list[idx]) ?: return
+    val rawSeg = HouseWallSegment.decode(list[idx]) ?: return
+    val (seg, migratedKeys) = com.example.data.model.ModularWindowGeometry.migrateWallWindowsToStableIds(
+        rawSeg,
+        chat.openWindowKeys.toSet()
+    )
     val existing = seg.effectiveOpenings
+    var nextKeys = migratedKeys
     val (nextList, label) = if (existing.isEmpty()) {
-        listOf(com.example.data.model.WallOpening("window", 0.5f)) to "pencere"
+        val wid = com.example.data.model.ModularWindowGeometry.ensureStableWindowId("")
+        val spec = com.example.data.model.ModelCustomSpec(
+            windowSpec = com.example.data.model.WindowSpec(stableId = wid)
+        ).encode()
+        listOf(com.example.data.model.WallOpening("window", 0.5f, customSpec = spec)) to "pencere"
     } else if (existing.size == 1) {
-        when (existing.first().kind) {
-            "window" -> listOf(existing.first().copy(kind = "door")) to "kapı"
-            else -> emptyList<com.example.data.model.WallOpening>() to "düz duvar"
+        val first = existing.first()
+        if (first.kind == "window") {
+            val baseKey = com.example.data.model.ModularWindowGeometry.windowBaseKey(wallId, first, 0)
+            nextKeys = com.example.data.model.ModularWindowGeometry.pruneStaleGroupKeys(nextKeys, baseKey, validGroupCount = 0)
+            listOf(first.copy(kind = "door")) to "kapı"
+        } else {
+            emptyList<com.example.data.model.WallOpening>() to "düz duvar"
         }
     } else {
         // Flip last opening type (window <-> door) or remove on third click by dropping last
         val last = existing.last()
         if (last.kind == "window") {
+            val sortedWinIdx = existing.filter { it.kind == "window" }.sortedBy { it.offset }.indexOf(last).coerceAtLeast(0)
+            val baseKey = com.example.data.model.ModularWindowGeometry.windowBaseKey(wallId, last, sortedWinIdx)
+            nextKeys = com.example.data.model.ModularWindowGeometry.pruneStaleGroupKeys(nextKeys, baseKey, validGroupCount = 0)
             (existing.dropLast(1) + last.copy(kind = "door")) to "kapı"
         } else {
             existing.dropLast(1) to "son açıklık kaldırıldı"
         }
     }
     list[idx] = seg.withOpenings(nextList).encode()
+    val nextOpenList = nextKeys.toList().takeLast(96)
+    val openChanged = nextKeys != chat.openWindowKeys.toSet()
     val msg = "Duvar güncellendi: $label."
     if (isTesterMode) {
-        mutateTrackedStructure { it.copy(houseWallsData = list) }
+        mutateTrackedStructure {
+            it.copy(
+                houseWallsData = list,
+                openWindowKeys = if (openChanged) nextOpenList else it.openWindowKeys
+            )
+        }
         _gardenMessage.value = msg
         onCycled(label)
         return
     }
     viewModelScope.launch {
-        updateTrackedStructure(
+        val res = updateTrackedStructure(
             chat,
             mapOf("houseWallsData" to list)
-        )?.onSuccess {
+        )
+        if (res?.isSuccess == true) {
+            if (openChanged) {
+                repository?.updateRoomExpansionFields(chat.id, mapOf("openWindowKeys" to nextOpenList))
+            }
             _gardenMessage.value = msg
             onCycled(label)
         }
@@ -1207,8 +1371,17 @@ fun GardenViewModel.transferWallOpeningToWall(
     val srcIdx = list.indexOfFirst { HouseWallSegment.decode(it)?.id == sourceWallId }
     val dstIdx = list.indexOfFirst { HouseWallSegment.decode(it)?.id == targetWallId }
     if (srcIdx < 0 || dstIdx < 0) return
-    val src = HouseWallSegment.decode(list[srcIdx]) ?: return
-    val dst = HouseWallSegment.decode(list[dstIdx]) ?: return
+    val rawSrc = HouseWallSegment.decode(list[srcIdx]) ?: return
+    val rawDst = HouseWallSegment.decode(list[dstIdx]) ?: return
+    val (src, openAfterSrc) = com.example.data.model.ModularWindowGeometry.migrateWallWindowsToStableIds(
+        rawSrc,
+        chat.openWindowKeys.toSet()
+    )
+    val (dst, migratedKeys) = if (srcIdx == dstIdx) {
+        src to openAfterSrc
+    } else {
+        com.example.data.model.ModularWindowGeometry.migrateWallWindowsToStableIds(rawDst, openAfterSrc)
+    }
     val openings = src.effectiveOpenings
     val selected = selectedOffset ?: openings.singleOrNull()?.offset ?: return
     val chosen = com.example.ui.farm3d.selectedOpeningIndex(openings, selected) ?: return
@@ -1230,19 +1403,32 @@ fun GardenViewModel.transferWallOpeningToWall(
             com.example.data.model.WallOpeningGeometry.maxSillForHeight(moved.kind, movedDims.height)
         )
     }
-    if (srcIdx == dstIdx && kotlin.math.abs(offset-moved.offset) < .001f && kotlin.math.abs(nextSill-moved.sillHeight) < .001f) return
+    if (srcIdx == dstIdx && kotlin.math.abs(offset - moved.offset) < .001f && kotlin.math.abs(nextSill - moved.sillHeight) < .001f) return
     if (srcIdx != dstIdx) list[srcIdx] = src.withOpenings(remaining).encode()
     list[dstIdx] = dst.withOpenings(destination + moved.copy(offset = offset, sillHeight = nextSill)).encode()
+    val nextOpenList = migratedKeys.toList().takeLast(96)
+    val openChanged = migratedKeys != chat.openWindowKeys.toSet()
     val label = if (moved.kind == "door") "Kapı" else "Pencere"
     if (isTesterMode) {
-        mutateTrackedStructure { it.copy(houseWallsData = list) }
+        mutateTrackedStructure {
+            it.copy(
+                houseWallsData = list,
+                openWindowKeys = if (openChanged) nextOpenList else it.openWindowKeys
+            )
+        }
         onSaved(offset)
         _gardenMessage.value = "$label taşındı."
         return
     }
     viewModelScope.launch {
-        updateTrackedStructure(chat, mapOf("houseWallsData" to list))
-            ?.onSuccess { onSaved(offset); _gardenMessage.value = "$label taşındı." }
+        val res = updateTrackedStructure(chat, mapOf("houseWallsData" to list))
+        if (res?.isSuccess == true) {
+            if (openChanged) {
+                repository?.updateRoomExpansionFields(chat.id, mapOf("openWindowKeys" to nextOpenList))
+            }
+            onSaved(offset)
+            _gardenMessage.value = "$label taşındı."
+        }
     }
 }
 
@@ -1256,12 +1442,50 @@ fun GardenViewModel.updateWallOpeningCustomSpec(
     val list = editableWallList(chat)
     val idx = list.indexOfFirst { HouseWallSegment.decode(it)?.id == wallId }
     if (idx < 0) return
-    val seg = HouseWallSegment.decode(list[idx]) ?: return
+    val rawSeg = HouseWallSegment.decode(list[idx]) ?: return
+    val (seg, migratedKeys) = com.example.data.model.ModularWindowGeometry.migrateWallWindowsToStableIds(
+        rawSeg,
+        chat.openWindowKeys.toSet()
+    )
     val openings = seg.effectiveOpenings
     val chosen = com.example.ui.farm3d.selectedOpeningIndex(openings, selectedOffset) ?: return
     val current = openings[chosen]
-    val candidate = com.example.data.model.ModelCustomizationCatalog.applyOpeningDraft(current, customSpec)
-    if (current == candidate) {
+    val appliedDraft = com.example.data.model.ModelCustomizationCatalog.applyOpeningDraft(current, customSpec)
+    val candidate = if (current.kind == "window") {
+        val currentWid = com.example.data.model.ModelCustomSpec.decode(current.customSpec).windowSpec.stableId
+        val draftParsed = com.example.data.model.ModelCustomSpec.decode(appliedDraft.customSpec)
+        val preservedWid = com.example.data.model.ModularWindowGeometry.ensureStableWindowId(
+            draftParsed.windowSpec.stableId.ifBlank { currentWid }
+        )
+        appliedDraft.copy(
+            customSpec = draftParsed.copy(
+                windowSpec = draftParsed.windowSpec.copy(stableId = preservedWid)
+            ).encode()
+        )
+    } else {
+        appliedDraft
+    }
+    var prunedKeys = migratedKeys
+    if (candidate.kind == "window") {
+        val cSpec = com.example.data.model.ModelCustomSpec.decode(candidate.customSpec).windowSpec
+        val dims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(
+            candidate,
+            wallLength = seg.wallLength
+        )
+        val newLayout = com.example.data.model.ModularWindowGeometry.computeLayout(
+            outerWidth = dims.width,
+            outerHeight = dims.height,
+            sillHeight = candidate.sillHeight,
+            spec = cSpec
+        )
+        prunedKeys = com.example.data.model.ModularWindowGeometry.pruneStaleGroupKeys(
+            openWindowKeys = prunedKeys,
+            baseKey = "wid:${cSpec.stableId}",
+            validGroupCount = newLayout.groupCount
+        )
+    }
+    val openChanged = prunedKeys != chat.openWindowKeys.toSet()
+    if (rawSeg == seg && current == candidate && !openChanged) {
         onSaved()
         return
     }
@@ -1269,19 +1493,28 @@ fun GardenViewModel.updateWallOpeningCustomSpec(
         if (i == chosen) candidate else op
     }
     list[idx] = seg.withOpenings(updated).encode()
+    val nextOpenList = prunedKeys.toList().takeLast(96)
     val label = if (current.kind == "door") "Kapı" else "Pencere"
     if (isTesterMode) {
-        mutateTrackedStructure { it.copy(houseWallsData = list) }
+        mutateTrackedStructure {
+            it.copy(
+                houseWallsData = list,
+                openWindowKeys = if (openChanged) nextOpenList else it.openWindowKeys
+            )
+        }
         _gardenMessage.value = "$label özelleştirmesi kaydedildi."
         onSaved()
         return
     }
     viewModelScope.launch {
-        updateTrackedStructure(chat, mapOf("houseWallsData" to list))
-            ?.onSuccess {
-                _gardenMessage.value = "$label özelleştirmesi kaydedildi."
-                onSaved()
+        val res = updateTrackedStructure(chat, mapOf("houseWallsData" to list))
+        if (res?.isSuccess == true) {
+            if (openChanged) {
+                repository?.updateRoomExpansionFields(chat.id, mapOf("openWindowKeys" to nextOpenList))
             }
+            _gardenMessage.value = "$label özelleştirmesi kaydedildi."
+            onSaved()
+        }
     }
 }
 

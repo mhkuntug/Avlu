@@ -1023,7 +1023,8 @@ fun CustomizeModeOverlayBar(
     onReset: () -> Unit = {},
     onCancel: () -> Unit,
     onApply: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    extraContent: (@Composable () -> Unit)? = null
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
@@ -1100,6 +1101,7 @@ fun CustomizeModeOverlayBar(
                     }
                 }
             }
+            extraContent?.invoke()
             Text(
                 text = "3B tutamaçları sürükle · İki parmakla çevir ve yakınlaştır",
                 fontSize = 11.sp,

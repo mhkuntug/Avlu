@@ -3,12 +3,22 @@ package com.example.ui.farm3d
 import kotlin.math.*
 
 /** Occupancy in the furniture's (possibly mirrored) local coordinate system. */
-internal fun coverSeatMask(dx: Float, dz: Float, rotationDeg: Double, scale: Double, mirrored: Boolean): Int {
+internal fun coverSeatMask(
+    dx: Float,
+    dz: Float,
+    rotationDeg: Double,
+    scale: Double,
+    mirrored: Boolean,
+    widthScale: Float = 1f,
+    depthScale: Float = 1f
+): Int {
     val r = Math.toRadians(rotationDeg)
     val s = scale.coerceIn(0.45, 2.0)
-    val x = (cos(r)*dx - sin(r)*dz)/s * if (mirrored) -1 else 1
-    val z = (sin(r)*dx + cos(r)*dz)/s
-    if (abs(x) > 1.15 || abs(z) > 1.25) return 0
+    val ws = widthScale.coerceAtLeast(0.4f)
+    val ds = depthScale.coerceAtLeast(0.4f)
+    val x = (cos(r) * dx - sin(r) * dz) / (s * ws) * if (mirrored) -1 else 1
+    val z = (sin(r) * dx + cos(r) * dz) / (s * ds)
+    if (abs(x) > 1.25 || abs(z) > 1.30) return 0
     return if (x < 0) 1 else 2
 }
 
@@ -219,27 +229,169 @@ internal fun mountBounds(id: String): MountBounds? = when (id) {
 
 internal fun wallBaseY(wallId: String) = if (wallId.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f
 
-/** Clamp the entire model to the supporting wall, including its scaled/parametric dimensions. */
+internal fun isWallArtDecor(accessoryId: String): Boolean =
+    accessoryId == "wall_art_botanical" || accessoryId == "wall_art_landscape"
+
+internal data class WallClearSpan(val left: Float, val right: Float, val containsCenter: Boolean)
+internal data class WallVerticalClearSpan(val bottom: Float, val top: Float)
+
+/** Computes unobstructed horizontal wall spans at the given mount height band. */
+internal fun wallMountClearSpan(
+    wall: com.example.data.model.HouseWallSegment,
+    bottom: Float,
+    effH: Float,
+    centerAlong: Float,
+    isWallArt: Boolean,
+    ignoreOpenings: Boolean = false
+): WallClearSpan {
+    val len = hypot(wall.x1 - wall.x0, wall.z1 - wall.z0).coerceAtLeast(0.01f)
+    val edgeMargin = if (isWallArt) 0.03f else 0.04f
+    val wallLeft = edgeMargin.coerceAtMost(len * 0.45f)
+    val wallRight = (len - edgeMargin).coerceAtLeast(wallLeft)
+    if (ignoreOpenings || wall.effectiveOpenings.isEmpty()) {
+        return WallClearSpan(
+            left = wallLeft,
+            right = wallRight,
+            containsCenter = centerAlong in (wallLeft - 0.05f)..(wallRight + 0.05f)
+        )
+    }
+    val blocked = ArrayList<Pair<Float, Float>>()
+    val geo = com.example.data.model.WallOpeningGeometry
+    for (op in wall.effectiveOpenings) {
+        val opDims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(op, wallLength = len)
+        val low = if (op.kind == "door") 0f else if (isWallArt) (op.sillHeight - 0.06f).coerceAtLeast(0f) else op.sillHeight - 0.26f
+        val high = if (op.kind == "door") {
+            opDims.height + if (isWallArt) 0.06f else geo.CEILING_CLEARANCE
+        } else {
+            op.sillHeight + opDims.height + if (isWallArt) 0.06f else 0.12f
+        }
+        if (bottom < high && bottom + effH > low) {
+            val opHalf = opDims.width * 0.5f + if (isWallArt) 0.04f else 0.16f
+            val opCenter = geo.clampedCenterAlong(0f, len, op.offset, opDims.width * 0.5f)
+            blocked.add((opCenter - opHalf).coerceIn(wallLeft, wallRight) to (opCenter + opHalf).coerceIn(wallLeft, wallRight))
+        }
+    }
+    if (blocked.isEmpty()) {
+        return WallClearSpan(wallLeft, wallRight, centerAlong in (wallLeft - 0.05f)..(wallRight + 0.05f))
+    }
+    blocked.sortBy { it.first }
+    val spans = ArrayList<Pair<Float, Float>>()
+    var cursor = wallLeft
+    for ((bLeft, bRight) in blocked) {
+        if (bLeft > cursor + 0.02f) {
+            spans.add(cursor to bLeft)
+        }
+        cursor = max(cursor, bRight)
+    }
+    if (wallRight > cursor + 0.02f) {
+        spans.add(cursor to wallRight)
+    }
+    if (spans.isEmpty()) {
+        return WallClearSpan(wallLeft, wallLeft, containsCenter = false)
+    }
+    val containing = spans.firstOrNull { (l, r) -> centerAlong in l..r }
+    if (containing != null) {
+        return WallClearSpan(containing.first, containing.second, containsCenter = true)
+    }
+    // Check tiny boundary tolerance (within 5cm of a clear span edge, e.g. from prior framing)
+    val nearSpan = spans.firstOrNull { (l, r) -> centerAlong in (l - 0.05f)..(r + 0.05f) }
+    if (nearSpan != null) {
+        return WallClearSpan(nearSpan.first, nearSpan.second, containsCenter = true)
+    }
+    val closest = spans.minBy { (l, r) ->
+        when {
+            centerAlong < l -> l - centerAlong
+            centerAlong > r -> centerAlong - r
+            else -> 0f
+        }
+    }
+    return WallClearSpan(closest.first, closest.second, containsCenter = false)
+}
+
+/** Computes unobstructed vertical height band `[bottom, top]` for wall art without crossing openings. */
+internal fun wallMountVerticalSpan(
+    wall: com.example.data.model.HouseWallSegment,
+    centerAlong: Float,
+    effW: Float,
+    isWallArt: Boolean
+): WallVerticalClearSpan {
+    val len = hypot(wall.x1 - wall.x0, wall.z1 - wall.z0).coerceAtLeast(0.01f)
+    val geo = com.example.data.model.WallOpeningGeometry
+    val minBottom = if (isWallArt) 0.16f else 0.08f
+    var loY = minBottom
+    var hiY = geo.MAX_OPENING_TOP_Y
+    for (op in wall.effectiveOpenings) {
+        val opDims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(op, wallLength = len)
+        val opHalf = opDims.width * 0.5f + if (isWallArt) 0.04f else 0.16f
+        val opCenter = geo.clampedCenterAlong(0f, len, op.offset, opDims.width * 0.5f)
+        if (abs(opCenter - centerAlong) < effW * 0.5f + opHalf) {
+            val opLow = if (op.kind == "door") 0f else (op.sillHeight - if (isWallArt) 0.06f else 0.26f).coerceAtLeast(0f)
+            val opHigh = if (op.kind == "door") opDims.height + geo.CEILING_CLEARANCE else op.sillHeight + opDims.height + if (isWallArt) 0.06f else 0.12f
+            if (opLow > loY) {
+                hiY = min(hiY, opLow)
+            } else {
+                loY = max(loY, opHigh)
+            }
+        }
+    }
+    if (hiY < loY) hiY = loY
+    return WallVerticalClearSpan(loY, hiY)
+}
+
+/** Clamp the entire model to the supporting wall, shifting into free wall span when expanding. */
 internal fun clampMount(wall: com.example.data.model.HouseWallSegment, bounds: MountBounds, scale: Float,
                         offset: Float, side: Int, bottom: Float, checkOpenings: Boolean = true,
-                        widthScale: Float = 1f, heightScale: Float = 1f): WallMount? {
-    val len = hypot(wall.x1-wall.x0,wall.z1-wall.z0)
+                        widthScale: Float = 1f, heightScale: Float = 1f,
+                        isWallArt: Boolean = false): WallMount? {
+    val len = hypot(wall.x1 - wall.x0, wall.z1 - wall.z0)
+    if (!len.isFinite() || len < 0.1f) return null
     val effW = bounds.width * scale * widthScale
     val effH = (bounds.high - bounds.low) * scale * heightScale
-    val margin = (effW / 2f + .04f) / len
+    val edgeMargin = if (isWallArt) 0.03f else 0.04f
+    val margin = (effW / 2f + edgeMargin) / len
     val maxBottom = com.example.data.model.WallOpeningGeometry.MAX_OPENING_TOP_Y - effH
     if (!margin.isFinite() || margin > .5f || maxBottom < .08f) return null
-    val t = offset.coerceIn(margin, 1f - margin)
-    val y = bottom.coerceIn(.08f, maxBottom)
-    // No attachment across an opening. Uses resolved opening dimensions so custom doors/windows stay clear.
-    if (checkOpenings && wall.effectiveOpenings.any { op ->
-        val opDims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(op, wallLength = len)
-        val low = if (op.kind == "door") 0f else op.sillHeight - .26f
-        val high = if (op.kind == "door") opDims.height + com.example.data.model.WallOpeningGeometry.CEILING_CLEARANCE else op.sillHeight + opDims.height + .12f
-        val opHalfW = opDims.width * 0.5f + .16f
-        abs(op.offset - t) * len < effW / 2f + opHalfW &&
-            y < high && y + effH > low
-    }) return null
+
+    var y = bottom.coerceIn(.08f, maxBottom)
+    val span = wallMountClearSpan(
+        wall = wall,
+        bottom = y,
+        effH = effH,
+        centerAlong = offset * len,
+        isWallArt = isWallArt,
+        ignoreOpenings = !checkOpenings && !isWallArt
+    )
+
+    if (checkOpenings) {
+        if (!span.containsCenter) return null
+        val spanWidth = span.right - span.left
+        if (effW > spanWidth + 1e-3f) return null
+        if (!isWallArt) {
+            val fixedT = offset.coerceIn(margin, 1f - margin)
+            val fixedCenter = fixedT * len
+            if (fixedCenter - effW * 0.5f < span.left - 1e-3f || fixedCenter + effW * 0.5f > span.right + 1e-3f) {
+                return null
+            }
+            return WallMount(wall.id, fixedT, side, y)
+        }
+        val minT = ((span.left + effW * 0.5f) / len).coerceIn(margin, 1f - margin)
+        val maxT = ((span.right - effW * 0.5f) / len).coerceIn(minT, 1f - margin)
+        val t = offset.coerceIn(minT, maxT)
+        val vSpan = wallMountVerticalSpan(wall, t * len, effW, isWallArt = true)
+        if (effH > vSpan.top - vSpan.bottom + 1e-3f) return null
+        y = y.coerceIn(vSpan.bottom.coerceAtMost(maxBottom), (vSpan.top - effH).coerceAtLeast(vSpan.bottom))
+        return WallMount(wall.id, t, side, y)
+    }
+
+    // Rendering / fallback path: shift wall art cleanly into fitting clear span without hiding if squeezed.
+    val spanWidth = span.right - span.left
+    val t = if (isWallArt && span.containsCenter && effW <= spanWidth + 1e-3f) {
+        val minT = ((span.left + effW * 0.5f) / len).coerceIn(margin, 1f - margin)
+        val maxT = ((span.right - effW * 0.5f) / len).coerceIn(minT, 1f - margin)
+        offset.coerceIn(minT, maxT)
+    } else {
+        offset.coerceIn(margin, 1f - margin)
+    }
     return WallMount(wall.id, t, side, y)
 }
 
@@ -247,13 +399,15 @@ internal fun attachDecor(decor: com.example.data.model.GardenDecor, wall: com.ex
                          offset: Float, side: Int, bottom: Float, checkOpenings: Boolean = true): com.example.data.model.GardenDecor? {
     val bounds = mountBounds(decor.accessoryId) ?: return null
     val enforceOpenings = checkOpenings && decor.accessoryId != "curtain"
+    val isArt = isWallArtDecor(decor.accessoryId)
     val scale = decor.scale.toFloat().coerceIn(.45f, 2f)
     val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
     val spec = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).clampedTo(cap)
     val mount = clampMount(
         wall, bounds, scale, offset, side, bottom, enforceOpenings,
         widthScale = spec.widthScale,
-        heightScale = spec.heightScale
+        heightScale = spec.heightScale,
+        isWallArt = isArt
     ) ?: return null
     val dx = wall.x1 - wall.x0; val dz = wall.z1 - wall.z0
     val len = hypot(dx, dz)
@@ -357,6 +511,31 @@ internal fun worldRayToLocalDecor(
         origin = Vec3(rotOrigin.x * invX, rotOrigin.y * invYZ, rotOrigin.z * invYZ),
         dir = Vec3(rotDir.x * invX, rotDir.y * invYZ, rotDir.z * invYZ)
     )
+}
+
+internal fun worldRayToWindowLocal(
+    ray: Ray3D,
+    cx: Float,
+    innerBaseY: Float,
+    cz: Float,
+    isHorizontal: Boolean
+): Ray3D {
+    val ox = ray.origin.x - cx
+    val oy = ray.origin.y - innerBaseY
+    val oz = ray.origin.z - cz
+    return if (isHorizontal) {
+        Ray3D(
+            origin = Vec3(ox, oy, oz),
+            dir = ray.dir
+        )
+    } else {
+        // Inverse of rotateY(-90f) in Farm3DModularWindowRenderer:
+        // world = (-locZ, locY, locX) => loc = (+worldZ, worldY, -worldX)
+        Ray3D(
+            origin = Vec3(oz, oy, -ox),
+            dir = Vec3(ray.dir.z, ray.dir.y, -ray.dir.x)
+        )
+    }
 }
 
 internal fun shouldPreferWindowTap(

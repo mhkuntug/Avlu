@@ -97,6 +97,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -221,7 +222,7 @@ import com.example.viewmodel.takeWaterBucketFromWell
 import com.example.viewmodel.tickCookingJobs
 import com.example.viewmodel.toggleCurtainOpen
 import com.example.viewmodel.toggleSprinkler
-import com.example.viewmodel.toggleWindowOpen
+import com.example.viewmodel.toggleModularWindowGroup
 import com.example.viewmodel.transferWallOpeningToWall
 import com.example.viewmodel.unlockWardrobeItem
 import kotlinx.coroutines.Job
@@ -519,6 +520,7 @@ fun GardenScreen(
     var customizeTick by remember { mutableIntStateOf(0) }
     var customizeRestorePose by remember { mutableStateOf<CameraPoseSnapshot?>(null) }
     var customizeRestoreTick by remember { mutableIntStateOf(0) }
+    var viewportAspect by remember { mutableFloatStateOf(0.56f) }
 
     var showAvatarSheet by remember { mutableStateOf(false) }
     var showSocialSheet by remember { mutableStateOf(false) }
@@ -713,7 +715,7 @@ fun GardenScreen(
             .filterNot { it == BASE_WALLS_INIT_MARKER }
             .mapNotNull { HouseWallSegment.decode(it) }
         val otherWalls = ArrayList<Farm3DWorld.WallBox>()
-        otherWalls.addAll(Farm3DWorld.customWallsToBoxes(decodedCustomWalls))
+        otherWalls.addAll(Farm3DWorld.customWallsToBoxes(decodedCustomWalls, activeChat?.openWindowKeys.orEmpty().toSet()))
         for (d in mergedDecorItems) {
             if (d.id != decor.id) {
                 Farm3DWorld.decorCollisionBox(d)?.let { otherWalls.add(it) }
@@ -1168,7 +1170,8 @@ fun GardenScreen(
             cap = cap,
             objectFrontYawDeg = resolvedDecor.rotationDeg.toFloat(),
             isIndoor = isIndoor,
-            focusWallId = mount?.wallId
+            focusWallId = mount?.wallId,
+            aspectRatio = viewportAspect
         )
         val savedPose = captureCameraPose?.invoke() ?: CameraPoseSnapshot(
             targetX = cameraFocus?.first ?: 0f,
@@ -1223,7 +1226,7 @@ fun GardenScreen(
         val frontYawDeg = Math.toDegrees(kotlin.math.atan2(nx.toDouble(), nz.toDouble())).toFloat()
         val floorY = com.example.ui.farm3d.wallBaseY(wallSeg.id) + if (op.kind == "door") 0f else op.sillHeight
         val cap = ModelCustomizationCatalog.capabilityForOpening(op.kind)
-        val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(op)
+        val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(op, wallLength = len)
         val framing = ModelCustomizationCatalog.computeCustomizeFraming(
             worldX = cx,
             floorY = floorY,
@@ -1232,7 +1235,8 @@ fun GardenScreen(
             cap = cap,
             objectFrontYawDeg = frontYawDeg,
             isIndoor = wallSeg.id.startsWith("hw_"),
-            focusWallId = wallSeg.id
+            focusWallId = wallSeg.id,
+            aspectRatio = viewportAspect
         )
         val savedPose = captureCameraPose?.invoke() ?: CameraPoseSnapshot(
             targetX = cameraFocus?.first ?: 0f,
@@ -1269,17 +1273,83 @@ fun GardenScreen(
         audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
     }
 
+    fun recomputeCustomizeFraming(session: CustomizeSession): CustomizeSession {
+        return when (session) {
+            is CustomizeSession.Decor -> {
+                val draftDecor = session.original.copy(
+                    customSpec = session.draftSpecRaw,
+                    scale = session.draftScale
+                )
+                val resolved = if (isWallMountedDecor(draftDecor.accessoryId)) {
+                    resolveWallDecor(draftDecor, allEditableWalls) ?: draftDecor
+                } else draftDecor
+                val wx = Farm3DWorld.normToWorldX(resolved.posX)
+                val wz = Farm3DWorld.normToWorldZ(resolved.posY)
+                val mount = if (isWallMountedDecor(draftDecor.accessoryId)) WallMount.decode(resolved.wallMount) else null
+                val floorY = if (mount != null) com.example.ui.farm3d.wallBaseY(mount.wallId) + mount.bottom
+                    else Farm3DWorld.floorYAt(wx, wz)
+                val hox = (chat?.houseOffsetX ?: 0.0).toFloat()
+                val hoz = (chat?.houseOffsetZ ?: 0.0).toFloat()
+                val isIndoor = Farm3DWorld.isInsideHouse(wx, wz, hox, hoz) || mount?.wallId?.startsWith("hw_") == true
+                val cap = ModelCustomizationCatalog.capabilityForDecor(draftDecor.accessoryId)
+                val dims = ModelCustomizationCatalog.resolvedDecorDimensions(resolved)
+                val nextFraming = ModelCustomizationCatalog.computeCustomizeFraming(
+                    worldX = wx,
+                    floorY = floorY,
+                    worldZ = wz,
+                    dims = dims,
+                    cap = cap,
+                    objectFrontYawDeg = resolved.rotationDeg.toFloat(),
+                    isIndoor = isIndoor,
+                    focusWallId = mount?.wallId,
+                    aspectRatio = viewportAspect
+                ).copy(yawDeg = session.framing.yawDeg)
+                session.copy(framing = nextFraming)
+            }
+            is CustomizeSession.Opening -> {
+                val wallSeg = allEditableWalls.firstOrNull { it.id == session.wallId } ?: return session
+                val baseOp = wallSeg.effectiveOpenings.minByOrNull { kotlin.math.abs(it.offset - session.openingOffset) }
+                    ?: return session
+                val appliedOp = ModelCustomizationCatalog.applyOpeningDraft(baseOp, session.draftSpecRaw)
+                val baseY = com.example.ui.farm3d.wallBaseY(wallSeg.id)
+                val placement = ModelCustomizationCatalog.resolvedOpeningPlacement(
+                    wallSeg, appliedOp, baseY, maxWallHeight = Farm3DWorld.WALL_HEIGHT
+                )
+                val floorY = baseY + if (appliedOp.kind == "door") 0f else appliedOp.sillHeight
+                val cap = ModelCustomizationCatalog.capabilityForOpening(appliedOp.kind)
+                val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(appliedOp, wallLength = wallSeg.wallLength)
+                val nextFraming = ModelCustomizationCatalog.computeCustomizeFraming(
+                    worldX = placement.cx,
+                    floorY = floorY,
+                    worldZ = placement.cz,
+                    dims = dims,
+                    cap = cap,
+                    objectFrontYawDeg = 0f,
+                    isIndoor = wallSeg.id.startsWith("hw_"),
+                    focusWallId = wallSeg.id,
+                    aspectRatio = viewportAspect
+                ).copy(yawDeg = session.framing.yawDeg)
+                session.copy(framing = nextFraming)
+            }
+        }
+    }
+
     fun resetCustomize() {
         val session = customizeSession ?: return
-        customizeSession = when (session) {
+        val resetSession = when (session) {
             is CustomizeSession.Decor -> session.copy(
                 draftSpecRaw = "",
                 draftScale = 1.0
             )
-            is CustomizeSession.Opening -> session.copy(
-                draftSpecRaw = ""
-            )
+            is CustomizeSession.Opening -> {
+                val initWid = ModelCustomSpec.decode(session.initialSpecRaw).windowSpec.stableId
+                val resetSpec = if (initWid.isNotBlank()) {
+                    ModelCustomSpec(windowSpec = com.example.data.model.WindowSpec(stableId = initWid)).encode()
+                } else ""
+                session.copy(draftSpecRaw = resetSpec)
+            }
         }
+        customizeSession = recomputeCustomizeFraming(resetSession)
         audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
     }
 
@@ -1298,7 +1368,7 @@ fun GardenScreen(
         val session = customizeSession ?: return
         val activeChat = chat
         if (session.hasChanges && activeChat != null) {
-            val normalized = ModelCustomSpec.decode(session.draftSpecRaw).encode().take(240)
+            val normalized = ModelCustomSpec.decode(session.draftSpecRaw).encode().take(320)
             when (session) {
                 is CustomizeSession.Decor -> {
                     commitDecorTransform(
@@ -1514,8 +1584,9 @@ fun GardenScreen(
                         }
                     }
                     "sofa_tv" -> {
+                        val (seatLeftX, seatRightX) = Farm3DWorld.cozySofaSeatOffsetsX(d)
                         val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
-                        val seatOffset = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) 0.46f else -0.46f
+                        val seatOffset = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) seatRightX else seatLeftX
                         val a = Farm3DWorld.interactionAnchor(d, seatOffset, 0.16f, yawOffsetDeg = 0f)
                         sofaBlanketCovered = false
                         viewModel.setTvOn(activeChat, true, currentUserName)
@@ -1534,15 +1605,19 @@ fun GardenScreen(
                             viewModel.releaseTvRemote(activeChat, currentUid)
                         }
                         if (selfAction == "cozy_tv") {
-                            val a = Farm3DWorld.interactionAnchor(d, -0.46f, 0.16f, yawOffsetDeg = 0f)
+                            val (seatLeftX, seatRightX) = Farm3DWorld.cozySofaSeatOffsetsX(d)
+                            val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
+                            val seatOffset = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) seatRightX else seatLeftX
+                            val a = Farm3DWorld.interactionAnchor(d, seatOffset, 0.16f, yawOffsetDeg = 0f)
                             sendAvatarAction(a.wx, a.wz, "sit_sofa", true, "house", facingYawDeg = a.yawDeg, pendingDecorId = d.id)
                         } else if (selfAction == "watch_tv") {
                             sendAvatarAction(selfTargetX, selfTargetZ, "idle", true, "house", facingYawDeg = selfFacingYawDeg)
                         }
                     }
                     "sofa_sit" -> {
+                        val (seatLeftX, seatRightX) = Farm3DWorld.cozySofaSeatOffsetsX(d)
                         val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
-                        val seatOffset = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) 0.46f else -0.46f
+                        val seatOffset = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) seatRightX else seatLeftX
                         val a = Farm3DWorld.interactionAnchor(d, seatOffset, 0.16f, yawOffsetDeg = 0f)
                         sofaBlanketCovered = false
                         walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = d.id) {
@@ -1553,7 +1628,8 @@ fun GardenScreen(
                         val alreadySeated = selfAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")
                         val settle = if (alreadySeated) selfAction else "sit_sofa"
                         if (!alreadySeated) {
-                            val a = Farm3DWorld.interactionAnchor(d, 0.46f, 0.16f, yawOffsetDeg = 0f)
+                            val (_, seatRightX) = Farm3DWorld.cozySofaSeatOffsetsX(d)
+                            val a = Farm3DWorld.interactionAnchor(d, seatRightX, 0.16f, yawOffsetDeg = 0f)
                             sendAvatarAction(a.wx, a.wz, "sit_sofa", true, "house", facingYawDeg = a.yawDeg, pendingDecorId = d.id)
                         }
                         playCoverPullAnimation("pull_blanket", settle) { sofaBlanketCovered = true }
@@ -1568,7 +1644,10 @@ fun GardenScreen(
                         if (viewModel.consumeCoffeeTableTreat(activeChat, "tea", currentUserName)) {
                             val sofa = if (d.accessoryId == "cozy_sofa") d else mergedDecorItems.firstOrNull { it.accessoryId == "cozy_sofa" } ?: d
                             val a = if (sofa.accessoryId == "cozy_sofa") {
-                                Farm3DWorld.interactionAnchor(sofa, -0.46f, 0.16f, yawOffsetDeg = 0f)
+                                val (seatLeftX, seatRightX) = Farm3DWorld.cozySofaSeatOffsetsX(sofa)
+                                val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
+                                val seatOffset = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) seatRightX else seatLeftX
+                                Farm3DWorld.interactionAnchor(sofa, seatOffset, 0.16f, yawOffsetDeg = 0f)
                             } else {
                                 Farm3DWorld.interactionAnchor(sofa, 0f, 0.82f, yawOffsetDeg = 180f)
                             }
@@ -1584,7 +1663,10 @@ fun GardenScreen(
                         if (viewModel.consumeCoffeeTableTreat(activeChat, "popcorn", currentUserName)) {
                             val sofa = if (d.accessoryId == "cozy_sofa") d else mergedDecorItems.firstOrNull { it.accessoryId == "cozy_sofa" } ?: d
                             val a = if (sofa.accessoryId == "cozy_sofa") {
-                                Farm3DWorld.interactionAnchor(sofa, -0.46f, 0.16f, yawOffsetDeg = 0f)
+                                val (seatLeftX, seatRightX) = Farm3DWorld.cozySofaSeatOffsetsX(sofa)
+                                val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
+                                val seatOffset = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) seatRightX else seatLeftX
+                                Farm3DWorld.interactionAnchor(sofa, seatOffset, 0.16f, yawOffsetDeg = 0f)
                             } else {
                                 Farm3DWorld.interactionAnchor(sofa, 0f, 0.82f, yawOffsetDeg = 180f)
                             }
@@ -1767,7 +1849,10 @@ fun GardenScreen(
                         viewModel.claimTvRemote(activeChat, currentUid)
                         val sofa = mergedDecorItems.firstOrNull { it.accessoryId == "cozy_sofa" }
                         if (sofa != null) {
-                            val a = Farm3DWorld.interactionAnchor(sofa, -0.46f, 0.16f, yawOffsetDeg = 0f)
+                            val (seatLeftX, seatRightX) = Farm3DWorld.cozySofaSeatOffsetsX(sofa)
+                            val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
+                            val seatOffset = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) seatRightX else seatLeftX
+                            val a = Farm3DWorld.interactionAnchor(sofa, seatOffset, 0.16f, yawOffsetDeg = 0f)
                             sofaBlanketCovered = false
                             walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = sofa.id) {
                                 sendAvatarAction(a.wx, a.wz, "cozy_tv", true, "house", facingYawDeg = a.yawDeg, pendingDecorId = sofa.id)
@@ -2024,7 +2109,8 @@ fun GardenScreen(
         val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
         when (decor.accessoryId) {
             "cozy_sofa" -> {
-                val seatOffset = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) 0.46f else -0.46f
+                val (seatLeftX, seatRightX) = Farm3DWorld.cozySofaSeatOffsetsX(decor)
+                val seatOffset = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) seatRightX else seatLeftX
                 val anchor = Farm3DWorld.interactionAnchor(decor, seatOffset, 0.16f, yawOffsetDeg = 0f)
                 sofaBlanketCovered = false
                 walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, "house", anchor.yawDeg, targetDecorIdOverride = decor.id) {
@@ -2122,7 +2208,8 @@ fun GardenScreen(
                 viewModel.performSocialActivity(activeChat, SocialActivity.SIT_TOILET, currentUserName)
             }
             "bench" -> {
-                val anchor = Farm3DWorld.interactionAnchor(decor, -0.34f, 0.14f, yawOffsetDeg = 0f)
+                val seatX = Farm3DWorld.benchSeatOffsetX(decor)
+                val anchor = Farm3DWorld.interactionAnchor(decor, seatX, 0.14f, yawOffsetDeg = 0f)
                 walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg, targetDecorIdOverride = decor.id) {
                     audioManager.playRecorded("sofa_sit", 0.46f)
                     sendAvatarAction(anchor.wx, anchor.wz, "sit_bench", continuous = true, zone = decor.zone, facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
@@ -2213,7 +2300,8 @@ fun GardenScreen(
                 sendAvatarAction(anchor.wx, anchor.wz, "sit_gazebo", continuous = true, zone = decor.zone, facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
             }
             "patio_sofa_set" -> {
-                val anchor = Farm3DWorld.interactionAnchor(decor, -0.56f, -0.10f, yawOffsetDeg = 0f)
+                val seatX = Farm3DWorld.patioSofaSeatOffsetX(decor)
+                val anchor = Farm3DWorld.interactionAnchor(decor, seatX, -0.10f, yawOffsetDeg = 0f)
                 walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg, targetDecorIdOverride = decor.id) {
                     sendAvatarAction(anchor.wx, anchor.wz, "sit_patio", continuous = true, zone = decor.zone, facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
                 }
@@ -2900,6 +2988,11 @@ fun GardenScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .onSizeChanged { size ->
+                    if (size.height > 0) {
+                        viewportAspect = size.width.toFloat() / size.height.toFloat()
+                    }
+                }
         ) {
             if (chat == null) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -2921,11 +3014,12 @@ fun GardenScreen(
                     customizeDraftScale = (customizeSession as? CustomizeSession.Decor)?.draftScale ?: 1.0,
                     onCustomizeDraftChanged = { nextRaw, nextScale ->
                         val cur = customizeSession
-                        customizeSession = when (cur) {
+                        val updated = when (cur) {
                             is CustomizeSession.Decor -> cur.copy(draftSpecRaw = nextRaw, draftScale = nextScale)
                             is CustomizeSession.Opening -> cur.copy(draftSpecRaw = nextRaw)
                             null -> null
                         }
+                        customizeSession = updated?.let { recomputeCustomizeFraming(it) }
                     },
                     onCustomizeActiveAxisChanged = { activeCustomizeAxisLabel = it },
                     onCapturePoseReady = { captureFn -> captureCameraPose = captureFn },
@@ -3022,9 +3116,9 @@ fun GardenScreen(
                             audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
                         }
                     },
-                    onWindowOpeningTap = { wallId, windowIndex ->
+                    onWindowOpeningTap = { wallId, windowIndex, groupIndex ->
                         val activeChat = chat ?: return@Farm3DWorldView
-                        viewModel.toggleWindowOpen(activeChat, "$wallId:w:$windowIndex", currentUserName)
+                        viewModel.toggleModularWindowGroup(activeChat, wallId, windowIndex, groupIndex, currentUserName)
                         audioManager.playRecorded("window", 0.56f)
                         audioManager.performHaptic(view, FarmHaptic.TICK)
                     },
@@ -3457,6 +3551,12 @@ fun GardenScreen(
                     GardenCustomizeBarHost(
                         activeSession = customizeSession!!,
                         activeAxisLabel = activeCustomizeAxisLabel,
+                        onUpdateDraftSpec = { nextSpec ->
+                            val cur = customizeSession
+                            if (cur is CustomizeSession.Opening) {
+                                customizeSession = recomputeCustomizeFraming(cur.copy(draftSpecRaw = nextSpec))
+                            }
+                        },
                         onReset = { resetCustomize() },
                         onCancel = { cancelCustomize() },
                         onApply = { applyCustomize() }
@@ -4412,11 +4512,21 @@ private fun GardenCarryStatusPillsHost(
 private fun GardenCustomizeBarHost(
     activeSession: CustomizeSession,
     activeAxisLabel: String?,
+    onUpdateDraftSpec: (String) -> Unit,
     onReset: () -> Unit,
     onCancel: () -> Unit,
     onApply: () -> Unit
 ) {
     val specDecoded = ModelCustomSpec.decode(activeSession.draftSpecRaw)
+    val openingApplied = (activeSession as? CustomizeSession.Opening)?.let { opSess ->
+        val baseOpening = com.example.data.model.WallOpening(
+            kind = opSess.openingKind,
+            offset = opSess.openingOffset,
+            sillHeight = opSess.initialSillHeight,
+            customSpec = opSess.initialSpecRaw
+        )
+        ModelCustomizationCatalog.applyOpeningDraft(baseOpening, opSess.draftSpecRaw)
+    }
     val dimSummary = when (activeSession) {
         is CustomizeSession.Decor -> {
             val cap = ModelCustomizationCatalog.capabilityForDecor(activeSession.original.accessoryId)
@@ -4427,13 +4537,7 @@ private fun GardenCustomizeBarHost(
         }
         is CustomizeSession.Opening -> {
             val cap = ModelCustomizationCatalog.capabilityForOpening(activeSession.openingKind)
-            val baseOpening = com.example.data.model.WallOpening(
-                kind = activeSession.openingKind,
-                offset = activeSession.openingOffset,
-                sillHeight = activeSession.initialSillHeight,
-                customSpec = activeSession.initialSpecRaw
-            )
-            val appliedOpening = ModelCustomizationCatalog.applyOpeningDraft(baseOpening, activeSession.draftSpecRaw)
+            val appliedOpening = openingApplied!!
             val appliedSpec = ModelCustomSpec.decode(appliedOpening.customSpec)
             val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(appliedOpening)
             ModelCustomizationCatalog.formatDimensionSummary(dims, cap, appliedSpec)
@@ -4442,14 +4546,10 @@ private fun GardenCustomizeBarHost(
     val canReset = when (activeSession) {
         is CustomizeSession.Decor -> !specDecoded.isDefault || kotlin.math.abs(activeSession.draftScale - 1.0) >= 0.01
         is CustomizeSession.Opening -> {
-            val baseOpening = com.example.data.model.WallOpening(
-                kind = activeSession.openingKind,
-                offset = activeSession.openingOffset,
-                sillHeight = activeSession.initialSillHeight,
-                customSpec = activeSession.initialSpecRaw
-            )
-            val applied = ModelCustomizationCatalog.applyOpeningDraft(baseOpening, activeSession.draftSpecRaw)
-            !ModelCustomSpec.decode(applied.customSpec).isDefault
+            val appliedSpec = ModelCustomSpec.decode(openingApplied!!.customSpec)
+            val hasDefaultWindow = appliedSpec.windowSpec.hasDefaultAppearance
+            val normalizedNoWid = appliedSpec.copy(windowSpec = appliedSpec.windowSpec.copy(stableId = ""))
+            !normalizedNoWid.isDefault || !hasDefaultWindow
         }
     }
     CustomizeModeOverlayBar(
@@ -4461,7 +4561,16 @@ private fun GardenCustomizeBarHost(
         canReset = canReset,
         onReset = onReset,
         onCancel = onCancel,
-        onApply = onApply
+        onApply = onApply,
+        extraContent = if (activeSession is CustomizeSession.Opening && activeSession.openingKind == "window") {
+            {
+                ModularWindowCustomizeControls(
+                    draftSpecRaw = activeSession.draftSpecRaw,
+                    sillHeight = openingApplied?.sillHeight ?: activeSession.initialSillHeight,
+                    onUpdateDraftSpec = onUpdateDraftSpec
+                )
+            }
+        } else null
     )
 }
 

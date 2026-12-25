@@ -6,6 +6,7 @@ import com.example.data.model.GARDEN_GRID_ROWS
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 data class Vec3(val x: Float, val y: Float, val z: Float) {
@@ -64,9 +65,9 @@ object Farm3DWorld {
     const val FIELD_TOTAL_W = GARDEN_GRID_COLS * PLOT_SIZE
     const val FIELD_TOTAL_D = GARDEN_GRID_ROWS * PLOT_SIZE
 
-    // Shared stepping stone path coordinates (shifted cleanly for slightly wider house/porch)
+    // Shared stepping stone path coordinates aligned with relocated front door at X=-4.10
     val PORCH_STEPS: List<Pair<Float, Float>> = listOf(
-        -6.0f to -0.8f, -5.3f to -0.1f, -3.5f to -0.2f,
+        -4.10f to -0.8f, -3.55f to -0.1f, -2.5f to -0.2f,
         -1.0f to -0.2f, 0.7f to -0.2f, 2.5f to -0.3f,
         4.6f to -1.1f, 6.4f to -1.9f, 8.0f to -2.5f,
         -7.0f to 2.4f, -7.1f to 4.6f, -6.9f to 6.8f
@@ -520,6 +521,159 @@ object Farm3DWorld {
         return InteractionAnchor(standX, standZ, normalizeYawDeg(faceTargetYaw))
     }
 
+    data class ModularSofaLayout(
+        val totalWidth: Float,
+        val innerWidth: Float,
+        val armWidth: Float,
+        val cushionCount: Int,
+        val cushionStep: Float,
+        val cushionWidth: Float,
+        val cushionCentersX: List<Float>,
+        val pillowCentersX: List<Float>,
+        val supportLegXs: List<Float>
+    )
+
+    fun modularSofaLayout(
+        baseWidth: Float,
+        armWidth: Float,
+        widthScale: Float = 1f,
+        idealCushionWidth: Float = 0.72f,
+        minCushions: Int = 2,
+        maxCushions: Int = 12
+    ): ModularSofaLayout {
+        val w = (baseWidth * widthScale.coerceAtLeast(0.45f)).coerceAtLeast(armWidth * 2f + 0.56f)
+        val innerW = (w - 2f * armWidth).coerceAtLeast(0.56f)
+        val cushionCount = (innerW / idealCushionWidth).roundToInt().coerceIn(minCushions, maxCushions)
+        val step = innerW / cushionCount
+        val cW = (step - 0.025f).coerceAtLeast(0.28f)
+        val centers = List(cushionCount) { i -> -innerW * 0.5f + step * (i + 0.5f) }
+
+        val pillowCount = (innerW / 0.85f).roundToInt().coerceIn(2, 6)
+        val pMargin = 0.18f.coerceAtMost(innerW * 0.35f)
+        val pSpan = (innerW - 2f * pMargin).coerceAtLeast(0f)
+        val pillows = if (pillowCount <= 1 || pSpan <= 0.02f) {
+            listOf(0f)
+        } else {
+            List(pillowCount) { i -> -pSpan * 0.5f + pSpan * (i.toFloat() / (pillowCount - 1)) }
+        }
+
+        val edgeLegX = (w * 0.5f - 0.11f).coerceAtLeast(0.2f)
+        val midLegs = if (w < 2.85f) 0 else ((w - 1.4f) / 1.55f).toInt().coerceIn(1, 4)
+        val legXs = ArrayList<Float>(2 + midLegs)
+        legXs.add(-edgeLegX)
+        if (midLegs > 0) {
+            val legSpan = 2f * edgeLegX
+            for (k in 1..midLegs) {
+                legXs.add(-edgeLegX + legSpan * (k.toFloat() / (midLegs + 1)))
+            }
+        }
+        legXs.add(edgeLegX)
+
+        return ModularSofaLayout(
+            totalWidth = w,
+            innerWidth = innerW,
+            armWidth = armWidth,
+            cushionCount = cushionCount,
+            cushionStep = step,
+            cushionWidth = cW,
+            cushionCentersX = centers,
+            pillowCentersX = pillows,
+            supportLegXs = legXs
+        )
+    }
+
+    fun cozySofaLayout(lvl: Int, widthScale: Float): ModularSofaLayout {
+        val baseW = 2.08f + (lvl.coerceIn(1, 3) - 1) * 0.22f
+        return modularSofaLayout(
+            baseWidth = baseW,
+            armWidth = 0.22f,
+            widthScale = widthScale,
+            idealCushionWidth = 0.72f,
+            minCushions = 2,
+            maxCushions = 12
+        )
+    }
+
+    /** Two primary cushion centers in pre-scale local meters (matching buildSofa coordinates). */
+    fun cozySofaSeatLocalCenters(decor: com.example.data.model.GardenDecor): Pair<Float, Float> {
+        val lvl = decor.level.toInt().coerceIn(1, 3)
+        val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
+        val spec = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).clampedTo(cap)
+        val layout = cozySofaLayout(lvl, spec.widthScale)
+        val n = layout.cushionCount
+        val leftIdx = ((n - 1) / 3).coerceIn(0, (n - 1).coerceAtLeast(0))
+        val rightIdx = (n - 1 - leftIdx).coerceIn(leftIdx, n - 1)
+        return layout.cushionCentersX[leftIdx] to layout.cushionCentersX[rightIdx]
+    }
+
+    /** Normalized local-X offsets ready to pass directly into interactionAnchor(decor, offX, ...). */
+    fun cozySofaSeatOffsetsX(decor: com.example.data.model.GardenDecor): Pair<Float, Float> {
+        val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
+        val spec = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).clampedTo(cap)
+        val (lx, rx) = cozySofaSeatLocalCenters(decor)
+        val ws = spec.widthScale.coerceAtLeast(0.45f)
+        return (lx / ws) to (rx / ws)
+    }
+
+    fun patioSofaLayout(widthScale: Float): ModularSofaLayout = modularSofaLayout(
+        baseWidth = 1.78f,
+        armWidth = 0.18f,
+        widthScale = widthScale,
+        idealCushionWidth = 0.72f,
+        minCushions = 2,
+        maxCushions = 12
+    )
+
+    fun patioSofaSeatOffsetX(decor: com.example.data.model.GardenDecor): Float {
+        val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
+        val spec = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).clampedTo(cap)
+        val ws = spec.widthScale.coerceAtLeast(0.45f)
+        val layout = patioSofaLayout(ws)
+        val sofaCenterX = -0.18f * ws
+        val cX = sofaCenterX + layout.cushionCentersX.first()
+        return cX / ws
+    }
+
+    fun benchSupportPositionsX(width: Float): List<Float> {
+        val endX = (width * 0.5f - 0.14f).coerceAtLeast(0.25f)
+        val count = (width / 1.25f).roundToInt().coerceIn(2, 6)
+        return List(count) { i -> -endX + (2f * endX) * (i.toFloat() / (count - 1)) }
+    }
+
+    fun benchPicketPositionsX(width: Float): List<Float> {
+        val span = (width - 0.42f).coerceAtLeast(0.4f)
+        val count = (span / 0.44f).roundToInt().coerceIn(2, 16)
+        return List(count) { i -> -span * 0.5f + span * (i.toFloat() / (count - 1)) }
+    }
+
+    fun benchSeatOffsetX(decor: com.example.data.model.GardenDecor): Float {
+        val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
+        val spec = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).clampedTo(cap)
+        val lvl = decor.level.toInt().coerceIn(1, 3)
+        val w = (1.72f + (lvl - 1) * 0.20f) * spec.widthScale
+        return (-w * 0.22f) / spec.widthScale.coerceAtLeast(0.45f)
+    }
+
+    /** World offset from door center (cx, cz) to the free/handle tip of an animated door blade. */
+    fun doorLeafTipWorldOffset(
+        width: Float,
+        progress: Float,
+        rightHinged: Boolean,
+        horizontal: Boolean
+    ): Pair<Float, Float> {
+        val p = progress.coerceIn(0f, 1f)
+        val angleDeg = if (rightHinged) -p * 100f else p * 100f
+        val rad = Math.toRadians(angleDeg.toDouble())
+        val c = kotlin.math.cos(rad).toFloat()
+        val s = kotlin.math.sin(rad).toFloat()
+        val hingeSign = if (rightHinged) 1f else -1f
+        // Local hinge at (hingeSign * w/2, 0); free tip at localX = -hingeSign * w relative to hinge.
+        val lx = hingeSign * width * 0.5f + (-hingeSign * width) * c
+        val lz = -(-hingeSign * width) * s
+        // When !horizontal, buildAnimatedDoor applies rotateY(-90): (lx, lz) -> (-lz, lx)
+        return if (horizontal) (lx to lz) else (-lz to lx)
+    }
+
     // --- Real Wall Collision & Doorway Pathfinding (Single Source of Truth!) ---
     data class WallBox(val minX: Float, val maxX: Float, val minZ: Float, val maxZ: Float)
     data class Point2D(val x: Float, val z: Float)
@@ -536,10 +690,10 @@ object Farm3DWorld {
         // East wall
         com.example.data.model.HouseWallSegment("hw_east_bath", HOUSE_MAX_X, HOUSE_MIN_Z, HOUSE_MAX_X, HOUSE_MID_Z, opening = "none", colorId = "sky", isExterior = true),
         com.example.data.model.HouseWallSegment("hw_east_kitchen", HOUSE_MAX_X, HOUSE_MID_Z, HOUSE_MAX_X, HOUSE_MAX_Z, opening = "window", colorId = "warm_white", isExterior = true),
-        // South (front) wall with front doorway between -6.75 and -4.85
-        com.example.data.model.HouseWallSegment("hw_south_left", HOUSE_MIN_X, HOUSE_MAX_Z, -6.75f, HOUSE_MAX_Z, opening = "window", colorId = "cream", isExterior = true),
-        com.example.data.model.HouseWallSegment("hw_south_door", -6.75f, HOUSE_MAX_Z, -4.85f, HOUSE_MAX_Z, opening = "door", colorId = "cream", isExterior = true),
-        com.example.data.model.HouseWallSegment("hw_south_right", -4.85f, HOUSE_MAX_Z, HOUSE_MAX_X, HOUSE_MAX_Z, opening = "window", colorId = "warm_white", isExterior = true),
+        // South (front) wall with front doorway placed in rightmost living-room corner beside hw_mid_v3
+        com.example.data.model.HouseWallSegment("hw_south_left", HOUSE_MIN_X, HOUSE_MAX_Z, -4.85f, HOUSE_MAX_Z, opening = "window", colorId = "cream", isExterior = true),
+        com.example.data.model.HouseWallSegment("hw_south_door", -4.85f, HOUSE_MAX_Z, -3.35f, HOUSE_MAX_Z, opening = "door", colorId = "cream", isExterior = true),
+        com.example.data.model.HouseWallSegment("hw_south_right", -3.35f, HOUSE_MAX_Z, HOUSE_MAX_X, HOUSE_MAX_Z, opening = "window", colorId = "warm_white", isExterior = true),
         // Interior vertical divider (X = HOUSE_MID_X) with 2 open doorway gaps
         com.example.data.model.HouseWallSegment("hw_mid_v1", HOUSE_MID_X, HOUSE_MIN_Z, HOUSE_MID_X, -9.0f, opening = "none", colorId = "sage", isExterior = false),
         com.example.data.model.HouseWallSegment("hw_mid_v2", HOUSE_MID_X, -7.6f, HOUSE_MID_X, -4.6f, opening = "none", colorId = "cream", isExterior = false),
@@ -558,25 +712,30 @@ object Farm3DWorld {
         else -> null
     }
 
-    /** Migrate only the unchanged original three front segments; preserve user-built layouts. */
+    /** Migrate only the unchanged default front segments (v1 or v2); preserve player-customized layouts. */
     fun relocateLegacyFrontDoor(walls: List<com.example.data.model.HouseWallSegment>): List<com.example.data.model.HouseWallSegment> {
         val left = walls.firstOrNull { it.id == "hw_south_left" } ?: return walls
         val door = walls.firstOrNull { it.id == "hw_south_door" } ?: return walls
         val right = walls.firstOrNull { it.id == "hw_south_right" } ?: return walls
         val ox = left.x0 - HOUSE_MIN_X
-        fun close(a: Float, b: Float) = kotlin.math.abs(a-b) < 0.01f
+        fun close(a: Float, b: Float) = kotlin.math.abs(a - b) < 0.01f
         fun untouched(w: com.example.data.model.HouseWallSegment, kind: String) =
-            w.effectiveOpenings.singleOrNull()?.let { it.kind == kind && close(it.offset,0.5f) && it.customSpec.isBlank() && (kind == "door" || close(it.sillHeight,1.15f)) } == true
-        if (!close(left.x1, -4.15f+ox) || !close(door.x0,left.x1) || !close(door.x1,-2.25f+ox) ||
-            !close(right.x0,door.x1) || !close(right.x1,HOUSE_MAX_X+ox) ||
-            !close(left.z0,left.z1) || !close(door.z0,left.z0) || !close(door.z1,left.z0) || !close(right.z0,left.z0) || !close(right.z1,left.z0) ||
-            !untouched(left,"window") || !untouched(door,"door") || !untouched(right,"window")) return walls
-        return walls.map { when(it.id) {
-            left.id -> it.copy(x1 = -6.75f+ox)
-            door.id -> it.copy(x0 = -6.75f+ox, x1 = -4.85f+ox)
-            right.id -> it.copy(x0 = -4.85f+ox)
-            else -> it
-        } }
+            w.effectiveOpenings.singleOrNull()?.let { it.kind == kind && close(it.offset, 0.5f) && it.customSpec.isBlank() && (kind == "door" || close(it.sillHeight, 1.15f)) } == true
+        val isLegacyV1 = close(left.x1, -4.15f + ox) && close(door.x0, left.x1) && close(door.x1, -2.25f + ox) && close(right.x0, door.x1)
+        val isLegacyV2 = close(left.x1, -6.75f + ox) && close(door.x0, left.x1) && close(door.x1, -4.85f + ox) && close(right.x0, door.x1)
+        if ((!isLegacyV1 && !isLegacyV2) ||
+            !close(right.x1, HOUSE_MAX_X + ox) ||
+            !close(left.z0, left.z1) || !close(door.z0, left.z0) || !close(door.z1, left.z0) || !close(right.z0, left.z0) || !close(right.z1, left.z0) ||
+            !untouched(left, "window") || !untouched(door, "door") || !untouched(right, "window")
+        ) return walls
+        return walls.map {
+            when (it.id) {
+                left.id -> it.copy(x1 = -4.85f + ox)
+                door.id -> it.copy(x0 = -4.85f + ox, x1 = -3.35f + ox)
+                right.id -> it.copy(x0 = -3.35f + ox)
+                else -> it
+            }
+        }
     }
 
     fun shiftedDefaultHouseWalls(
@@ -631,9 +790,9 @@ object Farm3DWorld {
         WallBox(HOUSE_MIN_X + hox - 0.16f, HOUSE_MIN_X + hox + 0.16f, HOUSE_MIN_Z + hoz - 0.16f, HOUSE_MAX_Z + hoz + 0.16f),
         // House East wall
         WallBox(HOUSE_MAX_X + hox - 0.16f, HOUSE_MAX_X + hox + 0.16f, HOUSE_MIN_Z + hoz - 0.16f, HOUSE_MAX_Z + hoz + 0.16f),
-        // House South (front) wall with generous center doorway X=-4.15..-2.25
-        WallBox(HOUSE_MIN_X + hox - 0.16f, -6.75f + hox, HOUSE_MAX_Z + hoz - 0.16f, HOUSE_MAX_Z + hoz + 0.16f),
-        WallBox(-4.85f + hox, HOUSE_MAX_X + hox + 0.16f, HOUSE_MAX_Z + hoz - 0.16f, HOUSE_MAX_Z + hoz + 0.16f),
+        // House South (front) wall with rightmost living-room corner doorway X=-4.85..-3.35
+        WallBox(HOUSE_MIN_X + hox - 0.16f, -4.85f + hox, HOUSE_MAX_Z + hoz - 0.16f, HOUSE_MAX_Z + hoz + 0.16f),
+        WallBox(-3.35f + hox, HOUSE_MAX_X + hox + 0.16f, HOUSE_MAX_Z + hoz - 0.16f, HOUSE_MAX_Z + hoz + 0.16f),
         // Interior vertical divider (X = HOUSE_MID_X) with 2 doorways
         WallBox(HOUSE_MID_X + hox - 0.13f, HOUSE_MID_X + hox + 0.13f, HOUSE_MIN_Z + hoz, -9.0f + hoz),
         WallBox(HOUSE_MID_X + hox - 0.13f, HOUSE_MID_X + hox + 0.13f, -7.6f + hoz, -4.6f + hoz),
@@ -659,56 +818,96 @@ object Farm3DWorld {
         boz: Float = activeBarnOffsetZ
     ): List<WallBox> = houseWallsWithOffset(hox, hoz) + barnWallsWithOffset(box, boz) + yardFenceWalls
 
-    fun customWallsToBoxes(customWalls: List<com.example.data.model.HouseWallSegment>): List<WallBox> {
+    fun customWallsToBoxes(
+        customWalls: List<com.example.data.model.HouseWallSegment>,
+        openWindowKeys: Set<String> = emptySet()
+    ): List<WallBox> {
         val out = ArrayList<WallBox>(customWalls.size * 2)
         val halfT = WALL_THICKNESS * 0.5f
         for (w in customWalls) {
             val isHoriz = kotlin.math.abs(w.x1 - w.x0) >= kotlin.math.abs(w.z1 - w.z0)
-            val reversed = if (isHoriz) w.x0>w.x1 else w.z0>w.z1
-            val doors = w.effectiveOpenings.filter { it.kind == "door" }.map { if (reversed) it.copy(offset=1f-it.offset) else it }.sortedBy { it.offset }
+            val reversed = if (isHoriz) w.x0 > w.x1 else w.z0 > w.z1
+            val doors = w.effectiveOpenings.filter { it.kind == "door" }
+                .map { if (reversed) it.copy(offset = 1f - it.offset) else it }
+                .sortedBy { it.offset }
+            val windows = w.effectiveOpenings.filter { it.kind == "window" }.sortedBy { it.offset }
             val len = kotlin.math.hypot(w.x1 - w.x0, w.z1 - w.z0)
-            if (doors.isNotEmpty() && len >= com.example.data.model.WallOpeningGeometry.SHORT_DOOR_WALL_THRESHOLD_M) {
-                if (isHoriz) {
-                    val xMin = min(w.x0, w.x1); val xMax = max(w.x0, w.x1)
-                    val total = (xMax - xMin).coerceAtLeast(0.01f)
-                    val cz = (w.z0 + w.z1) * 0.5f
-                    var cursor = xMin
-                    for (d in doors) {
-                        val doorHalf = (com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(d, wallLength = total).width * 0.5f)
-                            .coerceAtLeast(0.225f)
-                        val cx = com.example.data.model.WallOpeningGeometry.clampedCenterAlong(xMin, xMax, d.offset, doorHalf)
-                        val gapStart = (cx - doorHalf).coerceAtLeast(cursor)
-                        val gapEnd = (cx + doorHalf).coerceAtMost(xMax)
-                        if (gapStart > cursor + 0.08f) {
-                            out.add(WallBox(cursor - halfT, gapStart, cz - halfT, cz + halfT))
+            if (doors.isNotEmpty() && len < com.example.data.model.WallOpeningGeometry.SHORT_DOOR_WALL_THRESHOLD_M) {
+                continue // Short doorway segment stays walkable
+            }
+            val lo = if (isHoriz) min(w.x0, w.x1) else min(w.z0, w.z1)
+            val hi = if (isHoriz) max(w.x0, w.x1) else max(w.z0, w.z1)
+            val total = (hi - lo).coerceAtLeast(0.01f)
+            val passableGaps = ArrayList<Pair<Float, Float>>(doors.size + windows.size)
+            if (len >= com.example.data.model.WallOpeningGeometry.SHORT_DOOR_WALL_THRESHOLD_M) {
+                for (d in doors) {
+                    val doorHalf = (com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(d, wallLength = total).width * 0.5f)
+                        .coerceAtLeast(0.225f)
+                    val cx = com.example.data.model.WallOpeningGeometry.clampedCenterAlong(lo, hi, d.offset, doorHalf)
+                    passableGaps.add((cx - doorHalf) to (cx + doorHalf))
+                }
+            }
+            if (openWindowKeys.isNotEmpty() && len >= 1.25f) {
+                for ((wIdx, op) in windows.withIndex()) {
+                    val dims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(op, wallLength = total)
+                    if (op.sillHeight > com.example.data.model.ModularWindowGeometry.MAX_WALKABLE_SILL_M ||
+                        dims.height < com.example.data.model.ModularWindowGeometry.MIN_WALKABLE_HEIGHT_M
+                    ) continue
+                    val winSpec = com.example.data.model.ModelCustomSpec.decode(op.customSpec).windowSpec
+                    val baseKey = com.example.data.model.ModularWindowGeometry.windowBaseKey(w.id, op, wIdx)
+                    val layout = com.example.data.model.ModularWindowGeometry.computeLayoutForOpenKeys(
+                        outerWidth = dims.width,
+                        outerHeight = dims.height,
+                        sillHeight = op.sillHeight,
+                        spec = winSpec,
+                        openWindowKeys = openWindowKeys,
+                        baseKey = baseKey
+                    )
+                    val spans = com.example.data.model.ModularWindowGeometry.passableOpeningSpans(layout)
+                    if (spans.isNotEmpty()) {
+                        val alongOffset = if (reversed) 1f - op.offset else op.offset
+                        val centerAlong = com.example.data.model.WallOpeningGeometry.clampedCenterAlong(
+                            lo, hi, alongOffset, dims.width * 0.5f
+                        )
+                        for (sp in spans) {
+                            passableGaps.add((centerAlong + sp.startLocalX) to (centerAlong + sp.endLocalX))
                         }
-                        cursor = max(cursor, gapEnd)
-                    }
-                    if (xMax > cursor + 0.08f) {
-                        out.add(WallBox(cursor, xMax + halfT, cz - halfT, cz + halfT))
-                    }
-                } else {
-                    val zMin = min(w.z0, w.z1); val zMax = max(w.z0, w.z1)
-                    val total = (zMax - zMin).coerceAtLeast(0.01f)
-                    val cx = (w.x0 + w.x1) * 0.5f
-                    var cursor = zMin
-                    for (d in doors) {
-                        val doorHalf = (com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(d, wallLength = total).width * 0.5f)
-                            .coerceAtLeast(0.225f)
-                        val cz = com.example.data.model.WallOpeningGeometry.clampedCenterAlong(zMin, zMax, d.offset, doorHalf)
-                        val gapStart = (cz - doorHalf).coerceAtLeast(cursor)
-                        val gapEnd = (cz + doorHalf).coerceAtMost(zMax)
-                        if (gapStart > cursor + 0.08f) {
-                            out.add(WallBox(cx - halfT, cx + halfT, cursor - halfT, gapStart))
-                        }
-                        cursor = max(cursor, gapEnd)
-                    }
-                    if (zMax > cursor + 0.08f) {
-                        out.add(WallBox(cx - halfT, cx + halfT, cursor, zMax + halfT))
                     }
                 }
-            } else if (doors.isNotEmpty() && len < com.example.data.model.WallOpeningGeometry.SHORT_DOOR_WALL_THRESHOLD_M) {
-                continue // Short doorway segment stays walkable
+            }
+            if (passableGaps.isNotEmpty()) {
+                val sortedGaps = passableGaps
+                    .map { (a, b) -> min(a, b).coerceIn(lo, hi) to max(a, b).coerceIn(lo, hi) }
+                    .filter { (a, b) -> b > a + 0.05f }
+                    .sortedBy { it.first }
+                val mergedGaps = ArrayList<Pair<Float, Float>>(sortedGaps.size)
+                for (g in sortedGaps) {
+                    if (mergedGaps.isEmpty() || g.first > mergedGaps.last().second + 0.02f) {
+                        mergedGaps.add(g)
+                    } else {
+                        val prev = mergedGaps.removeAt(mergedGaps.lastIndex)
+                        mergedGaps.add(prev.first to max(prev.second, g.second))
+                    }
+                }
+                val fixedAxis = if (isHoriz) (w.z0 + w.z1) * 0.5f else (w.x0 + w.x1) * 0.5f
+                var cursor = lo
+                for ((gapStart, gapEnd) in mergedGaps) {
+                    if (gapStart > cursor + 0.08f) {
+                        if (isHoriz) {
+                            out.add(WallBox(cursor - halfT, gapStart, fixedAxis - halfT, fixedAxis + halfT))
+                        } else {
+                            out.add(WallBox(fixedAxis - halfT, fixedAxis + halfT, cursor - halfT, gapStart))
+                        }
+                    }
+                    cursor = max(cursor, gapEnd)
+                }
+                if (hi > cursor + 0.08f) {
+                    if (isHoriz) {
+                        out.add(WallBox(cursor, hi + halfT, fixedAxis - halfT, fixedAxis + halfT))
+                    } else {
+                        out.add(WallBox(fixedAxis - halfT, fixedAxis + halfT, cursor, hi + halfT))
+                    }
+                }
             } else {
                 out.add(
                     WallBox(

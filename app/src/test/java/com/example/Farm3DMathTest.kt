@@ -209,4 +209,82 @@ class Farm3DMathTest {
         assertEquals(-8f, decodedRoof.minX, 0.01f)
         assertEquals(7f, decodedRoof.maxZ, 0.01f)
     }
+
+    @Test
+    fun modularSofaAndBenchRepeatCushionsWithoutStretchingArmrests() {
+        val narrowSofa = Farm3DWorld.cozySofaLayout(lvl = 1, widthScale = 0.75f)
+        val normalSofa = Farm3DWorld.cozySofaLayout(lvl = 1, widthScale = 1.0f)
+        val wideSofa = Farm3DWorld.cozySofaLayout(lvl = 1, widthScale = 2.2f)
+        assertTrue(wideSofa.cushionCount > normalSofa.cushionCount)
+        assertEquals(normalSofa.armWidth, wideSofa.armWidth, 1e-4f)
+        assertTrue(wideSofa.cushionWidth <= 0.90f)
+        assertEquals(wideSofa.cushionCount, wideSofa.cushionCentersX.size)
+        assertTrue(narrowSofa.armWidth == normalSofa.armWidth)
+
+        val wideDecor = GardenDecor(id = "s_wide", accessoryId = "cozy_sofa", customSpec = "v1;w=2.20")
+        val normalDecor = GardenDecor(id = "s_norm", accessoryId = "cozy_sofa")
+        val (nl, nr) = Farm3DWorld.cozySofaSeatLocalCenters(normalDecor)
+        val (wl, wr) = Farm3DWorld.cozySofaSeatLocalCenters(wideDecor)
+        assertTrue(wl < nl)
+        assertTrue(wr > nr)
+
+        val narrowPatio = Farm3DWorld.patioSofaLayout(1.0f)
+        val widePatio = Farm3DWorld.patioSofaLayout(2.2f)
+        assertTrue(widePatio.cushionCount > narrowPatio.cushionCount)
+        assertEquals(narrowPatio.armWidth, widePatio.armWidth, 1e-4f)
+
+        assertTrue(Farm3DWorld.benchSupportPositionsX(3.8f).size > Farm3DWorld.benchSupportPositionsX(1.7f).size)
+        assertTrue(Farm3DWorld.benchPicketPositionsX(3.8f).size > Farm3DWorld.benchPicketPositionsX(1.7f).size)
+    }
+
+    @Test
+    fun frontDoorSitsNearDividerHingesRightAndMigratesDefaultLayoutsOnly() {
+        val southDoor = Farm3DWorld.DEFAULT_HOUSE_WALLS.first { it.id == "hw_south_door" }
+        val divider = Farm3DWorld.DEFAULT_HOUSE_WALLS.first { it.id == "hw_mid_v3" }
+        assertEquals(-4.85f, southDoor.x0, 0.01f)
+        assertEquals(-3.35f, southDoor.x1, 0.01f)
+        assertTrue(kotlin.math.abs(southDoor.x1 - divider.x0) < 0.25f)
+
+        // Default sofa footprint around X = -6.70 .. -4.70 must stay clear of doorway X = -4.62 .. -3.58
+        val doorPlacement = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningPlacement(
+            southDoor, southDoor.effectiveOpenings.single()
+        )
+        assertEquals(-4.10f, doorPlacement.cx, 0.02f)
+
+        // Right-hinged door tip swings inward (-Z into house) and rightward toward divider (+X)
+        val (tipDx, tipDz) = Farm3DWorld.doorLeafTipWorldOffset(
+            width = doorPlacement.width,
+            progress = 0.9f,
+            rightHinged = true,
+            horizontal = true
+        )
+        assertTrue("Expected right-hinged door tip to swing inward (dz=$tipDz < 0)", tipDz < -0.5f)
+        assertTrue("Expected right-hinged door tip to sit on right jamb side (dx=$tipDx > 0)", tipDx > 0.2f)
+
+        // Both v1 and v2 untouched front door layouts migrate to the new right-corner position
+        val v2Default = Farm3DWorld.DEFAULT_HOUSE_WALLS.map { w ->
+            when (w.id) {
+                "hw_south_left" -> w.copy(x1 = -6.75f)
+                "hw_south_door" -> w.copy(x0 = -6.75f, x1 = -4.85f)
+                "hw_south_right" -> w.copy(x0 = -4.85f)
+                else -> w
+            }
+        }
+        val migratedV2 = Farm3DWorld.relocateLegacyFrontDoor(v2Default)
+        val migratedDoor = migratedV2.first { it.id == "hw_south_door" }
+        assertEquals(-4.85f, migratedDoor.x0, 0.01f)
+        assertEquals(-3.35f, migratedDoor.x1, 0.01f)
+
+        // Player-customized front door stays untouched
+        val customUserWalls = Farm3DWorld.DEFAULT_HOUSE_WALLS.map { w ->
+            when (w.id) {
+                "hw_south_left" -> w.copy(x1 = -8.20f)
+                "hw_south_door" -> w.copy(x0 = -8.20f, x1 = -6.50f)
+                "hw_south_right" -> w.copy(x0 = -6.50f)
+                else -> w
+            }
+        }
+        val preserved = Farm3DWorld.relocateLegacyFrontDoor(customUserWalls)
+        assertEquals(-8.20f, preserved.first { it.id == "hw_south_door" }.x0, 0.01f)
+    }
 }

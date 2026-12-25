@@ -186,6 +186,7 @@ class Farm3DRenderer(
     @Volatile private var desiredDistance = 24.5f
     @Volatile private var customizeMinDist = 1.8f
     @Volatile private var customizeMaxDist = 14.0f
+    @Volatile private var lastIdealCustomizeDist = 6.0f
     private var lastProjNear = 2.0f
 
     // Matrices
@@ -263,6 +264,8 @@ class Farm3DRenderer(
     private var lastCustomWallsHash = 0
     private val decorObstacleCache = ArrayList<Pair<GardenDecor, Farm3DWorld.WallBox>>()
     private var lastDecorObsHash = 0
+    private val windowObstacleAABBsCache = ArrayList<FloatArray>()
+    private var lastWindowObsHash = 0
     private val forestTreeBoxesCache = ArrayList<Farm3DWorld.WallBox>()
     private var lastCutTreesKey: List<String> = emptyList()
     private val treeFallStartNs = HashMap<String, Long>()
@@ -433,6 +436,7 @@ class Farm3DRenderer(
         customizeCameraActive = true
         customizeMinDist = framing.minDistance
         customizeMaxDist = framing.maxDistance
+        lastIdealCustomizeDist = framing.distance.coerceAtLeast(0.5f)
         desiredCamX = framing.targetX
         desiredCamY = framing.targetY
         desiredCamZ = framing.targetZ
@@ -440,6 +444,26 @@ class Farm3DRenderer(
         desiredDistance = framing.distance.coerceIn(framing.minDistance, framing.maxDistance)
         cameraYaw = normalizeCameraYaw(framing.yawDeg)
         boostFps(2.2f)
+    }
+
+    fun updateCustomizeFraming(framing: CustomizeFraming) {
+        if (!customizeCameraActive) return
+        customizeMinDist = framing.minDistance
+        customizeMaxDist = framing.maxDistance
+        desiredCamX = framing.targetX
+        desiredCamY = framing.targetY
+        desiredCamZ = framing.targetZ
+        desiredPitchDeg = framing.pitchDeg
+        val prevIdeal = lastIdealCustomizeDist.coerceAtLeast(0.5f)
+        val ratio = (framing.distance / prevIdeal).coerceIn(0.4f, 3.0f)
+        lastIdealCustomizeDist = framing.distance.coerceAtLeast(0.5f)
+        val scaled = desiredDistance * ratio
+        desiredDistance = if (framing.distance > prevIdeal + 0.01f) {
+            maxOf(scaled, framing.distance).coerceIn(framing.minDistance, framing.maxDistance)
+        } else {
+            scaled.coerceIn(framing.minDistance, framing.maxDistance)
+        }
+        boostFps(1.8f)
     }
 
     fun restoreCameraState(pose: CameraPoseSnapshot) {
@@ -594,14 +618,97 @@ class Farm3DRenderer(
     data class WindowTapHit(
         val wall: com.example.data.model.HouseWallSegment,
         val windowIndex: Int,
+        val groupIndex: Int,
         val hitT: Float
     )
 
-    /** Ray-casts visible window openings using exact rendered dimensions and casing depth so curtains/furniture in front take priority while background objects behind glass never swallow window taps. */
+    private fun decorTopHeightEstimate(decor: GardenDecor): Float {
+        val id = decor.accessoryId
+        val baseH = when (id) {
+            "wardrobe", "retro_fridge", "bookshelf", "fireplace", "gazebo",
+            "oak_tree", "pine_tree", "apple_tree", "flower_arch" -> 2.10f
+            "kitchen_counter", "dining_table", "kitchen_bar", "stove", "tv_stand" -> 0.90f
+            else -> 0.68f
+        }
+        return (baseH * decor.scale.toFloat().coerceIn(0.45f, 2.0f)).coerceAtLeast(0.40f)
+    }
+
+    private fun ensureWindowObstacleCache(snap: Farm3DSceneState) {
+        val key = arrayOf<Any?>(
+            snap.useDynamicBaseWalls,
+            snap.houseOffsetX,
+            snap.houseOffsetZ,
+            snap.barnOffsetX,
+            snap.barnOffsetZ,
+            lastCustomWallsHash,
+            lastDecorObsHash
+        ).contentHashCode()
+        if (key == lastWindowObsHash) return
+        lastWindowObsHash = key
+        windowObstacleAABBsCache.clear()
+        val staticWalls = if (snap.useDynamicBaseWalls) {
+            Farm3DWorld.staticNonHouseWalls
+        } else {
+            Farm3DWorld.baseWallsWithOffsets(snap.houseOffsetX, snap.houseOffsetZ, snap.barnOffsetX, snap.barnOffsetZ)
+        }
+        for (w in staticWalls) {
+            windowObstacleAABBsCache.add(
+                floatArrayOf(w.minX, 0f, w.minZ, w.maxX, Farm3DWorld.WALL_HEIGHT + Farm3DWorld.HOUSE_FLOOR_Y, w.maxZ)
+            )
+        }
+        for (w in snap.customWalls) {
+            val wBase = if (w.id.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f
+            val hT = Farm3DWorld.WALL_THICKNESS * 0.5f
+            windowObstacleAABBsCache.add(
+                floatArrayOf(
+                    minOf(w.x0, w.x1) - hT,
+                    wBase,
+                    minOf(w.z0, w.z1) - hT,
+                    maxOf(w.x0, w.x1) + hT,
+                    wBase + Farm3DWorld.WALL_HEIGHT,
+                    maxOf(w.z0, w.z1) + hT
+                )
+            )
+        }
+        for ((d, box) in decorObstacleCache) {
+            val fy = Farm3DWorld.floorYAt(Farm3DWorld.normToWorldX(d.posX), Farm3DWorld.normToWorldZ(d.posY))
+            val mount = WallMount.decode(d.wallMount)
+            val minY = if (mount != null) fy + mount.bottom else fy
+            val topY = minY + decorTopHeightEstimate(d)
+            windowObstacleAABBsCache.add(floatArrayOf(box.minX, minY, box.minZ, box.maxX, topY, box.maxZ))
+        }
+    }
+
+    private fun computeWindowSafeSwing(
+        p: com.example.data.model.ModelCustomizationCatalog.ResolvedOpeningPlacement,
+        outwardSign: Float,
+        spec: com.example.data.model.WindowSpec
+    ): Float {
+        if (spec.type == com.example.data.model.WindowType.SLIDING) return 1f
+        val maxSpan = when (spec.type) {
+            com.example.data.model.WindowType.FOLDING -> (p.width / 2f).coerceIn(0.32f, 0.85f)
+            com.example.data.model.WindowType.PANORAMIC -> (p.width * 0.30f).coerceIn(0.34f, 0.72f)
+            else -> (p.width * 0.5f).coerceIn(0.30f, 0.85f)
+        }
+        return com.example.data.model.ModularWindowGeometry.computeSafeSwingFactorFromAABBs(
+            cx = p.cx,
+            cz = p.cz,
+            baseY = p.baseY,
+            sillHeight = p.sillHeight,
+            isHorizontal = p.isHorizontal,
+            outwardSign = outwardSign,
+            spec = spec,
+            maxPanelSpan = maxSpan,
+            obstacleAABBs = windowObstacleAABBsCache
+        )
+    }
+
+    /** Ray-casts visible modular window panels/casing at their actual animated poses so open air voids never intercept ghost taps. */
     fun rayCastWindowTapHit(sx: Float, sy: Float): WindowTapHit? {
         val ray = Farm3DWorld.screenToRay(sx, sy, viewportW, viewportH, currentRayInvVP()) ?: return null
         val snap = state
         if (!isDoorVisibleInRoofMode(snap.roofMode)) return null
+        ensureWindowObstacleCache(snap)
         val walls = if (snap.useDynamicBaseWalls) {
             snap.customWalls
         } else {
@@ -622,18 +729,39 @@ class Farm3DRenderer(
             val baseY = if (seg.id.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f
             for ((wIdx, op) in windows.withIndex()) {
                 val p = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningPlacement(seg, op, baseY)
-                val halfSpan = p.width * 0.5f + 0.04f
-                val halfDepth = 0.16f
-                val minX = if (p.isHorizontal) p.cx - halfSpan else p.cx - halfDepth
-                val maxX = if (p.isHorizontal) p.cx + halfSpan else p.cx + halfDepth
-                val minZ = if (p.isHorizontal) p.cz - halfDepth else p.cz - halfSpan
-                val maxZ = if (p.isHorizontal) p.cz + halfDepth else p.cz + halfSpan
-                val y0 = (p.baseY + p.sillHeight - 0.04f).coerceAtLeast(p.baseY)
-                val y1 = p.baseY + p.sillHeight + p.height + 0.04f
-                val hitT = Farm3DWorld.intersectRayAABB(ray, minX, y0, minZ, maxX, y1, maxZ)
-                if (hitT != null && hitT <= structureLimit + 0.22f && hitT < bestT) {
-                    bestT = hitT
-                    best = WindowTapHit(seg, wIdx, hitT)
+                val winSpec = com.example.data.model.ModelCustomSpec.decode(op.customSpec).windowSpec
+                val outward = Farm3DModularWindowRenderer.outwardSignForOpening(
+                    p.cx, p.cz, p.isHorizontal, snap.houseOffsetX, snap.houseOffsetZ
+                )
+                val baseKey = com.example.data.model.ModularWindowGeometry.windowBaseKey(seg.id, op, wIdx)
+                val safeSwing = computeWindowSafeSwing(p, outward, winSpec)
+                val layout = com.example.data.model.ModularWindowGeometry.computeLayout(
+                    outerWidth = p.width,
+                    outerHeight = p.height,
+                    sillHeight = p.sillHeight,
+                    spec = winSpec,
+                    outwardSign = outward,
+                    baseY = p.baseY,
+                    groupProgress = { g ->
+                        val gKey = com.example.data.model.ModularWindowGeometry.groupKey(baseKey, g)
+                        windowProgress[gKey] ?: if (g == 0) windowProgress[baseKey] ?: 0f else 0f
+                    },
+                    maxSwingFactor = safeSwing
+                )
+                val localRay = worldRayToWindowLocal(ray, p.cx, layout.innerBaseY, p.cz, p.isHorizontal)
+                val hit = com.example.data.model.ModularWindowGeometry.rayIntersectPanelsLocal(
+                    originX = localRay.origin.x,
+                    originY = localRay.origin.y,
+                    originZ = localRay.origin.z,
+                    dirX = localRay.dir.x,
+                    dirY = localRay.dir.y,
+                    dirZ = localRay.dir.z,
+                    layout = layout,
+                    wallThickness = Farm3DWorld.WALL_THICKNESS
+                )
+                if (hit != null && hit.distance <= structureLimit + 0.22f && hit.distance < bestT) {
+                    bestT = hit.distance
+                    best = WindowTapHit(seg, wIdx, hit.groupIndex, hit.distance)
                 }
             }
         }
@@ -1092,11 +1220,11 @@ class Farm3DRenderer(
         snowCover += (targetSnow - snowCover) * (dt * snowRate * 6f).coerceAtMost(1f)
 
         // Keep cached dynamic wall, decor prop, and living forest tree collision boxes synchronized
-        val cwHash = snap.customWalls.hashCode()
+        val cwHash = snap.customWalls.hashCode() * 31 + snap.openWindowKeys.hashCode()
         if (cwHash != lastCustomWallsHash) {
             lastCustomWallsHash = cwHash
             customWallBoxesCache.clear()
-            customWallBoxesCache.addAll(Farm3DWorld.customWallsToBoxes(snap.customWalls))
+            customWallBoxesCache.addAll(Farm3DWorld.customWallsToBoxes(snap.customWalls, snap.openWindowKeys))
         }
         var dObsHash = 17
         for (d in snap.decorItems) {
@@ -1628,9 +1756,21 @@ class Farm3DRenderer(
                 else setOf("sleep", "pull_quilt")
             val cx = Farm3DWorld.normToWorldX(decor.posX)
             val cz = Farm3DWorld.normToWorldZ(decor.posY)
+            val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
+            val cSpec = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).clampedTo(cap)
             var mask = 0
             fun add(wx: Float, wz: Float, action: String) {
-                if (action in actions) mask = mask or coverSeatMask(wx-cx, wz-cz, decor.rotationDeg, decor.scale, decor.flipX)
+                if (action in actions) {
+                    mask = mask or coverSeatMask(
+                        wx - cx,
+                        wz - cz,
+                        decor.rotationDeg,
+                        decor.scale,
+                        decor.flipX,
+                        widthScale = cSpec.widthScale,
+                        depthScale = cSpec.depthScale
+                    )
+                }
             }
             add(selfCurX, selfCurZ, snap.selfAction)
             snap.avatars.filter { it.userId != snap.selfUid }.forEach { add(Farm3DWorld.normToWorldX(it.posX), Farm3DWorld.normToWorldZ(it.posY), it.activeAction) }
@@ -1835,37 +1975,72 @@ class Farm3DRenderer(
                 val next = advanceDoorProgress(prev, near, dt)
                 doorProgress[key] = next
                 if (next != prev) boostFps(0.4f)
-                Farm3DWorldModels.buildAnimatedDoor(dynamicActorsBatch,p.cx,p.cz,p.baseY,p.isHorizontal,p.width,p.height,next)
+                Farm3DWorldModels.buildAnimatedDoor(
+                    dynamicActorsBatch,
+                    p.cx,
+                    p.cz,
+                    p.baseY,
+                    p.isHorizontal,
+                    p.width,
+                    p.height,
+                    next,
+                    rightHinged = (wall.id == "hw_south_door")
+                )
             }
             val showWindowsOnWall = wallH > 2.35f && len >= 1.25f
+            if (showWindowsOnWall) ensureWindowObstacleCache(snap)
             for ((wIdx, opening) in wall.effectiveOpenings.filter { it.kind == "window" }.sortedBy { it.offset }.withIndex()) {
-                val wKey = "${wall.id}:w:$wIdx"
-                liveWindows.add(wKey)
-                val wTarget = if (wKey in snap.openWindowKeys) 1f else 0f
-                val wPrev = windowProgress[wKey] ?: 0f
-                val wNext = advanceDoorProgress(wPrev, wTarget > 0.5f, dt)
-                windowProgress[wKey] = wNext
-                if (wNext != wPrev) boostFps(0.4f)
+                val baseKey = com.example.data.model.ModularWindowGeometry.windowBaseKey(wall.id, opening, wIdx)
+                val winSpec = com.example.data.model.ModelCustomSpec.decode(opening.customSpec).windowSpec
+                val wallBase = if (wall.id.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f
+                val p = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningPlacement(wall, opening, wallBase)
+                val outwardSign = Farm3DModularWindowRenderer.outwardSignForOpening(
+                    p.cx, p.cz, p.isHorizontal, snap.houseOffsetX, snap.houseOffsetZ
+                )
+                val safeSwing = computeWindowSafeSwing(p, outwardSign, winSpec)
+                // First determine groupCount with zero-progress lookup, then update each group's animation progress
+                val probeLayout = com.example.data.model.ModularWindowGeometry.computeLayout(
+                    outerWidth = p.width,
+                    outerHeight = p.height,
+                    sillHeight = p.sillHeight,
+                    spec = winSpec,
+                    outwardSign = outwardSign,
+                    baseY = p.baseY,
+                    maxSwingFactor = safeSwing
+                )
+                val gCount = probeLayout.groupCount
+                val resolvedGroupProgress = FloatArray(gCount.coerceAtLeast(0))
+                for (g in 0 until gCount) {
+                    val gKey = com.example.data.model.ModularWindowGeometry.groupKey(baseKey, g)
+                    liveWindows.add(gKey)
+                    val isOpen = com.example.data.model.ModularWindowGeometry.isGroupOpen(
+                        snap.openWindowKeys, baseKey, g, gCount
+                    )
+                    val prev = windowProgress[gKey] ?: 0f
+                    val next = advanceDoorProgress(prev, isOpen, dt)
+                    windowProgress[gKey] = next
+                    resolvedGroupProgress[g] = next
+                    if (next != prev) boostFps(0.4f)
+                }
                 if (showWindowsOnWall) {
-                    val wallBase = if (wall.id.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f
-                    val p = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningPlacement(wall, opening, wallBase)
-                    val outwardSign = if (p.isHorizontal) {
-                        if (p.cz >= houseMidZ) 1f else -1f
-                    } else {
-                        if (p.cx <= houseMidX) 1f else -1f
-                    }
-                    Farm3DWorldModels.buildAnimatedWindow(
-                        dynamicActorsBatch,
-                        dynamicWaterBatch,
-                        p.cx,
-                        p.cz,
-                        p.baseY + p.sillHeight,
-                        p.isHorizontal,
-                        p.width,
-                        p.height,
-                        wNext,
-                        isNight,
-                        outwardSign
+                    val animatedLayout = com.example.data.model.ModularWindowGeometry.computeLayout(
+                        outerWidth = p.width,
+                        outerHeight = p.height,
+                        sillHeight = p.sillHeight,
+                        spec = winSpec,
+                        outwardSign = outwardSign,
+                        baseY = p.baseY,
+                        groupProgress = { g -> resolvedGroupProgress.getOrElse(g) { 0f } },
+                        maxSwingFactor = safeSwing
+                    )
+                    Farm3DModularWindowRenderer.buildModularWindowPanels(
+                        b = dynamicActorsBatch,
+                        glassB = dynamicWaterBatch,
+                        cx = p.cx,
+                        cz = p.cz,
+                        isHorizontal = p.isHorizontal,
+                        layout = animatedLayout,
+                        isNight = isNight
                     )
                 }
             }

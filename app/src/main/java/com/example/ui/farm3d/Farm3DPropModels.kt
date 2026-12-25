@@ -420,7 +420,10 @@ object Farm3DPropModels {
         ds: Float = 1f,
         ls: Float = 1f
     ) {
-        val w = (2.08f + (lvl - 1) * 0.22f) * ws
+        val layout = Farm3DWorld.cozySofaLayout(lvl, ws)
+        val w = layout.totalWidth
+        val innerW = layout.innerWidth
+        val armW = layout.armWidth
         val d = 0.92f * ds
         val legH = 0.18f * ls
         val lift = legH - 0.18f
@@ -429,33 +432,50 @@ object Farm3DPropModels {
             3 -> Rgba.fromHex(0xBA6B5E)
             else -> Rgba.fromHex(0xD9AB82)
         }
-        for (sx in listOf(-w * 0.44f, w * 0.44f)) {
+        // Corner legs & intermediate support legs for wide sofas
+        for (sx in layout.supportLegXs) {
             for (sz in listOf(-d * 0.37f, d * 0.37f)) {
                 b.addCylinder(sx, 0f, sz, 0.055f, 0.068f, legH, WOOD_DARK, 10, matId = Farm3DMaterial.WOOD)
             }
         }
         b.setMaterial(Farm3DMaterial.FABRIC)
+        // Main lower deck & tall backrest
         b.addRoundedBoxFromBase(0f, 0.16f + lift, 0f, w, 0.30f, d, fabric.shade(0.94f), bevel = 0.08f)
         b.addRoundedBoxFromBase(0f, 0.42f + lift, -d * 0.37f, w, 0.66f, 0.24f, fabric.shade(0.90f), bevel = 0.09f)
-        b.addEllipsoid(-w * 0.22f, 0.78f + lift, -d * 0.20f, w * 0.21f, 0.26f, 0.14f, fabric.shade(1.06f), 6, 12)
-        b.addEllipsoid(w * 0.22f, 0.78f + lift, -d * 0.20f, w * 0.21f, 0.26f, 0.14f, fabric.shade(1.06f), 6, 12)
-        b.addRoundedBoxFromBase(-w * 0.46f, 0.40f + lift, d * 0.04f, 0.24f, 0.34f, d * 0.96f, fabric.shade(0.89f), bevel = 0.08f)
-        b.addRoundedBoxFromBase(w * 0.46f, 0.40f + lift, d * 0.04f, 0.24f, 0.34f, d * 0.96f, fabric.shade(0.89f), bevel = 0.08f)
-        b.addEllipsoid(-w * 0.46f, 0.74f + lift, d * 0.04f, 0.14f, 0.075f, d * 0.48f, fabric.shade(0.96f), 5, 10)
-        b.addEllipsoid(w * 0.46f, 0.74f + lift, d * 0.04f, 0.14f, 0.075f, d * 0.48f, fabric.shade(0.96f), 5, 10)
-        b.addRoundedBoxFromBase(-w * 0.21f, 0.43f + lift, d * 0.11f, w * 0.39f, 0.16f, d * 0.74f, fabric.shade(1.08f), bevel = 0.065f)
-        b.addRoundedBoxFromBase(w * 0.21f, 0.43f + lift, d * 0.11f, w * 0.39f, 0.16f, d * 0.74f, fabric.shade(1.08f), bevel = 0.065f)
-        b.addEllipsoid(-w * 0.33f, 0.70f + lift, -d * 0.09f, 0.17f, 0.16f, 0.09f, CREAM, 6, 10)
-        b.addEllipsoid(w * 0.33f, 0.70f + lift, -d * 0.09f, 0.17f, 0.16f, 0.09f, Rgba.fromHex(0xF5D07A), 6, 10)
+        // Outer armrests & rolled arm pads kept flush at the two outer ends with fixed thickness
+        val armCenterX = w * 0.5f - armW * 0.5f
+        for (side in listOf(-1f, 1f)) {
+            val ax = side * armCenterX
+            b.addRoundedBoxFromBase(ax, 0.40f + lift, d * 0.04f, armW, 0.34f, d * 0.96f, fabric.shade(0.89f), bevel = 0.075f)
+            b.addEllipsoid(ax, 0.74f + lift, d * 0.04f, armW * 0.58f, 0.075f, d * 0.48f, fabric.shade(0.96f), 5, 10)
+        }
+        // Modular seat cushions & backrest cushions repeated cleanly across innerWidth
+        for ((idx, cx) in layout.cushionCentersX.withIndex()) {
+            val tone = if (idx % 2 == 0) 1.08f else 1.05f
+            b.addRoundedBoxFromBase(cx, 0.43f + lift, d * 0.11f, layout.cushionWidth, 0.16f, d * 0.74f, fabric.shade(tone), bevel = 0.065f)
+            b.addEllipsoid(cx, 0.78f + lift, -d * 0.20f, layout.cushionWidth * 0.49f, 0.26f, 0.14f, fabric.shade(1.06f), 6, 12)
+        }
+        // Un-stretched decorative throw pillows spaced evenly along corners and seams
+        val pillowPalette = listOf(CREAM, Rgba.fromHex(0xF5D07A), Rgba.fromHex(0x88A992))
+        for ((idx, px) in layout.pillowCentersX.withIndex()) {
+            val pColor = pillowPalette[idx % pillowPalette.size]
+            b.addEllipsoid(px, 0.70f + lift, -d * 0.09f, 0.165f, 0.16f, 0.09f, pColor, 6, 10)
+        }
+        // Throw blanket synced with active modular seat cushion positions
         val p = blanketProgress.coerceIn(0f, 1f)
         val e = p * p * (3f - 2f * p)
-        val bx = -w * 0.44f * (1f - e)
-        val bw = 0.26f + (w * 0.84f - 0.26f) * e
+        val seatN = layout.cushionCount
+        val leftIdx = ((seatN - 1) / 3).coerceIn(0, (seatN - 1).coerceAtLeast(0))
+        val rightIdx = (seatN - 1 - leftIdx).coerceIn(leftIdx, seatN - 1)
+        val activeSeatAbsX = kotlin.math.abs(layout.cushionCentersX[rightIdx]).coerceAtLeast(0.32f)
+        val spread = (layout.cushionStep * 0.42f).let { it * it }.coerceAtLeast(0.06f)
+        val bx = -innerW * 0.42f * (1f - e)
+        val bw = 0.28f + (innerW * 0.96f - 0.28f) * e
         val bz = (0.04f + 0.06f * e) * ds
         val bd = (0.48f + 0.42f * e) * ds
         val throwC = Rgba.fromHex(0xE89B8B)
         buildDrapedCloth(b, bx, bw, bz, bz + bd, throwC) { x, v ->
-            val bulge = coverBodyLift(x, 0.44f * ws, 0.09f * ws * ws, occupancy)
+            val bulge = coverBodyLift(x, activeSeatAbsX, spread, occupancy)
             val hang = ((v - 0.53f) / 0.47f).coerceIn(0f, 1f)
             val folded = 0.74f + lift + 0.025f * sin(v * PI.toFloat() * 3f)
             val draped = 0.615f + lift + 0.245f * bulge - (0.25f + 0.17f * bulge) * hang * hang + 0.022f * sin(x * 21f + v * 5f)
@@ -923,15 +943,18 @@ object Farm3DPropModels {
         val seatY = 0.46f * ls
         val lift = seatY - 0.46f
         val zHalf = d * 0.44f
-        // Cast-iron legs & curved-feel side supports + armrests
-        for (sx in listOf(-w * 0.40f, w * 0.40f)) {
+        val supports = Farm3DWorld.benchSupportPositionsX(w)
+        // Outer cast-iron end frames & armrests anchored at ends + repeated intermediate supports when widened
+        for ((idx, sx) in supports.withIndex()) {
+            val isEnd = idx == 0 || idx == supports.lastIndex
             b.addRoundedBoxFromBase(sx, 0f, -zHalf, 0.09f, (0.96f + lift).coerceAtLeast(0.65f), 0.09f, METAL, bevel = 0.02f, gloss = 0.45f, matId = Farm3DMaterial.METAL)
             b.addRoundedBoxFromBase(sx, 0f, zHalf, 0.09f, (0.64f + lift).coerceAtLeast(0.45f), 0.09f, METAL, bevel = 0.02f, gloss = 0.45f, matId = Farm3DMaterial.METAL)
             b.addRoundedBoxFromBase(sx, (seatY - 0.06f).coerceAtLeast(0.18f), 0f, 0.08f, 0.07f, d, METAL, bevel = 0.02f, gloss = 0.45f, matId = Farm3DMaterial.METAL)
-            // Wooden armrest caps
-            b.addRoundedBoxFromBase(sx, seatY + 0.20f, 0.02f, 0.13f, 0.055f, d + 0.02f, WOOD_DARK, bevel = 0.02f, snowMask = 0.5f, matId = Farm3DMaterial.WOOD)
+            if (isEnd) {
+                b.addRoundedBoxFromBase(sx, seatY + 0.20f, 0.02f, 0.13f, 0.055f, d + 0.02f, WOOD_DARK, bevel = 0.02f, snowMask = 0.5f, matId = Farm3DMaterial.WOOD)
+            }
         }
-        // Spaced slatted wooden seat & backrest
+        // Spaced slatted wooden seat & modular backrest pickets
         b.setMaterial(Farm3DMaterial.WOOD)
         val slatCount = (d / 0.165f).roundToInt().coerceIn(2, 6)
         val slatStep = d / slatCount
@@ -943,6 +966,9 @@ object Farm3DPropModels {
         }
         b.addRoundedBoxFromBase(0f, seatY + 0.18f, -zHalf, w, 0.13f, 0.07f, WOOD.shade(0.92f), bevel = 0.02f, snowMask = 0.3f)
         b.addRoundedBoxFromBase(0f, seatY + 0.36f, -zHalf, w, 0.13f, 0.07f, WOOD.shade(1.04f), bevel = 0.02f, snowMask = 0.4f)
+        for (px in Farm3DWorld.benchPicketPositionsX(w)) {
+            b.addRoundedBoxFromBase(px, seatY + 0.12f, -zHalf + 0.025f, 0.06f, 0.36f, 0.04f, WOOD_DARK.shade(1.12f), bevel = 0.015f, snowMask = 0.2f)
+        }
     }
 
     private fun buildBirdbath(b: Farm3DMeshBuilder, waterB: Farm3DMeshBuilder) {
@@ -1493,12 +1519,14 @@ object Farm3DPropModels {
         val chairOffsetX = 0.92f * ws
         val chairD = 0.66f * ds
         val chairSeatY = (0.32f + legLift).coerceAtLeast(0.18f)
-        // Center low round wooden coffee table + tea mug
-        b.setMaterial(Farm3DMaterial.WOOD)
-        b.addCylinder(0f, 0f, 0f, 0.07f, 0.09f, tableH, WOOD_DARK, 10)
-        b.addCylinder(0f, tableH - 0.02f, 0f, 0.48f * ds.coerceIn(0.8f, 1.35f), 0.48f * ds.coerceIn(0.8f, 1.35f), 0.06f, WOOD_LIGHT, 14)
-        b.addCylinder(-0.10f, tableH + 0.04f, 0.04f, 0.055f, 0.065f, 0.10f, PORCELAIN, 10, gloss = 0.72f, matId = Farm3DMaterial.CERAMIC)
-        b.addCylinder(0.12f, tableH + 0.04f, -0.04f, 0.055f, 0.065f, 0.10f, TERRA, 10, gloss = 0.68f, matId = Farm3DMaterial.CERAMIC)
+        val tableXs = if (ws >= 1.65f) listOf(-chairOffsetX * 0.42f, chairOffsetX * 0.42f) else listOf(0f)
+        for ((idx, tx) in tableXs.withIndex()) {
+            b.setMaterial(Farm3DMaterial.WOOD)
+            b.addCylinder(tx, 0f, 0f, 0.07f, 0.09f, tableH, WOOD_DARK, 10)
+            b.addCylinder(tx, tableH - 0.02f, 0f, 0.48f * ds.coerceIn(0.8f, 1.35f), 0.48f * ds.coerceIn(0.8f, 1.35f), 0.06f, WOOD_LIGHT, 14)
+            b.addCylinder(tx - 0.10f, tableH + 0.04f, 0.04f, 0.055f, 0.065f, 0.10f, if (idx % 2 == 0) PORCELAIN else CREAM, 10, gloss = 0.72f, matId = Farm3DMaterial.CERAMIC)
+            b.addCylinder(tx + 0.12f, tableH + 0.04f, -0.04f, 0.055f, 0.065f, 0.10f, TERRA, 10, gloss = 0.68f, matId = Farm3DMaterial.CERAMIC)
+        }
         // Left & right angled wooden lounge armchairs with plush cushions
         for (side in listOf(-1f, 1f)) {
             b.push()
@@ -1522,28 +1550,33 @@ object Farm3DPropModels {
     private fun buildPatioSofaSet(b: Farm3DMeshBuilder, lvl: Int, ws: Float = 1f, ds: Float = 1f, ls: Float = 1f) {
         val wickerC = Rgba.fromHex(0xB88B56)
         val padC = if (lvl >= 2) Rgba.fromHex(0x749CA6) else CREAM.shade(0.96f)
-        val sofaW = 1.78f * ws
+        val layout = Farm3DWorld.patioSofaLayout(ws)
+        val sofaW = layout.totalWidth
+        val armW = layout.armWidth
         val sofaD = 0.82f * ds
         val baseY = (0.06f * ls).coerceAtLeast(0.02f)
         val lift = baseY - 0.06f
         val seatTopY = 0.38f + lift
-        val cushionCount = (sofaW / 0.88f).roundToInt().coerceIn(2, 5)
-        val cStep = (sofaW - 0.34f) / cushionCount
-        val cW = (cStep - 0.04f).coerceAtLeast(0.34f)
         val sofaCenterX = -0.18f * ws
         val sofaCenterZ = -0.18f * ds
-        // Woven wicker patio sofa + side table
+        // Woven wicker patio sofa + outer fixed-thickness armrests at the two ends
         b.setMaterial(Farm3DMaterial.WICKER_STRAW)
         b.addRoundedBoxFromBase(sofaCenterX, baseY, sofaCenterZ, sofaW, 0.34f, sofaD, wickerC, bevel = 0.06f, snowMask = 0.2f)
         b.addRoundedBoxFromBase(sofaCenterX, seatTopY, sofaCenterZ - sofaD * 0.39f, sofaW, 0.52f, 0.18f, wickerC.shade(0.92f), bevel = 0.05f)
-        b.addRoundedBoxFromBase(sofaCenterX - sofaW * 0.46f, seatTopY - 0.04f, sofaCenterZ + 0.04f, 0.18f, 0.34f, (sofaD - 0.04f).coerceAtLeast(0.42f), wickerC.shade(0.90f), bevel = 0.05f)
-        b.addRoundedBoxFromBase(sofaCenterX + sofaW * 0.46f, seatTopY - 0.04f, sofaCenterZ + 0.04f, 0.18f, 0.34f, (sofaD - 0.04f).coerceAtLeast(0.42f), wickerC.shade(0.90f), bevel = 0.05f)
-        // Soft linen seat & backrest cushions (repeated cleanly with sofa width!)
+        val armOffset = sofaW * 0.5f - armW * 0.5f
+        b.addRoundedBoxFromBase(sofaCenterX - armOffset, seatTopY - 0.04f, sofaCenterZ + 0.04f, armW, 0.34f, (sofaD - 0.04f).coerceAtLeast(0.42f), wickerC.shade(0.90f), bevel = 0.05f)
+        b.addRoundedBoxFromBase(sofaCenterX + armOffset, seatTopY - 0.04f, sofaCenterZ + 0.04f, armW, 0.34f, (sofaD - 0.04f).coerceAtLeast(0.42f), wickerC.shade(0.90f), bevel = 0.05f)
+        // Modular seat & backrest cushions + decorative throw pillows
         b.setMaterial(Farm3DMaterial.FABRIC)
-        for (i in 0 until cushionCount) {
-            val cx = (sofaCenterX - (sofaW - 0.34f) * 0.5f) + cStep * (i + 0.5f)
-            b.addRoundedBoxFromBase(cx, seatTopY, sofaCenterZ + 0.06f, cW, 0.13f, (sofaD - 0.18f).coerceAtLeast(0.38f), padC, bevel = 0.05f)
-            b.addEllipsoid(cx, seatTopY + 0.28f, sofaCenterZ - sofaD * 0.20f, (cW * 0.44f).coerceAtMost(0.38f), 0.20f, 0.10f, padC.shade(1.04f), 5, 10)
+        for ((idx, localCx) in layout.cushionCentersX.withIndex()) {
+            val cx = sofaCenterX + localCx
+            val shade = if (idx % 2 == 0) 1.0f else 0.96f
+            b.addRoundedBoxFromBase(cx, seatTopY, sofaCenterZ + 0.06f, layout.cushionWidth, 0.13f, (sofaD - 0.18f).coerceAtLeast(0.38f), padC.shade(shade), bevel = 0.05f)
+            b.addEllipsoid(cx, seatTopY + 0.28f, sofaCenterZ - sofaD * 0.20f, layout.cushionWidth * 0.48f, 0.20f, 0.10f, padC.shade(1.04f), 5, 10)
+        }
+        val throwPalette = listOf(Rgba.fromHex(0xE89B8B), Rgba.fromHex(0xF5D07A), Rgba.fromHex(0x7DA894))
+        for ((idx, px) in layout.pillowCentersX.withIndex()) {
+            b.addEllipsoid(sofaCenterX + px, seatTopY + 0.22f, sofaCenterZ - sofaD * 0.10f, 0.15f, 0.145f, 0.085f, throwPalette[idx % throwPalette.size], 5, 10)
         }
         // Matching wicker side coffee table with ceramic planter succulent
         val tableX = sofaCenterX + sofaW * 0.5f + 0.37f

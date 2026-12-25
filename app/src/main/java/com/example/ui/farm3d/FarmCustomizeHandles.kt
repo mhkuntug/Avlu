@@ -117,26 +117,27 @@ object FarmCustomizeHandles {
                 val wall = walls.firstOrNull { it.id == mount.wallId }
                 if (wall != null) {
                     val wallLen = hypot(wall.x1 - wall.x0, wall.z1 - wall.z0)
-                    maxW = (wallLen - 2f * WallOpeningGeometry.EDGE_MARGIN_M).coerceAtLeast(0.4f)
-                    maxH = (WallOpeningGeometry.MAX_OPENING_TOP_Y - mount.bottom).coerceAtLeast(0.4f)
-                    if (resolved.accessoryId != "curtain") {
-                        var freeLeft = WallOpeningGeometry.EDGE_MARGIN_M
-                        var freeRight = wallLen - WallOpeningGeometry.EDGE_MARGIN_M
-                        val center = mount.offset * wallLen
-                        for (op in wall.effectiveOpenings) {
-                            val od = ModelCustomizationCatalog.resolvedOpeningDimensions(op, wallLength = wallLen)
-                            val low = if (op.kind == "door") 0f else op.sillHeight - 0.26f
-                            val high = if (op.kind == "door") od.height + WallOpeningGeometry.CEILING_CLEARANCE else op.sillHeight + od.height + 0.12f
-                            val half = od.width / 2f + 0.17f
-                            val oCenter = op.offset * wallLen
-                            if (mount.bottom < high && mount.bottom + dims.height > low) {
-                                if (oCenter < center) freeLeft = max(freeLeft, oCenter+half)
-                                else freeRight = min(freeRight, oCenter-half)
-                            }
-                            if (abs(oCenter-center) < dims.width/2f + half && low > mount.bottom)
-                                maxH = min(maxH ?: dims.height, low - mount.bottom)
-                        }
-                        maxW = (2f * min(center-freeLeft, freeRight-center)).coerceAtLeast(dims.width)
+                    val isArt = isWallArtDecor(resolved.accessoryId)
+                    if (resolved.accessoryId == "curtain") {
+                        maxW = (wallLen - 2f * WallOpeningGeometry.EDGE_MARGIN_M).coerceAtLeast(0.4f)
+                        maxH = (WallOpeningGeometry.MAX_OPENING_TOP_Y - mount.bottom).coerceAtLeast(0.4f)
+                    } else {
+                        val span = wallMountClearSpan(
+                            wall = wall,
+                            bottom = mount.bottom,
+                            effH = dims.height,
+                            centerAlong = mount.offset * wallLen,
+                            isWallArt = isArt,
+                            ignoreOpenings = false
+                        )
+                        val vSpan = wallMountVerticalSpan(
+                            wall = wall,
+                            centerAlong = mount.offset * wallLen,
+                            effW = dims.width,
+                            isWallArt = isArt
+                        )
+                        maxW = (span.right - span.left).coerceAtLeast(dims.width)
+                        maxH = (vSpan.top - vSpan.bottom).coerceAtLeast(dims.height)
                     }
                 }
             }

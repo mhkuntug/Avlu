@@ -68,7 +68,7 @@ fun Farm3DWorldView(
     onEditWallOpeningTap: (wallId: String) -> Unit = {},
     onAddWallOpeningAtTap: (wallId: String, tNorm: Float, kind: String) -> Unit = { _, _, _ -> },
     onPaintWallTap: (wallId: String) -> Unit = {},
-    onWindowOpeningTap: (wallId: String, windowIndex: Int) -> Unit = { _, _ -> },
+    onWindowOpeningTap: (wallId: String, windowIndex: Int, groupIndex: Int) -> Unit = { _, _, _ -> },
     onBuildingStructureTap: (buildingKey: String) -> Unit = {},
     onLongPressStructure: (
         buildingKey: String?,
@@ -177,6 +177,12 @@ fun Farm3DWorldView(
         if (customizeTick > 0 && customizeFraming != null) {
             renderer.enterCustomizeCamera(customizeFraming)
             renderer.boostFps(2.2f)
+        }
+    }
+
+    LaunchedEffect(customizeFraming, currentIsCustomizeMode) {
+        if (currentIsCustomizeMode && customizeFraming != null) {
+            renderer.updateCustomizeFraming(customizeFraming)
         }
     }
 
@@ -468,8 +474,10 @@ fun Farm3DWorldView(
                         if (!currentIsEditMode && !currentIsBuildMode && tool == BuildToolMode.NONE) {
                             val winHit = renderer.rayCastWindowTapHit(e.x, e.y)
                             if (winHit != null && shouldPreferWindowTap(winHit.hitT, hit, tapResult?.second)) {
-                                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                                post { currentOnWindowOpeningTap(winHit.wall.id, winHit.windowIndex) }
+                                if (winHit.groupIndex >= 0) {
+                                    performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                                    post { currentOnWindowOpeningTap(winHit.wall.id, winHit.windowIndex, winHit.groupIndex) }
+                                }
                                 return true
                             }
                         }

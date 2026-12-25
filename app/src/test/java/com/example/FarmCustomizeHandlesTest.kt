@@ -45,15 +45,30 @@ class FarmCustomizeHandlesTest {
     }
 
     @Test
-    fun customizeStartsAtSeventyFivePercentOfPreviousZoom() {
-        for (id in listOf("ceramic_pot", "dining_table", "rug_living", "lamp_post", "gazebo")) {
-            val session = decorSession(GardenDecor(accessoryId = id))
-            val dims = ModelCustomizationCatalog.resolvedDecorDimensions(session.original)
-            val maxSpan = maxOf(dims.width, dims.height, dims.depth).coerceAtLeast(0.45f)
-            val oldDistance = (maxSpan * 2.15f + 0.85f).coerceIn(2.2f, 12.5f)
-            assertEquals(0.75f, oldDistance / session.framing.distance, 0.0001f)
-            assertTrue(session.framing.minDistance <= oldDistance)
-            assertTrue(session.framing.distance <= session.framing.maxDistance)
+    fun customizeFramingFitsHandlesInPortraitAndGrowsDynamically() {
+        for (id in listOf("ceramic_pot", "dining_table", "rug_living", "wall_art_botanical", "cozy_sofa")) {
+            val baseDecor = GardenDecor(accessoryId = id)
+            val wideDecor = baseDecor.copy(customSpec = "v1;w=2.00;d=1.50;h=1.60")
+            val cap = ModelCustomizationCatalog.capabilityForDecor(id)
+            val baseDims = ModelCustomizationCatalog.resolvedDecorDimensions(baseDecor)
+            val wideDims = ModelCustomizationCatalog.resolvedDecorDimensions(wideDecor)
+
+            val baseFraming = ModelCustomizationCatalog.computeCustomizeFraming(
+                0f, 0f, 0f, baseDims, cap, 0f, isIndoor = true, aspectRatio = 0.56f
+            )
+            val wideFraming = ModelCustomizationCatalog.computeCustomizeFraming(
+                0f, 0f, 0f, wideDims, cap, 0f, isIndoor = true, aspectRatio = 0.56f
+            )
+            assertTrue(baseFraming.distance in baseFraming.minDistance..baseFraming.maxDistance)
+            assertTrue(wideFraming.distance in wideFraming.minDistance..wideFraming.maxDistance)
+            assertTrue(
+                "Expected wider object framing (${wideFraming.distance}) > base (${baseFraming.distance}) for $id",
+                wideFraming.distance > baseFraming.distance
+            )
+            assertTrue(wideFraming.maxDistance > baseFraming.maxDistance)
+            // Portrait horizontal frustum half-width at framing.distance must comfortably contain half object width + gizmo pad
+            val halfHorizSpanAtDist = baseFraming.distance * (0.383864f * 0.56f)
+            assertTrue(halfHorizSpanAtDist >= baseDims.width * 0.5f)
         }
     }
 
@@ -459,5 +474,30 @@ class FarmCustomizeHandlesTest {
         val frame = FarmCustomizeHandles.buildFrameForSession(session, listOf(wall))!!
         // Distance to neighbor at 0.7 is 1.6m; neighbor half-width is 0.62m + MIN_GAP_M(0.08m) -> max halfSpan = 0.90m -> maxW = 1.80m
         assertEquals(1.80f, frame.maxWidthOverride!!, 0.02f)
+    }
+
+    @Test
+    fun wallArtExpandsAcrossFullFreeSpanAndShiftsIntoOpenSpace() {
+        val wall = HouseWallSegment(
+            id = "cw_art", x0 = 0f, z0 = 0f, x1 = 8f, z1 = 0f,
+            openings = listOf(WallOpening("window", 0.15f, sillHeight = 1.15f))
+        )
+        val art = GardenDecor(id = "art1", accessoryId = "wall_art_botanical")
+        // Initial placement directly onto the window must still fail
+        assertNull(com.example.ui.farm3d.attachDecor(art, wall, 0.15f, 1, 1.50f))
+
+        // Placed in the wide right free zone (offset = 0.35 -> 2.80m; window right edge ~1.86m -> free right span ~6.1m)
+        val attached = com.example.ui.farm3d.attachDecor(art, wall, 0.35f, 1, 1.50f)!!
+        val attachedWide = attached.copy(customSpec = "v1;w=5.00;h=1.20")
+        val frame = FarmCustomizeHandles.buildFrameForSession(decorSession(attached), listOf(wall))!!
+        assertNotNull(frame.maxWidthOverride)
+        assertTrue("Expected art maxWidthOverride > 5.0m (was ${frame.maxWidthOverride})", frame.maxWidthOverride!! > 5.0f)
+
+        // Applying wide spec + clamping shifts the painting rightward into the open wall span without losing wall fit
+        val resolvedWide = com.example.ui.farm3d.resolveWallDecor(attachedWide, listOf(wall))!!
+        val widenedMount = com.example.ui.farm3d.WallMount.decode(resolvedWide.wallMount)!!
+        assertTrue("Expected wide painting to shift rightward toward open span", widenedMount.offset > 0.35f)
+        val dims = ModelCustomizationCatalog.resolvedDecorDimensions(resolvedWide)
+        assertTrue(dims.width > 3.5f)
     }
 }

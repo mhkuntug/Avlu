@@ -43,14 +43,16 @@ data class ModelCustomSpec(
     val depthScale: Float = 1f,
     val legHeightScale: Float = 1f,
     val materials: Map<String, String> = emptyMap(),
-    val windowSill: Float? = null
+    val windowSill: Float? = null,
+    val windowSpec: WindowSpec = WindowSpec.DEFAULT
 ) {
     val isDefault: Boolean
         get() = abs(widthScale - 1f) < EPS &&
             abs(heightScale - 1f) < EPS &&
             abs(depthScale - 1f) < EPS &&
             abs(legHeightScale - 1f) < EPS &&
-            materials.isEmpty() && windowSill == null
+            materials.isEmpty() && windowSill == null &&
+            windowSpec.isDefault
 
     fun clampedTo(cap: ModelCapability): ModelCustomSpec {
         val lo = cap.minScale
@@ -63,9 +65,11 @@ data class ModelCustomSpec(
         val cleanMats = materials
             .filter { (k, v) -> k in allowedRegionIds && isSafeToken(v) }
             .toSortedMap()
+        val cleanWin = if (cap.id == "opening_window") windowSpec.clamped() else WindowSpec.DEFAULT
         return ModelCustomSpec(
             CURRENT_VERSION, w, h, d, leg, cleanMats,
-            windowSill?.takeIf { cap.id == "opening_window" }?.coerceIn(0f, WallOpeningGeometry.MAX_OPENING_TOP_Y)
+            windowSill?.takeIf { cap.id == "opening_window" }?.coerceIn(0f, WallOpeningGeometry.MAX_OPENING_TOP_Y),
+            cleanWin
         )
     }
 
@@ -78,6 +82,7 @@ data class ModelCustomSpec(
         if (abs(depthScale - 1f) >= EPS) tokens.add("d=${fmt(depthScale)}")
         if (abs(legHeightScale - 1f) >= EPS) tokens.add("l=${fmt(legHeightScale)}")
         windowSill?.let { tokens.add("s=${fmt3(it)}") }
+        tokens.addAll(windowSpec.encodeTokens())
         for ((region, mat) in materials.toSortedMap()) {
             if (isSafeToken(region) && isSafeToken(mat)) {
                 tokens.add("m.$region=$mat")
@@ -106,6 +111,7 @@ data class ModelCustomSpec(
             var l = 1f
             var sill: Float? = null
             val mats = mutableMapOf<String, String>()
+            var win = WindowSpec.DEFAULT
             for (part in raw.split(";")) {
                 val p = part.trim()
                 if (p.isEmpty()) continue
@@ -118,18 +124,31 @@ data class ModelCustomSpec(
                 val key = p.substring(0, eq)
                 val value = p.substring(eq + 1)
                 when {
-                    key == "w" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0.4f..16f }?.let { w = it }
+                    key == "w" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0.4f..32f }?.let { w = it }
                     key == "h" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0.4f..16f }?.let { h = it }
                     key == "d" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0.4f..2.5f }?.let { d = it }
                     key == "l" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0.4f..2.5f }?.let { l = it }
                     key == "s" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0f..WallOpeningGeometry.MAX_OPENING_TOP_Y }?.let { sill = it }
+                    key == "wt" -> win = win.copy(type = WindowType.fromId(value))
+                    key == "wp" -> value.toIntOrNull()?.takeIf { it in 0..12 }?.let { win = win.copy(manualPanelCount = it) }
+                    key == "wmh" -> value.toIntOrNull()?.takeIf { it in 0..4 }?.let { win = win.copy(horizontalBars = it) }
+                    key == "wmv" -> value.toIntOrNull()?.takeIf { it in 0..4 }?.let { win = win.copy(verticalBars = it) }
+                    key == "wft" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0.65f..1.65f }?.let { win = win.copy(frameThicknessScale = it) }
+                    key == "wsd" -> win = win.copy(swingDirection = WindowSwingDirection.fromId(value))
+                    key == "wst" -> win = win.copy(stackMode = WindowStackMode.fromId(value))
+                    key == "wpo" -> win = win.copy(panoramicOpenableSides = value != "0")
+                    key == "wsl" -> win = win.copy(hasSill = value != "0")
+                    key == "wct" -> win = win.copy(hasCurtain = value != "0")
+                    key == "wfb" -> win = win.copy(hasFlowerbox = value != "0")
+                    key == "wfr" -> win = win.copy(hasFrenchBalcony = value == "1")
+                    key == "wid" -> if (isSafeToken(value)) win = win.copy(stableId = value.take(16))
                     key.startsWith("m.") -> {
                         val region = key.removePrefix("m.")
                         if (isSafeToken(region) && isSafeToken(value)) mats[region] = value
                     }
                 }
             }
-            return ModelCustomSpec(version, w, h, d, l, mats.toSortedMap(), sill)
+            return ModelCustomSpec(version, w, h, d, l, mats.toSortedMap(), sill, win.clamped())
         }
     }
 }
@@ -291,8 +310,8 @@ object ModelCustomizationCatalog {
 
     fun capabilityForDecor(accessoryId: String): ModelCapability = when (accessoryId) {
         // Wall-mounted planar decor
-        "wall_art_botanical" -> ModelCapability(accessoryId, "Botanik Tablo", true, 0.92f, 0.72f, 0.08f, 0.36f, planarWH, listOf(MaterialRegion.FRAME, MaterialRegion.SURFACE), maxScale = 16f)
-        "wall_art_landscape" -> ModelCapability(accessoryId, "Manzara Tablosu", true, 1.08f, 0.82f, 0.08f, 0.41f, planarWH, listOf(MaterialRegion.FRAME, MaterialRegion.SURFACE), maxScale = 16f)
+        "wall_art_botanical" -> ModelCapability(accessoryId, "Botanik Tablo", true, 0.92f, 0.72f, 0.08f, 0.36f, planarWH, listOf(MaterialRegion.FRAME, MaterialRegion.SURFACE), maxScale = 30f)
+        "wall_art_landscape" -> ModelCapability(accessoryId, "Manzara Tablosu", true, 1.08f, 0.82f, 0.08f, 0.41f, planarWH, listOf(MaterialRegion.FRAME, MaterialRegion.SURFACE), maxScale = 30f)
         "bathroom_mirror" -> ModelCapability(accessoryId, "Banyo Aynası", true, 0.98f, 1.04f, 0.09f, 0.52f, planarWH, listOf(MaterialRegion.FRAME, MaterialRegion.GLASS))
         "towel_shelf" -> ModelCapability(accessoryId, "Havlu Rafı", true, 0.95f, 0.34f, 0.22f, 0.17f, planarWH, listOf(MaterialRegion.WOOD, MaterialRegion.METAL, MaterialRegion.FABRIC))
         "shower_head" -> ModelCapability(accessoryId, "Duş Başlığı", true, 0.32f, 1.64f, 0.18f, 0.82f, heightOnly, listOf(MaterialRegion.METAL))
@@ -318,9 +337,9 @@ object ModelCustomizationCatalog {
         "dining_table" -> ModelCapability(accessoryId, "Yemek Masası", false, 1.92f, 0.83f, 1.06f, 0.42f, tableWDL, listOf(MaterialRegion.WOOD))
         "coffee_table" -> ModelCapability(accessoryId, "Sehpa", false, 1.25f, 0.52f, 0.78f, 0.26f, tableWDL, listOf(MaterialRegion.WOOD, MaterialRegion.METAL))
         "kitchen_chair" -> ModelCapability(accessoryId, "Mutfak Sandalyesi", false, 0.62f, 0.96f, 0.62f, 0.48f, tableWDL, listOf(MaterialRegion.WOOD, MaterialRegion.FABRIC))
-        "bench" -> ModelCapability(accessoryId, "Ahşap Bank", false, 1.75f, 0.88f, 0.72f, 0.44f, tableWDL, listOf(MaterialRegion.WOOD, MaterialRegion.METAL))
-        "cozy_sofa" -> ModelCapability(accessoryId, "Kanepe", false, 2.08f, 1.08f, 0.92f, 0.54f, tableWDL, listOf(MaterialRegion.FABRIC, MaterialRegion.WOOD))
-        "lounge_set", "patio_sofa_set" -> ModelCapability(accessoryId, "Oturma Seti", false, 2.50f, 0.96f, 1.65f, 0.48f, tableWDL, listOf(MaterialRegion.FABRIC, MaterialRegion.WOOD))
+        "bench" -> ModelCapability(accessoryId, "Ahşap Bank", false, 1.75f, 0.88f, 0.72f, 0.44f, tableWDL, listOf(MaterialRegion.WOOD, MaterialRegion.METAL), maxScale = 2.2f)
+        "cozy_sofa" -> ModelCapability(accessoryId, "Kanepe", false, 2.08f, 1.08f, 0.92f, 0.54f, tableWDL, listOf(MaterialRegion.FABRIC, MaterialRegion.WOOD), maxScale = 2.2f)
+        "lounge_set", "patio_sofa_set" -> ModelCapability(accessoryId, "Oturma Seti", false, 2.50f, 0.96f, 1.65f, 0.48f, tableWDL, listOf(MaterialRegion.FABRIC, MaterialRegion.WOOD), maxScale = 2.2f)
         "double_bed" -> ModelCapability(accessoryId, "Yatak", false, 2.08f, 1.26f, 2.34f, 0.63f, tableWDL, listOf(MaterialRegion.WOOD, MaterialRegion.FABRIC))
         "bathtub" -> ModelCapability(accessoryId, "Banyo Küveti", false, 1.94f, 0.70f, 0.98f, 0.35f, tableWDL, listOf(MaterialRegion.CERAMIC, MaterialRegion.METAL))
         "nightstand" -> ModelCapability(accessoryId, "Komodin ve Lamba", false, 0.68f, 1.12f, 0.58f, 0.56f, heightOnly, listOf(MaterialRegion.WOOD, MaterialRegion.FABRIC))
@@ -514,7 +533,8 @@ object ModelCustomizationCatalog {
         cap: ModelCapability,
         objectFrontYawDeg: Float,
         isIndoor: Boolean,
-        focusWallId: String? = null
+        focusWallId: String? = null,
+        aspectRatio: Float = 0.56f
     ): CustomizeFraming {
         val targetY = floorY + dims.centerYOffset
         val isHorizontalRug = cap.isPlanar && cap.id.startsWith("rug_")
@@ -526,13 +546,39 @@ object ModelCustomizationCatalog {
         }
         val yawOffset = if (cap.isPlanar && !isHorizontalRug) 20f else 28f
         val idealYaw = normalizeYaw0To360(objectFrontYawDeg + yawOffset)
-        val maxSpan = max(max(dims.width, dims.height), dims.depth).coerceAtLeast(0.45f)
-        // Perspective vertical FOV = 42 deg; fit full bounding sphere with comfortable UI margin.
-        val previousIdealDist = (maxSpan * 2.15f + 0.85f).coerceIn(2.2f, 12.5f)
-        // Perspective scale is inversely proportional to distance: 75% of the old zoom.
-        val idealDist = previousIdealDist / 0.75f
-        val minDist = (maxSpan * 1.15f + 0.55f).coerceIn(1.5f, previousIdealDist)
-        val maxDist = (maxSpan * 4.5f + 4.0f).coerceAtLeast(idealDist + 3.0f).coerceAtMost(24.0f)
+
+        val axes = cap.allowedAxes
+        val padX = if (CustomizeAxis.WIDTH in axes || CustomizeAxis.UNIFORM_ONLY in axes) 0.44f else 0.08f
+        val padZ = if (CustomizeAxis.DEPTH in axes || CustomizeAxis.UNIFORM_ONLY in axes) 0.44f else 0.08f
+        val padTop = if (CustomizeAxis.HEIGHT in axes || CustomizeAxis.LEG_HEIGHT in axes || CustomizeAxis.UNIFORM_ONLY in axes) 0.44f else 0.08f
+        val padBot = if (cap.id == "opening_window") 0.44f else 0.08f
+
+        val halfW = (dims.width * 0.5f).coerceAtLeast(0.24f) + padX
+        val halfD = (dims.depth * 0.5f).coerceAtLeast(0.16f) + padZ
+        val halfH = (dims.height + padTop + padBot).coerceAtLeast(0.32f) * 0.5f
+
+        val yawRad = Math.toRadians(yawOffset.toDouble())
+        val pitchRad = Math.toRadians(pitchDeg.toDouble())
+        val cosY = abs(kotlin.math.cos(yawRad)).toFloat()
+        val sinY = abs(kotlin.math.sin(yawRad)).toFloat()
+        val cosP = kotlin.math.cos(pitchRad).toFloat()
+        val sinP = kotlin.math.sin(pitchRad).toFloat()
+
+        val projHalfW = halfW * cosY + halfD * sinY
+        val depthFlat = halfW * sinY + halfD * cosY
+        val projHalfH = halfH * cosP + depthFlat * sinP
+        val nearDepthPad = depthFlat * cosP * 0.5f + halfH * sinP * 0.35f
+
+        // Projection matrix uses vertical FOV = 42 deg. Keep object + gizmo arrows inside safe viewport margin.
+        val tanHalfY = 0.383864f // tan(21 deg)
+        val safeAspect = aspectRatio.takeIf { it.isFinite() && it > 0.25f }?.coerceIn(0.42f, 2.2f) ?: 0.56f
+        val tanHalfX = tanHalfY * safeAspect
+        val distForW = nearDepthPad + projHalfW / (tanHalfX * 0.80f)
+        val distForH = nearDepthPad + projHalfH / (tanHalfY * 0.68f)
+        val idealDist = max(distForW, distForH).coerceIn(3.2f, 28.0f)
+
+        val minDist = (idealDist * 0.58f).coerceIn(1.6f, (idealDist * 0.85f).coerceAtLeast(1.6f))
+        val maxDist = max(idealDist * 2.2f, idealDist + 5.0f).coerceAtMost(56.0f)
         return CustomizeFraming(
             targetX = worldX,
             targetY = targetY,
