@@ -758,8 +758,7 @@ fun BuildToolsOverlayBar(
     warningText: String?,
     onSelectMode: (BuildToolMode) -> Unit,
     onSelectFloorStyle: (String) -> Unit,
-    onDemolishLast: () -> Unit = {},
-    onClose: () -> Unit
+    onDemolishLast: () -> Unit = {}
 ) {
     var activeCategory by remember {
         mutableStateOf(
@@ -778,7 +777,7 @@ fun BuildToolsOverlayBar(
             activeMode in listOf(BuildToolMode.FLOOR, BuildToolMode.REMOVE_FLOOR) -> activeCategory = BuildCategory.FLOOR
             activeMode.isOpeningTool -> activeCategory = BuildCategory.OPENINGS
             activeMode in listOf(BuildToolMode.ROOF, BuildToolMode.FLAT_ROOF, BuildToolMode.REMOVE_ROOF) -> activeCategory = BuildCategory.ROOF
-            activeMode == BuildToolMode.MOVE_BUILDING -> activeCategory = BuildCategory.MANAGE
+            activeMode == BuildToolMode.MOVE_BUILDING || activeMode == BuildToolMode.DEMOLISH -> activeCategory = BuildCategory.MANAGE
         }
     }
 
@@ -808,18 +807,12 @@ fun BuildToolsOverlayBar(
                     )
                 }
             }
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("İnşaat Araçları", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                IconButton(onClick = onClose, modifier = Modifier.testTag("build_mode_close_btn")) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Kapat")
-                }
-            }
             // Category switcher: Yapı | Zemin | Kapı/Pencere | Çatı | Taşı/Sil
-            Row(
+            LazyRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                BuildCategory.entries.forEach { cat ->
+                items(BuildCategory.entries.toList(), key = { it.id }) { cat ->
                     val selected = activeCategory == cat
                     CompactOptionPill(
                         label = cat.label,
@@ -828,8 +821,9 @@ fun BuildToolsOverlayBar(
                         horizontalPadding = 4.dp,
                         verticalPadding = 5.dp,
                         testTag = "build_tab_${cat.id}",
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.sizeIn(minHeight = 40.dp),
                         onClick = {
+                            if (activeCategory == cat && activeMode != BuildToolMode.NONE) return@CompactOptionPill
                             activeCategory = cat
                             val defaultTool = when (cat) {
                                 BuildCategory.STRUCTURE -> BuildToolMode.WALL
@@ -907,7 +901,9 @@ fun BuildToolsOverlayBar(
             Text(
                 hintText,
                 fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
