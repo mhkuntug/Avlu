@@ -159,6 +159,14 @@ Fiziksel uyarlama en baştan her paketin zorunlu parçasıdır; bu paket yalnız
 - Düzenleme, duvar bağlantısı, model özelleştirme, tekrar boyutlandırma/renk ve bütün bina hareketinin undo/kalıcılık zincirini test edin. Eş zamanlı ortak bahçede iki kullanıcının değişiklikleri korunmalı.
 - Doku tekrarı, seçim doğruluğu, kamera, mobil FPS, mesh/audio cache, gerçek Android cihaz görüntüsü ve erişilebilir ekran kontrolleri. Ahır sabit duvar ankrajı ve eski duvar dekorlarının geçişi de değerlendirilir.
 
+### Paket 13.1 — Menü düzeni ve kullanım kolaylığı
+
+- Sağdaki kayan/açılır araç çubuğu ve üstteki göz simgeli görünüm çubuğunun genel formu korunur. Tarım araçları tek kategori altında; seçili araç kapanmış çubukta kalır ve yeniden dokunularak bırakılır.
+- Düzenleme ayrı alt çalışma alanıdır: İnşa / Dekor geçişi, aktif moda uygun katalog ve tek çıkış. İnşa kategorileri yatay kayar; taşıma/silme araçları mevcut Taşı/Sil kategorisindedir. Geri alma üstteki tek kontroldür. Nesne seçimi ve özelleştirme sırasında mod şeridi gizlenir; bitince ilgili moda dönülür.
+- Dekor taşıma uzun basıp sürükleme ile çalışır. Özelleştir ve hızlı döndür önceliklidir; hassas yön, dönüş ve ölçek kontrolleri isteğe bağlı açılır. Duvara bağlı nesnelerde dönme kontrolleri gösterilmez. Mevcut yükseltme/hasat işlevleri korunur.
+- Ses ve grafik kalitesi üstteki Ayarlar açılır menüsünde; hava durumu bağlantısı ve avatar erişimi korunur. Çok katlı sistem hazır olmadığı için mevcut çatı önizlemesinin etiketi “Çatı”dır.
+- Cihaz kabulü: mod değiştirme/geri/çıkış, katalog aç-kapat, nesne seçme-taşıma-özelleştirme, duvar boyası kaydet/iptal, bina/çatı/zemin taşıma ve silme, tarım aracını bırakma, ses/grafik, kova/el arabası bırakma, küçük ekran ve yatay/dikey kullanım. Bu değişiklik Firebase şemasına veya hava durumuna dokunmaz; cihaz testi gereklidir.
+
 ## 7. Geliştirme iş akışı (AI Studio + ChatGPT + GitHub)
 
 1. **Kod yazmadan önce eşitle:** AI Studio'da kullanıcı değişikliği varsa önce GitHub'a push et/ettir. Sonra GitHub `main` güncel commit'ini kontrol et. Yerel eski ZIP'i veya AI Studio'daki eski bir sürümü son kaynak kabul etme.
