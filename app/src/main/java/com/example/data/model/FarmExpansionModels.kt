@@ -121,6 +121,146 @@ fun availableServeTargets(decorItems: List<GardenDecor>): List<ServeTargetOption
     }
 }
 
+/**
+ * Returns the action key when [target] currently has strictly one action button
+ * in its floating bubble (so tapping executes that action directly without popping a menu).
+ * Returns null when 0 actions (info-only), 2+ actions, or when the target is a pet status card.
+ */
+fun resolveSingleBubbleActionKey(
+    target: AnchoredBubbleTarget,
+    waterBucketCharges: Long = 0L,
+    gardenWaterCharges: Long = 0L,
+    gardenBarrelWater: Long = 0L,
+    carriedLogsCount: Int = 0,
+    isPushingWheelbarrow: Boolean = false,
+    selfAction: String = "idle",
+    sofaBlanketCovered: Boolean = false,
+    bedQuiltCovered: Boolean = false,
+    coffeeTablePopcorn: Int = 0,
+    coffeeTableTea: Int = 0,
+    tvOn: Boolean = false,
+    activeCookingCount: Int = 0,
+    readyMealsCount: Int = 0,
+    serveTargetsCount: Int = 0,
+    servedMealsByTarget: Map<String, List<ServedMeal>> = emptyMap()
+): String? {
+    val actions: List<String> = when (target) {
+        is AnchoredBubbleTarget.Pet -> return null
+        is AnchoredBubbleTarget.ForestTree -> {
+            if (target.isStump) emptyList() else listOf("forest_chop")
+        }
+        is AnchoredBubbleTarget.ForestLogPile -> listOf("logs_load")
+        is AnchoredBubbleTarget.YardPile -> listOf("pile_clear")
+        is AnchoredBubbleTarget.CornerBowl -> when {
+            target.kind == "feed" -> listOf("bowl_feed")
+            waterBucketCharges > 0L -> listOf("bowl_water")
+            else -> emptyList()
+        }
+        is AnchoredBubbleTarget.Woodshed -> buildList {
+            if (carriedLogsCount > 0) add("woodshed_unload")
+            add("fire_load")
+        }
+        is AnchoredBubbleTarget.Decor -> when (target.decor.accessoryId) {
+            "wishing_well" -> listOf("well_take_bucket")
+            "cozy_sofa" -> {
+                val seated = selfAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")
+                if (!seated) listOf("sofa_tv", "sofa_sit")
+                else buildList {
+                    add(if (sofaBlanketCovered) "sofa_blanket_uncover" else "sofa_blanket_cover")
+                    add(if (tvOn) "tv_off" else "sofa_tv")
+                    if (coffeeTableTea > 0) add("sofa_tea")
+                    if (coffeeTablePopcorn > 0) add("sofa_popcorn")
+                }
+            }
+            "wardrobe" -> listOf("wardrobe_open")
+            "fireplace" -> listOf(if (selfAction == "warm_fire") "fire_load" else "fire_warm")
+            "kitchen_water_barrel" -> if (waterBucketCharges > 0L) listOf("barrel_pour_kitchen") else emptyList()
+            "garden_water_barrel" -> buildList {
+                if (waterBucketCharges > 0L) add("barrel_pour_garden")
+                if (gardenBarrelWater > 0L && gardenWaterCharges < 10L) add("barrel_fill_can")
+            }
+            "woodshed" -> buildList {
+                if (carriedLogsCount > 0) add("woodshed_unload")
+                add("fire_load")
+            }
+            "kitchen_counter" -> buildList {
+                add("kitchen_open")
+                if (activeCookingCount > 0) add("kitchen_stir")
+                if (readyMealsCount > 0 && serveTargetsCount > 0) {
+                    repeat(serveTargetsCount) { add("serve_target_$it") }
+                }
+            }
+            "coffee_table" -> buildList {
+                if (coffeeTableTea > 0) add("sofa_tea")
+                if (coffeeTablePopcorn > 0) add("sofa_popcorn")
+            }
+            "corner_feed_bowl" -> listOf("bowl_feed")
+            "corner_water_bowl" -> if (waterBucketCharges > 0L) listOf("bowl_water") else emptyList()
+            "water_trough" -> if (waterBucketCharges > 0L) listOf("trough_fill") else emptyList()
+            "double_bed" -> listOf(
+                when {
+                    selfAction != "sleep" -> "bed_sleep"
+                    bedQuiltCovered -> "bed_quilt_uncover"
+                    else -> "bed_quilt_cover"
+                }
+            )
+            "bathtub" -> listOf("tub_bath")
+            "tv_stand" -> listOf(if (tvOn) "tv_off" else "tv_watch")
+            "sprinkler" -> listOf("sprinkler_toggle")
+            "curtain" -> listOf("curtain_toggle")
+            "retro_fridge" -> buildList {
+                add("fridge_toggle")
+                val count = servedMealsByTarget["retro_fridge"].orEmpty().sumOf { it.servings }
+                if (count > 0) add("eat_retro_fridge")
+            }
+            "dining_table" -> {
+                val count = servedMealsByTarget["dining_table"].orEmpty().sumOf { it.servings }
+                if (count > 0) listOf("eat_dining_table") else emptyList()
+            }
+            "kitchen_bar" -> {
+                val count = servedMealsByTarget["kitchen_bar"].orEmpty().sumOf { it.servings }
+                if (count > 0) listOf("eat_kitchen_bar") else emptyList()
+            }
+            "hay_bale" -> listOf("hay_restock")
+            "wheelbarrow" -> listOf(if (isPushingWheelbarrow) "wb_drop" else "wb_take")
+            "kitchen_chair" -> listOf("chair_sit")
+            "light_switch" -> listOf("light_toggle")
+            else -> listOf("decor_default")
+        }
+    }
+    return actions.singleOrNull()
+}
+
+data class FloorCycleResult(
+    val nextFloor: Int,
+    val showRoof: Boolean,
+    val warning: String? = null
+)
+
+/**
+ * Cycles through viewable house floors.
+ * When only one floor is built, selecting the 2nd floor displays the roof.
+ * Attempting to advance past the highest viewable floor warns (e.g. "3. kat yok.") and wraps to 1.
+ */
+fun cycleHouseFloor(currentFloor: Int, builtFloors: Int = 1): FloorCycleResult {
+    val safeBuilt = builtFloors.coerceAtLeast(1)
+    val maxViewableFloor = maxOf(safeBuilt, 2)
+    val target = currentFloor.coerceAtLeast(1) + 1
+    return if (target <= maxViewableFloor) {
+        FloorCycleResult(
+            nextFloor = target,
+            showRoof = target == 2 && safeBuilt < 2,
+            warning = null
+        )
+    } else {
+        FloorCycleResult(
+            nextFloor = 1,
+            showRoof = false,
+            warning = "$target. kat yok."
+        )
+    }
+}
+
 data class PendingWallFinish(
     val wallId: String,
     val oldColorId: String,

@@ -611,19 +611,19 @@ fun WardrobeHangerSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Checkroom, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Icon(Icons.Rounded.Checkroom, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text("Kişisel Gardırop", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
-                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
-                    Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = "Parıltı", modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
+                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(10.dp)) {
+                    Row(modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = "Parıltı", modifier = Modifier.size(13.dp))
+                        Spacer(modifier = Modifier.width(3.dp))
                         Text("$sparkles", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     }
                 }
@@ -633,49 +633,48 @@ fun WardrobeHangerSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(
                         Brush.verticalGradient(
                             listOf(Color(0xFF6B472E), Color(0xFF8B6244), Color(0xFF5A3B26))
                         )
                     )
-                    .border(3.dp, Color(0xFF472C1A), RoundedCornerShape(18.dp))
-                    .padding(vertical = 12.dp, horizontal = 10.dp)
+                    .border(2.dp, Color(0xFF472C1A), RoundedCornerShape(14.dp))
+                    .padding(vertical = 8.dp, horizontal = 8.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     // Metal hanging rod
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(6.dp)
+                            .height(5.dp)
                             .clip(RoundedCornerShape(4.dp))
                             .background(Color(0xFFCDB99C))
                     )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(slotItems, key = { it.id }) { item ->
                             val isUnlocked = item.id in WardrobeCatalog.defaultUnlockedIds || item.id in unlockedOutfits
                             val isEquipped = item.id in setOf(equippedTop, equippedBottom, equippedHat, equippedShoes)
                             Surface(
                                 color = Color(0xFFF6EFE5),
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
-                                    .width(106.dp)
-                                    .sizeIn(minHeight = 112.dp)
+                                    .width(92.dp)
                                     .border(
-                                        width = if (isEquipped) 2.5.dp else 1.dp,
+                                        width = if (isEquipped) 2.dp else 1.dp,
                                         color = if (isEquipped) Color(0xFF4F7A52) else Color(0xFFD1BFA7),
-                                        shape = RoundedCornerShape(14.dp)
+                                        shape = RoundedCornerShape(12.dp)
                                     )
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(RoundedCornerShape(12.dp))
                                     .clickable {
                                         if (isUnlocked) onEquipItem(item.id) else onUnlockItem(item.id)
                                     }
                                     .testTag("wardrobe_item_${item.id}")
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(8.dp),
+                                    modifier = Modifier.padding(6.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
                                     // Hanger hook + garment swatch
                                     Box(
@@ -732,18 +731,19 @@ fun WardrobeHangerSheet(
             }
 
             // Slot tabs
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 WardrobeSlot.entries.forEach { slot ->
-                    FilterChip(
+                    CompactOptionPill(
+                        label = slot.label,
                         selected = activeSlot == slot,
-                        onClick = { activeSlot = slot },
-                        label = { Text(slot.label, fontSize = 11.sp, maxLines = 1) },
-                        modifier = Modifier.weight(1f)
+                        fontSize = 11.sp,
+                        modifier = Modifier.weight(1f),
+                        onClick = { activeSlot = slot }
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
         }
     }
 }
@@ -758,7 +758,7 @@ fun BuildToolsOverlayBar(
     warningText: String?,
     onSelectMode: (BuildToolMode) -> Unit,
     onSelectFloorStyle: (String) -> Unit,
-    onDemolishLast: () -> Unit,
+    onDemolishLast: () -> Unit = {},
     onClose: () -> Unit
 ) {
     var activeCategory by remember {
@@ -784,7 +784,7 @@ fun BuildToolsOverlayBar(
 
     Surface(
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
         tonalElevation = 6.dp,
         shadowElevation = 8.dp,
         modifier = Modifier
@@ -795,16 +795,16 @@ fun BuildToolsOverlayBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             if (!warningText.isNullOrBlank()) {
-                Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Text(
                         warningText,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
             }
@@ -814,54 +814,38 @@ fun BuildToolsOverlayBar(
                     Icon(Icons.Rounded.Close, contentDescription = "Kapat")
                 }
             }
-            // 4-tab category switcher: Yapı | Kapı/Pencere | Çatı | Taşı/Sil
+            // Category switcher: Yapı | Zemin | Kapı/Pencere | Çatı | Taşı/Sil
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 BuildCategory.entries.forEach { cat ->
                     val selected = activeCategory == cat
-                    Surface(
-                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .sizeIn(minHeight = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .border(
-                                width = if (selected) 1.5.dp else 0.dp,
-                                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            .clickable {
-                                activeCategory = cat
-                                val defaultTool = when (cat) {
-                                    BuildCategory.STRUCTURE -> BuildToolMode.WALL
-                                    BuildCategory.FLOOR -> BuildToolMode.FLOOR
-                                    BuildCategory.OPENINGS -> BuildToolMode.EDIT_OPENING
-                                    BuildCategory.ROOF -> BuildToolMode.ROOF
-                                    BuildCategory.MANAGE -> BuildToolMode.MOVE_BUILDING
-                                }
-                                onSelectMode(defaultTool)
+                    CompactOptionPill(
+                        label = cat.label,
+                        selected = selected,
+                        fontSize = 11.sp,
+                        horizontalPadding = 4.dp,
+                        verticalPadding = 5.dp,
+                        testTag = "build_tab_${cat.id}",
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            activeCategory = cat
+                            val defaultTool = when (cat) {
+                                BuildCategory.STRUCTURE -> BuildToolMode.WALL
+                                BuildCategory.FLOOR -> BuildToolMode.FLOOR
+                                BuildCategory.OPENINGS -> BuildToolMode.EDIT_OPENING
+                                BuildCategory.ROOF -> BuildToolMode.ROOF
+                                BuildCategory.MANAGE -> BuildToolMode.MOVE_BUILDING
                             }
-                            .testTag("build_tab_${cat.id}")
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
-                            Text(
-                                text = cat.label,
-                                fontSize = 11.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            onSelectMode(defaultTool)
                         }
-                    }
+                    )
                 }
             }
 
             // Tab-specific tools row
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 when (activeCategory) {
                     BuildCategory.STRUCTURE -> {
                         item { BuildChip("Düz Duvar", Icons.Rounded.Wallpaper, activeMode == BuildToolMode.WALL) { onSelectMode(BuildToolMode.WALL) } }
@@ -886,18 +870,18 @@ fun BuildToolsOverlayBar(
                     BuildCategory.MANAGE -> {
                         item { BuildChip("Bina Taşı", Icons.Rounded.OpenWith, activeMode == BuildToolMode.MOVE_BUILDING) { onSelectMode(BuildToolMode.MOVE_BUILDING) } }
                         item { BuildChip("Kaldır", Icons.Rounded.DeleteOutline, activeMode == BuildToolMode.DEMOLISH) { onSelectMode(BuildToolMode.DEMOLISH) } }
-                        item { BuildChip("Geri Al", Icons.Rounded.Undo, false, onClick = onDemolishLast) }
                     }
                 }
             }
 
             if (activeCategory == BuildCategory.FLOOR && activeMode == BuildToolMode.FLOOR) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 2.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 1.dp)) {
                     items(FarmLifeCatalog.floorStyles, key = { it.id }) { style ->
-                        FilterChip(
+                        CompactOptionPill(
+                            label = style.label,
                             selected = selectedFloorStyle == style.id,
-                            onClick = { onSelectFloorStyle(style.id) },
-                            label = { Text(style.label, fontSize = 11.sp) }
+                            fontSize = 11.sp,
+                            onClick = { onSelectFloorStyle(style.id) }
                         )
                     }
                 }
@@ -952,23 +936,23 @@ fun StructureEditTransformBar(
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(18.dp),
         tonalElevation = 6.dp,
         shadowElevation = 8.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
             .testTag("structure_edit_transform_bar")
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(subtitle, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(subtitle, fontSize = 10.sp, lineHeight = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 if (canDelete) {
                     IconButton(onClick = onDelete, modifier = Modifier.testTag("structure_delete_btn")) {
@@ -979,7 +963,7 @@ fun StructureEditTransformBar(
                     Icon(Icons.Rounded.Close, contentDescription = "Kapat")
                 }
             }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (onCustomize != null) {
                     item {
                         BuildChip(
@@ -1290,6 +1274,81 @@ fun CustomizeModeOverlayBar(
 }
 
 @Composable
+internal fun CompactOptionPill(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+    leadingDotColor: Color? = null,
+    fontSize: androidx.compose.ui.unit.TextUnit = 11.sp,
+    fontWeight: FontWeight? = null,
+    horizontalPadding: androidx.compose.ui.unit.Dp = 8.dp,
+    verticalPadding: androidx.compose.ui.unit.Dp = 4.dp,
+    testTag: String? = null,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(8.dp)
+    val bgColor = when {
+        !enabled -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
+        selected -> MaterialTheme.colorScheme.primaryContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val fgColor = when {
+        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+        selected -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    Surface(
+        color = bgColor,
+        shape = shape,
+        modifier = modifier
+            .clip(shape)
+            .border(
+                width = if (selected) 1.3.dp else 0.dp,
+                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                shape = shape
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(horizontal = horizontalPadding, vertical = verticalPadding)
+        ) {
+            if (leadingDotColor != null) {
+                Box(
+                    modifier = Modifier
+                        .size(11.dp)
+                        .clip(CircleShape)
+                        .background(leadingDotColor)
+                        .border(0.8.dp, Color.Black.copy(alpha = 0.25f), CircleShape)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+            } else if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = fgColor,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+            }
+            Text(
+                text = label,
+                fontSize = fontSize,
+                lineHeight = fontSize * 1.18f,
+                fontWeight = fontWeight ?: if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = fgColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
 private fun BuildChip(
     label: String,
     icon: ImageVector,
@@ -1297,12 +1356,13 @@ private fun BuildChip(
     testTag: String? = null,
     onClick: () -> Unit
 ) {
-    FilterChip(
+    CompactOptionPill(
+        label = label,
         selected = selected,
-        onClick = onClick,
-        label = { Text(label, fontSize = 11.sp) },
-        leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(15.dp)) },
-        modifier = if (testTag != null) Modifier.testTag(testTag) else Modifier
+        icon = icon,
+        fontSize = 11.sp,
+        testTag = testTag,
+        onClick = onClick
     )
 }
 
@@ -1317,20 +1377,24 @@ fun GraphicsQualityDialog(
         icon = { Icon(Icons.Rounded.Speed, contentDescription = null) },
         title = { Text("Grafik Kalitesi") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 GraphicsQuality.entries.forEach { q ->
                     val chosen = q == current
                     Surface(
                         color = if (chosen) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .sizeIn(minHeight = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(10.dp))
+                            .border(
+                                width = if (chosen) 1.3.dp else 0.dp,
+                                color = if (chosen) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                shape = RoundedCornerShape(10.dp)
+                            )
                             .clickable { onSelect(q) }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -1339,7 +1403,7 @@ fun GraphicsQualityDialog(
                                 Text(q.shortHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (chosen) {
-                                Icon(Icons.Rounded.Check, contentDescription = "Seçili", tint = MaterialTheme.colorScheme.primary)
+                                Icon(Icons.Rounded.Check, contentDescription = "Seçili", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                             }
                         }
                     }

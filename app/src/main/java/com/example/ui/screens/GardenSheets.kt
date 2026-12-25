@@ -51,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -80,11 +81,11 @@ fun FarmAvatarPickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 26.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 12.dp)
+                .padding(bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text("Avatar & Çevrimdışı Rutin", style = MaterialTheme.typography.headlineMedium)
+            Text("Avatar & Çevrimdışı Rutin", style = MaterialTheme.typography.titleLarge)
             Text(
                 text = "Sanalika tarzı karakterini seç; arkadaşın bahçeye girdiğinde seçtiğin avatarı ve çevrimdışı aktiviteni canlı görür.",
                 style = MaterialTheme.typography.bodySmall,
@@ -95,30 +96,30 @@ fun FarmAvatarPickerSheet(
             GardenCatalog.avatars.chunked(3).forEach { row ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     row.forEach { preset ->
                         val isSelected = avatarId == preset.id
                         val bmp = atlas?.avatars?.get(preset.id)
                         Surface(
                             color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                            shape = RoundedCornerShape(20.dp),
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(20.dp))
+                                .clip(RoundedCornerShape(12.dp))
                                 .border(
-                                    width = if (isSelected) 2.dp else 0.dp,
+                                    width = if (isSelected) 1.6.dp else 0.dp,
                                     color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                    shape = RoundedCornerShape(20.dp)
+                                    shape = RoundedCornerShape(12.dp)
                                 )
                                 .clickable { avatarId = preset.id }
                                 .testTag("avatar_preset_${preset.id}")
                         ) {
                             Column(
-                                modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+                                modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Box(modifier = Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                                Box(modifier = Modifier.size(50.dp), contentAlignment = Alignment.Center) {
                                     if (bmp != null) {
                                         Image(
                                             bitmap = bmp,
@@ -133,12 +134,12 @@ fun FarmAvatarPickerSheet(
                                             contentDescription = "Seçili",
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier
-                                                .size(18.dp)
+                                                .size(16.dp)
                                                 .align(Alignment.TopEnd)
                                         )
                                     }
                                 }
-                                Spacer(modifier = Modifier.height(4.dp))
+                                Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = preset.name,
                                     style = MaterialTheme.typography.labelLarge,
@@ -151,13 +152,12 @@ fun FarmAvatarPickerSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(2.dp))
             Text("Çevrimdışıyken Ne Yapsın?", style = MaterialTheme.typography.titleSmall)
 
             OfflineRoutine.entries.chunked(2).forEach { pair ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     pair.forEach { item ->
                         val icon = when (item) {
@@ -166,12 +166,14 @@ fun FarmAvatarPickerSheet(
                             OfflineRoutine.TEA -> Icons.Rounded.LocalCafe
                             OfflineRoutine.WANDER -> Icons.Rounded.NaturePeople
                         }
-                        FilterChip(
+                        CompactOptionPill(
+                            label = item.label,
                             selected = routine == item,
-                            onClick = { routine = item },
-                            leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            label = { Text(item.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            modifier = Modifier.weight(1f)
+                            icon = icon,
+                            fontSize = 12.sp,
+                            verticalPadding = 6.dp,
+                            modifier = Modifier.weight(1f),
+                            onClick = { routine = item }
                         )
                     }
                 }
@@ -179,11 +181,11 @@ fun FarmAvatarPickerSheet(
 
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -199,18 +201,26 @@ fun FarmAvatarPickerSheet(
                 }
             }
 
-            Button(
-                onClick = {
-                    onApply(avatarId, routine, preview)
-                    onDismiss()
-                },
-                shape = RoundedCornerShape(16.dp),
+            Surface(
+                color = MaterialTheme.colorScheme.primary,
+                shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable {
+                        onApply(avatarId, routine, preview)
+                        onDismiss()
+                    }
                     .testTag("apply_avatar_button")
             ) {
-                Text("Kaydet ve Bahçeye Dön")
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                    Text(
+                        "Kaydet ve Bahçeye Dön",
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
     }
@@ -228,11 +238,11 @@ fun FarmSeedPickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 12.dp)
+                .padding(bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text("Tohum Seç", style = MaterialTheme.typography.headlineMedium)
+            Text("Tohum Seç", style = MaterialTheme.typography.titleLarge)
             Text(
                 text = "Bahçe Parıltısı: $availableSparkles · Verimli toprakta +15 hasat bonusu kazanırsın.",
                 style = MaterialTheme.typography.bodySmall,
@@ -241,24 +251,24 @@ fun FarmSeedPickerSheet(
             GardenCatalog.plants.chunked(2).forEach { pair ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     pair.forEach { sp ->
                         val affordable = availableSparkles >= sp.seedCost
                         val bmp = atlas?.crops?.get(sp.id)
                         Surface(
                             color = if (affordable) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.5f),
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(18.dp))
+                                .clip(RoundedCornerShape(12.dp))
                                 .clickable(enabled = affordable) { onPick(sp.id) }
                         ) {
                             Row(
-                                modifier = Modifier.padding(10.dp),
+                                modifier = Modifier.padding(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(modifier = Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                                Box(modifier = Modifier.size(38.dp), contentAlignment = Alignment.Center) {
                                     if (bmp != null) {
                                         Image(
                                             bitmap = bmp,
@@ -267,10 +277,10 @@ fun FarmSeedPickerSheet(
                                             modifier = Modifier.fillMaxSize()
                                         )
                                     } else {
-                                        Text(text = sp.emoji, fontSize = 26.sp)
+                                        Text(text = sp.emoji, fontSize = 22.sp)
                                     }
                                 }
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Column {
                                     Text(sp.name, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                                     Text(
@@ -306,29 +316,29 @@ fun FarmPlotInspectorSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 26.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 12.dp)
+                .padding(bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             val rowNum = (slotIndex / 6) + 1
             val colNum = (slotIndex % 6) + 1
             if (plot == null) {
-                Text("Çimen Karesi ($rowNum,$colNum)", style = MaterialTheme.typography.headlineMedium)
+                Text("Çimen Karesi ($rowNum,$colNum)", style = MaterialTheme.typography.titleLarge)
                 Text(
                     text = "Bu kare henüz işlenmemiş. Önce kazmayla toprağı aç, dilersen tırmıkla verimli hale getirip tohum ek.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Button(onClick = { onTillOrClear(); onDismiss() }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Rounded.Construction, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
+                Button(onClick = { onTillOrClear(); onDismiss() }, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.Construction, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text("Kazmayla Toprağı Aç")
                 }
             } else if (plot.species.isBlank()) {
                 val isFertile = plot.soilState == "fertile"
                 Text(
                     text = if (isFertile) "Verimli Toprak ($rowNum,$colNum)" else "Kazılmış Toprak ($rowNum,$colNum)",
-                    style = MaterialTheme.typography.headlineMedium
+                    style = MaterialTheme.typography.titleLarge
                 )
                 Text(
                     text = if (isFertile) "Zenginleştirilmiş toprak! Burada ekinler daha hızlı büyür ve hasatta +15 bonus verir."
@@ -336,15 +346,15 @@ fun FarmPlotInspectorSheet(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     if (!isFertile) {
-                        Button(onClick = { onRake(); onDismiss() }, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Rounded.Grass, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
+                        Button(onClick = { onRake(); onDismiss() }, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Rounded.Grass, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text("Tırmıkla")
                         }
                     }
-                    Button(onClick = { onDismiss(); onPlantClick() }, modifier = Modifier.weight(1f)) {
+                    Button(onClick = { onDismiss(); onPlantClick() }, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f)) {
                         Text("Tohum Ek")
                     }
                 }
@@ -356,14 +366,14 @@ fun FarmPlotInspectorSheet(
                 val hrs = health.hoursSinceWater.roundToInt()
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(modifier = Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(50.dp), contentAlignment = Alignment.Center) {
                         if (bmp != null) {
                             Image(bitmap = bmp, contentDescription = species.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
                         }
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(species.name, style = MaterialTheme.typography.headlineMedium)
+                        Text(species.name, style = MaterialTheme.typography.titleLarge)
                         val fertileSuffix = buildString {
                             append(if (plot.soilState == "fertile") "Verimli toprak" else "Normal toprak")
                             if (plot.isFertilized(nowMs)) append(" · Gübreli")
@@ -378,17 +388,17 @@ fun FarmPlotInspectorSheet(
 
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Durum: ${health.state.label}", style = MaterialTheme.typography.labelLarge)
                             Text("Son su: ${hrs} sa önce", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         LinearProgressIndicator(
                             progress = { (1f - (health.hoursSinceWater / 96.0).toFloat()).coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(8.dp))
+                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(6.dp))
                         )
                         Text(
                             text = when (health.state) {
@@ -404,11 +414,11 @@ fun FarmPlotInspectorSheet(
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     when {
                         health.state == CropHealthState.WITHERED -> {
-                            Button(onClick = { onTillOrClear(); onDismiss() }, modifier = Modifier.fillMaxWidth()) {
-                                Icon(Icons.Rounded.Construction, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Button(onClick = { onTillOrClear(); onDismiss() }, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                Icon(Icons.Rounded.Construction, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Kazmayla Temizle")
                             }
@@ -417,15 +427,15 @@ fun FarmPlotInspectorSheet(
                             val totalReward = species.harvestReward +
                                 (if (plot.soilState == "fertile") 15 else 0) +
                                 (if (plot.isFertilized(nowMs)) 10 else 0)
-                            Button(onClick = { onHarvest(); onDismiss() }, modifier = Modifier.fillMaxWidth()) {
-                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Button(onClick = { onHarvest(); onDismiss() }, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Hasat Et (+$totalReward)")
                             }
                         }
                         else -> {
-                            Button(onClick = { onWater(); onDismiss() }, modifier = Modifier.fillMaxWidth()) {
-                                Icon(Icons.Rounded.WaterDrop, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Button(onClick = { onWater(); onDismiss() }, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                Icon(Icons.Rounded.WaterDrop, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("İbrikle Sula (+5 parıltı)")
                             }
@@ -444,34 +454,34 @@ fun DecorTrayStrip(
     onSelect: (String) -> Unit
 ) {
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         items(GardenCatalog.accessories, key = { it.id }) { acc ->
             val selected = selectedAccessoryId == acc.id
             val bmp = atlas?.decor?.get(acc.id)
             Surface(
                 color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
-                    .width(96.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .width(82.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .border(
-                        width = if (selected) 2.dp else 0.dp,
+                        width = if (selected) 1.6.dp else 0.dp,
                         color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                        shape = RoundedCornerShape(16.dp)
+                        shape = RoundedCornerShape(12.dp)
                     )
                     .clickable { onSelect(acc.id) }
             ) {
                 Column(
-                    modifier = Modifier.padding(8.dp),
+                    modifier = Modifier.padding(5.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(38.dp), contentAlignment = Alignment.Center) {
                         if (bmp != null) {
                             Image(bitmap = bmp, contentDescription = acc.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
                         } else {
-                            Text(text = acc.emoji, fontSize = 24.sp)
+                            Text(text = acc.emoji, fontSize = 20.sp)
                         }
                     }
                     Text(
@@ -483,6 +493,7 @@ fun DecorTrayStrip(
                     Text(
                         text = if (acc.cost == 0) "Ücretsiz" else "${acc.cost} parıltı",
                         fontSize = 10.sp,
+                        lineHeight = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }

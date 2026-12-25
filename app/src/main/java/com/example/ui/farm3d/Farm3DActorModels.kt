@@ -471,6 +471,13 @@ object Farm3DActorModels {
                 rArmPitch = -22f; rElbowBend = -18f; lArmPitch = -12f; lElbowBend = -16f
                 heldProp = "water_bucket"
             }
+            "carry_meal" -> {
+                bodyBob = 0.012f * (if (isMoving) abs(sin(animTime * 7.2f)) else breath)
+                rArmPitch = -48f; rElbowBend = -38f; rArmRoll = 8f
+                lArmPitch = -48f; lElbowBend = -38f; lArmRoll = -8f
+                headPitch = 6f
+                heldProp = "meal_plate"
+            }
             "pour_water" -> {
                 val tilt = sin(animTime * 4.2f)
                 bodyPitch = 14f + tilt * 3f
@@ -505,15 +512,15 @@ object Farm3DActorModels {
                 headPitch = 16f
                 heldProp = "seed_pouch"
             }
-            "open_door" -> {
+            "open_door", "press_switch" -> {
                 val reach = sin((actionPhase01.coerceIn(0f, 1f)) * PI.toFloat())
-                bodyPitch = 6f * reach
+                bodyPitch = (if (effectiveAction == "press_switch") 4f else 6f) * reach
                 bodyTwist = -10f * reach
-                rArmPitch = -82f * reach - 12f
+                rArmPitch = (if (effectiveAction == "press_switch") -94f else -82f) * reach - 12f
                 rElbowBend = -24f + 16f * reach
                 rArmRoll = -6f
                 lArmPitch = -10f; lElbowBend = -18f
-                headPitch = 2f
+                headPitch = if (effectiveAction == "press_switch") -4f else 2f
             }
             "paint_roller" -> {
                 val stroke = sin(animTime * 9.5f)
@@ -1224,6 +1231,18 @@ object Farm3DActorModels {
                 b.addCylinder(0f, -0.34f, 0f, 0.020f, 0.024f, 0.42f, hickory, 8)
                 b.setMaterial(Farm3DMaterial.METAL)
                 b.addRoundedBox(0f, -0.34f, 0.02f, 0.065f, 0.072f, 0.20f, darkSteel, bevel = 0.01f, gloss = 0.72f)
+            }
+            "meal_plate" -> {
+                b.push()
+                b.rotateX(-totalArmPitchDeg)
+                b.translate(0.11f, -0.02f, 0.08f)
+                b.setMaterial(Farm3DMaterial.CERAMIC)
+                b.addCylinder(0f, -0.01f, 0f, 0.165f, 0.19f, 0.032f, Rgba.fromHex(0xF6F2E8), segments = 16, gloss = 0.62f)
+                b.setMaterial(Farm3DMaterial.PLAIN)
+                b.addEllipsoid(0f, 0.032f, 0f, 0.12f, 0.048f, 0.12f, Rgba.fromHex(0xD98B3E), stacks = 5, slices = 12, gloss = 0.24f)
+                b.addEllipsoid(-0.04f, 0.056f, 0.02f, 0.035f, 0.024f, 0.032f, Rgba.fromHex(0x5E9A46), stacks = 4, slices = 8)
+                b.addEllipsoid(0.045f, 0.054f, -0.025f, 0.032f, 0.022f, 0.030f, Rgba.fromHex(0xD6533D), stacks = 4, slices = 8)
+                b.pop()
             }
         }
     }

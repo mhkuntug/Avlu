@@ -111,15 +111,15 @@ fun SimsDecorTransformBar(
     val canUpgrade = prop.upgradeable && decor.level < 3L
     Surface(
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(18.dp),
         tonalElevation = 6.dp,
         shadowElevation = 8.dp,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
     ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = "${prop.name} · Sv.${decor.level} · ${(decor.scale * 100).toInt()}% · ${decor.rotationDeg.toInt()}°",
@@ -141,11 +141,11 @@ fun SimsDecorTransformBar(
                 valueRange = -180f..180f,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(28.dp)
+                    .height(24.dp)
                     .testTag("decor_rotation_slider")
             )
             LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 item {
@@ -211,20 +211,24 @@ private fun GizmoChip(
 ) {
     Surface(
         color = if (highlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(10.dp),
         modifier = Modifier
-            .sizeIn(minWidth = 54.dp, minHeight = 48.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(10.dp))
+            .border(
+                width = if (highlighted) 1.2.dp else 0.dp,
+                color = if (highlighted) MaterialTheme.colorScheme.primary else Color.Transparent,
+                shape = RoundedCornerShape(10.dp)
+            )
             .clickable(onClick = onClick)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Icon(icon, contentDescription = label, modifier = Modifier.size(16.dp))
-            Text(label, fontSize = 10.sp, maxLines = 1)
+            Icon(icon, contentDescription = label, modifier = Modifier.size(15.dp))
+            Text(label, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1)
         }
     }
 }
@@ -247,60 +251,59 @@ fun RoomStylePickerBar(
     }
     Surface(
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(18.dp),
         tonalElevation = 6.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Text("Oda Boya & Zemin", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, contentDescription = "Kapat") }
             }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(houseRooms, key = { it.id }) { room ->
-                    FilterChip(
+                    CompactOptionPill(
+                        label = room.label,
                         selected = activeRoomId == room.id,
-                        onClick = { onSelectRoom(room.id) },
-                        label = { Text(room.label, fontSize = 12.sp) }
+                        fontSize = 12.sp,
+                        onClick = { onSelectRoom(room.id) }
                     )
                 }
             }
             Text("Duvar Rengi", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(FarmLifeCatalog.wallColors, key = { it.id }) { wc ->
                     val chosen = wc.id == currentWallId
                     Surface(
                         color = wc.color,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
-                            .sizeIn(minWidth = 56.dp, minHeight = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .border(if (chosen) 2.5.dp else 1.dp, if (chosen) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(8.dp))
+                            .border(if (chosen) 2.dp else 1.dp, if (chosen) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
                             .clickable { onPickWallColor(wc.id) }
                     ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
-                            Text(wc.label, fontSize = 10.sp, color = Color(0xFF231F1B), maxLines = 1)
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)) {
+                            Text(wc.label, fontSize = 10.sp, lineHeight = 12.sp, color = Color(0xFF231F1B), maxLines = 1)
                         }
                     }
                 }
             }
             Text("Zemin Parke / Karo", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(FarmLifeCatalog.floorStyles, key = { it.id }) { fl ->
                     val chosen = fl.id == currentFloorId
                     Surface(
                         color = fl.baseColor,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
-                            .sizeIn(minWidth = 68.dp, minHeight = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .border(if (chosen) 2.5.dp else 1.dp, if (chosen) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(8.dp))
+                            .border(if (chosen) 2.dp else 1.dp, if (chosen) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
                             .clickable { onPickFloorStyle(fl.id) }
                     ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
-                            Text(fl.label, fontSize = 10.sp, color = Color(0xFF1F1A16), maxLines = 1)
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)) {
+                            Text(fl.label, fontSize = 10.sp, lineHeight = 12.sp, color = Color(0xFF1F1A16), maxLines = 1)
                         }
                     }
                 }
@@ -326,7 +329,7 @@ fun WallPaintPreviewBar(
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
         tonalElevation = 6.dp,
         shadowElevation = 8.dp,
         modifier = Modifier
@@ -337,8 +340,8 @@ fun WallPaintPreviewBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -352,43 +355,44 @@ fun WallPaintPreviewBar(
                 )
                 Surface(
                     color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(8.dp)
                 ) {
                     Text(
                         text = "$changedWallCount duvar · $sparkleCost Parıltı",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = if (sparkleCost > currentSparkles) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                     )
                 }
             }
             Text(
                 text = "Rengi veya Ahşap Döşeme'yi seçip boyamak istediğin duvarlara dokun. Kaydet'e basmadan Parıltı harcanmaz.",
                 fontSize = 10.sp,
+                lineHeight = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(FarmLifeCatalog.wallColors, key = { it.id }) { wc ->
                     val chosen = wc.id == selectedPaintId
                     Surface(
                         color = wc.color,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
-                            .sizeIn(minWidth = 64.dp, minHeight = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .border(
-                                width = if (chosen) 2.5.dp else 1.dp,
+                                width = if (chosen) 2.dp else 1.dp,
                                 color = if (chosen) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.2f),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(8.dp)
                             )
                             .clickable(enabled = !isApplyingCinematic) { onSelectPaint(wc.id) }
                             .testTag("paint_swatch_${wc.id}")
                     ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)) {
                             Text(
                                 text = wc.label,
                                 fontSize = 10.sp,
+                                lineHeight = 12.sp,
                                 fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,
                                 color = if (wc.id == "wood_panel") Color(0xFFFFF4E6) else Color(0xFF231F1B),
                                 maxLines = 1
@@ -399,19 +403,18 @@ fun WallPaintPreviewBar(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .sizeIn(minHeight = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .clickable(enabled = !isApplyingCinematic, onClick = onCancel)
                         .testTag("paint_preview_cancel_btn")
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
                         Text("İptal", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
@@ -421,15 +424,14 @@ fun WallPaintPreviewBar(
                     } else {
                         MaterialTheme.colorScheme.surfaceContainerHighest
                     },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .weight(1.6f)
-                        .sizeIn(minHeight = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .clickable(enabled = changedWallCount > 0 && sparkleCost <= currentSparkles && !isApplyingCinematic, onClick = onSave)
                         .testTag("paint_preview_save_btn")
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
                         Text(
                             text = if (changedWallCount > 0) "Değişiklikleri Kaydet (-$sparkleCost)" else "Değişiklikleri Kaydet",
                             fontSize = 12.sp,
@@ -474,52 +476,54 @@ fun IsometricDecorCatalogStrip(
 
     Column {
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             items(cats) { (id, label) ->
-                FilterChip(
+                CompactOptionPill(
+                    label = label,
                     selected = activeCat == id,
-                    onClick = { activeCat = id },
-                    label = { Text(label, fontSize = 12.sp) }
+                    fontSize = 12.sp,
+                    onClick = { activeCat = id }
                 )
             }
         }
         if (activeCat == "outfit" && onUnlockOutfitFromShop != null) {
             val shopItems = remember { com.example.data.model.WardrobeCatalog.items.filter { it.cost > 0 } }
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 items(shopItems, key = { it.id }) { item ->
                     val owned = item.id in unlockedOutfits || item.id in com.example.data.model.WardrobeCatalog.defaultUnlockedIds
                     Surface(
                         color = if (owned) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
-                            .width(104.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .width(88.dp)
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable {
                                 if (owned) onOpenWardrobe?.invoke() else onUnlockOutfitFromShop(item.id)
                             }
                     ) {
-                        Column(modifier = Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(modifier = Modifier.padding(5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(
                                 modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
                                     .background(item.primaryColor),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (!owned) {
-                                    Icon(Icons.Rounded.Lock, contentDescription = "Kilitli", tint = Color.White, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.Lock, contentDescription = "Kilitli", tint = Color.White, modifier = Modifier.size(14.dp))
                                 }
                             }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(item.name, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(item.name, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 if (owned) "Gardıropta" else "${item.cost} Parıltı",
                                 fontSize = 10.sp,
+                                lineHeight = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (owned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -529,8 +533,8 @@ fun IsometricDecorCatalogStrip(
             }
         } else {
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             items(filtered, key = { it.id }) { prop ->
                 val locked = farmLevel < prop.unlockLevel
@@ -542,35 +546,35 @@ fun IsometricDecorCatalogStrip(
                         locked -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
                         else -> MaterialTheme.colorScheme.surfaceContainerLow
                     },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
-                        .width(96.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .width(82.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .border(
-                            width = if (selected) 2.dp else 0.dp,
+                            width = if (selected) 1.6.dp else 0.dp,
                             color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                            shape = RoundedCornerShape(16.dp)
+                            shape = RoundedCornerShape(12.dp)
                         )
                         .clickable { onSelect(prop.id) }
                 ) {
                     Column(
-                        modifier = Modifier.padding(8.dp),
+                        modifier = Modifier.padding(5.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Box(modifier = Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                        Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                             if (bmp != null) {
                                 Image(bitmap = bmp, contentDescription = prop.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
                             }
                             if (locked) {
                                 Box(
                                     modifier = Modifier
-                                        .size(22.dp)
+                                        .size(18.dp)
                                         .clip(CircleShape)
                                         .background(Color(0xCC241F1A))
                                         .align(Alignment.TopEnd),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Rounded.Lock, contentDescription = "Kilitli", tint = Color.White, modifier = Modifier.size(12.dp))
+                                    Icon(Icons.Rounded.Lock, contentDescription = "Kilitli", tint = Color.White, modifier = Modifier.size(10.dp))
                                 }
                             }
                         }
@@ -578,6 +582,7 @@ fun IsometricDecorCatalogStrip(
                         Text(
                             text = if (locked) "Sv. ${prop.unlockLevel}" else if (prop.cost == 0) "Ücretsiz" else "${prop.cost} parıltı",
                             fontSize = 10.sp,
+                            lineHeight = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -602,43 +607,47 @@ fun SocialEmotesSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 26.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 12.dp)
+                .padding(bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text("Eylemler & Tepkiler", style = MaterialTheme.typography.headlineMedium)
+            Text("Eylemler & Tepkiler", style = MaterialTheme.typography.titleLarge)
             Text("Ortak Aktiviteler (İş Bölümü)", style = MaterialTheme.typography.titleSmall)
             SocialActivity.entries.chunked(2).forEach { pair ->
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     pair.forEach { act ->
-                        Button(
-                            onClick = { onSelectActivity(act); onDismiss() },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.weight(1f).height(48.dp)
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onSelectActivity(act); onDismiss() }
                         ) {
-                            Text(act.label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)) {
+                                Text(act.label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }
             }
             Text("Anlık Tepkiler", style = MaterialTheme.typography.titleSmall)
             AvatarEmote.entries.chunked(3).forEach { triple ->
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     triple.forEach { em ->
                         Surface(
                             color = em.badgeColor.copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .sizeIn(minHeight = 52.dp)
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(10.dp))
                                 .clickable { onSelectEmote(em); onDismiss() }
                         ) {
                             Column(
-                                modifier = Modifier.padding(vertical = 8.dp),
+                                modifier = Modifier.padding(vertical = 5.dp, horizontal = 4.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text(em.symbol, fontSize = 20.sp)
+                                Text(em.symbol, fontSize = 18.sp)
                                 Text(em.label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                             }
                         }
@@ -672,11 +681,11 @@ fun PetsManagerSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 26.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 12.dp)
+                .padding(bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text("Evcil Hayvanlar", style = MaterialTheme.typography.headlineMedium)
+            Text("Evcil Hayvanlar", style = MaterialTheme.typography.titleLarge)
 
             if (pets.isNotEmpty()) {
                 Text("Çiftlikteki Dostların", style = MaterialTheme.typography.titleSmall)
@@ -685,14 +694,14 @@ fun PetsManagerSheet(
                     val bmp = atlas?.pets?.get(pet.species)
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.padding(10.dp),
+                            modifier = Modifier.padding(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(modifier = Modifier.size(48.dp)) {
+                            Box(modifier = Modifier.size(40.dp)) {
                                 if (bmp != null) {
                                     Image(
                                         bitmap = bmp,
@@ -727,22 +736,22 @@ fun PetsManagerSheet(
             }
 
             Text("Yeni Dost Sahiplen (5 Tür)", style = MaterialTheme.typography.titleSmall)
-            LazyRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 items(FarmLifeCatalog.petSpecies, key = { it.id }) { sp ->
                     val active = selectedSpeciesId == sp.id
                     Surface(
                         color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
-                            .width(86.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .border(if (active) 2.dp else 0.dp, if (active) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(16.dp))
+                            .width(74.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(if (active) 1.6.dp else 0.dp, if (active) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(12.dp))
                             .clickable { selectedSpeciesId = sp.id }
                     ) {
-                        Column(modifier = Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(modifier = Modifier.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             val bmp = atlas?.pets?.get(sp.id)
                             val c = FarmLifeCatalog.petColorById(sp.id, if (active) selectedColorId else sp.variants.first().id)
-                            Box(modifier = Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                            Box(modifier = Modifier.size(38.dp), contentAlignment = Alignment.Center) {
                                 if (bmp != null) {
                                     Image(
                                         bitmap = bmp,
@@ -762,7 +771,7 @@ fun PetsManagerSheet(
                                         "sheep" -> "🐑"
                                         else -> "🐾"
                                     }
-                                    Text(iconText, fontSize = 28.sp)
+                                    Text(iconText, fontSize = 24.sp)
                                 }
                             }
                             Text(sp.label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
@@ -772,22 +781,15 @@ fun PetsManagerSheet(
             }
 
             Text("Tüy Rengi", style = MaterialTheme.typography.labelLarge)
-            LazyRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(speciesDef.variants, key = { it.id }) { variant ->
                     val chosen = selectedColorId == variant.id
-                    FilterChip(
+                    CompactOptionPill(
+                        label = variant.label,
                         selected = chosen,
-                        onClick = { selectedColorId = variant.id },
-                        leadingIcon = {
-                            Box(
-                                modifier = Modifier
-                                    .size(14.dp)
-                                    .clip(CircleShape)
-                                    .background(variant.swatch)
-                                    .border(1.dp, Color.Black.copy(alpha = 0.25f), CircleShape)
-                            )
-                        },
-                        label = { Text(variant.label, fontSize = 11.sp, maxLines = 1) }
+                        leadingDotColor = variant.swatch,
+                        fontSize = 11.sp,
+                        onClick = { selectedColorId = variant.id }
                     )
                 }
             }
@@ -834,22 +836,22 @@ fun KitchenQuestsSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 26.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 12.dp)
+                .padding(bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Mutfak, Görevler & Rozetler", style = MaterialTheme.typography.headlineSmall)
+                    Text("Mutfak, Görevler & Rozetler", style = MaterialTheme.typography.titleLarge)
                     Text("Çiftlik Sv. $lvl · ${chat.gardenXp} XP", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(8.dp)))
+            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(6.dp)))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = tab == "kitchen", onClick = { tab = "kitchen" }, label = { Text("Mutfak") }, leadingIcon = { Icon(Icons.Rounded.Restaurant, null, modifier = Modifier.size(16.dp)) })
-                FilterChip(selected = tab == "quests", onClick = { tab = "quests" }, label = { Text("Görevler") }, leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(16.dp)) })
-                FilterChip(selected = tab == "badges", onClick = { tab = "badges" }, label = { Text("Rozetler") }, leadingIcon = { Icon(Icons.Rounded.WorkspacePremium, null, modifier = Modifier.size(16.dp)) })
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                CompactOptionPill(label = "Mutfak", selected = tab == "kitchen", icon = Icons.Rounded.Restaurant, fontSize = 12.sp, onClick = { tab = "kitchen" })
+                CompactOptionPill(label = "Görevler", selected = tab == "quests", icon = Icons.Rounded.AutoAwesome, fontSize = 12.sp, onClick = { tab = "quests" })
+                CompactOptionPill(label = "Rozetler", selected = tab == "badges", icon = Icons.Rounded.WorkspacePremium, fontSize = 12.sp, onClick = { tab = "badges" })
             }
 
             when (tab) {
@@ -886,10 +888,10 @@ fun KitchenQuestsSheet(
                         val canCook = hasLevel && (hasIngredients || (supportsFallback && chat.gardenSparkles >= 10L))
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(recipe.name, style = MaterialTheme.typography.titleSmall)
                                     val ingText = recipe.ingredients.entries.joinToString(" + ") { "${FarmLifeCatalog.ingredientLabel(it.key)}×${it.value}" }
@@ -900,8 +902,21 @@ fun KitchenQuestsSheet(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                Button(enabled = canCook, onClick = { onCook(recipe) }, shape = RoundedCornerShape(12.dp)) {
-                                    Text("Ocağa Koy", fontSize = 11.sp)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Surface(
+                                    color = if (canCook) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(enabled = canCook) { onCook(recipe) }
+                                ) {
+                                    Text(
+                                        "Ocağa Koy",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (canCook) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                    )
                                 }
                             }
                         }
@@ -913,19 +928,19 @@ fun KitchenQuestsSheet(
                         val done = cur >= q.target
                         Surface(
                             color = if (done) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(q.title, style = MaterialTheme.typography.titleSmall)
                                     Text("Ödül: +${q.rewardSparkles} parıltı · +${q.rewardXp} XP", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    LinearProgressIndicator(progress = { (cur.toFloat() / q.target.toFloat()).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(6.dp)))
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    LinearProgressIndicator(progress = { (cur.toFloat() / q.target.toFloat()).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(5.dp)))
                                 }
-                                Spacer(modifier = Modifier.width(10.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
                                 if (done) {
-                                    Icon(Icons.Rounded.CheckCircle, contentDescription = "Tamamlandı", tint = MaterialTheme.colorScheme.primary)
+                                    Icon(Icons.Rounded.CheckCircle, contentDescription = "Tamamlandı", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                                 } else {
                                     Text("$cur/${q.target}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                                 }
@@ -938,17 +953,17 @@ fun KitchenQuestsSheet(
                         val unlocked = chat.gardenBadges.contains(badge.id)
                         Surface(
                             color = if (unlocked) badge.accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerLow,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
                                     imageVector = if (unlocked) Icons.Rounded.WorkspacePremium else Icons.Rounded.Lock,
                                     contentDescription = null,
                                     tint = if (unlocked) badge.accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(26.dp)
+                                    modifier = Modifier.size(22.dp)
                                 )
-                                Spacer(modifier = Modifier.width(10.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Column {
                                     Text(badge.title, style = MaterialTheme.typography.titleSmall)
                                     Text(badge.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -979,36 +994,46 @@ fun WeatherCitySheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 26.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 12.dp)
+                .padding(bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text("Canlı Hava Durumu", style = MaterialTheme.typography.headlineMedium)
+            Text("Canlı Hava Durumu", style = MaterialTheme.typography.titleLarge)
             Text(
                 text = "Şu an: $currentCity · $weatherLabel${tempC?.let { " (${it.toInt()}°C)" } ?: ""}. Yağmur yağdığında canlı ekinler otomatik sulanır!",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Button(
-                onClick = { onUseLocation(); onDismiss() },
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth().height(48.dp)
+            Surface(
+                color = MaterialTheme.colorScheme.primary,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onUseLocation(); onDismiss() }
             ) {
-                Icon(Icons.Rounded.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Konumumdan Hava Durumu Çek")
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.MyLocation, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Konumumdan Hava Durumu Çek", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+                }
             }
             Text("Veya Şehir Seç", style = MaterialTheme.typography.titleSmall)
             FarmLifeCatalog.cities.chunked(3).forEach { triple ->
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     triple.forEach { city ->
-                        OutlinedButton(
-                            onClick = { onPickCity(city); onDismiss() },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.weight(1f).height(48.dp)
-                        ) {
-                            Text(city.name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+                        CompactOptionPill(
+                            label = city.name,
+                            selected = city.name == currentCity,
+                            fontSize = 11.sp,
+                            verticalPadding = 6.dp,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onPickCity(city); onDismiss() }
+                        )
                     }
                 }
             }
@@ -1035,13 +1060,13 @@ fun PetCareSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 26.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 12.dp)
+                .padding(bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("${pet.name} · ${color.label} ${sp.label}", style = MaterialTheme.typography.headlineSmall)
+                    Text("${pet.name} · ${color.label} ${sp.label}", style = MaterialTheme.typography.titleLarge)
                     Text(
                         text = "Rutin: $routineLabel · Suluk: %${(waterTroughLevel * 100).toInt()}",
                         style = MaterialTheme.typography.bodySmall,
@@ -1060,14 +1085,14 @@ fun PetCareSheet(
             if (pet.needsClean) {
                 Surface(
                     color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.72f),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = "${pet.name} bahçeye iz bıraktı! Yerden süpürebilir veya hemen buradan temizleyebilirsin.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(12.dp)
+                        modifier = Modifier.padding(8.dp)
                     )
                 }
             }
@@ -1078,23 +1103,34 @@ fun PetCareSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = onPet,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("pet_care_pet_btn")
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primary,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onPet)
+                        .testTag("pet_care_pet_btn")
                 ) {
-                    Text("Sev", fontSize = 13.sp)
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)) {
+                        Text("Sev", fontSize = 13.sp, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold)
+                    }
                 }
-            }
-
-            if (pet.needsClean) {
-                Button(
-                    onClick = onClean,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("pet_care_clean_btn")
-                ) {
-                    Text("Alanı Temizle (+8 parıltı)")
+                if (pet.needsClean) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1.4f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onClean)
+                            .testTag("pet_care_clean_btn")
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)) {
+                            Text("Alanı Temizle (+8 parıltı)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSecondaryContainer, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
             }
         }

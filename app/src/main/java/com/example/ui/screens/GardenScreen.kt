@@ -7,9 +7,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -17,6 +19,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,6 +58,8 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.FormatPaint
 import androidx.compose.material.icons.rounded.Grass
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.PanTool
@@ -68,6 +73,8 @@ import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Thunderstorm
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.WbTwilight
@@ -173,6 +180,8 @@ import com.example.data.model.WHEELBARROW_LOGS_KEY
 import com.example.data.model.WardrobeCatalog
 import com.example.data.model.availableServeTargets
 import com.example.data.model.diffWallFinishes
+import com.example.data.model.cycleHouseFloor
+import com.example.data.model.resolveSingleBubbleActionKey
 import com.example.data.model.wallPaintCost
 import com.example.ui.farm3d.AnchorWorldTarget
 import com.example.ui.farm3d.WallDragPreview
@@ -446,11 +455,20 @@ fun GardenScreen(
 
     // 4-stage roof mode: "closed" | "cutaway" | "open" | "full_cutaway" (guard against stale Firestore echoes after local tap)
     var roofMode by remember(chat?.id) { mutableStateOf(chat?.roofMode?.ifBlank { "cutaway" } ?: "cutaway") }
+    var isViewMenuOpen by remember { mutableStateOf(false) }
+    var selectedFloor by remember(chat?.id) { mutableIntStateOf(1) }
+    var floor1RoofMode by remember(chat?.id) { mutableStateOf(chat?.roofMode?.ifBlank { "cutaway" } ?: "cutaway") }
     var lastLocalRoofChangeMs by remember { mutableLongStateOf(0L) }
     LaunchedEffect(chat?.roofMode) {
         val remote = chat?.roofMode?.takeIf { it in listOf("closed", "cutaway", "open", "full_cutaway") } ?: return@LaunchedEffect
         if (System.currentTimeMillis() - lastLocalRoofChangeMs > 2800L) {
             roofMode = remote
+            if (selectedFloor == 1) {
+                floor1RoofMode = remote
+            } else if (remote != "closed") {
+                selectedFloor = 1
+                floor1RoofMode = remote
+            }
         }
     }
 
@@ -463,10 +481,41 @@ fun GardenScreen(
         }
         lastLocalRoofChangeMs = System.currentTimeMillis()
         roofMode = next
+        floor1RoofMode = next
+        if (selectedFloor == 2 && next != "closed") {
+            selectedFloor = 1
+        }
         if (next == "closed" || next == "cutaway") {
             audioManager.playRecorded("curtain", 0.36f)
         }
         viewModel.setRoofMode(next)
+    }
+
+    fun cycleFloorMode() {
+        val result = cycleHouseFloor(currentFloor = selectedFloor, builtFloors = 1)
+        if (result.warning != null) {
+            viewModel.showHint(result.warning)
+        }
+        if (result.nextFloor == 2 && result.showRoof) {
+            if (selectedFloor == 1) {
+                floor1RoofMode = roofMode
+            }
+            selectedFloor = 2
+            lastLocalRoofChangeMs = System.currentTimeMillis()
+            if (roofMode != "closed") {
+                roofMode = "closed"
+                audioManager.playRecorded("curtain", 0.36f)
+                viewModel.setRoofMode("closed")
+            }
+        } else {
+            selectedFloor = result.nextFloor
+            if (result.nextFloor == 1 && roofMode == "closed" && floor1RoofMode != "closed") {
+                lastLocalRoofChangeMs = System.currentTimeMillis()
+                roofMode = floor1RoofMode
+                audioManager.playRecorded("curtain", 0.36f)
+                viewModel.setRoofMode(floor1RoofMode)
+            }
+        }
     }
 
     val houseHasHall = Farm3DWorld.houseUsesHallLayout(chat?.houseWallsData.orEmpty())
@@ -487,6 +536,8 @@ fun GardenScreen(
         cameraFocusTick++
         if (roomId != "garden" && roofMode == "closed") {
             roofMode = "cutaway"
+            floor1RoofMode = "cutaway"
+            selectedFloor = 1
             viewModel.setRoofMode("cutaway")
         }
     }
@@ -1490,14 +1541,17 @@ fun GardenScreen(
         }
     }
 
-    fun dropWheelbarrowInFront(): Boolean {
+    fun dropWheelbarrowInFront(
+        overridePose: Triple<Float, Float, Float>? = null,
+        onDropped: (() -> Unit)? = null
+    ): Boolean {
         val activeChat = chat ?: return false
         if (isParkingWheelbarrow || isHandlingCartCargo) {
             viewModel.showHint("El arabasının işlemi tamamlanıyor.")
             return false
         }
         val cart = mergedDecorItems.firstOrNull { it.accessoryId == "wheelbarrow" } ?: return false
-        val pose = liveWheelbarrowPose.get() ?: Triple(selfTargetX, selfTargetZ, selfFacingYawDeg ?: 0f)
+        val pose = overridePose ?: liveWheelbarrowPose.get() ?: Triple(selfTargetX, selfTargetZ, selfFacingYawDeg ?: 0f)
         val yaw = pose.third
         val rad = Math.toRadians(yaw.toDouble())
         val wx = pose.first + kotlin.math.sin(rad).toFloat() * Farm3DWorld.WHEELBARROW_PUSH_OFFSET
@@ -1524,7 +1578,9 @@ fun GardenScreen(
                 carriedLogsCount = 0
                 liveWheelbarrowPose.set(null)
                 audioManager.playRecorded("cart_lower", 0.52f)
-                viewModel.showHint("El arabası $logs odunla buraya bırakıldı.")
+                val msg = if (logs > 0) "El arabası $logs odunla buraya bırakıldı." else "El arabası buraya bırakıldı."
+                viewModel.showHint(msg)
+                onDropped?.invoke()
             }
         }
         return true
@@ -1597,12 +1653,130 @@ fun GardenScreen(
         }
     }
 
-    fun handleBubbleAction(actionKey: String) {
-        val target = activeBubble ?: return
+    fun walkAndToggleLightSwitch(decor: GardenDecor, activeChat: ChatRoom) {
+        if (!handsFree()) return
+        val resolved = resolveWallDecor(decor, allEditableWalls) ?: decor
+        val anchor = Farm3DWorld.interactionAnchor(resolved, 0f, 0.58f, yawOffsetDeg = 180f)
+        walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, resolved.zone, anchor.yawDeg) {
+            pullCoverJob?.cancel()
+            pullCoverJob = scope.launch {
+                selfAction = "press_switch"
+                selfActionTick++
+                selfActionPhase01 = 0f
+                val startMs = System.currentTimeMillis()
+                val durationMs = 420L
+                var flipped = false
+                while (true) {
+                    val p = ((System.currentTimeMillis() - startMs).toFloat() / durationMs).coerceIn(0f, 1f)
+                    selfActionPhase01 = p
+                    if (!flipped && p >= 0.42f) {
+                        flipped = true
+                        val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+                        audioManager.playRecorded("idle_light_switch", 0.56f)
+                        audioManager.performHaptic(view, FarmHaptic.TICK)
+                        viewModel.toggleHouseLights(liveChat, !liveChat.houseLightsOn, currentUserName)
+                    }
+                    if (p >= 1f) break
+                    delay(16L)
+                }
+                selfActionPhase01 = 0.5f
+                if (selfAction == "press_switch") {
+                    selfAction = "idle"
+                    selfActionTick++
+                }
+            }
+        }
+    }
+
+    fun walkAndServeReadyMeal(counterDecor: GardenDecor, targetId: String, activeChat: ChatRoom) {
+        if (!handsFree()) return
+        val meal = activeChat.readyMealsData.mapNotNull { ReadyMeal.decode(it) }.firstOrNull() ?: return
+        val destDecor = mergedDecorItems.firstOrNull { it.accessoryId == targetId }
+        if (destDecor == null) {
+            val ok = viewModel.serveReadyMeal(activeChat, meal.id, targetId, currentUserName)
+            if (ok) audioManager.play(FarmSfx.INTERACT, view, FarmHaptic.CONFIRM)
+            return
+        }
+        val counterAnchor = Farm3DWorld.interactionAnchor(counterDecor, -0.20f, 0.88f, yawOffsetDeg = 180f)
+        val destDist = when (targetId) {
+            "coffee_table" -> 0.82f
+            "retro_fridge" -> 0.90f
+            else -> 0.88f
+        }
+        val destAnchor = Farm3DWorld.interactionAnchor(destDecor, 0f, destDist, yawOffsetDeg = 180f)
+        val whereLabel = when (targetId) {
+            "dining_table" -> "yemek masasına"
+            "kitchen_bar" -> "amerikan bara"
+            "coffee_table" -> "sehpaya"
+            else -> "buzdolabına"
+        }
+        walkAndRunAtArrival(counterAnchor.wx, counterAnchor.wz, "idle", true, counterDecor.zone, counterAnchor.yawDeg) {
+            val liveAtCounter = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+            val stillReady = liveAtCounter.readyMealsData.mapNotNull { ReadyMeal.decode(it) }.firstOrNull { it.id == meal.id }
+                ?: liveAtCounter.readyMealsData.mapNotNull { ReadyMeal.decode(it) }.firstOrNull()
+                ?: return@walkAndRunAtArrival
+            viewModel.showHint("${stillReady.label} $whereLabel götürülüyor...")
+            walkAndRunAtArrival(destAnchor.wx, destAnchor.wz, "carry_meal", true, destDecor.zone, destAnchor.yawDeg) {
+                val liveAtDest = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+                if (targetId == "retro_fridge") {
+                    scope.launch {
+                        val openedHere = !liveAtDest.fridgeOpen
+                        if (openedHere) {
+                            viewModel.setFridgeOpen(liveAtDest, true, currentUserName)
+                            audioManager.playRecorded("cabinet", 0.56f)
+                            delay(280L)
+                        }
+                        val latestChat = (viewModel.chatState.value as? UiState.Success)?.data ?: liveAtDest
+                        val ok = viewModel.serveReadyMeal(latestChat, stillReady.id, targetId, currentUserName)
+                        if (ok) audioManager.play(FarmSfx.INTERACT, view, FarmHaptic.CONFIRM)
+                        selfAction = "press_switch"
+                        selfActionTick++
+                        selfActionPhase01 = 0.5f
+                        delay(360L)
+                        if (openedHere) {
+                            val afterServeChat = (viewModel.chatState.value as? UiState.Success)?.data ?: latestChat
+                            viewModel.setFridgeOpen(afterServeChat, false, currentUserName)
+                            audioManager.playRecorded("cabinet", 0.52f)
+                        }
+                        sendAvatarAction(destAnchor.wx, destAnchor.wz, "idle", true, destDecor.zone, facingYawDeg = destAnchor.yawDeg, cancelTasks = false)
+                    }
+                } else {
+                    val ok = viewModel.serveReadyMeal(liveAtDest, stillReady.id, targetId, currentUserName)
+                    if (ok) audioManager.play(FarmSfx.INTERACT, view, FarmHaptic.CONFIRM)
+                    sendAvatarAction(destAnchor.wx, destAnchor.wz, "idle", true, destDecor.zone, facingYawDeg = destAnchor.yawDeg, cancelTasks = false)
+                }
+            }
+        }
+    }
+
+    fun startChopTree(target: AnchoredBubbleTarget.ForestTree, activeChat: ChatRoom) {
+        val stand = Farm3DWorld.toolActionStandAnchor(target.worldX, target.worldZ, "chop", selfTargetX, selfTargetZ)
+        walkAndRunAtArrival(stand.wx, stand.wz, "chop_tree", true, "garden", stand.yawDeg) {
+            choppingJob?.cancel()
+            choppingJob = scope.launch {
+                viewModel.showHint("Ağaç kesiliyor...")
+                repeat(5) {
+                    audioManager.performHaptic(view, FarmHaptic.TICK)
+                    delay(900L)
+                }
+                val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+                localFallTriggers[target.tree.id] = System.currentTimeMillis()
+                viewModel.chopForestTree(liveChat, target.tree.id, currentUserName) { ok ->
+                    if (!ok) localFallTriggers.remove(target.tree.id)
+                    else audioManager.playRecorded("tree_fall", 0.7f)
+                }
+                sendAvatarAction(stand.wx, stand.wz, "idle", true, "garden", facingYawDeg = stand.yawDeg, cancelTasks = false)
+                choppingJob = null
+            }
+        }
+    }
+
+    fun handleBubbleAction(actionKey: String, explicitTarget: AnchoredBubbleTarget? = null) {
+        val target = explicitTarget ?: activeBubble ?: return
         val activeChat = chat ?: return
         activeBubble = null // Always close immediately on picking an action!
         if (isParkingWheelbarrow || isTransferringBucket) return
-        val cartCompatible = actionKey in setOf("wb_drop", "woodshed_unload") || target is AnchoredBubbleTarget.ForestLogPile
+        val cartCompatible = actionKey in setOf("wb_drop", "woodshed_unload", "forest_chop") || target is AnchoredBubbleTarget.ForestLogPile
         val bucketCompatible = actionKey in setOf("barrel_pour_kitchen","barrel_pour_garden","bowl_water","trough_fill","pet_water") ||
             target is AnchoredBubbleTarget.CornerBowl && actionKey != "bowl_feed"
         if ((isPushingWheelbarrow && !cartCompatible) || (hasCarriedBucket() && !bucketCompatible)) { handsFree(); return }
@@ -1823,11 +1997,7 @@ fun GardenScreen(
                     }
                     "serve_dining_table", "serve_kitchen_bar", "serve_coffee_table", "serve_retro_fridge" -> {
                         val targetId = actionKey.removePrefix("serve_")
-                        val meal = activeChat.readyMealsData.mapNotNull { ReadyMeal.decode(it) }.firstOrNull()
-                        if (meal != null) {
-                            val ok = viewModel.serveReadyMeal(activeChat, meal.id, targetId, currentUserName)
-                            if (ok) audioManager.play(FarmSfx.INTERACT, view, FarmHaptic.CONFIRM)
-                        }
+                        walkAndServeReadyMeal(d, targetId, activeChat)
                     }
                     "eat_dining_table", "eat_kitchen_bar", "eat_retro_fridge" -> {
                         val targetId = actionKey.removePrefix("eat_")
@@ -1948,9 +2118,7 @@ fun GardenScreen(
                         }
                     }
                     "light_toggle" -> {
-                        audioManager.playRecorded("idle_light_switch", 0.56f)
-                        audioManager.performHaptic(view, FarmHaptic.TICK)
-                        viewModel.toggleHouseLights(activeChat, !activeChat.houseLightsOn, currentUserName)
+                        walkAndToggleLightSwitch(d, activeChat)
                     }
                     "wb_take" -> {
                         val a = Farm3DWorld.interactionAnchor(d, -0.82f, 0.0f, yawOffsetDeg = 90f)
@@ -1996,24 +2164,35 @@ fun GardenScreen(
             }
             is AnchoredBubbleTarget.ForestTree -> {
                 if (!target.isStump) {
-                    val stand = Farm3DWorld.toolActionStandAnchor(target.worldX, target.worldZ, "chop", selfTargetX, selfTargetZ)
-                    walkAndRunAtArrival(stand.wx, stand.wz, "chop_tree", true, "garden", stand.yawDeg) {
-                        choppingJob?.cancel()
-                        choppingJob = scope.launch {
-                            viewModel.showHint("Ağaç kesiliyor...")
-                            repeat(5) {
-                                audioManager.performHaptic(view, FarmHaptic.TICK)
-                                delay(900L)
+                    if (isPushingWheelbarrow) {
+                        val dx = selfTargetX - target.worldX
+                        val dz = selfTargetZ - target.worldZ
+                        val len = kotlin.math.hypot(dx, dz)
+                        val nx = if (len > 0.05f) dx / len else 0f
+                        val nz = if (len > 0.05f) dz / len else 1f
+                        val t1x = -nz; val t1z = nx
+                        val c1x = target.worldX + nx * 1.10f + t1x * 1.45f
+                        val c1z = target.worldZ + nz * 1.10f + t1z * 1.45f
+                        val c2x = target.worldX + nx * 1.10f - t1x * 1.45f
+                        val c2z = target.worldZ + nz * 1.10f - t1z * 1.45f
+                        val c1Out = maxOf(0f, -24.5f - c1x, c1x - 12.8f, -11.5f - c1z, c1z - 11.6f)
+                        val c2Out = maxOf(0f, -24.5f - c2x, c2x - 12.8f, -11.5f - c2z, c2z - 11.6f)
+                        val (rawCartX, rawCartZ) = if (c1Out <= c2Out) c1x to c1z else c2x to c2z
+                        val cartX = rawCartX.coerceIn(-24.8f, 13.0f)
+                        val cartZ = rawCartZ.coerceIn(-11.6f, 11.8f)
+                        val standX = (cartX + nx * Farm3DWorld.WHEELBARROW_PUSH_OFFSET).coerceIn(-24.0f, 12.5f)
+                        val standZ = (cartZ + nz * Farm3DWorld.WHEELBARROW_PUSH_OFFSET).coerceIn(-11.0f, 11.4f)
+                        val parkYaw = Farm3DWorld.normalizeYawDeg(
+                            Math.toDegrees(kotlin.math.atan2((cartX - standX).toDouble(), (cartZ - standZ).toDouble())).toFloat()
+                        )
+                        walkAndRunAtArrival(standX, standZ, "idle", true, "garden", parkYaw) {
+                            dropWheelbarrowInFront(overridePose = Triple(standX, standZ, parkYaw)) {
+                                val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+                                startChopTree(target, liveChat)
                             }
-                            val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
-                            localFallTriggers[target.tree.id] = System.currentTimeMillis()
-                            viewModel.chopForestTree(liveChat, target.tree.id, currentUserName) { ok ->
-                                if (!ok) localFallTriggers.remove(target.tree.id)
-                                else audioManager.playRecorded("tree_fall",.7f)
-                            }
-                            sendAvatarAction(stand.wx, stand.wz, "idle", true, "garden", facingYawDeg = stand.yawDeg, cancelTasks = false)
-                            choppingJob = null
                         }
+                    } else {
+                        startChopTree(target, activeChat)
                     }
                 }
             }
@@ -2293,9 +2472,7 @@ fun GardenScreen(
                 }
             }
             "light_switch" -> {
-                audioManager.playRecorded("idle_light_switch", 0.56f)
-                audioManager.performHaptic(view, FarmHaptic.TICK)
-                viewModel.toggleHouseLights(activeChat, !activeChat.houseLightsOn, currentUserName)
+                walkAndToggleLightSwitch(decor, activeChat)
             }
             "tv_stand" -> {
                 audioManager.play(propSfx, view, FarmHaptic.TICK)
@@ -2699,7 +2876,33 @@ fun GardenScreen(
                     clearStructureSelections()
                     selectedDecorId = hit.decor.id
                 } else {
-                    val directToggleProps = setOf("light_switch", "curtain", "retro_fridge")
+                    val openOrRunTarget: (AnchoredBubbleTarget) -> Unit = { candidate ->
+                        val singleAction = resolveSingleBubbleActionKey(
+                            target = candidate,
+                            waterBucketCharges = effectiveBucketCharges,
+                            gardenWaterCharges = effectiveSelfAvatar.gardenWaterCharges,
+                            gardenBarrelWater = activeChat.gardenBarrelWater,
+                            carriedLogsCount = carriedLogsCount,
+                            isPushingWheelbarrow = isPushingWheelbarrow,
+                            selfAction = selfAction,
+                            sofaBlanketCovered = sofaBlanketCovered,
+                            bedQuiltCovered = bedQuiltCovered,
+                            coffeeTablePopcorn = coffeeTablePopcornCount,
+                            coffeeTableTea = coffeeTableTeaCount,
+                            tvOn = activeChat.tvOn,
+                            activeCookingCount = activeChat.activeCookingData.size,
+                            readyMealsCount = activeChat.readyMealsData.count { ReadyMeal.decode(it) != null },
+                            serveTargetsCount = availableServeTargets(mergedDecorItems).size,
+                            servedMealsByTarget = activeChat.servedMealsData.mapNotNull { ServedMeal.decode(it) }.groupBy { it.target }
+                        )
+                        if (singleAction != null) {
+                            activeBubble = null
+                            handleBubbleAction(singleAction, explicitTarget = candidate)
+                        } else {
+                            activeBubble = candidate
+                        }
+                    }
+                    val directToggleProps = setOf("light_switch", "curtain")
                     val primaryDirectProps = setOf("double_bed", "cozy_sofa", "fireplace", "bathtub", "tv_stand", "kitchen_chair")
                     val isPrimaryActive = when (hit.decor.accessoryId) {
                         "double_bed" -> selfAction == "sleep"
@@ -2715,7 +2918,7 @@ fun GardenScreen(
                         "kitchen_water_barrel", "garden_water_barrel", "woodshed", "kitchen_counter",
                         "coffee_table", "corner_feed_bowl", "corner_water_bowl",
                         "water_trough", "double_bed", "bathtub", "tv_stand", "hay_bale",
-                        "wheelbarrow", "sprinkler",
+                        "wheelbarrow", "sprinkler", "retro_fridge",
                         "dining_table", "kitchen_bar"
                     )
                     if (hit.decor.accessoryId in directToggleProps) {
@@ -2731,7 +2934,7 @@ fun GardenScreen(
                     } else if (hit.decor.accessoryId in bubbleProps) {
                         val wx = Farm3DWorld.normToWorldX(hit.decor.posX)
                         val wz = Farm3DWorld.normToWorldZ(hit.decor.posY)
-                        activeBubble = AnchoredBubbleTarget.Decor(hit.decor, wx, Farm3DWorld.floorYAt(wx, wz) + 1.55f, wz)
+                        openOrRunTarget(AnchoredBubbleTarget.Decor(hit.decor, wx, Farm3DWorld.floorYAt(wx, wz) + 1.55f, wz))
                     } else {
                         activeBubble = null
                         if (activeFurnitureDecor != null && activeFurnitureDecor?.id != hit.decor.id) {
@@ -2764,16 +2967,24 @@ fun GardenScreen(
                 val cutAt = activeChat.forestCutData[hit.tree.id] ?: 0L
                 val isStump = cutAt > nowMs
                 val minLeft = if (isStump) ((cutAt - nowMs) / 60_000L).toInt().coerceAtLeast(1) else 0
-                activeBubble = AnchoredBubbleTarget.ForestTree(hit.tree, isStump, minLeft, hit.tree.wx, 2.2f, hit.tree.wz)
+                val treeTarget = AnchoredBubbleTarget.ForestTree(hit.tree, isStump, minLeft, hit.tree.wx, 2.2f, hit.tree.wz)
+                if (isStump) {
+                    activeBubble = treeTarget
+                } else {
+                    activeBubble = null
+                    handleBubbleAction("forest_chop", explicitTarget = treeTarget)
+                }
             }
             is Farm3DHitResult.ForestLogPileHit -> {
                 val pPos = Farm3DWorld.forestLogPileWorldPos(hit.tree)
-                activeBubble = AnchoredBubbleTarget.ForestLogPile(hit.tree, hit.logCount, pPos.x, 0.72f, pPos.z)
+                activeBubble = null
+                handleBubbleAction("logs_load", explicitTarget = AnchoredBubbleTarget.ForestLogPile(hit.tree, hit.logCount, pPos.x, 0.72f, pPos.z))
             }
             is Farm3DHitResult.YardPileHit -> {
                 val isWinter = season == FarmSeason.WINTER || weather == FarmWeather.SNOW
                 val kind = if (isWinter) "snow" else "leaf"
-                activeBubble = AnchoredBubbleTarget.YardPile(hit.pile.copy(kind = kind), hit.pile.wx, 0.85f, hit.pile.wz)
+                activeBubble = null
+                handleBubbleAction("pile_clear", explicitTarget = AnchoredBubbleTarget.YardPile(hit.pile.copy(kind = kind), hit.pile.wx, 0.85f, hit.pile.wz))
             }
             is Farm3DHitResult.GroundHit -> {
                 // Tapping empty space always dismisses floating bubble!
@@ -3034,21 +3245,6 @@ fun GardenScreen(
             },
             onOpenGraphics = { showGraphicsDialog = true },
             onOpenAvatarSheet = { showAvatarSheet = true },
-            hideRoomStrip = customizeSession != null,
-            showUndo = isBuildMode || isEditMode,
-            canUndo = canUndo,
-            onUndo = {
-                audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
-                viewModel.undoLastEdit()
-                clearStructureSelections()
-                selectedDecorId = null
-            },
-            roofMode = roofMode,
-            onCycleRoofMode = { cycleRoofMode() },
-            activeRoomId = activeRoomId,
-            houseHasHall = houseHasHall,
-            onFocusRoom = { focusRoom(it) },
-            onHint = { viewModel.showHint(it) },
             onOpenWeatherSheet = { showWeatherSheet = true }
         )
 
@@ -3405,23 +3601,131 @@ fun GardenScreen(
                 )
             }
 
-            // Collapsible Offline Test Bahçesi quick controls overlaid at top so toggling never resizes GLSurfaceView
-            GardenTesterControlsHost(
-                visible = viewModel.isTesterMode && showTesterControls,
-                season = season,
-                weather = weather,
-                windSpeedKmh = windSpeedKmh,
-                testerPhaseOverride = testerPhaseOverride,
-                atmosphere = atmosphere,
-                onPickSeason = { viewModel.setTesterSeason(it) },
-                onPickWeather = { viewModel.setTesterWeather(it) },
-                onToggleStrongWind = { viewModel.setTesterStrongWind(it) },
-                onPickPhase = { viewModel.setTesterPhase(it) },
-                onExitTesterMode = onExitTesterMode,
+            // Top overlay controls (view toggle + undo + tester controls) so toggling never resizes GLSurfaceView
+            Column(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-            )
+            ) {
+                if (customizeSession == null) {
+                    val viewLabel = when (roofMode) {
+                        "closed" -> "Kapalı"
+                        "open" -> "Açık"
+                        "full_cutaway" -> "Tam Kesit"
+                        else -> "Kesit"
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                            shape = RoundedCornerShape(24.dp),
+                            tonalElevation = 4.dp,
+                            shadowElevation = 6.dp,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .padding(end = if (isBuildMode || isEditMode) 8.dp else 0.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                        isViewMenuOpen = !isViewMenuOpen
+                                    },
+                                    modifier = Modifier.testTag("view_menu_toggle")
+                                ) {
+                                    Icon(
+                                        imageVector = if (isViewMenuOpen) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                                        contentDescription = if (isViewMenuOpen) "Görünüm menüsünü kapat" else "Görünüm menüsünü aç",
+                                        tint = if (isViewMenuOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                AnimatedVisibility(
+                                    visible = isViewMenuOpen,
+                                    enter = expandHorizontally(expandFrom = Alignment.Start) + fadeIn(),
+                                    exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .horizontalScroll(rememberScrollState())
+                                            .padding(end = 8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        CompactOptionPill(
+                                            label = viewLabel,
+                                            selected = roofMode != "closed",
+                                            icon = Icons.Rounded.Home,
+                                            fontSize = 11.sp,
+                                            testTag = "roof_mode_chip",
+                                            onClick = {
+                                                audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                                cycleRoofMode()
+                                            }
+                                        )
+                                        CompactOptionPill(
+                                            label = "$selectedFloor. Kat",
+                                            selected = selectedFloor > 1,
+                                            icon = Icons.Rounded.Layers,
+                                            fontSize = 11.sp,
+                                            testTag = "floor_cycle_chip",
+                                            onClick = {
+                                                audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                                cycleFloorMode()
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        AnimatedVisibility(visible = isBuildMode || isEditMode) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                                shape = RoundedCornerShape(10.dp),
+                                tonalElevation = 4.dp,
+                                shadowElevation = 4.dp
+                            ) {
+                                CompactOptionPill(
+                                    label = "Geri Al",
+                                    selected = false,
+                                    enabled = canUndo,
+                                    icon = Icons.Rounded.Undo,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    verticalPadding = 6.dp,
+                                    testTag = "top_undo_btn",
+                                    onClick = {
+                                        audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                        viewModel.undoLastEdit()
+                                        clearStructureSelections()
+                                        selectedDecorId = null
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+                GardenTesterControlsHost(
+                    visible = viewModel.isTesterMode && showTesterControls,
+                    season = season,
+                    weather = weather,
+                    windSpeedKmh = windSpeedKmh,
+                    testerPhaseOverride = testerPhaseOverride,
+                    atmosphere = atmosphere,
+                    onPickSeason = { viewModel.setTesterSeason(it) },
+                    onPickWeather = { viewModel.setTesterWeather(it) },
+                    onToggleStrongWind = { viewModel.setTesterStrongWind(it) },
+                    onPickPhase = { viewModel.setTesterPhase(it) },
+                    onExitTesterMode = onExitTesterMode,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
 
             // Bottom-right upward-expanding collapsible toolbar; active modes remain pinned when collapsed
             val hasActivePinnedToolbarItem = isEditMenuOpen || isBuildMode || isEditMode ||
@@ -3545,9 +3849,7 @@ fun GardenScreen(
                                         selectedDecorId = null; clearStructureSelections()
                                     }
                                 }
-                                if (isToolbarOpen && (isEditMode || isBuildMode)) {
-                                    DockToolBtn(Icons.Rounded.Undo, "Geri Al", false) { viewModel.undoLastEdit(); clearStructureSelections() }
-                                }
+
                             } // Düzenleme alt menüsü
                             if (isToolbarOpen || selectedTool == FarmTool.PICKAXE) {
                                 DockToolBtn(Icons.Rounded.Construction, "Kazma", selectedTool == FarmTool.PICKAXE) {
@@ -3818,8 +4120,12 @@ fun GardenScreen(
                                 roofMode = "closed"
                             } else if (it in listOf(BuildToolMode.FLOOR, BuildToolMode.REMOVE_FLOOR)) {
                                 roofMode = "cutaway"
+                                floor1RoofMode = "cutaway"
+                                selectedFloor = 1
                             } else if (it == BuildToolMode.PAINT_WALL) {
                                 roofMode = "cutaway"
+                                floor1RoofMode = "cutaway"
+                                selectedFloor = 1
                             }
                         },
                         onSelectFloorStyle = { selectedFloorStyleId = it },
@@ -3988,6 +4294,8 @@ fun GardenScreen(
         onDismissAvatarSheet = { showAvatarSheet = false },
         onSetRoofMode = { next ->
             roofMode = next
+            floor1RoofMode = next
+            if (next != "closed") selectedFloor = 1
             viewModel.setRoofMode(next)
         },
         onHandleFurnitureInteraction = { handleFurnitureInteraction(it) },
@@ -4113,16 +4421,6 @@ private fun GardenTopHeaderHost(
     onToggleSound: () -> Unit,
     onOpenGraphics: () -> Unit,
     onOpenAvatarSheet: () -> Unit,
-    hideRoomStrip: Boolean,
-    showUndo: Boolean,
-    canUndo: Boolean,
-    onUndo: () -> Unit,
-    roofMode: String,
-    onCycleRoofMode: () -> Unit,
-    activeRoomId: String,
-    houseHasHall: Boolean,
-    onFocusRoom: (String) -> Unit,
-    onHint: (String) -> Unit,
     onOpenWeatherSheet: () -> Unit
 ) {
     Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
@@ -4137,19 +4435,47 @@ private fun GardenTopHeaderHost(
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Geri")
                 }
             }
-            Column(modifier = Modifier.weight(1f).padding(start = 6.dp)) {
+            val weatherIcon = when (weather) {
+                FarmWeather.STORM, FarmWeather.HEAVY_RAIN -> Icons.Rounded.Thunderstorm
+                FarmWeather.RAIN -> Icons.Rounded.WaterDrop
+                FarmWeather.WINDY -> Icons.Rounded.Air
+                FarmWeather.CLOUDY -> Icons.Rounded.Cloud
+                FarmWeather.SNOW -> Icons.Rounded.Spa
+                else -> Icons.Rounded.WbSunny
+            }
+            val tempSuffix = weatherTempC?.let { " ${it.toInt()}°" } ?: ""
+            Column(
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .sizeIn(minHeight = 48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onOpenWeatherSheet)
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .testTag("header_weather_btn")
+            ) {
                 Text(
                     text = chat?.title ?: "Ortak Yaşam Alanı 3D",
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = "Sv.$farmLevel · ${season.label} · ${FarmWeather.displayLabel(weather, windSpeedKmh.toDouble())}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = weatherIcon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = "Sv.$farmLevel · ${season.label} · ${FarmWeather.displayLabel(weather, windSpeedKmh.toDouble())}$tempSuffix · ${atmosphere.label}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             Surface(
                 color = (if (isDarkApp) SparkleGoldDark else SparkleGoldLight).copy(alpha = 0.2f),
@@ -4238,106 +4564,6 @@ private fun GardenTopHeaderHost(
             }
         }
     }
-
-    if (!hideRoomStrip) Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 1.dp) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AnimatedVisibility(visible = showUndo) {
-                FilterChip(
-                    selected = false,
-                    enabled = canUndo,
-                    onClick = onUndo,
-                    label = { Text("Geri Al", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Rounded.Undo,
-                            contentDescription = "Son düzenlemeyi geri al",
-                            modifier = Modifier.size(15.dp)
-                        )
-                    },
-                    modifier = Modifier
-                        .padding(start = 8.dp, top = 4.dp, bottom = 4.dp)
-                        .testTag("top_undo_btn")
-                )
-            }
-            LazyRow(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                item {
-                    val viewLabel = when (roofMode) {
-                        "closed" -> "Görünüm: Kapalı"
-                        "open" -> "Görünüm: Açık"
-                        "full_cutaway" -> "Görünüm: Tam Kesit"
-                        else -> "Görünüm: Kesit"
-                    }
-                    FilterChip(
-                        selected = roofMode != "closed",
-                        onClick = onCycleRoofMode,
-                        label = { Text(viewLabel, fontSize = 11.sp) },
-                        leadingIcon = { Icon(Icons.Rounded.Roofing, contentDescription = "Görünüm", modifier = Modifier.size(15.dp)) },
-                        modifier = Modifier.testTag("roof_mode_chip")
-                    )
-                }
-                items(FarmLifeCatalog.rooms.filter { houseHasHall || it.id != "hallway" }, key = { it.id }) { room ->
-                    FilterChip(
-                        selected = activeRoomId == room.id,
-                        onClick = { onFocusRoom(room.id) },
-                        label = { Text(room.label, fontSize = 11.sp) },
-                        modifier = Modifier.testTag("room_focus_${room.id}")
-                    )
-                }
-                item {
-                    FilterChip(
-                        selected = false,
-                        onClick = { onHint("2. Kat / Açık Teras · Çiftlik Sv. 5'te açılacak!") },
-                        label = { Text("2.Kat", fontSize = 11.sp) },
-                        leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(13.dp)) }
-                    )
-                }
-                item {
-                    val wIcon = when (weather) {
-                        FarmWeather.STORM, FarmWeather.HEAVY_RAIN -> Icons.Rounded.Thunderstorm
-                        FarmWeather.RAIN -> Icons.Rounded.WaterDrop
-                        FarmWeather.WINDY -> Icons.Rounded.Air
-                        FarmWeather.CLOUDY -> Icons.Rounded.Cloud
-                        FarmWeather.SNOW -> Icons.Rounded.Spa
-                        else -> Icons.Rounded.WbSunny
-                    }
-                    FilterChip(
-                        selected = false,
-                        onClick = onOpenWeatherSheet,
-                        label = { Text("${chat?.gardenCity ?: "Konum"} ${weatherTempC?.let { "${it.toInt()}°" } ?: ""}", fontSize = 11.sp) },
-                        leadingIcon = { Icon(wIcon, contentDescription = null, modifier = Modifier.size(14.dp)) }
-                    )
-                }
-                item {
-                    val phaseIcon = when (atmosphere.phase) {
-                        DayPhase.NIGHT -> Icons.Rounded.DarkMode
-                        DayPhase.DUSK -> Icons.Rounded.WbTwilight
-                        else -> Icons.Rounded.WbSunny
-                    }
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(phaseIcon, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text(atmosphere.label, fontSize = 11.sp)
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -4370,11 +4596,11 @@ private fun GardenTesterControlsHost(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     item {
@@ -4387,11 +4613,12 @@ private fun GardenTesterControlsHost(
                         )
                     }
                     items(FarmSeason.entries, key = { "season_${it.id}" }) { s ->
-                        FilterChip(
+                        CompactOptionPill(
+                            label = s.label,
                             selected = season == s,
-                            onClick = { onPickSeason(s) },
-                            label = { Text(s.label, fontSize = 11.sp) },
-                            modifier = Modifier.testTag("tester_season_${s.id}")
+                            fontSize = 11.sp,
+                            testTag = "tester_season_${s.id}",
+                            onClick = { onPickSeason(s) }
                         )
                     }
                     item {
@@ -4400,31 +4627,33 @@ private fun GardenTesterControlsHost(
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(start = 6.dp, end = 2.dp)
+                            modifier = Modifier.padding(start = 4.dp, end = 2.dp)
                         )
                     }
                     items(FarmWeather.entries, key = { "weather_${it.id}" }) { w ->
-                        FilterChip(
+                        CompactOptionPill(
+                            label = w.label,
                             selected = weather == w,
-                            onClick = { onPickWeather(w.id) },
-                            label = { Text(w.label, fontSize = 11.sp) },
-                            modifier = Modifier.testTag("tester_weather_${w.id}")
+                            fontSize = 11.sp,
+                            testTag = "tester_weather_${w.id}",
+                            onClick = { onPickWeather(w.id) }
                         )
                     }
                     item {
                         val strongWindOn = FarmWeather.isStrongWind(windSpeedKmh.toDouble())
-                        FilterChip(
+                        CompactOptionPill(
+                            label = "+Rüzgâr",
                             selected = strongWindOn,
-                            onClick = { onToggleStrongWind(!strongWindOn) },
-                            label = { Text("+Rüzgâr", fontSize = 11.sp) },
-                            leadingIcon = { Icon(Icons.Rounded.Air, contentDescription = null, modifier = Modifier.size(13.dp)) },
-                            modifier = Modifier.testTag("tester_wind_toggle")
+                            icon = Icons.Rounded.Air,
+                            fontSize = 11.sp,
+                            testTag = "tester_wind_toggle",
+                            onClick = { onToggleStrongWind(!strongWindOn) }
                         )
                     }
                 }
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     item {
@@ -4437,21 +4666,24 @@ private fun GardenTesterControlsHost(
                         )
                     }
                     items(DayPhase.entries, key = { "phase_${it.name}" }) { phase ->
-                        FilterChip(
+                        CompactOptionPill(
+                            label = phase.label,
                             selected = testerPhaseOverride == phase || (testerPhaseOverride == null && atmosphere.phase == phase),
-                            onClick = { onPickPhase(phase) },
-                            label = { Text(phase.label, fontSize = 11.sp) },
-                            modifier = Modifier.testTag("tester_phase_${phase.name.lowercase()}")
+                            fontSize = 11.sp,
+                            testTag = "tester_phase_${phase.name.lowercase()}",
+                            onClick = { onPickPhase(phase) }
                         )
                     }
                     if (onExitTesterMode != null) {
                         item {
-                            TextButton(
-                                onClick = onExitTesterMode,
-                                modifier = Modifier.testTag("tester_strip_login_btn")
-                            ) {
-                                Text("Giriş Yap", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            }
+                            CompactOptionPill(
+                                label = "Giriş Yap",
+                                selected = false,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                testTag = "tester_strip_login_btn",
+                                onClick = onExitTesterMode
+                            )
                         }
                     }
                 }
@@ -4927,7 +5159,7 @@ private fun GardenDecorCatalogBarHost(
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+        shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
         tonalElevation = 5.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -4935,7 +5167,7 @@ private fun GardenDecorCatalogBarHost(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                    .padding(horizontal = 8.dp, vertical = 1.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -5309,29 +5541,28 @@ private fun SeedPickerDialog(
         onDismissRequest = onDismiss,
         title = { Text("Tohum Seç") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 GardenCatalog.plants.chunked(2).forEach { pair ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
                         pair.forEach { plant ->
                             val affordable = sparkles >= plant.seedCost
                             Surface(
                                 color = if (affordable) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.5f),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .sizeIn(minHeight = 52.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(10.dp))
                                     .clickable(enabled = affordable) { onPick(plant.id) }
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(8.dp),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(plant.emoji, fontSize = 18.sp)
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Spacer(modifier = Modifier.width(5.dp))
                                     Column {
                                         Text(plant.name, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                                        Text(if (plant.seedCost == 0) "Ücretsiz" else "${plant.seedCost} parıltı", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(if (plant.seedCost == 0) "Ücretsiz" else "${plant.seedCost} parıltı", fontSize = 10.sp, lineHeight = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
@@ -5394,24 +5625,23 @@ private fun AvatarRoutineDialog(
         onDismissRequest = onDismiss,
         title = { Text("3D Karakter & Çevrimdışı Rutin") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("Görünüm Seç", style = MaterialTheme.typography.labelLarge)
                 GardenCatalog.avatars.chunked(3).forEach { triple ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
                         triple.forEach { av ->
                             val chosen = av.id == selectedAvatarId
                             Surface(
                                 color = if (chosen) av.accentColor.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceContainerLow,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .sizeIn(minHeight = 48.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .border(if (chosen) 2.dp else 0.dp, if (chosen) av.accentColor else Color.Transparent, RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .border(if (chosen) 1.5.dp else 0.dp, if (chosen) av.accentColor else Color.Transparent, RoundedCornerShape(8.dp))
                                     .clickable { onPickAvatar(av.id) }
                             ) {
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(6.dp)) {
-                                    Text(av.name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp)) {
+                                    Text(av.name, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -5419,21 +5649,23 @@ private fun AvatarRoutineDialog(
                 }
                 Text("Çevrimdışıyken Ne Yapsın?", style = MaterialTheme.typography.labelLarge)
                 OfflineRoutine.entries.chunked(2).forEach { pair ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
                         pair.forEach { rt ->
-                            FilterChip(
+                            CompactOptionPill(
+                                label = rt.label,
                                 selected = selectedRoutine == rt,
-                                onClick = { onPickRoutine(rt) },
-                                label = { Text(rt.label, fontSize = 11.sp, maxLines = 1) },
-                                modifier = Modifier.weight(1f)
+                                fontSize = 11.sp,
+                                modifier = Modifier.weight(1f),
+                                onClick = { onPickRoutine(rt) }
                             )
                         }
                     }
                 }
-                FilterChip(
+                CompactOptionPill(
+                    label = "Çevrimdışı rutinini önizle",
                     selected = previewOffline,
-                    onClick = onTogglePreview,
-                    label = { Text("Çevrimdışı rutinini önizle", fontSize = 11.sp) }
+                    fontSize = 11.sp,
+                    onClick = onTogglePreview
                 )
             }
         },
