@@ -109,6 +109,8 @@ fun SimsDecorTransformBar(
     val prop = FarmLifeCatalog.propById(decor.accessoryId)
     val upgradeCost = FarmLifeCatalog.upgradeCostForLevel(decor.level)
     val canUpgrade = prop.upgradeable && decor.level < 3L
+    val canRotate = !com.example.ui.farm3d.isWallMountedDecor(decor.accessoryId)
+    var showFineControls by remember(decor.id) { mutableStateOf(false) }
     Surface(
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
         shape = RoundedCornerShape(18.dp),
@@ -122,7 +124,7 @@ fun SimsDecorTransformBar(
         Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "${prop.name} · Sv.${decor.level} · ${(decor.scale * 100).toInt()}% · ${decor.rotationDeg.toInt()}°",
+                    text = prop.name,
                     style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -135,41 +137,10 @@ fun SimsDecorTransformBar(
                     Icon(Icons.Rounded.Close, contentDescription = "Kapat")
                 }
             }
-            androidx.compose.material3.Slider(
-                value = decor.rotationDeg.toFloat().coerceIn(-180f, 180f),
-                onValueChange = { onSetRotationDeg(it.toDouble()) },
-                valueRange = -180f..180f,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(24.dp)
-                    .testTag("decor_rotation_slider")
-            )
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                item {
-                    GizmoChip("−45°", Icons.AutoMirrored.Rounded.RotateLeft) {
-                        val next = ((decor.rotationDeg - 45.0 + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
-                        onSetRotationDeg(next)
-                    }
-                }
-                item {
-                    GizmoChip("+45°", Icons.AutoMirrored.Rounded.RotateRight) {
-                        val next = ((decor.rotationDeg + 45.0 + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
-                        onSetRotationDeg(next)
-                    }
-                }
-                item { GizmoChip("Sol", Icons.AutoMirrored.Rounded.ArrowBack) { onNudge(-1f,0f) } }
-                item { GizmoChip("İleri", Icons.Rounded.ArrowUpward) { onNudge(0f,-1f) } }
-                item { GizmoChip("Geri", Icons.Rounded.ArrowDownward) { onNudge(0f,1f) } }
-                item { GizmoChip("Sağ", Icons.AutoMirrored.Rounded.ArrowForward) { onNudge(1f,0f) } }
-                item {
-                    GizmoChip("Küçült", Icons.Rounded.Remove) { onScaleDelta(-0.15) }
-                }
-                item {
-                    GizmoChip("Büyüt", Icons.Rounded.Add) { onScaleDelta(0.15) }
-                }
                 if (onCustomize != null) {
                     item {
                         GizmoChip(
@@ -180,6 +151,18 @@ fun SimsDecorTransformBar(
                             onClick = onCustomize
                         )
                     }
+                }
+                if (canRotate) {
+                    item {
+                        GizmoChip("Döndür", Icons.AutoMirrored.Rounded.RotateRight) {
+                            val next = ((decor.rotationDeg + 45.0 + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
+                            onSetRotationDeg(next)
+                        }
+                    }
+                }
+                item {
+                    GizmoChip("Hassas", Icons.Rounded.MyLocation, highlighted = showFineControls,
+                        testTag = "decor_fine_controls") { showFineControls = !showFineControls }
                 }
                 if (canUpgrade) {
                     item {
@@ -195,6 +178,32 @@ fun SimsDecorTransformBar(
                     item {
                         GizmoChip("Meyve Topla", Icons.Rounded.Favorite, highlighted = true, onClick = onHarvestTree)
                     }
+                }
+            }
+            if (showFineControls) {
+                if (canRotate) {
+                    androidx.compose.material3.Slider(
+                        value = decor.rotationDeg.toFloat().coerceIn(-180f, 180f),
+                        onValueChange = { onSetRotationDeg(it.toDouble()) },
+                        valueRange = -180f..180f,
+                        modifier = Modifier.fillMaxWidth().height(32.dp).testTag("decor_rotation_slider")
+                    )
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (canRotate) {
+                        item {
+                            GizmoChip("−45°", Icons.AutoMirrored.Rounded.RotateLeft) {
+                                val next = ((decor.rotationDeg - 45.0 + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
+                                onSetRotationDeg(next)
+                            }
+                        }
+                    }
+                    item { GizmoChip("Sol", Icons.AutoMirrored.Rounded.ArrowBack) { onNudge(-1f, 0f) } }
+                    item { GizmoChip(if (canRotate) "İleri" else "Yukarı", Icons.Rounded.ArrowUpward) { onNudge(0f, -1f) } }
+                    item { GizmoChip(if (canRotate) "Geri" else "Aşağı", Icons.Rounded.ArrowDownward) { onNudge(0f, 1f) } }
+                    item { GizmoChip("Sağ", Icons.AutoMirrored.Rounded.ArrowForward) { onNudge(1f, 0f) } }
+                    item { GizmoChip("Küçült", Icons.Rounded.Remove) { onScaleDelta(-0.15) } }
+                    item { GizmoChip("Büyüt", Icons.Rounded.Add) { onScaleDelta(0.15) } }
                 }
             }
         }
