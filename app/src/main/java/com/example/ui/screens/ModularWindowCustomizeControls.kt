@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.ModelCustomSpec
+import com.example.data.model.ModularWindowGeometry
 import com.example.data.model.WindowSpec
 import com.example.data.model.WindowStackMode
 import com.example.data.model.WindowSwingDirection
@@ -45,11 +46,20 @@ import kotlin.math.abs
 fun ModularWindowCustomizeControls(
     draftSpecRaw: String,
     sillHeight: Float,
+    outerWidth: Float = 1.24f,
+    isExteriorWall: Boolean = true,
     onUpdateDraftSpec: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val parsed = ModelCustomSpec.decode(draftSpecRaw)
     val wSpec = parsed.windowSpec.clamped()
+    val effectiveCurtain = wSpec.hasCurtain ?: ModularWindowGeometry.resolveDefaultCurtain(outerWidth, sillHeight)
+    val effectiveFlowerbox = isExteriorWall && (
+        wSpec.hasFlowerbox ?: ModularWindowGeometry.resolveDefaultFlowerbox(outerWidth, sillHeight, isExteriorWall)
+        )
+    val effectiveFrenchBalcony = isExteriorWall &&
+        sillHeight <= ModularWindowGeometry.ACCESSORY_AUTO_MIN_SILL_M &&
+        wSpec.hasFrenchBalcony
 
     fun commitWindowSpec(transform: (WindowSpec) -> WindowSpec) {
         val nextW = transform(wSpec).clamped()
@@ -237,24 +247,24 @@ fun ModularWindowCustomizeControls(
             )
             OptionChip(
                 label = "Perde",
-                selected = wSpec.hasCurtain,
+                selected = effectiveCurtain,
                 testTag = "window_addon_curtain",
-                onClick = { commitWindowSpec { it.copy(hasCurtain = !it.hasCurtain) } }
+                onClick = { commitWindowSpec { it.copy(hasCurtain = !effectiveCurtain) } }
             )
-            if (sillHeight >= 0.32f) {
+            if (isExteriorWall && sillHeight >= 0.20f) {
                 OptionChip(
                     label = "Çiçeklik",
-                    selected = wSpec.hasFlowerbox,
+                    selected = effectiveFlowerbox,
                     testTag = "window_addon_flowerbox",
-                    onClick = { commitWindowSpec { it.copy(hasFlowerbox = !it.hasFlowerbox) } }
+                    onClick = { commitWindowSpec { it.copy(hasFlowerbox = !effectiveFlowerbox) } }
                 )
             }
-            if (sillHeight <= 0.45f) {
+            if (isExteriorWall && sillHeight <= ModularWindowGeometry.ACCESSORY_AUTO_MIN_SILL_M) {
                 OptionChip(
                     label = "Fransız Korkuluk",
-                    selected = wSpec.hasFrenchBalcony,
+                    selected = effectiveFrenchBalcony,
                     testTag = "window_addon_french_balcony",
-                    onClick = { commitWindowSpec { it.copy(hasFrenchBalcony = !it.hasFrenchBalcony) } }
+                    onClick = { commitWindowSpec { it.copy(hasFrenchBalcony = !effectiveFrenchBalcony) } }
                 )
             }
         }

@@ -71,8 +71,8 @@ class ModularWindowGeometryTest {
         assertEquals(WindowStackMode.LEFT, decodedSpec.windowSpec.stackMode)
         assertFalse(decodedSpec.windowSpec.panoramicOpenableSides)
         assertFalse(decodedSpec.windowSpec.hasSill)
-        assertFalse(decodedSpec.windowSpec.hasCurtain)
-        assertFalse(decodedSpec.windowSpec.hasFlowerbox)
+        assertEquals(false, decodedSpec.windowSpec.hasCurtain)
+        assertEquals(false, decodedSpec.windowSpec.hasFlowerbox)
         assertTrue(decodedSpec.windowSpec.hasFrenchBalcony)
         assertEquals("win42a", decodedSpec.windowSpec.stableId)
     }
@@ -479,4 +479,113 @@ class ModularWindowGeometryTest {
         val withTypeChanged = withWidOnly.copy(type = WindowType.PANORAMIC)
         assertFalse(withTypeChanged.hasDefaultAppearance)
     }
+
+    @Test
+    fun twoPanelSlidingCoordinatesSingleOpenPanelAndClosesSlidPanel() {
+        val twoSliderSpec = ModelCustomSpec(
+            widthScale = 2.0f,
+            heightScale = 1.9f,
+            windowSpec = WindowSpec(type = WindowType.SLIDING, manualPanelCount = 2, stableId = "s2p1")
+        ).encode()
+        val wall = HouseWallSegment("cw_s2", 0f, 0f, 6f, 0f)
+            .withOpenings(listOf(WallOpening("window", 0.5f, 0f, twoSliderSpec)))
+
+        // Open group 0 -> panel 0 opens over panel 1
+        val r0 = ModularWindowGeometry.computeAtomicWindowToggle(listOf(wall), emptyList(), "cw_s2", 0, 0)!!
+        assertTrue(r0.nowOpen)
+        assertEquals(listOf("wid:s2p1"), r0.nextKeys)
+
+        // Tap group 1 while group 0 is open -> excludes group 0 so BOTH panels never swap closed!
+        val r1 = ModularWindowGeometry.computeAtomicWindowToggle(listOf(wall), r0.nextKeys, "cw_s2", 0, 1)!!
+        assertTrue(r1.nowOpen)
+        assertEquals(listOf("wid:s2p1#g:1"), r1.nextKeys)
+
+        // Layout with group 1 slid onto panel 0 creates an open walkable gap on right side, NEVER 0 gap
+        val layoutRightOpen = ModularWindowGeometry.computeLayoutForOpenKeys(
+            outerWidth = 2.48f,
+            outerHeight = 2.24f,
+            sillHeight = 0f,
+            spec = WindowSpec(type = WindowType.SLIDING, manualPanelCount = 2, stableId = "s2p1"),
+            openWindowKeys = r1.nextKeys.toSet(),
+            baseKey = "wid:s2p1"
+        )
+        val spans = ModularWindowGeometry.passableOpeningSpans(layoutRightOpen)
+        assertEquals(1, spans.size)
+        assertTrue(spans[0].width >= 0.95f)
+
+        // Clicking on stacked group 1 panel on the left MUST hit group 1 to toggle it closed
+        val hitStacked = ModularWindowGeometry.rayIntersectPanelsLocal(
+            -layoutRightOpen.innerWidth * 0.25f, layoutRightOpen.innerHeight * 0.5f, 3f,
+            0f, 0f, -1f, layoutRightOpen
+        )
+        assertNotNull(hitStacked)
+        assertEquals(1, hitStacked!!.groupIndex)
+
+        // Guard in computeLayout prevents dual progress from closing 100% of 2-panel slider
+        val legacyDual = ModularWindowGeometry.computeLayout(
+            outerWidth = 2.48f, outerHeight = 2.24f, sillHeight = 0f,
+            spec = WindowSpec(type = WindowType.SLIDING, manualPanelCount = 2),
+            groupProgress = { 1f }
+        )
+        assertFalse(ModularWindowGeometry.passableOpeningSpans(legacyDual).isEmpty())
+    }
+
+    @Test
+    fun wideOrLowWindowsHideAccessoriesByDefaultAndPreserveUserOverrides() {
+        val standardAuto = ModularWindowGeometry.computeLayout(
+            outerWidth = 1.6f, outerHeight = 1.2f, sillHeight = 0.9f,
+            spec = WindowSpec(), isExteriorWall = true
+        )
+        assertTrue(standardAuto.effectiveCurtain)
+        assertTrue(standardAuto.effectiveFlowerbox)
+
+        val wideAuto = ModularWindowGeometry.computeLayout(
+            outerWidth = 3.4f, outerHeight = 1.4f, sillHeight = 0.9f,
+            spec = WindowSpec(), isExteriorWall = true
+        )
+        assertFalse(wideAuto.effectiveCurtain)
+        assertFalse(wideAuto.effectiveFlowerbox)
+
+        val lowAuto = ModularWindowGeometry.computeLayout(
+            outerWidth = 1.6f, outerHeight = 1.8f, sillHeight = 0.30f,
+            spec = WindowSpec(), isExteriorWall = true
+        )
+        assertFalse(lowAuto.effectiveCurtain)
+        assertFalse(lowAuto.effectiveFlowerbox)
+
+        // User explicitly toggled curtain & flowerbox ON despite wide width -> must remain ON
+        val explicitOn = WindowSpec(hasCurtain = true, hasFlowerbox = true)
+        val roundTripped = ModelCustomSpec.decode(ModelCustomSpec(windowSpec = explicitOn).encode()).windowSpec
+        val wideUserOverride = ModularWindowGeometry.computeLayout(
+            outerWidth = 3.6f, outerHeight = 1.8f, sillHeight = 0.9f,
+            spec = roundTripped, isExteriorWall = true
+        )
+        assertTrue(wideUserOverride.effectiveCurtain)
+        assertTrue(wideUserOverride.effectiveFlowerbox)
+        assertFalse(
+            ModularWindowGeometry.computeLayout(
+                outerWidth = 1.6f, outerHeight = 1.2f, sillHeight = 0.9f,
+                spec = explicitOn, isExteriorWall = false
+            ).effectiveFlowerbox
+        )
+    }
+
+    @Test
+    fun frenchBalconyBlocksWalkablePathOnOpenFloorWindow() {
+        val floorFrenchSpec = ModelCustomSpec(
+            widthScale = 2.0f,
+            heightScale = 1.9f,
+            windowSpec = WindowSpec(
+                type = WindowType.SLIDING,
+                manualPanelCount = 2,
+                hasFrenchBalcony = true,
+                stableId = "frbal1"
+            )
+        ).encode()
+        val exteriorWall = HouseWallSegment("cw_fr", 0f, 0f, 6f, 0f, isExterior = true)
+            .withOpenings(listOf(WallOpening("window", 0.5f, 0f, floorFrenchSpec)))
+        val openBoxes = Farm3DWorld.customWallsToBoxes(listOf(exteriorWall), setOf("wid:frbal1"))
+        assertEquals("French balcony railing must block walking out the floor opening", 1, openBoxes.size)
+    }
 }
+

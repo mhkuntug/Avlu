@@ -573,4 +573,45 @@ test("Expanded plot slots (<=255), barrels, building offsets, roofs, and bucket 
   );
 });
 
+test("openWindowKeys supports 256+ entries up to 300 and rejects > 300", async () => {
+  const now = new Date(Date.now() - 4000);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const keys300 = Array.from({ length: 300 }, (_, i) => `wid:w${i}`);
+  const keys280 = keys300.slice(0, 280);
+  const keys301 = [...keys300, "wid:w300"];
+
+  await assertSucceeds(
+    aliceDb.collection("chats").doc("chat_win_cap").set({
+      memberUids: [ALICE_UID, BOB_UID],
+      title: "Ortak Avlu",
+      kind: "group",
+      createdBy: ALICE_UID,
+      themeId: "sage",
+      bubbleStyle: "soft",
+      pattern: "arches",
+      cornerRadius: 20,
+      openWindowKeys: keys300,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Atomic combined update of houseWallsData + openWindowKeys (280 items)
+  await assertSucceeds(
+    aliceDb.collection("chats").doc("chat_win_cap").update({
+      houseWallsData: ["cw_1|0.0|0.0|4.0|0.0|window|cream|1|0.50"],
+      openWindowKeys: keys280,
+      updatedAt: new Date(Date.now() - 1500),
+    })
+  );
+
+  await assertFails(
+    aliceDb.collection("chats").doc("chat_win_cap").update({
+      openWindowKeys: keys301,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+});
+
+
 

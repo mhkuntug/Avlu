@@ -6,6 +6,8 @@ import com.example.core.CryptoEngine
 import com.example.core.OperationType
 import com.example.core.handleFirestoreError
 import com.example.data.model.withWheelbarrowParking
+import com.example.data.model.AtomicWindowToggleResult
+import com.example.data.model.BASE_WALLS_INIT_MARKER
 import com.example.data.model.CallRecord
 import com.example.data.model.ChatMessage
 import com.example.data.model.ChatRoom
@@ -17,9 +19,11 @@ import com.example.data.model.GardenClockEngine
 import com.example.data.model.GardenDecor
 import com.example.data.model.GardenPet
 import com.example.data.model.GardenPlot
+import com.example.data.model.HouseWallSegment
 import com.example.data.model.isFertilized
 import com.example.data.model.shouldResetSoil
 import com.example.data.model.KitchenRecipe
+import com.example.data.model.ModularWindowGeometry
 import com.example.data.model.PhoneIndexEntry
 import com.example.data.model.UserPrivateInfo
 import com.example.data.model.UserProfile
@@ -1159,7 +1163,7 @@ class AvluRepository(private val db: FirebaseFirestore) {
     private fun roomValue(doc: DocumentSnapshot, key: String): Any? {
         val raw = doc.get(key)
         return when (key) {
-            "houseWallsData", "houseRoofsData" -> raw ?: emptyList<String>()
+            "houseWallsData", "houseRoofsData", "openWindowKeys" -> raw ?: emptyList<String>()
             "houseFloorsData", "forestCutData" -> raw ?: emptyMap<String, Any>()
             "houseOffsetX", "houseOffsetZ", "barnOffsetX", "barnOffsetZ" -> raw ?: 0.0
             "roomWallColors" -> FarmLifeCatalog.defaultRoomWalls +
@@ -1292,6 +1296,110 @@ class AvluRepository(private val db: FirebaseFirestore) {
             payload["updatedAt"] = FieldValue.serverTimestamp()
             db.collection("chats").document(chatId).update(payload).await()
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "chats/$chatId")
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Atomically reads latest server walls & openWindowKeys in a Firestore transaction,
+     * toggles only the targeted modular window group (coordinating 2-panel sliders & pruning deleted windows),
+     * and commits without overwriting concurrent actions on other windows.
+     */
+    suspend fun toggleModularWindowGroupAtomic(
+        chatId: String,
+        wallId: String,
+        windowIndex: Int,
+        groupIndex: Int,
+        actorName: String,
+        defaultWallsFallback: List<HouseWallSegment> = emptyList()
+    ): Result<AtomicWindowToggleResult> {
+        return try {
+            requireUserId()
+            val ref = db.collection("chats").document(chatId)
+            val outcome = db.runTransaction { tx ->
+                val doc = tx.get(ref)
+                val rawWalls = (doc.get("houseWallsData") as? List<*>)
+                    ?.filterIsInstance<String>()
+                    .orEmpty()
+                val rawOpen = (doc.get("openWindowKeys") as? List<*>)
+                    ?.filterIsInstance<String>()
+                    .orEmpty()
+                val decoded = rawWalls
+                    .filterNot { it == BASE_WALLS_INIT_MARKER }
+                    .mapNotNull { HouseWallSegment.decode(it) }
+                val effectiveWalls = if (BASE_WALLS_INIT_MARKER in rawWalls) {
+                    decoded
+                } else {
+                    defaultWallsFallback + decoded
+                }
+                val result = ModularWindowGeometry.computeAtomicWindowToggle(
+                    walls = effectiveWalls,
+                    currentOpenKeys = rawOpen,
+                    wallId = wallId,
+                    windowIndex = windowIndex,
+                    groupIndex = groupIndex
+                ) ?: throw IllegalStateException("Bu pencere artık mevcut değil.")
+                tx.update(
+                    ref,
+                    mapOf(
+                        "openWindowKeys" to result.nextKeys,
+                        "gardenLastAction" to "$actorName: ${result.actionMessage}".take(160),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                result
+            }.await()
+            Result.success(outcome)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "chats/$chatId")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleWindowOpenAtomic(
+        chatId: String,
+        windowKey: String,
+        actorName: String
+    ): Result<Boolean> {
+        return try {
+            requireUserId()
+            val ref = db.collection("chats").document(chatId)
+            val nowOpen = db.runTransaction { tx ->
+                val doc = tx.get(ref)
+                val current = (doc.get("openWindowKeys") as? List<*>)
+                    ?.filterIsInstance<String>()
+                    .orEmpty()
+                val next = current.toMutableList()
+                val opened = if (windowKey in next) {
+                    next.removeAll { it == windowKey }
+                    false
+                } else {
+                    next.add(windowKey)
+                    true
+                }
+                val bounded = if (next.size > ModularWindowGeometry.MAX_OPEN_WINDOW_KEYS) {
+                    next.takeLast(ModularWindowGeometry.MAX_OPEN_WINDOW_KEYS)
+                } else {
+                    next
+                }
+                val msg = if (opened) "Pencere açıldı." else "Pencere kapatıldı."
+                tx.update(
+                    ref,
+                    mapOf(
+                        "openWindowKeys" to bounded,
+                        "gardenLastAction" to "$actorName: $msg".take(160),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                opened
+            }.await()
+            Result.success(nowOpen)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

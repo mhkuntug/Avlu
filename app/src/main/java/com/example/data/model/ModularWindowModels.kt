@@ -58,8 +58,8 @@ data class WindowSpec(
     val stackMode: WindowStackMode = WindowStackMode.BOTH,
     val panoramicOpenableSides: Boolean = true,
     val hasSill: Boolean = true,
-    val hasCurtain: Boolean = true,
-    val hasFlowerbox: Boolean = true,
+    val hasCurtain: Boolean? = null,   // null = auto (width <= 3.0m && sill >= 0.45m)
+    val hasFlowerbox: Boolean? = null, // null = auto (exterior && width <= 3.0m && sill >= 0.45m)
     val hasFrenchBalcony: Boolean = false,
     val stableId: String = ""
 ) {
@@ -73,8 +73,8 @@ data class WindowSpec(
             stackMode == WindowStackMode.BOTH &&
             panoramicOpenableSides &&
             hasSill &&
-            hasCurtain &&
-            hasFlowerbox &&
+            hasCurtain == null &&
+            hasFlowerbox == null &&
             !hasFrenchBalcony
 
     val isDefault: Boolean
@@ -118,8 +118,16 @@ data class WindowSpec(
         if (c.stackMode != WindowStackMode.BOTH) out.add("wst=${c.stackMode.id}")
         if (!c.panoramicOpenableSides) out.add("wpo=0")
         if (!c.hasSill) out.add("wsl=0")
-        if (!c.hasCurtain) out.add("wct=0")
-        if (!c.hasFlowerbox) out.add("wfb=0")
+        when (c.hasCurtain) {
+            true -> out.add("wct=1")
+            false -> out.add("wct=0")
+            null -> Unit
+        }
+        when (c.hasFlowerbox) {
+            true -> out.add("wfb=1")
+            false -> out.add("wfb=0")
+            null -> Unit
+        }
         if (c.hasFrenchBalcony) out.add("wfr=1")
         if (c.stableId.isNotBlank()) out.add("wid=${c.stableId}")
         return out
@@ -200,14 +208,29 @@ data class WindowPassableSpan(
     val width: Float get() = (endLocalX - startLocalX).coerceAtLeast(0f)
 }
 
+data class AtomicWindowToggleResult(
+    val nextKeys: List<String>,
+    val nowOpen: Boolean,
+    val actionMessage: String
+)
+
 object ModularWindowGeometry {
 
     const val MIN_PASSABLE_GAP_M = 0.56f
     const val MAX_WALKABLE_SILL_M = 0.15f
     const val MIN_WALKABLE_HEIGHT_M = 1.65f
-    const val DEFAULT_RAIL_PITCH = 0.048f
+    const val DEFAULT_RAIL_PITCH = 0.052f
     const val DEFAULT_SASH_DEPTH = 0.036f
+    const val MAX_OPEN_WINDOW_KEYS = 300
+    const val ACCESSORY_AUTO_MAX_WIDTH_M = 3.0f
+    const val ACCESSORY_AUTO_MIN_SILL_M = 0.45f
     private const val MAX_SWING_DEG = 82f
+
+    fun resolveDefaultCurtain(outerWidth: Float, sillHeight: Float): Boolean =
+        outerWidth <= ACCESSORY_AUTO_MAX_WIDTH_M && sillHeight >= ACCESSORY_AUTO_MIN_SILL_M
+
+    fun resolveDefaultFlowerbox(outerWidth: Float, sillHeight: Float, isExteriorWall: Boolean): Boolean =
+        isExteriorWall && outerWidth <= ACCESSORY_AUTO_MAX_WIDTH_M && sillHeight >= ACCESSORY_AUTO_MIN_SILL_M
 
     fun ensureStableWindowId(existing: String): String =
         existing.trim().takeIf { it.isNotBlank() }
@@ -242,20 +265,26 @@ object ModularWindowGeometry {
         current: Set<String>,
         baseKey: String,
         groupIndex: Int,
-        groupCount: Int
+        groupCount: Int,
+        exclusiveSingleActiveGroup: Boolean = false
     ): Pair<Set<String>, Boolean> {
         if (groupCount <= 0 || groupIndex !in 0 until groupCount) return current to false
         val key = groupKey(baseKey, groupIndex)
         val next = current.toMutableSet()
-        // Normalize explicit group-0 key vs bare baseKey
-        val nowOpen = if (key in next) {
+        val wasOpen = (key in next) || (groupIndex == 0 && (baseKey in next || "$baseKey#g:0" in next))
+        val nowOpen = if (wasOpen) {
             next.remove(key)
-            if (groupIndex == 0) next.remove("$baseKey#g:0")
-            false
-        } else if (groupIndex == 0 && "$baseKey#g:0" in next) {
-            next.remove("$baseKey#g:0")
+            if (groupIndex == 0) {
+                next.remove(baseKey)
+                next.remove("$baseKey#g:0")
+            }
             false
         } else {
+            if (exclusiveSingleActiveGroup) {
+                // Coordinated 2-panel sliding: opening the opposite panel retracts the first rather than swapping both into a closed wall.
+                next.remove(baseKey)
+                next.removeAll { it.startsWith("$baseKey#g:") }
+            }
             next.add(key)
             true
         }
@@ -281,6 +310,132 @@ object ModularWindowGeometry {
                 false
             }
         }.toSet()
+    }
+
+    /**
+     * Prunes keys belonging to deleted walls/windows or invalid group indices, enforces 2-panel sliding
+     * exclusivity, and caps total retained keys at [maxKeys] (default 300 >= 256).
+     */
+    fun sanitizeOpenWindowKeys(
+        openWindowKeys: Collection<String>,
+        walls: List<HouseWallSegment>,
+        maxKeys: Int = MAX_OPEN_WINDOW_KEYS
+    ): List<String> {
+        if (openWindowKeys.isEmpty()) return emptyList()
+        data class ValidWinMeta(
+            val validGroups: Int,
+            val exclusiveSingleActive: Boolean
+        )
+        val validByBaseKey = HashMap<String, ValidWinMeta>(walls.size * 2)
+        for (wall in walls) {
+            val len = hypot(wall.x1 - wall.x0, wall.z1 - wall.z0)
+            val wins = wall.effectiveOpenings.filter { it.kind == "window" }.sortedBy { it.offset }
+            for ((wIdx, op) in wins.withIndex()) {
+                val parsed = ModelCustomSpec.decode(op.customSpec)
+                val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(op, wallLength = len)
+                val layout = computeLayout(
+                    outerWidth = dims.width,
+                    outerHeight = dims.height,
+                    sillHeight = op.sillHeight,
+                    spec = parsed.windowSpec,
+                    isExteriorWall = wall.isExterior
+                )
+                val meta = ValidWinMeta(
+                    validGroups = layout.groupCount,
+                    exclusiveSingleActive = parsed.windowSpec.type == WindowType.SLIDING &&
+                        layout.panels.size == 2 && layout.groupCount == 2
+                )
+                val baseKey = windowBaseKey(wall.id, op, wIdx)
+                validByBaseKey[baseKey] = meta
+                if (parsed.windowSpec.stableId.isBlank()) {
+                    validByBaseKey["${wall.id}:w:$wIdx"] = meta
+                }
+            }
+        }
+        if (validByBaseKey.isEmpty()) return emptyList()
+
+        val result = ArrayList<String>(openWindowKeys.size.coerceAtMost(maxKeys))
+        val seen = HashSet<String>(openWindowKeys.size)
+        val activeExclusiveOwner = HashSet<String>()
+        for (rawKey in openWindowKeys) {
+            val key = rawKey.trim()
+            if (key.isEmpty() || !seen.add(key)) continue
+            val gPos = key.indexOf("#g:")
+            val prefix = if (gPos >= 0) key.substring(0, gPos) else key
+            val groupIdx = if (gPos >= 0) key.substring(gPos + 3).toIntOrNull() else 0
+            if (groupIdx == null || groupIdx < 0) continue
+            val meta = validByBaseKey[prefix] ?: continue
+            if (groupIdx >= meta.validGroups) continue
+            val normalizedKey = groupKey(prefix, groupIdx)
+            if (normalizedKey != key && normalizedKey in seen) continue
+            if (meta.exclusiveSingleActive && !activeExclusiveOwner.add(prefix)) {
+                continue
+            }
+            if (normalizedKey != key) seen.add(normalizedKey)
+            result.add(normalizedKey)
+        }
+        return if (result.size > maxKeys) result.takeLast(maxKeys) else result
+    }
+
+    /**
+     * Authoritative pure computation for toggling a single modular window group against server/live state.
+     * Enforces 2-panel sliding coordination, prunes deleted windows, and keeps unrelated windows intact.
+     */
+    fun computeAtomicWindowToggle(
+        walls: List<HouseWallSegment>,
+        currentOpenKeys: Collection<String>,
+        wallId: String,
+        windowIndex: Int,
+        groupIndex: Int,
+        maxKeys: Int = MAX_OPEN_WINDOW_KEYS
+    ): AtomicWindowToggleResult? {
+        if (groupIndex < 0) return null
+        val wall = walls.firstOrNull { it.id == wallId } ?: return null
+        val windows = wall.effectiveOpenings.filter { it.kind == "window" }.sortedBy { it.offset }
+        val opening = windows.getOrNull(windowIndex) ?: return null
+        val baseKey = windowBaseKey(wallId, opening, windowIndex)
+        val parsed = ModelCustomSpec.decode(opening.customSpec)
+        val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(opening, wallLength = wall.wallLength)
+        val layout = computeLayout(
+            outerWidth = dims.width,
+            outerHeight = dims.height,
+            sillHeight = opening.sillHeight,
+            spec = parsed.windowSpec,
+            isExteriorWall = wall.isExterior
+        )
+        if (groupIndex !in 0 until layout.groupCount) return null
+
+        val sanitized = sanitizeOpenWindowKeys(currentOpenKeys, walls, maxKeys = maxKeys)
+        val exclusive = parsed.windowSpec.type == WindowType.SLIDING &&
+            layout.panels.size == 2 && layout.groupCount == 2
+        val (toggledSet, nowOpen) = toggledOpenWindowKeys(
+            current = sanitized.toSet(),
+            baseKey = baseKey,
+            groupIndex = groupIndex,
+            groupCount = layout.groupCount,
+            exclusiveSingleActiveGroup = exclusive
+        )
+        // Preserve existing key ordering and append newly opened key at tail before maxKeys bounding.
+        val ordered = sanitized.filter { it in toggledSet }.toMutableList()
+        for (k in toggledSet) {
+            if (k !in ordered) ordered.add(k)
+        }
+        val finalKeys = if (ordered.size > maxKeys) ordered.takeLast(maxKeys) else ordered
+        val actionWord = if (layout.sillHeight <= MAX_WALKABLE_SILL_M &&
+            layout.spec.type in setOf(WindowType.SLIDING, WindowType.FOLDING)
+        ) {
+            if (nowOpen) "Cam kapı açıldı." else "Cam kapı kapatıldı."
+        } else if (layout.groupCount > 1) {
+            val label = if (layout.spec.type == WindowType.CASEMENT) "Kanat" else "Panel"
+            if (nowOpen) "$label ${groupIndex + 1} açıldı." else "$label ${groupIndex + 1} kapatıldı."
+        } else {
+            if (nowOpen) "Pencere açıldı." else "Pencere kapatıldı."
+        }
+        return AtomicWindowToggleResult(
+            nextKeys = finalKeys,
+            nowOpen = nowOpen,
+            actionMessage = actionWord
+        )
     }
 
     /**
@@ -386,7 +541,7 @@ object ModularWindowGeometry {
         val innerBaseY = baseY + sillHeight + casingBar
 
         val sashDepth = (DEFAULT_SASH_DEPTH * (0.85f + 0.15f * clean.frameThicknessScale)).coerceIn(0.026f, 0.052f)
-        val railPitch = (sashDepth + 0.014f).coerceAtLeast(DEFAULT_RAIL_PITCH)
+        val railPitch = (sashDepth + 0.018f).coerceAtLeast(DEFAULT_RAIL_PITCH)
         val dirSign = if (clean.swingDirection == WindowSwingDirection.INWARD) -outwardSign else outwardSign
         val safeSwing = maxSwingFactor.coerceIn(0.25f, 1f)
 
@@ -741,9 +896,23 @@ object ModularWindowGeometry {
             .coerceIn(0.026f, minOf(0.068f, avgPanelW * 0.24f, innerH * 0.18f))
 
         // Resolve kinematic poses for all panels
+        val isTwoPanelSlider = clean.type == WindowType.SLIDING && panelSpecs.size == 2 && groupCount == 2
+        val rawTwo0 = if (isTwoPanelSlider) groupProgress(0).coerceIn(0f, 1f) else 0f
+        val rawTwo1 = if (isTwoPanelSlider) groupProgress(1).coerceIn(0f, 1f) else 0f
         val poses = ArrayList<WindowPanelPose>(panelSpecs.size)
         for (ps in panelSpecs) {
-            val p = if (ps.isFixed || ps.groupIndex < 0) 0f else groupProgress(ps.groupIndex).coerceIn(0f, 1f)
+            val p = when {
+                ps.isFixed || ps.groupIndex < 0 -> 0f
+                isTwoPanelSlider && rawTwo0 > 0f && rawTwo1 > 0f -> {
+                    // Guard against legacy or concurrent dual-open state: keep only dominant active direction.
+                    if (rawTwo0 >= rawTwo1) {
+                        if (ps.groupIndex == 0) rawTwo0 else 0f
+                    } else {
+                        if (ps.groupIndex == 1) rawTwo1 else 0f
+                    }
+                }
+                else -> groupProgress(ps.groupIndex).coerceIn(0f, 1f)
+            }
             val pose: WindowPanelPose = when (clean.type) {
                 WindowType.SLIDING -> {
                     val curPivotX = ps.pivotOriginX + ps.slideDeltaX * p
@@ -847,10 +1016,10 @@ object ModularWindowGeometry {
             poses.add(pose)
         }
 
-        val effectiveFlowerbox = clean.hasFlowerbox && isExteriorWall && sillHeight >= 0.32f
-        val effectiveCurtain = clean.hasCurtain
+        val effectiveFlowerbox = (clean.hasFlowerbox ?: resolveDefaultFlowerbox(outerWidth, sillHeight, isExteriorWall)) && isExteriorWall
+        val effectiveCurtain = clean.hasCurtain ?: resolveDefaultCurtain(outerWidth, sillHeight)
         val effectiveSill = clean.hasSill
-        val effectiveFrenchBalcony = clean.hasFrenchBalcony && isExteriorWall && sillHeight <= 0.45f
+        val effectiveFrenchBalcony = clean.hasFrenchBalcony && isExteriorWall && sillHeight <= ACCESSORY_AUTO_MIN_SILL_M
 
         return ModularWindowLayout(
             spec = clean,
@@ -879,13 +1048,16 @@ object ModularWindowGeometry {
 
     /**
      * Computes open floor-level passable intervals in local opening coordinates `[-outerW/2 .. +outerW/2]`.
-     * Elevated windows, fixed panoramic glass, and closed panels always remain physical obstacles.
+     * Elevated windows, fixed panoramic glass, French balconies, and closed panels always remain physical obstacles.
      */
     fun passableOpeningSpans(
         layout: ModularWindowLayout,
         openThreshold: Float = 0.72f
     ): List<WindowPassableSpan> {
-        if (layout.sillHeight > MAX_WALKABLE_SILL_M || layout.innerHeight < MIN_WALKABLE_HEIGHT_M) {
+        if (layout.sillHeight > MAX_WALKABLE_SILL_M ||
+            layout.innerHeight < MIN_WALKABLE_HEIGHT_M ||
+            layout.effectiveFrenchBalcony
+        ) {
             return emptyList()
         }
         // Build solid horizontal occupancy intervals inside [-innerW/2 .. +innerW/2]
@@ -1066,7 +1238,14 @@ object ModularWindowGeometry {
         fun nearestOpenableGroup(hitX: Float): Int {
             val openable = layout.panels.filter { !it.spec.isFixed && it.spec.groupIndex >= 0 }
             if (openable.isEmpty()) return -1
-            return openable.minByOrNull { abs(it.centerX - hitX) }?.spec?.groupIndex ?: 0
+            return openable.minByOrNull { pose ->
+                val anchorX = if (layout.spec.type == WindowType.SLIDING && pose.progress > 0.5f) {
+                    pose.spec.pivotOriginX + pose.spec.width * 0.5f
+                } else {
+                    pose.centerX
+                }
+                abs(anchorX - hitX)
+            }?.spec?.groupIndex ?: 0
         }
 
         for (box in casingBoxes) {

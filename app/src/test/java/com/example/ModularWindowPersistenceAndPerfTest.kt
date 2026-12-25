@@ -129,4 +129,43 @@ class ModularWindowPersistenceAndPerfTest {
         assertTrue(totalPanels > 0 && totalHits > 0)
         assertTrue("Modular window batch took unexpectedly long: ${elapsedMs}ms", elapsedMs < 1500L)
     }
+
+    @Test
+    fun atomicTogglePreservesUnrelatedWindowsPrunesDeletedAndSupportsOver256Keys() {
+        val walls = (0 until 270).map { idx ->
+            val spec = ModelCustomSpec(
+                widthScale = 2.0f,
+                windowSpec = WindowSpec(type = WindowType.CASEMENT, manualPanelCount = 4, stableId = "w$idx")
+            ).encode()
+            HouseWallSegment("cw_$idx", 0f, idx.toFloat(), 6f, idx.toFloat())
+                .withOpenings(listOf(WallOpening("window", 0.5f, 0.9f, spec)))
+        }
+        val initialKeys = (0 until 265).map { "wid:w$it" } + listOf("wid:deleted_win#g:0", "wid:w10#g:9")
+        val afterToggle = ModularWindowGeometry.computeAtomicWindowToggle(
+            walls = walls,
+            currentOpenKeys = initialKeys,
+            wallId = "cw_268",
+            windowIndex = 0,
+            groupIndex = 1
+        )!!
+        assertTrue(afterToggle.nowOpen)
+        assertFalse("wid:deleted_win#g:0" in afterToggle.nextKeys)
+        assertFalse("wid:w10#g:9" in afterToggle.nextKeys)
+        assertTrue("wid:w268#g:1" in afterToggle.nextKeys)
+        assertTrue(afterToggle.nextKeys.size == 266)
+        assertTrue("wid:w0" in afterToggle.nextKeys)
+        assertTrue("wid:w264" in afterToggle.nextKeys)
+
+        // Independent toggle on another window preserves w268#g:1
+        val afterSecondToggle = ModularWindowGeometry.computeAtomicWindowToggle(
+            walls = walls,
+            currentOpenKeys = afterToggle.nextKeys,
+            wallId = "cw_0",
+            windowIndex = 0,
+            groupIndex = 0
+        )!!
+        assertFalse(afterSecondToggle.nowOpen)
+        assertFalse("wid:w0" in afterSecondToggle.nextKeys)
+        assertTrue("wid:w268#g:1" in afterSecondToggle.nextKeys)
+    }
 }

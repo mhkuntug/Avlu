@@ -188,6 +188,7 @@ class Farm3DRenderer(
     @Volatile private var customizeMaxDist = 14.0f
     @Volatile private var lastIdealCustomizeDist = 6.0f
     private var lastProjNear = 2.0f
+    private var lastProjCustomize = false
 
     // Matrices
     private val projMatrix = FloatArray(16)
@@ -391,8 +392,10 @@ class Farm3DRenderer(
         val aspect = viewportW.toFloat() / viewportH.toFloat()
         // Tightened near/far ratio (2.0..85.0) eliminates rug & blob shadow Z-fighting on 16-bit depth buffers!
         val near = if (customizeCameraActive) 0.35f else 2.0f
+        val far = if (customizeCameraActive) 150f else 85f
         lastProjNear = near
-        Matrix.perspectiveM(projMatrix, 0, 42f, aspect, near, 85f)
+        lastProjCustomize = customizeCameraActive
+        Matrix.perspectiveM(projMatrix, 0, 42f, aspect, near, far)
     }
 
     fun panByScreenPixels(dx: Float, dy: Float) {
@@ -458,7 +461,7 @@ class Farm3DRenderer(
         val ratio = (framing.distance / prevIdeal).coerceIn(0.4f, 3.0f)
         lastIdealCustomizeDist = framing.distance.coerceAtLeast(0.5f)
         val scaled = desiredDistance * ratio
-        desiredDistance = if (framing.distance > prevIdeal + 0.01f) {
+        desiredDistance = if (framing.distance > prevIdeal * 1.04f) {
             maxOf(scaled, framing.distance).coerceIn(framing.minDistance, framing.maxDistance)
         } else {
             scaled.coerceIn(framing.minDistance, framing.maxDistance)
@@ -742,6 +745,7 @@ class Farm3DRenderer(
                     spec = winSpec,
                     outwardSign = outward,
                     baseY = p.baseY,
+                    isExteriorWall = seg.isExterior,
                     groupProgress = { g ->
                         val gKey = com.example.data.model.ModularWindowGeometry.groupKey(baseKey, g)
                         windowProgress[gKey] ?: if (g == 0) windowProgress[baseKey] ?: 0f else 0f
@@ -1203,10 +1207,12 @@ class Farm3DRenderer(
             camZoom += (desiredZoom - camZoom) * camLerp
         }
         val activeNear = if (customizeCameraActive) 0.35f else 2.0f
-        if (activeNear != lastProjNear) {
+        val activeFar = if (customizeCameraActive) 150f else 85f
+        if (activeNear != lastProjNear || customizeCameraActive != lastProjCustomize) {
             lastProjNear = activeNear
+            lastProjCustomize = customizeCameraActive
             val aspect = viewportW.toFloat() / viewportH.toFloat()
-            Matrix.perspectiveM(projMatrix, 0, 42f, aspect, activeNear, 85f)
+            Matrix.perspectiveM(projMatrix, 0, 42f, aspect, activeNear, activeFar)
         }
 
         // Update gradual snow accumulation across entire world!
@@ -2006,16 +2012,24 @@ class Farm3DRenderer(
                     spec = winSpec,
                     outwardSign = outwardSign,
                     baseY = p.baseY,
+                    isExteriorWall = wall.isExterior,
                     maxSwingFactor = safeSwing
                 )
                 val gCount = probeLayout.groupCount
+                val isTwoPanelSlider = probeLayout.spec.type == com.example.data.model.WindowType.SLIDING &&
+                    probeLayout.panels.size == 2 &&
+                    gCount == 2
+                val g0RawOpen = isTwoPanelSlider && com.example.data.model.ModularWindowGeometry.isGroupOpen(
+                    snap.openWindowKeys, baseKey, 0, gCount
+                )
                 val resolvedGroupProgress = FloatArray(gCount.coerceAtLeast(0))
                 for (g in 0 until gCount) {
                     val gKey = com.example.data.model.ModularWindowGeometry.groupKey(baseKey, g)
                     liveWindows.add(gKey)
-                    val isOpen = com.example.data.model.ModularWindowGeometry.isGroupOpen(
+                    val isOpenRaw = com.example.data.model.ModularWindowGeometry.isGroupOpen(
                         snap.openWindowKeys, baseKey, g, gCount
                     )
+                    val isOpen = if (isTwoPanelSlider && g == 1 && g0RawOpen) false else isOpenRaw
                     val prev = windowProgress[gKey] ?: 0f
                     val next = advanceDoorProgress(prev, isOpen, dt)
                     windowProgress[gKey] = next
@@ -2030,6 +2044,7 @@ class Farm3DRenderer(
                         spec = winSpec,
                         outwardSign = outwardSign,
                         baseY = p.baseY,
+                        isExteriorWall = wall.isExterior,
                         groupProgress = { g -> resolvedGroupProgress.getOrElse(g) { 0f } },
                         maxSwingFactor = safeSwing
                     )

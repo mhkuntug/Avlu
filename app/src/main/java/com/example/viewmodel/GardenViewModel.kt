@@ -218,6 +218,7 @@ class GardenViewModel(
 
     internal fun structureFields(chat: ChatRoom): Map<String, Any> = mapOf(
         "houseWallsData" to chat.houseWallsData,
+        "openWindowKeys" to chat.openWindowKeys,
         "houseFloorsData" to chat.houseFloorsData,
         "houseRoofsData" to chat.houseRoofsData,
         "houseOffsetX" to chat.houseOffsetX,
@@ -232,6 +233,7 @@ class GardenViewModel(
     @Suppress("UNCHECKED_CAST")
     internal fun applyStructureFields(chat: ChatRoom, values: Map<String, Any>): ChatRoom = chat.copy(
         houseWallsData = values["houseWallsData"] as? List<String> ?: chat.houseWallsData,
+        openWindowKeys = (values["openWindowKeys"] as? List<*>)?.filterIsInstance<String>() ?: chat.openWindowKeys,
         houseFloorsData = values["houseFloorsData"] as? Map<String, String> ?: chat.houseFloorsData,
         houseRoofsData = values["houseRoofsData"] as? List<String> ?: chat.houseRoofsData,
         houseOffsetX = (values["houseOffsetX"] as? Number)?.toDouble() ?: chat.houseOffsetX,

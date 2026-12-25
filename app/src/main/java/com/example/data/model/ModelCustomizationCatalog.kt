@@ -138,8 +138,20 @@ data class ModelCustomSpec(
                     key == "wst" -> win = win.copy(stackMode = WindowStackMode.fromId(value))
                     key == "wpo" -> win = win.copy(panoramicOpenableSides = value != "0")
                     key == "wsl" -> win = win.copy(hasSill = value != "0")
-                    key == "wct" -> win = win.copy(hasCurtain = value != "0")
-                    key == "wfb" -> win = win.copy(hasFlowerbox = value != "0")
+                    key == "wct" -> win = win.copy(
+                        hasCurtain = when (value) {
+                            "1" -> true
+                            "0" -> false
+                            else -> null
+                        }
+                    )
+                    key == "wfb" -> win = win.copy(
+                        hasFlowerbox = when (value) {
+                            "1" -> true
+                            "0" -> false
+                            else -> null
+                        }
+                    )
                     key == "wfr" -> win = win.copy(hasFrenchBalcony = value == "1")
                     key == "wid" -> if (isSafeToken(value)) win = win.copy(stableId = value.take(16))
                     key.startsWith("m.") -> {
@@ -534,9 +546,11 @@ object ModelCustomizationCatalog {
         objectFrontYawDeg: Float,
         isIndoor: Boolean,
         focusWallId: String? = null,
-        aspectRatio: Float = 0.56f
+        aspectRatio: Float = 0.56f,
+        bottomOverlayFraction: Float = 0.24f,
+        currentCameraYawDeg: Float? = null
     ): CustomizeFraming {
-        val targetY = floorY + dims.centerYOffset
+        val objectCenterY = floorY + dims.centerYOffset
         val isHorizontalRug = cap.isPlanar && cap.id.startsWith("rug_")
         val pitchDeg = when {
             isHorizontalRug -> 44f
@@ -544,20 +558,24 @@ object ModelCustomizationCatalog {
             cap.isPlanar -> 22f
             else -> 28f
         }
-        val yawOffset = if (cap.isPlanar && !isHorizontalRug) 20f else 28f
-        val idealYaw = normalizeYaw0To360(objectFrontYawDeg + yawOffset)
+        val defaultYawOffset = if (cap.isPlanar && !isHorizontalRug) 20f else 28f
+        val idealYaw = normalizeYaw0To360(objectFrontYawDeg + defaultYawOffset)
+        val effectiveYawOffset = currentCameraYawDeg?.let { liveYaw ->
+            val rawDiff = ((liveYaw - objectFrontYawDeg + 540f) % 360f) - 180f
+            abs(rawDiff)
+        } ?: defaultYawOffset
 
         val axes = cap.allowedAxes
-        val padX = if (CustomizeAxis.WIDTH in axes || CustomizeAxis.UNIFORM_ONLY in axes) 0.44f else 0.08f
-        val padZ = if (CustomizeAxis.DEPTH in axes || CustomizeAxis.UNIFORM_ONLY in axes) 0.44f else 0.08f
-        val padTop = if (CustomizeAxis.HEIGHT in axes || CustomizeAxis.LEG_HEIGHT in axes || CustomizeAxis.UNIFORM_ONLY in axes) 0.44f else 0.08f
-        val padBot = if (cap.id == "opening_window") 0.44f else 0.08f
+        val padX = if (CustomizeAxis.WIDTH in axes || CustomizeAxis.UNIFORM_ONLY in axes) 0.48f else 0.10f
+        val padZ = if (CustomizeAxis.DEPTH in axes || CustomizeAxis.UNIFORM_ONLY in axes) 0.48f else 0.10f
+        val padTop = if (CustomizeAxis.HEIGHT in axes || CustomizeAxis.LEG_HEIGHT in axes || CustomizeAxis.UNIFORM_ONLY in axes) 0.48f else 0.10f
+        val padBot = if (cap.id == "opening_window" || CustomizeAxis.HEIGHT in axes) 0.48f else 0.12f
 
         val halfW = (dims.width * 0.5f).coerceAtLeast(0.24f) + padX
         val halfD = (dims.depth * 0.5f).coerceAtLeast(0.16f) + padZ
         val halfH = (dims.height + padTop + padBot).coerceAtLeast(0.32f) * 0.5f
 
-        val yawRad = Math.toRadians(yawOffset.toDouble())
+        val yawRad = Math.toRadians(effectiveYawOffset.toDouble())
         val pitchRad = Math.toRadians(pitchDeg.toDouble())
         val cosY = abs(kotlin.math.cos(yawRad)).toFloat()
         val sinY = abs(kotlin.math.sin(yawRad)).toFloat()
@@ -569,16 +587,26 @@ object ModelCustomizationCatalog {
         val projHalfH = halfH * cosP + depthFlat * sinP
         val nearDepthPad = depthFlat * cosP * 0.5f + halfH * sinP * 0.35f
 
-        // Projection matrix uses vertical FOV = 42 deg. Keep object + gizmo arrows inside safe viewport margin.
-        val tanHalfY = 0.383864f // tan(21 deg)
-        val safeAspect = aspectRatio.takeIf { it.isFinite() && it > 0.25f }?.coerceIn(0.42f, 2.2f) ?: 0.56f
-        val tanHalfX = tanHalfY * safeAspect
-        val distForW = nearDepthPad + projHalfW / (tanHalfX * 0.80f)
-        val distForH = nearDepthPad + projHalfH / (tanHalfY * 0.68f)
-        val idealDist = max(distForW, distForH).coerceIn(3.2f, 28.0f)
+        // Projection matrix uses vertical FOV = 42 deg. Keep object + gizmo arrows inside unobstructed upper viewport above bottom bar.
+        val topMarginFrac = 0.08f
+        val botClearFrac = bottomOverlayFraction.takeIf { it.isFinite() }?.coerceIn(0f, 0.58f)?.plus(0.03f) ?: 0.27f
+        val usableVFrac = (1f - topMarginFrac - botClearFrac).coerceIn(0.30f, 0.88f)
+        val ndcCenterAboveMid = (1f - 2f * (topMarginFrac + usableVFrac * 0.5f)).coerceIn(0f, 0.56f)
 
-        val minDist = (idealDist * 0.58f).coerceIn(1.6f, (idealDist * 0.85f).coerceAtLeast(1.6f))
-        val maxDist = max(idealDist * 2.2f, idealDist + 5.0f).coerceAtMost(56.0f)
+        val tanHalfY = 0.383864f // tan(21 deg)
+        val safeAspect = aspectRatio.takeIf { it.isFinite() && it > 0.25f }?.coerceIn(0.42f, 2.5f) ?: 0.56f
+        val tanHalfX = tanHalfY * safeAspect
+        val distForW = nearDepthPad + projHalfW / (tanHalfX * 0.82f)
+        val distForH = nearDepthPad + projHalfH / (tanHalfY * usableVFrac * 0.88f)
+        val idealDist = max(distForW, distForH).coerceIn(2.8f, 95.0f)
+
+        // Shift look target slightly down so object & bottom drag arrows stay well above the bottom customize bar.
+        val shiftDown = ((ndcCenterAboveMid * tanHalfY * idealDist) / cosP.coerceAtLeast(0.45f))
+            .coerceAtMost(max(projHalfH * 1.15f, 1.8f))
+        val targetY = objectCenterY - shiftDown
+
+        val minDist = (idealDist * 0.52f).coerceIn(1.5f, (idealDist * 0.88f).coerceAtLeast(1.5f))
+        val maxDist = max(idealDist * 2.4f, idealDist + 8.0f).coerceAtMost(115.0f)
         return CustomizeFraming(
             targetX = worldX,
             targetY = targetY,

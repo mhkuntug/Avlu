@@ -521,6 +521,17 @@ fun GardenScreen(
     var customizeRestorePose by remember { mutableStateOf<CameraPoseSnapshot?>(null) }
     var customizeRestoreTick by remember { mutableIntStateOf(0) }
     var viewportAspect by remember { mutableFloatStateOf(0.56f) }
+    var viewportHeightPx by remember { mutableIntStateOf(0) }
+    var customizeBarHeightPx by remember { mutableIntStateOf(0) }
+    val customizeBottomFrac by remember {
+        androidx.compose.runtime.derivedStateOf {
+            if (viewportHeightPx > 0 && customizeBarHeightPx > 0) {
+                (customizeBarHeightPx.toFloat() / viewportHeightPx.toFloat()).coerceIn(0f, 0.55f)
+            } else {
+                0.24f
+            }
+        }
+    }
 
     var showAvatarSheet by remember { mutableStateOf(false) }
     var showSocialSheet by remember { mutableStateOf(false) }
@@ -1171,7 +1182,8 @@ fun GardenScreen(
             objectFrontYawDeg = resolvedDecor.rotationDeg.toFloat(),
             isIndoor = isIndoor,
             focusWallId = mount?.wallId,
-            aspectRatio = viewportAspect
+            aspectRatio = viewportAspect,
+            bottomOverlayFraction = customizeBottomFrac
         )
         val savedPose = captureCameraPose?.invoke() ?: CameraPoseSnapshot(
             targetX = cameraFocus?.first ?: 0f,
@@ -1236,7 +1248,8 @@ fun GardenScreen(
             objectFrontYawDeg = frontYawDeg,
             isIndoor = wallSeg.id.startsWith("hw_"),
             focusWallId = wallSeg.id,
-            aspectRatio = viewportAspect
+            aspectRatio = viewportAspect,
+            bottomOverlayFraction = customizeBottomFrac
         )
         val savedPose = captureCameraPose?.invoke() ?: CameraPoseSnapshot(
             targetX = cameraFocus?.first ?: 0f,
@@ -1302,7 +1315,9 @@ fun GardenScreen(
                     objectFrontYawDeg = resolved.rotationDeg.toFloat(),
                     isIndoor = isIndoor,
                     focusWallId = mount?.wallId,
-                    aspectRatio = viewportAspect
+                    aspectRatio = viewportAspect,
+                    bottomOverlayFraction = customizeBottomFrac,
+                    currentCameraYawDeg = cameraYaw
                 ).copy(yawDeg = session.framing.yawDeg)
                 session.copy(framing = nextFraming)
             }
@@ -1315,6 +1330,18 @@ fun GardenScreen(
                 val placement = ModelCustomizationCatalog.resolvedOpeningPlacement(
                     wallSeg, appliedOp, baseY, maxWallHeight = Farm3DWorld.WALL_HEIGHT
                 )
+                val dx = wallSeg.x1 - wallSeg.x0
+                val dz = wallSeg.z1 - wallSeg.z0
+                val len = kotlin.math.hypot(dx, dz).coerceAtLeast(1e-4f)
+                val camRad = Math.toRadians(cameraYaw.toDouble())
+                val camDirX = kotlin.math.sin(camRad).toFloat()
+                val camDirZ = kotlin.math.cos(camRad).toFloat()
+                val n1x = -dz / len
+                val n1z = dx / len
+                val dot = n1x * camDirX + n1z * camDirZ
+                val nx = if (dot >= 0f) n1x else -n1x
+                val nz = if (dot >= 0f) n1z else -n1z
+                val wallFrontYawDeg = Math.toDegrees(kotlin.math.atan2(nx.toDouble(), nz.toDouble())).toFloat()
                 val floorY = baseY + if (appliedOp.kind == "door") 0f else appliedOp.sillHeight
                 val cap = ModelCustomizationCatalog.capabilityForOpening(appliedOp.kind)
                 val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(appliedOp, wallLength = wallSeg.wallLength)
@@ -1324,10 +1351,12 @@ fun GardenScreen(
                     worldZ = placement.cz,
                     dims = dims,
                     cap = cap,
-                    objectFrontYawDeg = 0f,
+                    objectFrontYawDeg = wallFrontYawDeg,
                     isIndoor = wallSeg.id.startsWith("hw_"),
                     focusWallId = wallSeg.id,
-                    aspectRatio = viewportAspect
+                    aspectRatio = viewportAspect,
+                    bottomOverlayFraction = customizeBottomFrac,
+                    currentCameraYawDeg = cameraYaw
                 ).copy(yawDeg = session.framing.yawDeg)
                 session.copy(framing = nextFraming)
             }
@@ -2984,12 +3013,21 @@ fun GardenScreen(
         )
 
         // --- Full-Bleed Native OpenGL ES 3D Viewport ---
+        LaunchedEffect(customizeSession != null, customizeBottomFrac, viewportAspect, cameraYaw) {
+            val active = customizeSession ?: return@LaunchedEffect
+            val updated = recomputeCustomizeFraming(active)
+            if (updated.framing != active.framing) {
+                customizeSession = updated
+            }
+        }
+
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .onSizeChanged { size ->
                     if (size.height > 0) {
+                        viewportHeightPx = size.height
                         viewportAspect = size.width.toFloat() / size.height.toFloat()
                     }
                 }
@@ -3550,7 +3588,9 @@ fun GardenScreen(
                 if (customizeSession != null) {
                     GardenCustomizeBarHost(
                         activeSession = customizeSession!!,
+                        allEditableWalls = allEditableWalls,
                         activeAxisLabel = activeCustomizeAxisLabel,
+                        onBarHeightMeasured = { customizeBarHeightPx = it },
                         onUpdateDraftSpec = { nextSpec ->
                             val cur = customizeSession
                             if (cur is CustomizeSession.Opening) {
@@ -4511,22 +4551,36 @@ private fun GardenCarryStatusPillsHost(
 @Composable
 private fun GardenCustomizeBarHost(
     activeSession: CustomizeSession,
+    allEditableWalls: List<com.example.data.model.HouseWallSegment>,
     activeAxisLabel: String?,
+    onBarHeightMeasured: (Int) -> Unit,
     onUpdateDraftSpec: (String) -> Unit,
     onReset: () -> Unit,
     onCancel: () -> Unit,
     onApply: () -> Unit
 ) {
     val specDecoded = ModelCustomSpec.decode(activeSession.draftSpecRaw)
+    val openingWall = (activeSession as? CustomizeSession.Opening)?.let { opSess ->
+        allEditableWalls.firstOrNull { it.id == opSess.wallId }
+    }
     val openingApplied = (activeSession as? CustomizeSession.Opening)?.let { opSess ->
-        val baseOpening = com.example.data.model.WallOpening(
-            kind = opSess.openingKind,
-            offset = opSess.openingOffset,
-            sillHeight = opSess.initialSillHeight,
-            customSpec = opSess.initialSpecRaw
-        )
+        val baseOpening = openingWall?.effectiveOpenings
+            ?.minByOrNull { kotlin.math.abs(it.offset - opSess.openingOffset) }
+            ?: com.example.data.model.WallOpening(
+                kind = opSess.openingKind,
+                offset = opSess.openingOffset,
+                sillHeight = opSess.initialSillHeight,
+                customSpec = opSess.initialSpecRaw
+            )
         ModelCustomizationCatalog.applyOpeningDraft(baseOpening, opSess.draftSpecRaw)
     }
+    val openingPlacement = if (openingWall != null && openingApplied != null) {
+        ModelCustomizationCatalog.resolvedOpeningPlacement(
+            openingWall,
+            openingApplied,
+            com.example.ui.farm3d.wallBaseY(openingWall.id)
+        )
+    } else null
     val dimSummary = when (activeSession) {
         is CustomizeSession.Decor -> {
             val cap = ModelCustomizationCatalog.capabilityForDecor(activeSession.original.accessoryId)
@@ -4539,7 +4593,7 @@ private fun GardenCustomizeBarHost(
             val cap = ModelCustomizationCatalog.capabilityForOpening(activeSession.openingKind)
             val appliedOpening = openingApplied!!
             val appliedSpec = ModelCustomSpec.decode(appliedOpening.customSpec)
-            val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(appliedOpening)
+            val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(appliedOpening, wallLength = openingWall?.wallLength)
             ModelCustomizationCatalog.formatDimensionSummary(dims, cap, appliedSpec)
         }
     }
@@ -4562,11 +4616,14 @@ private fun GardenCustomizeBarHost(
         onReset = onReset,
         onCancel = onCancel,
         onApply = onApply,
+        modifier = Modifier.onSizeChanged { onBarHeightMeasured(it.height) },
         extraContent = if (activeSession is CustomizeSession.Opening && activeSession.openingKind == "window") {
             {
                 ModularWindowCustomizeControls(
                     draftSpecRaw = activeSession.draftSpecRaw,
-                    sillHeight = openingApplied?.sillHeight ?: activeSession.initialSillHeight,
+                    sillHeight = openingPlacement?.sillHeight ?: openingApplied?.sillHeight ?: activeSession.initialSillHeight,
+                    outerWidth = openingPlacement?.width ?: 1.24f,
+                    isExteriorWall = openingWall?.isExterior ?: true,
                     onUpdateDraftSpec = onUpdateDraftSpec
                 )
             }

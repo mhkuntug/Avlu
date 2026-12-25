@@ -119,7 +119,7 @@ service cloud.firestore {
              (!('houseLightsOn' in data) || data.houseLightsOn is bool) &&
              (!('tvOn' in data) || data.tvOn is bool) &&
              (!('sprinklerOffIds' in data) || (data.sprinklerOffIds is list && data.sprinklerOffIds.size() <= 32)) &&
-             (!('openWindowKeys' in data) || (data.openWindowKeys is list && data.openWindowKeys.size() <= 48)) &&
+             (!('openWindowKeys' in data) || (data.openWindowKeys is list && data.openWindowKeys.size() <= 300)) &&
              (!('openCurtainIds' in data) || (data.openCurtainIds is list && data.openCurtainIds.size() <= 48)) &&
              (!('fridgeOpen' in data) || data.fridgeOpen is bool) &&
              (!('wallStylesData' in data) || (data.wallStylesData is map && data.wallStylesData.size() <= 120)) &&

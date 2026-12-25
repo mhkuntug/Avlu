@@ -100,35 +100,52 @@ object Farm3DModularWindowRenderer {
             b.addBoxFromBase(0f, winH - cBar - 0.008f, 0f, innerW, 0.014f, 0.042f, METAL_DARK, snowMask = 0f, gloss = 0.45f)
         }
 
-        // Window sill (always keeps realistic wood depth regardless of window width)
+        // Window sill (always keeps realistic wood depth; becomes flush low threshold at floor level)
         if (layout.effectiveSill) {
-            b.setMaterial(Farm3DMaterial.WOOD)
-            val sillY = if (wallBaseY + layout.sillHeight >= wallBaseY + 0.06f) -0.06f else 0f
-            b.addBoxFromBase(0f, sillY, 0f, winW + 0.17f, 0.08f, wallThickness + 0.24f, sillC, snowMask = 0f)
+            if (layout.sillHeight <= 0.08f) {
+                b.setMaterial(Farm3DMaterial.METAL)
+                b.addBoxFromBase(0f, -0.004f, 0f, winW + 0.06f, 0.020f, wallThickness + 0.06f, METAL_DARK.shade(1.1f), snowMask = 0f, gloss = 0.45f)
+            } else {
+                b.setMaterial(Farm3DMaterial.WOOD)
+                val sillY = maxOf(-0.06f, -layout.sillHeight)
+                b.addBoxFromBase(0f, sillY, 0f, winW + 0.17f, 0.08f, wallThickness + 0.24f, sillC, snowMask = 0f)
+            }
         }
 
-        // Built-in side curtains on the INTERIOR side of the wall
+        // Built-in side curtains on the INTERIOR side of the wall, flanking jambs cleanly above floor
         if (layout.effectiveCurtain) {
-            val sideDrapeX = maxOf(winW * 0.52f, winW * 0.5f + 0.10f)
+            val sideDrapeX = maxOf(winW * 0.52f, winW * 0.5f + 0.12f)
             val interiorZ = interiorSign * (wallThickness * 0.5f + 0.04f)
+            val drapeMinY = maxOf(-0.10f, -layout.sillHeight + 0.02f)
+            val drapeH = (winH + 0.06f - drapeMinY).coerceAtLeast(0.24f)
             b.setMaterial(Farm3DMaterial.WOOD)
-            b.addBoxFromBase(0f, winH + 0.06f, interiorZ, winW + 0.42f, 0.05f, 0.05f, WOOD_DARK, snowMask = 0f)
+            b.addBoxFromBase(0f, winH + 0.06f, interiorZ, winW + 0.44f, 0.05f, 0.05f, WOOD_DARK, snowMask = 0f)
             b.setMaterial(Farm3DMaterial.FABRIC)
-            b.addBoxFromBase(-sideDrapeX, -0.10f, interiorZ + interiorSign * 0.02f, 0.22f, winH + 0.16f, 0.09f, curtainColor, snowMask = 0f)
-            b.addBoxFromBase(sideDrapeX, -0.10f, interiorZ + interiorSign * 0.02f, 0.22f, winH + 0.16f, 0.09f, curtainColor, snowMask = 0f)
+            b.addBoxFromBase(-sideDrapeX, drapeMinY, interiorZ + interiorSign * 0.02f, 0.22f, drapeH, 0.09f, curtainColor, snowMask = 0f)
+            b.addBoxFromBase(sideDrapeX, drapeMinY, interiorZ + interiorSign * 0.02f, 0.22f, drapeH, 0.09f, curtainColor, snowMask = 0f)
         }
 
-        // Exterior wooden flowerbox & blooms (suppressed automatically near floor doorways)
+        // Exterior wooden flowerbox & blooms (clamped above ground, avoids French balcony z-clash)
         if (layout.effectiveFlowerbox) {
-            val boxW = (winW - 0.06f).coerceIn(0.32f, 2.8f)
-            val extZ = outwardSign * (wallThickness * 0.5f + 0.16f)
+            val boxW = (winW - 0.06f).coerceIn(0.32f, 3.6f)
+            val boxY = maxOf(-0.26f, -layout.sillHeight + 0.02f)
+            val extZ = outwardSign * (wallThickness * 0.5f + if (layout.effectiveFrenchBalcony) 0.24f else 0.16f)
             b.setMaterial(Farm3DMaterial.WOOD)
-            b.addBoxFromBase(0f, -0.26f, extZ, boxW, 0.22f, 0.28f, WOOD_WARM, snowMask = 0.3f)
-            val fOff = (boxW * 0.26f).coerceIn(0.14f, 0.44f)
-            b.setMaterial(Farm3DMaterial.FOLIAGE)
-            b.addStylizedCluster(-fOff, -0.02f, extZ, 0.18f, 0.12f, 0.14f, Rgba.fromHex(0x4E8E46), segments = 6, snowMask = 0f)
-            b.addStylizedCluster(0f, 0.02f, extZ, 0.20f, 0.14f, 0.14f, Rgba.fromHex(0xE87A88), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
-            b.addStylizedCluster(fOff, -0.02f, extZ, 0.18f, 0.12f, 0.14f, Rgba.fromHex(0xF6D356), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+            b.addBoxFromBase(0f, boxY, extZ, boxW, 0.22f, 0.26f, WOOD_WARM, snowMask = 0.3f)
+            val bloomY = boxY + 0.23f
+            val clusterCount = kotlin.math.round((boxW / 0.48f).toDouble()).toInt().coerceIn(3, 9)
+            val span = (boxW - 0.24f).coerceAtLeast(0.16f)
+            for (ci in 0 until clusterCount) {
+                val frac = if (clusterCount <= 1) 0.5f else ci.toFloat() / (clusterCount - 1)
+                val fx = -span * 0.5f + span * frac
+                val (col, mat) = when (ci % 3) {
+                    0 -> Rgba.fromHex(0x4E8E46) to Farm3DMaterial.FOLIAGE
+                    1 -> Rgba.fromHex(0xE87A88) to Farm3DMaterial.PLAIN
+                    else -> Rgba.fromHex(0xF6D356) to Farm3DMaterial.PLAIN
+                }
+                b.setMaterial(mat)
+                b.addStylizedCluster(fx, bloomY + if (ci % 2 == 1) 0.03f else 0f, extZ, 0.18f, 0.12f, 0.14f, col, segments = 6, snowMask = 0f, matId = mat)
+            }
         }
 
         // Optional French balcony wrought-iron guard railing on low-sill exterior openings
@@ -286,9 +303,11 @@ object Farm3DModularWindowRenderer {
             }
             val handleLen = if (windowType == WindowType.SLIDING) 0.16f else 0.11f
             val handleColor = if (windowType == WindowType.SLIDING) METAL_DARK else METAL_BRASS
+            val handleDepth = if (windowType == WindowType.SLIDING) 0.008f else 0.016f
+            val handleClearOff = if (windowType == WindowType.SLIDING) 0.005f else 0.011f
             for (sideZ in listOf(-1f, 1f)) {
-                val zOff = sideZ * (sashD * 0.5f + 0.012f)
-                b.addBoxFromBase(handleX, handleY, zOff, 0.022f, handleLen, 0.018f, handleColor, snowMask = 0f, gloss = 0.78f)
+                val zOff = sideZ * (sashD * 0.5f + handleClearOff)
+                b.addBoxFromBase(handleX, handleY, zOff, 0.020f, handleLen, handleDepth, handleColor, snowMask = 0f, gloss = 0.78f)
             }
         }
         b.pop()

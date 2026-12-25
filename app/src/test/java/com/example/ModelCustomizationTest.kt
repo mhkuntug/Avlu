@@ -217,4 +217,48 @@ class ModelCustomizationTest {
         val changed = unchanged.copy(draftSpecRaw = "v1;w=1.25")
         assertTrue(changed.hasChanges)
     }
+
+    @Test
+    fun customizeFramingScalesUnboundedlyBeyond28mAndRespectsBottomOverlay() {
+        val giantWallArtCap = ModelCustomizationCatalog.capabilityForDecor("wall_art_botanical")
+        val giantDims = com.example.data.model.ResolvedModelDimensions(
+            width = 14.0f,
+            height = 2.6f,
+            depth = 0.08f,
+            legHeightScale = 1f,
+            centerYOffset = 0f
+        )
+        val portraitSmallBar = ModelCustomizationCatalog.computeCustomizeFraming(
+            worldX = -2f, floorY = 1.6f, worldZ = -6f,
+            dims = giantDims, cap = giantWallArtCap,
+            objectFrontYawDeg = 0f, isIndoor = true, focusWallId = "hw_north_bed",
+            aspectRatio = 0.48f, bottomOverlayFraction = 0.16f
+        )
+        val portraitTallBar = ModelCustomizationCatalog.computeCustomizeFraming(
+            worldX = -2f, floorY = 1.6f, worldZ = -6f,
+            dims = giantDims, cap = giantWallArtCap,
+            objectFrontYawDeg = 0f, isIndoor = true, focusWallId = "hw_north_bed",
+            aspectRatio = 0.48f, bottomOverlayFraction = 0.42f
+        )
+        assertTrue("Expected camera distance > 28m for 14m wide portrait art, got ${portraitSmallBar.distance}", portraitSmallBar.distance > 28f)
+        assertTrue("Max distance should stay proportionally above distance", portraitSmallBar.maxDistance > portraitSmallBar.distance)
+        assertTrue(
+            "Taller bottom bar should shift look target downward so bottom gizmos remain uncovered",
+            portraitTallBar.targetY < portraitSmallBar.targetY
+        )
+
+        val headOn = ModelCustomizationCatalog.computeCustomizeFraming(
+            worldX = 0f, floorY = 0f, worldZ = 0f,
+            dims = giantDims, cap = giantWallArtCap,
+            objectFrontYawDeg = 0f, isIndoor = true, focusWallId = "hw_north_bed",
+            aspectRatio = 0.56f, bottomOverlayFraction = 0.24f, currentCameraYawDeg = 0f
+        )
+        val oblique = ModelCustomizationCatalog.computeCustomizeFraming(
+            worldX = 0f, floorY = 0f, worldZ = 0f,
+            dims = giantDims, cap = giantWallArtCap,
+            objectFrontYawDeg = 0f, isIndoor = true, focusWallId = "hw_north_bed",
+            aspectRatio = 0.56f, bottomOverlayFraction = 0.24f, currentCameraYawDeg = 75f
+        )
+        assertTrue(headOn.distance > oblique.distance)
+    }
 }

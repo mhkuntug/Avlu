@@ -861,7 +861,8 @@ object Farm3DWorld {
                         sillHeight = op.sillHeight,
                         spec = winSpec,
                         openWindowKeys = openWindowKeys,
-                        baseKey = baseKey
+                        baseKey = baseKey,
+                        isExteriorWall = w.isExterior
                     )
                     val spans = com.example.data.model.ModularWindowGeometry.passableOpeningSpans(layout)
                     if (spans.isNotEmpty()) {
