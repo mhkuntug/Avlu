@@ -240,7 +240,7 @@ class Farm3DMathTest {
     @Test
     fun frontDoorSitsNearDividerHingesRightAndMigratesDefaultLayoutsOnly() {
         val southDoor = Farm3DWorld.DEFAULT_HOUSE_WALLS.first { it.id == "hw_south_door" }
-        val divider = Farm3DWorld.DEFAULT_HOUSE_WALLS.first { it.id == "hw_mid_v3" }
+        val divider = Farm3DWorld.DEFAULT_HOUSE_WALLS.first { it.id == "hw_mid_v_hall_kitchen" }
         assertEquals(-4.85f, southDoor.x0, 0.01f)
         assertEquals(-3.35f, southDoor.x1, 0.01f)
         assertTrue(kotlin.math.abs(southDoor.x1 - divider.x0) < 0.25f)
@@ -286,5 +286,53 @@ class Farm3DMathTest {
         }
         val preserved = Farm3DWorld.relocateLegacyFrontDoor(customUserWalls)
         assertEquals(-8.20f, preserved.first { it.id == "hw_south_door" }.x0, 0.01f)
+    }
+
+    @Test
+    fun hallConnectsEntranceAndAllRoomsWithoutCrossingStarterFurniture() {
+        val walls = Farm3DWorld.shiftedDefaultHouseWalls(0f, 0f)
+        val boxes = Farm3DWorld.customWallsToBoxes(walls)
+        val hallWalls = walls.filter { it.id.startsWith("hw_mid_v_hall_") }
+        assertEquals(4, hallWalls.size)
+        assertTrue(hallWalls.all { it.effectiveOpenings.single().kind == "door" })
+        assertEquals("hallway", Farm3DWorld.roomAt(-4.1f, -6.2f, 0f, 0f, true))
+        assertEquals("living", Farm3DWorld.roomAt(-4.1f, -3.9f, 0f, 0f, false))
+        assertEquals("oak", Farm3DWorld.defaultFloorStyle(-5, -5, 0f, 0f, emptyMap(), true))
+        assertEquals("hallway", Farm3DWorld.roomAt(-3.1f, -5.2f, 1f, 1f, true))
+
+        val furniture = com.example.data.model.TesterGardenSeed.createDecor(1_700_000_000_000L)
+            .filter { it.zone == "house" }
+        val furnitureBoxes = furniture.mapNotNull { Farm3DWorld.decorCollisionBox(it) }
+        assertTrue("Solid furniture must stay out of hall",
+            furnitureBoxes.none { it.minX < Farm3DWorld.HALL_MAX_X && it.maxX > Farm3DWorld.HALL_MIN_X })
+        val obstacles = boxes + furnitureBoxes
+        val goals = listOf(-6.1f to -3.9f, -6.1f to -8.4f, -2.0f to -3.9f, -2.0f to -8.4f)
+        for ((x, z) in goals) {
+            val path = Farm3DWorld.findPathAroundWalls(-4.1f, -0.55f, x, z, extraWalls = obstacles,
+                baseWallsOverride = emptyList())
+            assertTrue("Room goal must be reachable through its hallway door: $x,$z", path.isNotEmpty())
+            assertEquals(x, path.last().x, 0.05f)
+            assertEquals(z, path.last().z, 0.05f)
+        }
+    }
+
+    @Test
+    fun hallLayoutKeepsSavedLegacyWallsAndStarterPlacementIsOffsetAware() {
+        val marker = com.example.data.model.BASE_WALLS_INIT_MARKER
+        assertTrue(Farm3DWorld.houseUsesHallLayout(emptyList()))
+        assertTrue(Farm3DWorld.houseUsesHallLayout(listOf(marker) +
+            Farm3DWorld.DEFAULT_HOUSE_WALLS.map { it.encode() }))
+        assertFalse(Farm3DWorld.houseUsesHallLayout(listOf(marker, "hw_mid_v3|legacy")))
+
+        val std = com.example.data.model.GardenDecor(id = "std_sofa", accessoryId = "cozy_sofa", zone = "house")
+        val tester = std.copy(id = "test_sofa")
+        val a = com.example.data.model.HouseStarterLayout.applyToSeed(std, 1f, 2f)
+        val b = com.example.data.model.HouseStarterLayout.applyToSeed(tester)
+        assertEquals(Farm3DWorld.normToWorldX(b.posX) + 1f, Farm3DWorld.normToWorldX(a.posX), 0.01f)
+        assertEquals(Farm3DWorld.normToWorldZ(b.posY) + 2f, Farm3DWorld.normToWorldZ(a.posY), 0.01f)
+        assertEquals(a.scale, b.scale, 0.001)
+        assertEquals(a.rotationDeg, b.rotationDeg, 0.001)
+        val garden = std.copy(id = "std_well", zone = "garden")
+        assertEquals(garden, com.example.data.model.HouseStarterLayout.applyToSeed(garden, 1f, 2f))
     }
 }

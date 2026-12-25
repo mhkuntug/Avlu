@@ -226,8 +226,9 @@ data class IsometricPropDef(
 object FarmLifeCatalog {
     val rooms: List<RoomFocusDef> = listOf(
         RoomFocusDef("garden", "Bahçe", 0.0f, 4.2f, 1.0f),
-        RoomFocusDef("living", "Oturma", -6.8f, -3.9f, 1.60f),
-        RoomFocusDef("bedroom", "Yatak", -6.8f, -8.4f, 1.60f),
+        RoomFocusDef("hallway", "Koridor", -4.2f, -6.1f, 1.60f),
+        RoomFocusDef("living", "Oturma", -7.8f, -3.9f, 1.60f),
+        RoomFocusDef("bedroom", "Yatak", -7.8f, -8.4f, 1.60f),
         RoomFocusDef("kitchen", "Mutfak", 0.4f, -3.9f, 1.60f),
         RoomFocusDef("bathroom", "Banyo", 0.4f, -8.4f, 1.60f),
         RoomFocusDef("barn", "Ahır", 9.0f, -6.5f, 1.40f)
@@ -263,14 +264,16 @@ object FarmLifeCatalog {
         "living" to "cream",
         "bedroom" to "sage",
         "kitchen" to "terracotta",
-        "bathroom" to "dusty_blue"
+        "bathroom" to "dusty_blue",
+        "hallway" to "cream"
     )
 
     val defaultRoomFloors = mapOf(
         "living" to "oak",
         "bedroom" to "walnut_floor",
         "kitchen" to "stone",
-        "bathroom" to "bath_tile"
+        "bathroom" to "bath_tile",
+        "hallway" to "oak"
     )
 
     val cities: List<FarmCityOption> = listOf(

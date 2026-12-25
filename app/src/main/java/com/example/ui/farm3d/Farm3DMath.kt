@@ -36,6 +36,9 @@ object Farm3DWorld {
     // Farmhouse bounds (4 distinct rooms with thick walls — slightly enlarged!)
     const val HOUSE_MIN_X = -10.4f
     const val HOUSE_MID_X = -3.2f
+    const val HALL_MIN_X = -5.2f
+    const val HALL_MAX_X = HOUSE_MID_X
+    const val HALL_CENTER_X = (HALL_MIN_X + HALL_MAX_X) * 0.5f
     const val HOUSE_MAX_X = 4.0f
     const val HOUSE_MIN_Z = -10.6f // North (back) wall
     const val HOUSE_MID_Z = -6.2f  // Interior divider
@@ -53,6 +56,7 @@ object Farm3DWorld {
 
     // Live movable offsets (kept in sync with active ChatRoom on render & action frames)
     @Volatile var removedFloorCells: Set<String> = emptySet()
+    @Volatile var activeHouseHasHall: Boolean = true
     @Volatile var activeHouseOffsetX: Float = 0f
     @Volatile var activeHouseOffsetZ: Float = 0f
     @Volatile var activeBarnOffsetX: Float = 0f
@@ -132,6 +136,12 @@ object Farm3DWorld {
         RugRect(-6.8f, -3.7f, 1.85f, 1.20f), // Living room rug
         RugRect(-6.8f, -8.3f, 1.48f, 0.94f), // Bedroom rug
         RugRect(0.4f, -8.0f, 0.72f, 0.40f)   // Bathroom mat
+    )
+
+    private val HALL_RUG_RECTS = listOf(
+        RugRect(-7.4f, -3.9f, 1.50f, 0.99f),
+        RugRect(-7.8f, -7.65f, 1.20f, 0.75f),
+        RugRect(1.25f, -8.45f, 0.71f, 0.39f)
     )
 
     const val RUG_TOP_OFFSET = 0.024f
@@ -274,7 +284,7 @@ object Farm3DWorld {
         hox: Float = activeHouseOffsetX,
         hoz: Float = activeHouseOffsetZ
     ): Boolean =
-        RUG_RECTS.any {
+        (if (activeHouseHasHall) HALL_RUG_RECTS else RUG_RECTS).any {
             kotlin.math.abs((wx - hox) - it.cx) <= it.hw && kotlin.math.abs((wz - hoz) - it.cz) <= it.hd
         }
 
@@ -298,12 +308,14 @@ object Farm3DWorld {
         wx: Float,
         wz: Float,
         hox: Float = activeHouseOffsetX,
-        hoz: Float = activeHouseOffsetZ
+        hoz: Float = activeHouseOffsetZ,
+        hasHall: Boolean = activeHouseHasHall
     ): String? {
         if (!isInsideHouse(wx, wz, hox, hoz)) return null
         val lx = wx - hox
         val lz = wz - hoz
         return when {
+            hasHall && lx >= HALL_MIN_X && lx < HALL_MAX_X -> "hallway"
             lx < HOUSE_MID_X && lz >= HOUSE_MID_Z -> "living"
             lx < HOUSE_MID_X && lz < HOUSE_MID_Z -> "bedroom"
             lx >= HOUSE_MID_X && lz >= HOUSE_MID_Z -> "kitchen"
@@ -370,13 +382,13 @@ object Farm3DWorld {
     }
 
     fun defaultFloorStyle(gx: Int, gz: Int, hox: Float, hoz: Float,
-        floorStyles: Map<String, String>): String? {
+        floorStyles: Map<String, String>, hasHall: Boolean = activeHouseHasHall): String? {
         val x0 = maxOf(gx.toFloat(), HOUSE_MIN_X + hox)
         val x1 = minOf(gx + 1f, HOUSE_MAX_X + hox)
         val z0 = maxOf(gz.toFloat(), HOUSE_MIN_Z + hoz)
         val z1 = minOf(gz + 1f, HOUSE_MAX_Z + hoz)
         if (x1 <= x0 || z1 <= z0) return null
-        val room = roomAt((x0 + x1) / 2f, (z0 + z1) / 2f, hox, hoz) ?: return null
+        val room = roomAt((x0 + x1) / 2f, (z0 + z1) / 2f, hox, hoz, hasHall) ?: return null
         return floorStyles[room] ?: com.example.data.model.FarmLifeCatalog.defaultRoomFloors[room]
     }
 
@@ -680,7 +692,7 @@ object Farm3DWorld {
     data class WallValidationResult(val valid: Boolean, val reason: String = "")
 
     // Canonical editable main farmhouse walls (seeded into houseWallsData on first edit/delete!)
-    val DEFAULT_HOUSE_WALLS: List<com.example.data.model.HouseWallSegment> = listOf(
+    private val LEGACY_HOUSE_WALLS: List<com.example.data.model.HouseWallSegment> = listOf(
         // North (back) wall
         com.example.data.model.HouseWallSegment("hw_north_bed", HOUSE_MIN_X, HOUSE_MIN_Z, HOUSE_MID_X, HOUSE_MIN_Z, opening = "window", colorId = "sage", isExterior = true),
         com.example.data.model.HouseWallSegment("hw_north_bath", HOUSE_MID_X, HOUSE_MIN_Z, HOUSE_MAX_X, HOUSE_MIN_Z, opening = "window", colorId = "sky", isExterior = true),
@@ -704,11 +716,34 @@ object Farm3DWorld {
         com.example.data.model.HouseWallSegment("hw_mid_h3", 0.6f, HOUSE_MID_Z, HOUSE_MAX_X, HOUSE_MID_Z, opening = "none", colorId = "warm_white", isExterior = false)
     )
 
+    // The exterior footprint and entrance stay unchanged. Four internal doorways face a
+    // 2 m hallway; no garden, roof or saved foundation coordinates need to be rescaled.
+    val DEFAULT_HOUSE_WALLS: List<com.example.data.model.HouseWallSegment> =
+        LEGACY_HOUSE_WALLS.filterNot { it.id.startsWith("hw_mid_") }.map {
+            if (it.id == "hw_north_bed") it.copy(x1 = HALL_MIN_X) else it
+        } + listOf(
+            com.example.data.model.HouseWallSegment("hw_north_hall", HALL_MIN_X, HOUSE_MIN_Z, HALL_MAX_X, HOUSE_MIN_Z, opening = "none", colorId = "cream", isExterior = true),
+            com.example.data.model.HouseWallSegment("hw_mid_v_hall_bed", HALL_MIN_X, HOUSE_MIN_Z, HALL_MIN_X, HOUSE_MID_Z, opening = "door", colorId = "cream", isExterior = false),
+            com.example.data.model.HouseWallSegment("hw_mid_v_hall_living", HALL_MIN_X, HOUSE_MID_Z, HALL_MIN_X, HOUSE_MAX_Z, opening = "door", colorId = "cream", isExterior = false),
+            com.example.data.model.HouseWallSegment("hw_mid_v_hall_bath", HALL_MAX_X, HOUSE_MIN_Z, HALL_MAX_X, HOUSE_MID_Z, opening = "door", colorId = "cream", isExterior = false),
+            com.example.data.model.HouseWallSegment("hw_mid_v_hall_kitchen", HALL_MAX_X, HOUSE_MID_Z, HALL_MAX_X, HOUSE_MAX_Z, opening = "door", colorId = "cream", isExterior = false),
+            com.example.data.model.HouseWallSegment("hw_mid_h1", HOUSE_MIN_X, HOUSE_MID_Z, HALL_MIN_X, HOUSE_MID_Z, opening = "none", colorId = "sage", isExterior = false),
+            com.example.data.model.HouseWallSegment("hw_mid_h3", HALL_MAX_X, HOUSE_MID_Z, HOUSE_MAX_X, HOUSE_MID_Z, opening = "none", colorId = "warm_white", isExterior = false)
+        )
+
+    // Existing edited houses keep their own walls and their original floor regions.
+    fun houseUsesHallLayout(rawWalls: List<String>): Boolean =
+        com.example.data.model.BASE_WALLS_INIT_MARKER !in rawWalls ||
+            rawWalls.any { raw ->
+                raw.startsWith("hw_north_hall|") || raw.startsWith("hw_mid_v_hall_")
+            }
+
     fun defaultRoomIdForHouseWall(wallId: String): String? = when (wallId) {
         "hw_north_bed", "hw_west_bed", "hw_mid_v1", "hw_mid_h1" -> "bedroom"
         "hw_north_bath", "hw_east_bath", "hw_mid_h2" -> "bathroom"
         "hw_west_living", "hw_south_left", "hw_south_door", "hw_mid_v2", "hw_mid_v3" -> "living"
         "hw_east_kitchen", "hw_south_right", "hw_mid_h3" -> "kitchen"
+        "hw_north_hall", "hw_mid_v_hall_bed", "hw_mid_v_hall_living", "hw_mid_v_hall_bath", "hw_mid_v_hall_kitchen" -> "hallway"
         else -> null
     }
 
@@ -783,7 +818,7 @@ object Farm3DWorld {
     fun houseWallsWithOffset(
         hox: Float = activeHouseOffsetX,
         hoz: Float = activeHouseOffsetZ
-    ): List<WallBox> = listOf(
+    ): List<WallBox> = if (activeHouseHasHall) customWallsToBoxes(shiftedDefaultHouseWalls(hox, hoz)) else listOf(
         // House North (back) wall
         WallBox(HOUSE_MIN_X + hox - 0.16f, HOUSE_MAX_X + hox + 0.16f, HOUSE_MIN_Z + hoz - 0.16f, HOUSE_MIN_Z + hoz + 0.16f),
         // House West wall
