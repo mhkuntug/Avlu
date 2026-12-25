@@ -3662,7 +3662,7 @@ fun GardenScreen(
                                             label = viewLabel,
                                             selected = roofMode != "closed",
                                             icon = Icons.Rounded.Home,
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             testTag = "roof_mode_chip",
                                             onClick = {
                                                 audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
@@ -3673,7 +3673,7 @@ fun GardenScreen(
                                             label = "$selectedFloor. Kat",
                                             selected = selectedFloor > 1,
                                             icon = Icons.Rounded.Layers,
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             testTag = "floor_cycle_chip",
                                             onClick = {
                                                 audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
@@ -3696,7 +3696,7 @@ fun GardenScreen(
                                     selected = false,
                                     enabled = canUndo,
                                     icon = Icons.Rounded.Undo,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     verticalPadding = 6.dp,
                                     testTag = "top_undo_btn",
@@ -4616,7 +4616,7 @@ private fun GardenTesterControlsHost(
                         CompactOptionPill(
                             label = s.label,
                             selected = season == s,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             testTag = "tester_season_${s.id}",
                             onClick = { onPickSeason(s) }
                         )
@@ -4634,7 +4634,7 @@ private fun GardenTesterControlsHost(
                         CompactOptionPill(
                             label = w.label,
                             selected = weather == w,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             testTag = "tester_weather_${w.id}",
                             onClick = { onPickWeather(w.id) }
                         )
@@ -4645,7 +4645,7 @@ private fun GardenTesterControlsHost(
                             label = "+Rüzgâr",
                             selected = strongWindOn,
                             icon = Icons.Rounded.Air,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             testTag = "tester_wind_toggle",
                             onClick = { onToggleStrongWind(!strongWindOn) }
                         )
@@ -4669,7 +4669,7 @@ private fun GardenTesterControlsHost(
                         CompactOptionPill(
                             label = phase.label,
                             selected = testerPhaseOverride == phase || (testerPhaseOverride == null && atmosphere.phase == phase),
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             testTag = "tester_phase_${phase.name.lowercase()}",
                             onClick = { onPickPhase(phase) }
                         )
@@ -4679,7 +4679,7 @@ private fun GardenTesterControlsHost(
                             CompactOptionPill(
                                 label = "Giriş Yap",
                                 selected = false,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 testTag = "tester_strip_login_btn",
                                 onClick = onExitTesterMode
@@ -5522,7 +5522,7 @@ private fun DockToolBtn(
             )
             Text(
                 text = label,
-                fontSize = 9.sp,
+                fontSize = 10.sp,
                 maxLines = 1,
                 color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -5562,7 +5562,7 @@ private fun SeedPickerDialog(
                                     Spacer(modifier = Modifier.width(5.dp))
                                     Column {
                                         Text(plant.name, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                                        Text(if (plant.seedCost == 0) "Ücretsiz" else "${plant.seedCost} parıltı", fontSize = 10.sp, lineHeight = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(if (plant.seedCost == 0) "Ücretsiz" else "${plant.seedCost} parıltı", fontSize = 11.sp, lineHeight = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
@@ -5641,7 +5641,7 @@ private fun AvatarRoutineDialog(
                                     .clickable { onPickAvatar(av.id) }
                             ) {
                                 Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp)) {
-                                    Text(av.name, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(av.name, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -5654,7 +5654,7 @@ private fun AvatarRoutineDialog(
                             CompactOptionPill(
                                 label = rt.label,
                                 selected = selectedRoutine == rt,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 modifier = Modifier.weight(1f),
                                 onClick = { onPickRoutine(rt) }
                             )
@@ -5664,7 +5664,7 @@ private fun AvatarRoutineDialog(
                 CompactOptionPill(
                     label = "Çevrimdışı rutinini önizle",
                     selected = previewOffline,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     onClick = onTogglePreview
                 )
             }

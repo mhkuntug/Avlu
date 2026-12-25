@@ -191,7 +191,7 @@ fun FloatingAnchoredBubbleOverlay(
                             )
                             Text(
                                 text = "24sa",
-                                fontSize = 9.sp,
+                                fontSize = 10.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -203,7 +203,7 @@ fun FloatingAnchoredBubbleOverlay(
                         }
                         Text(
                             text = "Mama ve su ihtiyacı kaplardan karşılanır.",
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
@@ -224,7 +224,7 @@ fun FloatingAnchoredBubbleOverlay(
                             "wishing_well" -> {
                                 Text(
                                     "Elindeki kova: $waterBucketCharges/5 · Bahçe: $gardenBarrelWater · Mutfak: $kitchenBarrelWater",
-                                    fontSize = 10.sp,
+                                    fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 BubbleActionPill("Su Kovası Al", Icons.Rounded.WaterDrop, Modifier.fillMaxWidth()) {
@@ -269,7 +269,7 @@ fun FloatingAnchoredBubbleOverlay(
                                 BubbleActionPill("Gardırobu Aç", Icons.Rounded.Checkroom, Modifier.fillMaxWidth()) { onAction("wardrobe_open") }
                             }
                             "fireplace" -> {
-                                Text("Odun seviyesi: $fireplaceWood/5 · Odunluk: $woodshedLogs", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Odun seviyesi: $fireplaceWood/5 · Odunluk: $woodshedLogs", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (selfAction == "warm_fire") {
                                     BubbleActionPill("Odun At", Icons.Rounded.Layers, Modifier.fillMaxWidth()) { onAction("fire_load") }
                                 } else {
@@ -277,15 +277,15 @@ fun FloatingAnchoredBubbleOverlay(
                                 }
                             }
                             "kitchen_water_barrel" -> {
-                                Text("Mutfak Fıçısı: $kitchenBarrelWater/20 · Kova: $waterBucketCharges/5", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Mutfak Fıçısı: $kitchenBarrelWater/20 · Kova: $waterBucketCharges/5", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (waterBucketCharges > 0L) {
                                     BubbleActionPill("Kovayla Doldur (+$waterBucketCharges)", Icons.Rounded.WaterDrop, Modifier.fillMaxWidth()) { onAction("barrel_pour_kitchen") }
                                 } else {
-                                    Text("Doldurmak için kuyudan su kovası al", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+                                    Text("Doldurmak için kuyudan su kovası al", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
                                 }
                             }
                             "garden_water_barrel" -> {
-                                Text("Bahçe Fıçısı: $gardenBarrelWater/20 · İbrik: $gardenWaterCharges/10", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Bahçe Fıçısı: $gardenBarrelWater/20 · İbrik: $gardenWaterCharges/10", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (waterBucketCharges > 0L) {
                                     BubbleActionPill("Kovayla Doldur (+$waterBucketCharges)", Icons.Rounded.WaterDrop, Modifier.fillMaxWidth()) { onAction("barrel_pour_garden") }
                                 }
@@ -293,11 +293,11 @@ fun FloatingAnchoredBubbleOverlay(
                                     BubbleActionPill("İbriği Doldur (10/10)", Icons.Rounded.WaterDrop, Modifier.fillMaxWidth()) { onAction("barrel_fill_can") }
                                 }
                                 if (gardenBarrelWater <= 0L && waterBucketCharges <= 0L) {
-                                    Text("Doldurmak için kuyudan su kovası al", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+                                    Text("Doldurmak için kuyudan su kovası al", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
                                 }
                             }
                             "woodshed" -> {
-                                Text("Ortak kütük: $woodshedLogs adet", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Ortak kütük: $woodshedLogs adet", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (carriedLogsCount > 0) {
                                     BubbleActionPill("Odunları Boşalt (+$carriedLogsCount)", Icons.Rounded.Layers, Modifier.fillMaxWidth()) { onAction("woodshed_unload") }
                                 }
@@ -312,7 +312,7 @@ fun FloatingAnchoredBubbleOverlay(
                                 if (firstReady != null) {
                                     Text(
                                         text = "${firstReady.label} hazır! Servis et:",
-                                        fontSize = 10.sp,
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -334,7 +334,7 @@ fun FloatingAnchoredBubbleOverlay(
                                         }
                                     }
                                 } else {
-                                    Text("Sehpada ikramlık yok (Mutfakta hazırla)", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Sehpada ikramlık yok (Mutfakta hazırla)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                             "corner_feed_bowl" -> {
@@ -343,19 +343,19 @@ fun FloatingAnchoredBubbleOverlay(
                             }
                             "corner_water_bowl" -> {
                                 MiniNeedBar(Icons.Rounded.WaterDrop, cornerWaterLevel.toFloat(), Color(0xFF4298D8), "Su Kabı")
-                                Text("Elindeki kova: $waterBucketCharges/5", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Elindeki kova: $waterBucketCharges/5", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (waterBucketCharges > 0L) {
                                     BubbleActionPill("Kovayla Doldur", Icons.Rounded.WaterDrop, Modifier.fillMaxWidth()) { onAction("bowl_water") }
                                 } else {
-                                    Text("Kuyudan su kovası al", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+                                    Text("Kuyudan su kovası al", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
                                 }
                             }
                             "water_trough" -> {
-                                Text("Elindeki kova: $waterBucketCharges/5", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Elindeki kova: $waterBucketCharges/5", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (waterBucketCharges > 0L) {
                                     BubbleActionPill("Kovayla Doldur", Icons.Rounded.WaterDrop, Modifier.fillMaxWidth()) { onAction("trough_fill") }
                                 } else {
-                                    Text("Kuyudan su kovası al", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+                                    Text("Kuyudan su kovası al", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
                                 }
                             }
                             "double_bed" -> {
@@ -419,7 +419,7 @@ fun FloatingAnchoredBubbleOverlay(
                                         onAction("eat_dining_table")
                                     }
                                 } else {
-                                    Text("Masada hazır yemek yok.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Masada hazır yemek yok.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                             "kitchen_bar" -> {
@@ -430,7 +430,7 @@ fun FloatingAnchoredBubbleOverlay(
                                         onAction("eat_kitchen_bar")
                                     }
                                 } else {
-                                    Text("Barda hazır yemek yok.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Barda hazır yemek yok.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                             "hay_bale" -> {
@@ -438,10 +438,10 @@ fun FloatingAnchoredBubbleOverlay(
                             }
                             "wheelbarrow" -> {
                                 if (isPushingWheelbarrow) {
-                                    Text("Taşınan odun: $carriedLogsCount/8", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Taşınan odun: $carriedLogsCount/8", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     BubbleActionPill("El Arabasını Bırak", Icons.Rounded.Check, Modifier.fillMaxWidth()) { onAction("wb_drop") }
                                 } else {
-                                    Text("Odun taşımak için gerekli", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Odun taşımak için gerekli", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     BubbleActionPill("El Arabasını Al", Icons.Rounded.Layers, Modifier.fillMaxWidth()) { onAction("wb_take") }
                                 }
                             }
@@ -468,7 +468,7 @@ fun FloatingAnchoredBubbleOverlay(
                             fontWeight = FontWeight.Bold
                         )
                         if (target.isStump) {
-                            Text("Yeniden büyüyor", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Yeniden büyüyor", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else {
                             BubbleActionPill("Ağacı Kes (3-4 Kütük)", Icons.Rounded.Layers, Modifier.fillMaxWidth()) { onAction("forest_chop") }
                         }
@@ -481,9 +481,9 @@ fun FloatingAnchoredBubbleOverlay(
                             fontWeight = FontWeight.Bold
                         )
                         if (!isPushingWheelbarrow) {
-                            Text("El arabası gerekli", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+                            Text("El arabası gerekli", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
                         } else {
-                            Text("El arabası: $carriedLogsCount/8 odun", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("El arabası: $carriedLogsCount/8 odun", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         BubbleActionPill("El Arabasına Yükle", Icons.Rounded.Layers, Modifier.fillMaxWidth()) { onAction("logs_load") }
                     }
@@ -520,7 +520,7 @@ fun FloatingAnchoredBubbleOverlay(
                                 onAction("bowl_water")
                             }
                         } else {
-                            Text("Kuyudan su kovası al", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+                            Text("Kuyudan su kovası al", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
                         }
                     }
 
@@ -581,7 +581,7 @@ private fun BubbleActionPill(
         ) {
             Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
             Spacer(modifier = Modifier.width(3.dp))
-            Text(label, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -703,7 +703,7 @@ fun WardrobeHangerSheet(
                                     }
                                     Text(
                                         item.name,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -715,7 +715,7 @@ fun WardrobeHangerSheet(
                                             isUnlocked -> item.setTag
                                             else -> "${item.cost} Parıltı"
                                         },
-                                        fontSize = 10.sp,
+                                        fontSize = 11.sp,
                                         color = when {
                                             isEquipped -> Color(0xFF3B6E41)
                                             !isUnlocked -> Color(0xFFA05B24)
@@ -736,7 +736,7 @@ fun WardrobeHangerSheet(
                     CompactOptionPill(
                         label = slot.label,
                         selected = activeSlot == slot,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         modifier = Modifier.weight(1f),
                         onClick = { activeSlot = slot }
                     )
@@ -824,7 +824,7 @@ fun BuildToolsOverlayBar(
                     CompactOptionPill(
                         label = cat.label,
                         selected = selected,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         horizontalPadding = 4.dp,
                         verticalPadding = 5.dp,
                         testTag = "build_tab_${cat.id}",
@@ -880,7 +880,7 @@ fun BuildToolsOverlayBar(
                         CompactOptionPill(
                             label = style.label,
                             selected = selectedFloorStyle == style.id,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             onClick = { onSelectFloorStyle(style.id) }
                         )
                     }
@@ -906,7 +906,7 @@ fun BuildToolsOverlayBar(
             }
             Text(
                 hintText,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -952,7 +952,7 @@ fun StructureEditTransformBar(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(subtitle, fontSize = 10.sp, lineHeight = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(subtitle, fontSize = 11.sp, lineHeight = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 if (canDelete) {
                     IconButton(onClick = onDelete, modifier = Modifier.testTag("structure_delete_btn")) {
@@ -1122,16 +1122,16 @@ fun CustomizeModeOverlayBar(
                                     if (activeAxisLabel != null) {
                                         Text(
                                             text = activeAxisLabel,
-                                            fontSize = 10.sp,
-                                            lineHeight = 12.sp,
+                                            fontSize = 11.sp,
+                                            lineHeight = 13.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                     }
                                     Text(
                                         text = dimensionText,
-                                        fontSize = 11.sp,
-                                        lineHeight = 13.sp,
+                                        fontSize = 12.sp,
+                                        lineHeight = 14.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
@@ -1142,8 +1142,8 @@ fun CustomizeModeOverlayBar(
                     extraContent?.invoke()
                     Text(
                         text = "3B tutamaçları sürükle · İki parmakla çevir ve yakınlaştır",
-                        fontSize = 11.sp,
-                        lineHeight = 13.sp,
+                        fontSize = 12.sp,
+                        lineHeight = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1281,7 +1281,7 @@ internal fun CompactOptionPill(
     enabled: Boolean = true,
     icon: ImageVector? = null,
     leadingDotColor: Color? = null,
-    fontSize: androidx.compose.ui.unit.TextUnit = 11.sp,
+    fontSize: androidx.compose.ui.unit.TextUnit = 12.sp,
     fontWeight: FontWeight? = null,
     horizontalPadding: androidx.compose.ui.unit.Dp = 8.dp,
     verticalPadding: androidx.compose.ui.unit.Dp = 4.dp,
@@ -1360,7 +1360,7 @@ private fun BuildChip(
         label = label,
         selected = selected,
         icon = icon,
-        fontSize = 11.sp,
+        fontSize = 12.sp,
         testTag = testTag,
         onClick = onClick
     )

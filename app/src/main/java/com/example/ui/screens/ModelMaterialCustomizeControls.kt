@@ -213,8 +213,8 @@ fun ModelMaterialCustomizeControls(
                         ) {
                             Text(
                                 text = family.label,
-                                fontSize = 11.sp,
-                                lineHeight = 13.sp,
+                                fontSize = 12.sp,
+                                lineHeight = 14.sp,
                                 fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
                                 color = if (isSel) {
                                     MaterialTheme.colorScheme.onPrimaryContainer
@@ -303,8 +303,8 @@ private fun RegionTabChip(
         ) {
             Text(
                 text = region.label,
-                fontSize = 12.sp,
-                lineHeight = 14.sp,
+                fontSize = 13.sp,
+                lineHeight = 15.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 color = textColor,
                 maxLines = 1,
@@ -378,8 +378,8 @@ private fun MaterialSwatchCard(
         Spacer(Modifier.height(2.dp))
         Text(
             text = finish.label,
-            fontSize = 10.sp,
-            lineHeight = 11.sp,
+            fontSize = 11.sp,
+            lineHeight = 12.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
@@ -600,8 +600,8 @@ fun CustomizeSectionTabs(
                 ) {
                     Text(
                         text = label,
-                        fontSize = 12.sp,
-                        lineHeight = 14.sp,
+                        fontSize = 13.sp,
+                        lineHeight = 15.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         color = if (selected) {
                             MaterialTheme.colorScheme.onPrimary

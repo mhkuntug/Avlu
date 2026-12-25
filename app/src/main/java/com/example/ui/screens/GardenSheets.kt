@@ -170,7 +170,7 @@ fun FarmAvatarPickerSheet(
                             label = item.label,
                             selected = routine == item,
                             icon = icon,
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             verticalPadding = 6.dp,
                             modifier = Modifier.weight(1f),
                             onClick = { routine = item }
@@ -492,8 +492,8 @@ fun DecorTrayStrip(
                     )
                     Text(
                         text = if (acc.cost == 0) "Ücretsiz" else "${acc.cost} parıltı",
-                        fontSize = 10.sp,
-                        lineHeight = 12.sp,
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }

@@ -228,7 +228,7 @@ private fun GizmoChip(
             verticalArrangement = Arrangement.Center
         ) {
             Icon(icon, contentDescription = label, modifier = Modifier.size(15.dp))
-            Text(label, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1)
+            Text(label, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1)
         }
     }
 }
@@ -267,7 +267,7 @@ fun RoomStylePickerBar(
                     CompactOptionPill(
                         label = room.label,
                         selected = activeRoomId == room.id,
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         onClick = { onSelectRoom(room.id) }
                     )
                 }
@@ -285,7 +285,7 @@ fun RoomStylePickerBar(
                             .clickable { onPickWallColor(wc.id) }
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)) {
-                            Text(wc.label, fontSize = 10.sp, lineHeight = 12.sp, color = Color(0xFF231F1B), maxLines = 1)
+                            Text(wc.label, fontSize = 11.sp, lineHeight = 13.sp, color = Color(0xFF231F1B), maxLines = 1)
                         }
                     }
                 }
@@ -303,7 +303,7 @@ fun RoomStylePickerBar(
                             .clickable { onPickFloorStyle(fl.id) }
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)) {
-                            Text(fl.label, fontSize = 10.sp, lineHeight = 12.sp, color = Color(0xFF1F1A16), maxLines = 1)
+                            Text(fl.label, fontSize = 11.sp, lineHeight = 13.sp, color = Color(0xFF1F1A16), maxLines = 1)
                         }
                     }
                 }
@@ -359,7 +359,7 @@ fun WallPaintPreviewBar(
                 ) {
                     Text(
                         text = "$changedWallCount duvar · $sparkleCost Parıltı",
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = if (sparkleCost > currentSparkles) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
@@ -368,8 +368,8 @@ fun WallPaintPreviewBar(
             }
             Text(
                 text = "Rengi veya Ahşap Döşeme'yi seçip boyamak istediğin duvarlara dokun. Kaydet'e basmadan Parıltı harcanmaz.",
-                fontSize = 10.sp,
-                lineHeight = 12.sp,
+                fontSize = 11.sp,
+                lineHeight = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -391,8 +391,8 @@ fun WallPaintPreviewBar(
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)) {
                             Text(
                                 text = wc.label,
-                                fontSize = 10.sp,
-                                lineHeight = 12.sp,
+                                fontSize = 11.sp,
+                                lineHeight = 13.sp,
                                 fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,
                                 color = if (wc.id == "wood_panel") Color(0xFFFFF4E6) else Color(0xFF231F1B),
                                 maxLines = 1
@@ -415,7 +415,7 @@ fun WallPaintPreviewBar(
                         .testTag("paint_preview_cancel_btn")
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                        Text("İptal", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("İptal", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 Surface(
@@ -434,7 +434,7 @@ fun WallPaintPreviewBar(
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
                         Text(
                             text = if (changedWallCount > 0) "Değişiklikleri Kaydet (-$sparkleCost)" else "Değişiklikleri Kaydet",
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (changedWallCount > 0 && sparkleCost <= currentSparkles && !isApplyingCinematic) {
                                 MaterialTheme.colorScheme.onPrimary
@@ -483,7 +483,7 @@ fun IsometricDecorCatalogStrip(
                 CompactOptionPill(
                     label = label,
                     selected = activeCat == id,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     onClick = { activeCat = id }
                 )
             }
@@ -519,11 +519,11 @@ fun IsometricDecorCatalogStrip(
                                 }
                             }
                             Spacer(modifier = Modifier.height(2.dp))
-                            Text(item.name, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(item.name, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 if (owned) "Gardıropta" else "${item.cost} Parıltı",
-                                fontSize = 10.sp,
-                                lineHeight = 12.sp,
+                                fontSize = 11.sp,
+                                lineHeight = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (owned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -581,8 +581,8 @@ fun IsometricDecorCatalogStrip(
                         Text(prop.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             text = if (locked) "Sv. ${prop.unlockLevel}" else if (prop.cost == 0) "Ücretsiz" else "${prop.cost} parıltı",
-                            fontSize = 10.sp,
-                            lineHeight = 12.sp,
+                            fontSize = 11.sp,
+                            lineHeight = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -625,7 +625,7 @@ fun SocialEmotesSheet(
                                 .clickable { onSelectActivity(act); onDismiss() }
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)) {
-                                Text(act.label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold)
+                                Text(act.label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -788,7 +788,7 @@ fun PetsManagerSheet(
                         label = variant.label,
                         selected = chosen,
                         leadingDotColor = variant.swatch,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         onClick = { selectedColorId = variant.id }
                     )
                 }
@@ -849,9 +849,9 @@ fun KitchenQuestsSheet(
             LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(6.dp)))
 
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                CompactOptionPill(label = "Mutfak", selected = tab == "kitchen", icon = Icons.Rounded.Restaurant, fontSize = 12.sp, onClick = { tab = "kitchen" })
-                CompactOptionPill(label = "Görevler", selected = tab == "quests", icon = Icons.Rounded.AutoAwesome, fontSize = 12.sp, onClick = { tab = "quests" })
-                CompactOptionPill(label = "Rozetler", selected = tab == "badges", icon = Icons.Rounded.WorkspacePremium, fontSize = 12.sp, onClick = { tab = "badges" })
+                CompactOptionPill(label = "Mutfak", selected = tab == "kitchen", icon = Icons.Rounded.Restaurant, fontSize = 13.sp, onClick = { tab = "kitchen" })
+                CompactOptionPill(label = "Görevler", selected = tab == "quests", icon = Icons.Rounded.AutoAwesome, fontSize = 13.sp, onClick = { tab = "quests" })
+                CompactOptionPill(label = "Rozetler", selected = tab == "badges", icon = Icons.Rounded.WorkspacePremium, fontSize = 13.sp, onClick = { tab = "badges" })
             }
 
             when (tab) {
@@ -912,7 +912,7 @@ fun KitchenQuestsSheet(
                                 ) {
                                     Text(
                                         "Ocağa Koy",
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (canCook) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
@@ -1029,7 +1029,7 @@ fun WeatherCitySheet(
                         CompactOptionPill(
                             label = city.name,
                             selected = city.name == currentCity,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             verticalPadding = 6.dp,
                             modifier = Modifier.weight(1f),
                             onClick = { onPickCity(city); onDismiss() }
@@ -1114,7 +1114,7 @@ fun PetCareSheet(
                         .testTag("pet_care_pet_btn")
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)) {
-                        Text("Sev", fontSize = 13.sp, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold)
+                        Text("Sev", fontSize = 14.sp, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 if (pet.needsClean) {
@@ -1128,7 +1128,7 @@ fun PetCareSheet(
                             .testTag("pet_care_clean_btn")
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)) {
-                            Text("Alanı Temizle (+8 parıltı)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSecondaryContainer, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Alanı Temizle (+8 parıltı)", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSecondaryContainer, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
