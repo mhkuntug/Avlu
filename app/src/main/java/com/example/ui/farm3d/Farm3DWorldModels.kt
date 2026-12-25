@@ -306,7 +306,8 @@ object Farm3DWorldModels {
         renderBaseRoof: Boolean = true,
         cameraYaw: Float = 0f,
         focusWallId: String? = null,
-        hideRoofs: Boolean = false
+        hideRoofs: Boolean = false,
+        hasHall: Boolean = Farm3DWorld.activeHouseHasHall
     ) {
         val minX = Farm3DWorld.HOUSE_MIN_X
         val midX = Farm3DWorld.HOUSE_MID_X
@@ -392,21 +393,24 @@ object Farm3DWorldModels {
         // Floor cells and their foundation are individually editable; a removed cell exposes soil.
         val overrides = floorOverrides.associateBy { it.key() }
         val hasHouseEdits = floorOverrides.any {
-            Farm3DWorld.defaultFloorStyle(it.gx, it.gz, offsetX, offsetZ, floorStyles) != null
+            Farm3DWorld.defaultFloorStyle(it.gx, it.gz, offsetX, offsetZ, floorStyles, hasHall) != null
         }
         b.setMaterial(Farm3DMaterial.STONE)
         val slabColor = if (isSelected) Rgba.fromHex(0xE9C46A) else STONE_BASE
         if (!hasHouseEdits) {
             b.addBoxFromBase((minX + maxX) * 0.5f, 0f, (minZ + maxZ) * 0.5f, (maxX - minX) + 0.38f, fy, (maxZ - minZ) + 0.38f, slabColor, snowMask = 0f)
-            buildRoomFloor(b, minX, midX, midZ, maxZ, fy, floorStyles["living"] ?: FarmLifeCatalog.defaultRoomFloors["living"]!!)
-            buildRoomFloor(b, minX, midX, minZ, midZ, fy, floorStyles["bedroom"] ?: FarmLifeCatalog.defaultRoomFloors["bedroom"]!!)
+            val leftRoomEnd = if (hasHall) Farm3DWorld.HALL_MIN_X else midX
+            buildRoomFloor(b, minX, leftRoomEnd, midZ, maxZ, fy, floorStyles["living"] ?: FarmLifeCatalog.defaultRoomFloors["living"]!!)
+            buildRoomFloor(b, minX, leftRoomEnd, minZ, midZ, fy, floorStyles["bedroom"] ?: FarmLifeCatalog.defaultRoomFloors["bedroom"]!!)
+            if (hasHall) buildRoomFloor(b, Farm3DWorld.HALL_MIN_X, Farm3DWorld.HALL_MAX_X, minZ, maxZ, fy,
+                floorStyles["hallway"] ?: FarmLifeCatalog.defaultRoomFloors["hallway"]!!)
             buildRoomFloor(b, midX, maxX, midZ, maxZ, fy, floorStyles["kitchen"] ?: FarmLifeCatalog.defaultRoomFloors["kitchen"]!!)
             buildRoomFloor(b, midX, maxX, minZ, midZ, fy, floorStyles["bathroom"] ?: FarmLifeCatalog.defaultRoomFloors["bathroom"]!!)
         } else {
             for (gx in kotlin.math.floor(minX + offsetX).toInt() until kotlin.math.ceil(maxX + offsetX).toInt()) {
                 for (gz in kotlin.math.floor(minZ + offsetZ).toInt() until kotlin.math.ceil(maxZ + offsetZ).toInt()) {
                     val styleId = overrides["${gx}_$gz"]?.styleId
-                        ?: Farm3DWorld.defaultFloorStyle(gx, gz, offsetX, offsetZ, floorStyles) ?: continue
+                        ?: Farm3DWorld.defaultFloorStyle(gx, gz, offsetX, offsetZ, floorStyles, hasHall) ?: continue
                     if (styleId == com.example.data.model.REMOVED_FLOOR_STYLE) continue
                     val x0 = maxOf(minX, gx - offsetX); val x1 = minOf(maxX, gx + 1f - offsetX)
                     val z0 = maxOf(minZ, gz - offsetZ); val z1 = minOf(maxZ, gz + 1f - offsetZ)

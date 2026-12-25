@@ -81,6 +81,7 @@ data class Farm3DSceneState(
     val isShivering: Boolean = false,
     val customWalls: List<com.example.data.model.HouseWallSegment> = emptyList(),
     val useDynamicBaseWalls: Boolean = false,
+    val houseHasHall: Boolean = true,
     val floorOverrides: List<com.example.data.model.HouseFloorOverride> = emptyList(),
     val houseRoofs: List<com.example.data.model.CustomRoofSpec> = emptyList(),
     val houseOffsetX: Float = 0f,
@@ -876,7 +877,7 @@ class Farm3DRenderer(
         val key = "${gx}_${gz}"
         val override = state.floorOverrides.firstOrNull { it.key() == key }
         val exists = override?.let { it.styleId != com.example.data.model.REMOVED_FLOOR_STYLE }
-            ?: (Farm3DWorld.defaultFloorStyle(gx, gz, state.houseOffsetX, state.houseOffsetZ, state.floorStyles) != null ||
+            ?: (Farm3DWorld.defaultFloorStyle(gx, gz, state.houseOffsetX, state.houseOffsetZ, state.floorStyles, state.houseHasHall) != null ||
                 Farm3DWorld.computeEnclosedConcreteCells(state.customWalls, state.houseOffsetX, state.houseOffsetZ, state.barnOffsetX, state.barnOffsetZ)
                     .any { kotlin.math.floor(it.first).toInt() == gx && kotlin.math.floor(it.second).toInt() == gz })
         return if (exists) gx to gz else null
@@ -889,7 +890,7 @@ class Farm3DRenderer(
         val override = snap.floorOverrides.firstOrNull { it.key() == key }
         return override?.let { it.styleId != com.example.data.model.REMOVED_FLOOR_STYLE }
             ?: ((Farm3DWorld.isInsideHouse(wx, wz, snap.houseOffsetX, snap.houseOffsetZ) &&
-                Farm3DWorld.defaultFloorStyle(gx, gz, snap.houseOffsetX, snap.houseOffsetZ, snap.floorStyles) != null) ||
+                Farm3DWorld.defaultFloorStyle(gx, gz, snap.houseOffsetX, snap.houseOffsetZ, snap.floorStyles, snap.houseHasHall) != null) ||
                 (gx to gz) in audioEnclosedCells)
     }
 
@@ -1190,6 +1191,7 @@ class Farm3DRenderer(
         val dt = ((nowNs - lastFrameNs) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
         lastFrameNs = nowNs
         val snap = state
+        Farm3DWorld.activeHouseHasHall = snap.houseHasHall
         Farm3DWorld.activeHouseOffsetX = snap.houseOffsetX
         Farm3DWorld.removedFloorCells = snap.floorOverrides.filter { it.styleId == com.example.data.model.REMOVED_FLOOR_STYLE }.map { it.key() }.toSet()
         Farm3DWorld.activeHouseOffsetZ = snap.houseOffsetZ
@@ -1726,6 +1728,7 @@ class Farm3DRenderer(
             snowStep,
             cwHash,
             snap.useDynamicBaseWalls,
+            snap.houseHasHall,
             snap.floorOverrides.hashCode(),
             snap.houseRoofs.hashCode(),
             snap.houseOffsetX,
@@ -1758,7 +1761,8 @@ class Farm3DRenderer(
                 floorOverrides = snap.floorOverrides,
                 renderBaseRoof = false, cameraYaw = yaw,
                 focusWallId = focusWallId,
-                hideRoofs = hideRoofs
+                hideRoofs = hideRoofs,
+                hasHall = snap.houseHasHall
             )
             Farm3DWorldModels.buildCustomWallsAndFloors(
                 staticWorldBatch, snap.customWalls, snap.floorOverrides, effectiveRoofMode, isNight,

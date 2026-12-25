@@ -132,7 +132,7 @@ object TesterGardenSeed {
             GardenDecor(id = "test_blossom_bush", memberUids = listOf(TESTER_UID), accessoryId = "blossom_bush", posX = 0.869, posY = 0.592, placedBy = TESTER_DISPLAY_NAME, zone = "garden", level = 1L, createdAt = now, updatedAt = now),
             GardenDecor(id = "test_wishing_well", memberUids = listOf(TESTER_UID), accessoryId = "wishing_well", posX = 0.090, posY = 0.875, placedBy = TESTER_DISPLAY_NAME, zone = "garden", level = 1L, createdAt = now, updatedAt = now),
             GardenDecor(id = "test_wheelbarrow", memberUids = listOf(TESTER_UID), accessoryId = "wheelbarrow", posX = 0.192, posY = 0.817, placedBy = TESTER_DISPLAY_NAME, zone = "garden", level = 1L, createdAt = now, updatedAt = now)
-        )
+        ).map { HouseStarterLayout.applyToSeed(it) }
     }
 
     /**

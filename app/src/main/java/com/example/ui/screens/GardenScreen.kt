@@ -234,7 +234,7 @@ import kotlinx.coroutines.launch
  * Default furnished 3D starter items so every room (Living, Bedroom, Kitchen, Bath, Barn)
  * and yard immediately looks alive & interactive even for existing chats.
  */
-private fun defaultRoomStarterDecor(): List<GardenDecor> = listOf(
+private fun defaultRoomStarterDecor(hasHall: Boolean = true, hox: Float = 0f, hoz: Float = 0f): List<GardenDecor> = listOf(
     GardenDecor(id = "std_fireplace", accessoryId = "fireplace", posX = 0.230, posY = 0.304, zone = "house", level = 1L),
     GardenDecor(id = "std_tv", accessoryId = "tv_stand", posX = 0.340, posY = 0.306, zone = "house", level = 1L),
     GardenDecor(id = "std_sofa", accessoryId = "cozy_sofa", posX = 0.280, posY = 0.402, zone = "house", rotationDeg = 180.0, level = 1L),
@@ -272,7 +272,13 @@ private fun defaultRoomStarterDecor(): List<GardenDecor> = listOf(
     GardenDecor(id = "std_water_bowl", accessoryId = "corner_water_bowl", posX = 0.708, posY = 0.490, zone = "garden", level = 1L),
     GardenDecor(id = "std_apple", accessoryId = "tree_apple", posX = 0.085, posY = 0.650, zone = "garden", level = 1L),
     GardenDecor(id = "std_cherry", accessoryId = "tree_cherry", posX = 0.830, posY = 0.717, zone = "garden", level = 1L)
-)
+).map { decor ->
+    if (hasHall) com.example.data.model.HouseStarterLayout.applyToSeed(decor, hox, hoz)
+    else if (decor.zone == "house") decor.copy(
+        posX = (decor.posX + hox / 30.0).coerceIn(0.01, 0.99),
+        posY = (decor.posY + hoz / 28.0).coerceIn(0.01, 0.99)
+    ) else decor
+}
 
 @Composable
 fun GardenScreen(
@@ -463,6 +469,7 @@ fun GardenScreen(
         viewModel.setRoofMode(next)
     }
 
+    val houseHasHall = Farm3DWorld.houseUsesHallLayout(chat?.houseWallsData.orEmpty())
     // Room camera focus state
     var activeRoomId by remember { mutableStateOf("garden") }
     var cameraFocus by remember { mutableStateOf<Triple<Float, Float, Float>?>(Triple(0f, 3.2f, 1.0f)) }
@@ -472,7 +479,11 @@ fun GardenScreen(
     fun focusRoom(roomId: String) {
         val room = FarmLifeCatalog.rooms.firstOrNull { it.id == roomId } ?: return
         activeRoomId = roomId
-        cameraFocus = Triple(room.camX, room.camZ, room.zoom)
+        val houseRoom = roomId in listOf("living", "bedroom", "bathroom", "kitchen", "hallway")
+        val roomX = if (!houseHasHall && roomId in listOf("living", "bedroom")) -6.8f else room.camX
+        cameraFocus = if (houseRoom) Triple(roomX + (chat?.houseOffsetX ?: 0.0).toFloat(),
+            room.camZ + (chat?.houseOffsetZ ?: 0.0).toFloat(), room.zoom)
+        else Triple(room.camX, room.camZ, room.zoom)
         cameraFocusTick++
         if (roomId != "garden" && roofMode == "closed") {
             roofMode = "cutaway"
@@ -619,20 +630,24 @@ fun GardenScreen(
 
     // Combine persisted decor + missing starter furniture so rooms always look furnished.
     // In Test Bahçesi mode, render only the exact tester seed items (1 tree, 1 of each prop).
-    val mergedDecorItems = remember(serverDecorItems, localDecorEdits.toMap(), viewModel.isTesterMode, chat?.forestCutData) {
+    val houseStarterItems = remember(houseHasHall, chat?.houseOffsetX, chat?.houseOffsetZ) {
+        defaultRoomStarterDecor(houseHasHall, (chat?.houseOffsetX ?: 0.0).toFloat(), (chat?.houseOffsetZ ?: 0.0).toFloat())
+    }
+    val mergedDecorItems = remember(serverDecorItems, localDecorEdits.toMap(), viewModel.isTesterMode, chat?.forestCutData, houseStarterItems) {
         val serverMap = serverDecorItems.map { localDecorEdits[it.id] ?: it.withWheelbarrowParking(chat?.forestCutData.orEmpty()) }
         if (viewModel.isTesterMode) {
             serverMap
         } else {
             val existingTypes = serverMap.map { it.accessoryId }.toSet()
-            val missingStarters = defaultRoomStarterDecor().filter { starter ->
-                starter.accessoryId !in existingTypes
+            val existingIds = serverMap.map { it.id }.toSet()
+            val missingStarters = houseStarterItems.filter { starter ->
+                starter.id !in existingIds && (starter.accessoryId == "nightstand" || starter.accessoryId !in existingTypes)
             }.map { localDecorEdits[it.id] ?: it.withWheelbarrowParking(chat?.forestCutData.orEmpty()) }
             serverMap + missingStarters
         }
     }
     LaunchedEffect(serverDecorItems, chat?.forestCutData, localDecorEdits.toMap(), draggingDecorId) {
-        for (raw in (serverDecorItems + defaultRoomStarterDecor().filter { it.accessoryId == "wheelbarrow" && serverDecorItems.none { d -> d.accessoryId == "wheelbarrow" } })) {
+        for (raw in (serverDecorItems + houseStarterItems.filter { it.accessoryId == "wheelbarrow" && serverDecorItems.none { d -> d.accessoryId == "wheelbarrow" } })) {
             val server = raw.withWheelbarrowParking(chat?.forestCutData.orEmpty())
             val local = localDecorEdits[server.id] ?: continue
             if (server.posX == local.posX && server.posY == local.posY &&
@@ -1139,7 +1154,7 @@ fun GardenScreen(
         val safeUpdated = candidate.copy(zone = targetZone)
         val oldId = safeUpdated.id
         val previous = beforeDrag ?: mergedDecorItems.firstOrNull { it.id == oldId }
-            ?: defaultRoomStarterDecor().firstOrNull { it.id == oldId }
+            ?: houseStarterItems.firstOrNull { it.id == oldId }
         localDecorEdits[oldId] = safeUpdated
         val sequence = viewModel.beginTrackedEdit()
         if (safeUpdated.accessoryId == "wheelbarrow") {
@@ -2862,7 +2877,7 @@ fun GardenScreen(
         effectiveBucketCharges, sofaBlanketCovered, bedQuiltCovered, selfActionPhase01,
         chat?.cornerFeedBowlLevel, chat?.cornerWaterBowlLevel, chat?.coffeeTableItems,
         chat?.tvRemoteHolderUid, chat?.forestCutData, chat?.clearedPileIds, localFallTriggersSnapshot,
-        customWalls, useDynamicBaseWalls, openingPreview, houseRoofs, chat?.houseOffsetX, chat?.houseOffsetZ,
+        customWalls, useDynamicBaseWalls, houseHasHall, openingPreview, houseRoofs, chat?.houseOffsetX, chat?.houseOffsetZ,
         chat?.barnOffsetX, chat?.barnOffsetZ, selectedWallIdsForHighlight, selectedRoofSpec?.id, selectedBuildingKind,
         isPushingWheelbarrow, carriedLogsCount, floorOverrides, wallDragPreview, showWardrobeSheet, wellAnimActive,
         isShiveringNow, graphicsQuality, activeBubble, season, weather.id, windSpeedKmh,
@@ -2897,12 +2912,10 @@ fun GardenScreen(
                 }
             }
         } else {
-            customWalls
+            allEditableWalls
         }
-        val hasCustomBaseOpening = !useDynamicBaseWalls &&
-            allEditableWalls.any { seg -> seg.id.startsWith("hw_") && seg.effectiveOpenings.any { it.customSpec.isNotBlank() } }
-        val effectiveUseDynamicWalls = useDynamicBaseWalls || openingPreview != null ||
-            cSess is CustomizeSession.Opening || hasCustomBaseOpening
+        // Use the same editable wall geometry for every home, including the initial hallway.
+        val effectiveUseDynamicWalls = true
 
         Farm3DSceneState(
             plots = plots,
@@ -2957,6 +2970,7 @@ fun GardenScreen(
             isShivering = isShiveringNow,
             customWalls = baseWallsForOpening,
             useDynamicBaseWalls = effectiveUseDynamicWalls,
+            houseHasHall = houseHasHall,
             houseRoofs = houseRoofs,
             houseOffsetX = (chat?.houseOffsetX ?: 0.0).toFloat(),
             houseOffsetZ = (chat?.houseOffsetZ ?: 0.0).toFloat(),
@@ -3032,6 +3046,7 @@ fun GardenScreen(
             roofMode = roofMode,
             onCycleRoofMode = { cycleRoofMode() },
             activeRoomId = activeRoomId,
+            houseHasHall = houseHasHall,
             onFocusRoom = { focusRoom(it) },
             onHint = { viewModel.showHint(it) },
             onOpenWeatherSheet = { showWeatherSheet = true }
@@ -3877,7 +3892,7 @@ fun GardenScreen(
                         onCustomize = { openDecorCustomize(selectedDecor) }
                     )
                 } else if (showPaintBar && chat != null) {
-                    val roomKey = if (activeRoomId in listOf("living", "bedroom", "kitchen", "bathroom")) activeRoomId else "living"
+                    val roomKey = if (activeRoomId in listOf("living", "bedroom", "kitchen", "bathroom", "hallway")) activeRoomId else "living"
                     val curWall = chat.roomWallColors[roomKey] ?: FarmLifeCatalog.defaultRoomWalls[roomKey] ?: "cream"
                     val curFloor = chat.roomFloorStyles[roomKey] ?: FarmLifeCatalog.defaultRoomFloors[roomKey] ?: "oak"
                     RoomStylePickerBar(
@@ -4105,6 +4120,7 @@ private fun GardenTopHeaderHost(
     roofMode: String,
     onCycleRoofMode: () -> Unit,
     activeRoomId: String,
+    houseHasHall: Boolean,
     onFocusRoom: (String) -> Unit,
     onHint: (String) -> Unit,
     onOpenWeatherSheet: () -> Unit
@@ -4267,7 +4283,7 @@ private fun GardenTopHeaderHost(
                         modifier = Modifier.testTag("roof_mode_chip")
                     )
                 }
-                items(FarmLifeCatalog.rooms, key = { it.id }) { room ->
+                items(FarmLifeCatalog.rooms.filter { houseHasHall || it.id != "hallway" }, key = { it.id }) { room ->
                     FilterChip(
                         selected = activeRoomId == room.id,
                         onClick = { onFocusRoom(room.id) },
