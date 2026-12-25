@@ -3799,7 +3799,7 @@ fun GardenScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             if (isToolbarOpen) {
-                                DockToolBtn(Icons.Rounded.Edit, "Düzenleme", false) {
+                                DockToolBtn(Icons.Rounded.Edit, "Düzenle", false) {
                                     audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
                                     setEditingWorkspace()
                                 }
