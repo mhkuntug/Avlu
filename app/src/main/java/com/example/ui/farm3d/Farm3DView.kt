@@ -1,6 +1,8 @@
 package com.example.ui.farm3d
 
 import android.opengl.GLSurfaceView
+import android.os.Handler
+import android.os.Looper
 import android.view.Choreographer
 import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
@@ -139,11 +141,14 @@ fun Farm3DWorldView(
     val currentOnCustomizeDraftChanged by rememberUpdatedState(onCustomizeDraftChanged)
     val currentOnCustomizeAxisChanged by rememberUpdatedState(onCustomizeActiveAxisChanged)
     val gestureRotating = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     val renderer = remember {
         Farm3DRenderer(
             onWorldPositionChanged = { wx, wz, left -> currentOnAvatarWalked(wx, wz, left) },
-            onAnchorProjected = { xn, yn, vis -> currentOnAnchorProjected(xn, yn, vis) },
+            onAnchorProjected = { xn, yn, vis ->
+                mainHandler.post { currentOnAnchorProjected(xn, yn, vis) }
+            },
             onWheelbarrowPose = { x, z, yaw -> currentOnWheelbarrowPose(x, z, yaw) },
             onAudioFrame = { currentOnAudioFrame(it) },
             onAudioCue = { key, volume -> currentOnAudioCue(key,volume) },
@@ -814,7 +819,7 @@ fun Farm3DWorldView(
             override fun doFrame(frameTimeNanos: Long) {
                 if (!isGlResumed) return
                 val targetIntervalNs = renderer.desiredFrameIntervalNs()
-                if (glView.width > 0 && glView.height > 0 && frameTimeNanos - lastPacedNs >= targetIntervalNs - 2_000_000L) {
+                if (glView.isShown && glView.width > 0 && glView.height > 0 && frameTimeNanos - lastPacedNs >= targetIntervalNs - 2_000_000L) {
                     lastPacedNs = frameTimeNanos
                     glView.requestRender()
                 }

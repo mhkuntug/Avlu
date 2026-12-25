@@ -116,19 +116,19 @@ fun ModelMaterialCustomizeControls(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         // Region tabs + optional compact per-region reset button
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(
                 modifier = Modifier
                     .weight(1f)
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 editableRegions.forEach { region ->
                     val isCustomized = parsed.materials.containsKey(region.id)
@@ -142,18 +142,17 @@ fun ModelMaterialCustomizeControls(
             }
             if (activeRawFinishId != null) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(8.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
                     modifier = Modifier
-                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(8.dp))
                         .testTag("material_reset_region")
                         .clickable {
                             onUpdateDraftSpec(parsed.withoutRegionMaterial(selectedRegion).encode())
                         }
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp),
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
@@ -161,7 +160,7 @@ fun ModelMaterialCustomizeControls(
                             imageVector = Icons.Rounded.RestartAlt,
                             contentDescription = "Bölgeyi sıfırla",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = "Sıfırla",
@@ -180,22 +179,21 @@ fun ModelMaterialCustomizeControls(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 allowedFamilies.forEach { family ->
                     val isSel = family == selectedFamily
                     val hasActiveInFamily = activeFinish?.family == family
                     Surface(
-                        shape = RoundedCornerShape(9.dp),
+                        shape = RoundedCornerShape(7.dp),
                         color = if (isSel) {
                             MaterialTheme.colorScheme.primaryContainer
                         } else {
                             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
                         },
                         modifier = Modifier
-                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                            .clip(RoundedCornerShape(9.dp))
+                            .clip(RoundedCornerShape(7.dp))
                             .border(
                                 width = if (isSel) 1.2.dp else 0.7.dp,
                                 color = if (isSel) {
@@ -203,19 +201,20 @@ fun ModelMaterialCustomizeControls(
                                 } else {
                                     MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
                                 },
-                                shape = RoundedCornerShape(9.dp)
+                                shape = RoundedCornerShape(7.dp)
                             )
                             .testTag("material_family_${family.id}")
                             .clickable { selectedFamily = family }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
                                 text = family.label,
                                 fontSize = 11.sp,
+                                lineHeight = 13.sp,
                                 fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
                                 color = if (isSel) {
                                     MaterialTheme.colorScheme.onPrimaryContainer
@@ -227,7 +226,7 @@ fun ModelMaterialCustomizeControls(
                             if (hasActiveInFamily) {
                                 Box(
                                     modifier = Modifier
-                                        .size(6.dp)
+                                        .size(5.dp)
                                         .background(MaterialTheme.colorScheme.primary, CircleShape)
                                 )
                             }
@@ -240,8 +239,8 @@ fun ModelMaterialCustomizeControls(
         // Tactile swatch cards row
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            contentPadding = PaddingValues(horizontal = 1.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             items(swatches, key = { it.id }) { finish ->
                 val isSelected = activeFinish?.id == finish.id
@@ -285,27 +284,27 @@ private fun RegionTabChip(
         MaterialTheme.colorScheme.onSurfaceVariant
     }
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(8.dp),
         color = bgColor,
         modifier = Modifier
-            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(8.dp))
             .border(
-                width = if (selected) 1.4.dp else 0.75.dp,
+                width = if (selected) 1.3.dp else 0.75.dp,
                 color = borderColor,
-                shape = RoundedCornerShape(10.dp)
+                shape = RoundedCornerShape(8.dp)
             )
             .testTag("region_tab_${region.id}")
             .clickable(onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
                 text = region.label,
                 fontSize = 12.sp,
+                lineHeight = 14.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 color = textColor,
                 maxLines = 1,
@@ -314,7 +313,7 @@ private fun RegionTabChip(
             if (customized) {
                 Box(
                     modifier = Modifier
-                        .size(6.dp)
+                        .size(5.dp)
                         .background(MaterialTheme.colorScheme.primary, CircleShape)
                 )
             }
@@ -328,7 +327,7 @@ private fun MaterialSwatchCard(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(9.dp)
     val borderColor = if (selected) {
         MaterialTheme.colorScheme.primary
     } else {
@@ -343,28 +342,27 @@ private fun MaterialSwatchCard(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .width(66.dp)
+            .width(56.dp)
             .clip(shape)
             .background(containerColor)
-            .border(if (selected) 1.8.dp else 0.8.dp, borderColor, shape)
+            .border(if (selected) 1.6.dp else 0.75.dp, borderColor, shape)
             .testTag("material_swatch_${finish.id}")
             .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 5.dp)
+            .padding(horizontal = 3.dp, vertical = 3.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(width = 52.dp, height = 34.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .border(0.6.dp, Color.Black.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+                .size(width = 48.dp, height = 26.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .border(0.6.dp, Color.Black.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
         ) {
             MaterialSwatchPreviewCanvas(finish = finish, modifier = Modifier.fillMaxSize())
             if (selected) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(3.dp)
-                        .size(16.dp)
+                        .padding(2.dp)
+                        .size(14.dp)
                         .background(MaterialTheme.colorScheme.primary, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
@@ -372,12 +370,12 @@ private fun MaterialSwatchCard(
                         imageVector = Icons.Rounded.Check,
                         contentDescription = "Seçili",
                         tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(11.dp)
+                        modifier = Modifier.size(10.dp)
                     )
                 }
             }
         }
-        Spacer(Modifier.height(3.dp))
+        Spacer(Modifier.height(2.dp))
         Text(
             text = finish.label,
             fontSize = 10.sp,
@@ -579,28 +577,31 @@ fun CustomizeSectionTabs(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(11.dp))
+            .clip(RoundedCornerShape(9.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         val labels = listOf("Model" to "customize_tab_model", "Malzeme" to "customize_tab_material")
         labels.forEachIndexed { idx, (label, tag) ->
             val selected = selectedTab == idx
             Surface(
-                shape = RoundedCornerShape(9.dp),
+                shape = RoundedCornerShape(7.dp),
                 color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
                 modifier = Modifier
                     .weight(1f)
-                    .sizeIn(minHeight = 48.dp)
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(RoundedCornerShape(7.dp))
                     .testTag(tag)
                     .clickable { onSelectTab(idx) }
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                ) {
                     Text(
                         text = label,
                         fontSize = 12.sp,
+                        lineHeight = 14.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         color = if (selected) {
                             MaterialTheme.colorScheme.onPrimary

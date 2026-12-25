@@ -5,7 +5,7 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.SoundPool
 import android.os.Handler
-import android.os.Looper
+import android.os.HandlerThread
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipInputStream
@@ -19,7 +19,11 @@ import kotlin.random.Random
 /** Recorded foley and ambient beds decoded by Android. */
 internal class RecordedFarmAudio(context: Context) {
     private val app = context.applicationContext
-    private val handler = Handler(Looper.getMainLooper())
+    private val controlThread = HandlerThread("AvluRecordedAudio").apply {
+        isDaemon = true
+        start()
+    }
+    private val handler = Handler(controlThread.looper)
     private val pool = SoundPool.Builder().setMaxStreams(10).setAudioAttributes(
         AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build()
@@ -184,26 +188,31 @@ internal class RecordedFarmAudio(context: Context) {
                 if (released) return@Thread
                 files.putAll(pass)
                 hasAssets = pass.isNotEmpty()
-                handler.post {
-                    if (!released) {
-                        for ((key, group) in pass) {
-                            val skipPool = (key.startsWith("amb_") && key != "amb_dogs") ||
-                                key.startsWith("loop_") || key == "idle_bee"
-                            if (!skipPool) {
-                                clips[key] = group.mapNotNull { f ->
-                                    runCatching { pool.load(f.absolutePath, 1) }.getOrNull()?.takeIf { it > 0 }
-                                }
-                            }
+                for ((key, group) in pass) {
+                    if (released) return@Thread
+                    val skipPool = (key.startsWith("amb_") && key != "amb_dogs") ||
+                        key.startsWith("loop_") || key == "idle_bee"
+                    if (!skipPool) {
+                        val ids = group.mapNotNull { f ->
+                            if (released) null
+                            else runCatching { pool.load(f.absolutePath, 1) }.getOrNull()?.takeIf { it > 0 }
                         }
-                        refreshAmbient()
-                        refreshWindOverlay()
-                        refreshLoops()
-                        refreshStove()
-                        refreshActivityLoop()
-                        scheduleDistantDogsIfNeeded()
-                        schedulePetAmbientIfNeeded()
-                        scheduleRoosterIfNeeded()
-                        scheduleBeeIfNeeded()
+                        if (ids.isNotEmpty()) clips[key] = ids
+                    }
+                }
+                if (!released) {
+                    handler.post {
+                        if (!released) {
+                            refreshAmbient()
+                            refreshWindOverlay()
+                            refreshLoops()
+                            refreshStove()
+                            refreshActivityLoop()
+                            scheduleDistantDogsIfNeeded()
+                            schedulePetAmbientIfNeeded()
+                            scheduleRoosterIfNeeded()
+                            scheduleBeeIfNeeded()
+                        }
                     }
                 }
             }
@@ -1060,8 +1069,12 @@ internal class RecordedFarmAudio(context: Context) {
     }
 
     fun release() {
-        released = true; enabled = false
-        handler.post {
+        synchronized(this) {
+            released = true
+            enabled = false
+        }
+        handler.removeCallbacksAndMessages(null)
+        val posted = handler.post {
             transition++
             stopActivity()
             stopStove()
@@ -1072,7 +1085,16 @@ internal class RecordedFarmAudio(context: Context) {
             cancelDelayedTasks()
             releasePlayers()
             releaseAllLoopPlayers()
-            pool.release()
+            synchronized(this@RecordedFarmAudio) {
+                runCatching { pool.release() }
+            }
+            controlThread.quitSafely()
+        }
+        if (!posted) {
+            synchronized(this) {
+                runCatching { pool.release() }
+            }
+            controlThread.quitSafely()
         }
     }
 }

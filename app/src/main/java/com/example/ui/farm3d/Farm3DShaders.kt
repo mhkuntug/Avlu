@@ -123,6 +123,7 @@ object Farm3DShaders {
         uniform float uThunderFlash;
         uniform vec3 uCameraPos;
         uniform float uTime;
+        uniform float uFastShader;
 
         varying vec3 vWorldPos;
         varying vec3 vNormal;
@@ -181,6 +182,7 @@ object Farm3DShaders {
             float bumpShade = 1.0;
             float outAlpha = vColor.a;
 
+            if (uFastShader < 0.5) {
             // --- Rich Procedural Surface Textures ---
             if (mat == 1.0) {
                 // GRASS: organic meadow turf patches, blade tufts & tiny clover speckles
@@ -443,6 +445,18 @@ object Farm3DShaders {
                 baseColor = mix(baseColor, min(baseColor * 1.28 + vec3(0.10), vec3(1.0)), mFres * 0.40);
                 effGloss = max(effGloss, 0.80);
             }
+            } else {
+                if (mat == 10.0) {
+                    effGloss = 0.65;
+                    outAlpha = clamp(vColor.a, 0.44, 0.90);
+                } else if (mat == 23.0) {
+                    effGloss = max(effGloss, 0.72);
+                    outAlpha = clamp(vColor.a, 0.16, 0.68);
+                } else if (mat == 29.0) {
+                    effGloss = max(effGloss, 0.36);
+                    outAlpha = clamp(vColor.a, 0.42, 0.78);
+                }
+            }
 
             // Soft natural Lambert + slight wrap for realistic grounded 3D form (not flat Minecraft!)
             float ndl = max(dot(n, sunD), 0.0);
@@ -491,27 +505,32 @@ object Farm3DShaders {
 
             // Gradual outdoor snow accumulation ONLY on top-facing outdoor surfaces
             if (uSnowCover > 0.01 && vSnowMask > 0.01) {
-                float snowNoise = vnoise(vWorldPos.xz * 3.5);
+                float snowNoise = (uFastShader > 0.5) ? 0.96 : vnoise(vWorldPos.xz * 3.5);
                 float snowFactor = smoothstep(0.36, 0.78, n.y) * vSnowMask * uSnowCover * mix(0.85, 1.08, snowNoise);
                 vec3 snowRgb = vec3(0.94, 0.96, 1.0);
                 baseColor = mix(baseColor, snowRgb, clamp(snowFactor, 0.0, 0.94));
                 effGloss = mix(effGloss, 0.25, clamp(snowFactor, 0.0, 0.8));
             }
 
-            // Subtle Fresnel rim highlight for natural silhouette separation
-            float ndv = max(dot(n, viewD), 0.0);
-            float omNdv = clamp(1.0 - ndv, 0.0, 1.0);
-            float rimRaw = omNdv * omNdv * omNdv;
-            float rimMask = smoothstep(-0.1, 0.65, n.y) * (1.0 - smoothstep(0.92, 1.0, n.y) * 0.65);
-            vec3 rimColor = mix(uAmbientSky, uSunColor, 0.50) * rimRaw * rimMask * (0.14 + effGloss * 0.16);
+            vec3 rimColor = vec3(0.0);
+            vec3 specColor = vec3(0.0);
+            float spec = 0.0;
+            if (uFastShader < 0.5) {
+                // Subtle Fresnel rim highlight for natural silhouette separation
+                float ndv = max(dot(n, viewD), 0.0);
+                float omNdv = clamp(1.0 - ndv, 0.0, 1.0);
+                float rimRaw = omNdv * omNdv * omNdv;
+                float rimMask = smoothstep(-0.1, 0.65, n.y) * (1.0 - smoothstep(0.92, 1.0, n.y) * 0.65);
+                rimColor = mix(uAmbientSky, uSunColor, 0.50) * rimRaw * rimMask * (0.14 + effGloss * 0.16);
 
-            // Crisp Blinn-Phong specular highlight (colored metallic sheen on metals, neutral on dielectrics)
-            vec3 halfVec = normalize(sunD + viewD);
-            float specPow = mix(12.0, 56.0, effGloss);
-            float isMetal = (mat == 11.0 || mat == 30.0 || mat == 31.0) ? 1.0 : 0.0;
-            float specStrength = mix(0.46, 0.72, isMetal);
-            vec3 specColor = mix(uSunColor, mix(uSunColor, baseColor * 1.25 + vec3(0.08), 0.72), isMetal);
-            float spec = pow(max(dot(n, halfVec), 0.0001), specPow) * effGloss * specStrength;
+                // Crisp Blinn-Phong specular highlight (colored metallic sheen on metals, neutral on dielectrics)
+                vec3 halfVec = normalize(sunD + viewD);
+                float specPow = mix(12.0, 56.0, effGloss);
+                float isMetal = (mat == 11.0 || mat == 30.0 || mat == 31.0) ? 1.0 : 0.0;
+                float specStrength = mix(0.46, 0.72, isMetal);
+                specColor = mix(uSunColor, mix(uSunColor, baseColor * 1.25 + vec3(0.08), 0.72), isMetal);
+                spec = pow(max(dot(n, halfVec), 0.0001), specPow) * effGloss * specStrength;
+            }
 
             vec3 thunderLight = vec3(0.76, 0.84, 1.0) * uThunderFlash * (0.5 + hemi * 0.5);
             vec3 lightSum = (ambient + uSunColor * sunFactor * 0.88 + thunderLight + light1 + light2 + light3) * aoGround * bumpShade;
@@ -585,5 +604,17 @@ object Farm3DShaders {
             Log.e(TAG, "Shader compile error: ${GLES20.glGetShaderInfoLog(shader)}")
         }
         return shader
+    }
+
+    fun isSoftwareRendererName(renderer: String?): Boolean {
+        val r = renderer?.lowercase().orEmpty()
+        if (r.isBlank()) return false
+        return r.contains("swiftshader") ||
+            r.contains("llvmpipe") ||
+            r.contains("softpipe") ||
+            r.contains("emulator") ||
+            r.contains("goldfish") ||
+            r.contains("ranchu") ||
+            r.contains("subzero")
     }
 }

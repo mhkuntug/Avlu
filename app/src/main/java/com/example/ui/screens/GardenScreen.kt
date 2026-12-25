@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -493,6 +494,7 @@ fun GardenScreen(
 
     // Tool & overlay states
     var isToolbarOpen by remember { mutableStateOf(false) }
+    var savedToolbarOpenBeforeSubmenu by remember { mutableStateOf<Boolean?>(null) }
     var isEditMenuOpen by remember { mutableStateOf(false) }
     var isBuildMode by remember { mutableStateOf(false) }
     var isEditMode by remember { mutableStateOf(false) }
@@ -643,6 +645,23 @@ fun GardenScreen(
         }
     }
     val selectedDecor = mergedDecorItems.firstOrNull { it.id == selectedDecorId }
+    val hasStructureSelection = selectedBuildingKind != null || selectedWallId != null ||
+        selectedRoofSpec != null || selectedFloorCell != null || selectedOpeningWallId != null
+    val hasObjectSubmenu = customizeSession != null || hasStructureSelection || selectedDecor != null
+
+    LaunchedEffect(hasObjectSubmenu) {
+        if (hasObjectSubmenu) {
+            if (savedToolbarOpenBeforeSubmenu == null) {
+                savedToolbarOpenBeforeSubmenu = isToolbarOpen
+            }
+            isToolbarOpen = false
+        } else {
+            savedToolbarOpenBeforeSubmenu?.let { previousOpen ->
+                isToolbarOpen = previousOpen
+                savedToolbarOpenBeforeSubmenu = null
+            }
+        }
+    }
 
     // Avatar state (walks smoothly in 3D without teleporting!)
     val serverSelfAvatar = remember(avatarsList, currentUid) {
@@ -1193,6 +1212,9 @@ fun GardenScreen(
             yawDeg = cameraYaw,
             pitchDeg = 34f
         )
+        if (savedToolbarOpenBeforeSubmenu == null) {
+            savedToolbarOpenBeforeSubmenu = isToolbarOpen
+        }
         isToolbarOpen = false
         isEditMenuOpen = false
         showEditAddCatalog = false
@@ -1259,6 +1281,9 @@ fun GardenScreen(
             yawDeg = cameraYaw,
             pitchDeg = 34f
         )
+        if (savedToolbarOpenBeforeSubmenu == null) {
+            savedToolbarOpenBeforeSubmenu = isToolbarOpen
+        }
         isToolbarOpen = false
         isEditMenuOpen = false
         isEditMode = false
@@ -3069,13 +3094,11 @@ fun GardenScreen(
                     onThunderStrike = { weatherId -> audioManager.onThunderStrike(weatherId) },
                     onAvatarWalked = { wx, wz, _ ->
                         lastStepPos[0] = wx; lastStepPos[1] = wz
-                        pendingArrivalAction?.let { (tx, tz, callback) ->
-                            if (kotlin.math.hypot(wx - tx, wz - tz) < 0.42f) {
-                                pendingArrivalAction = null
-                                callback()
-                            }
+                        val arrival = pendingArrivalAction
+                        if (arrival != null && kotlin.math.hypot(wx - arrival.first, wz - arrival.second) < 0.42f) {
+                            pendingArrivalAction = null
+                            view.post { arrival.third() }
                         }
-
                     },
                     isEditMode = isEditMode,
                     isBuildMode = isBuildMode,
@@ -3385,8 +3408,11 @@ fun GardenScreen(
                     .fillMaxWidth()
             )
 
-            // Bottom-right upward-expanding collapsible toolbar; X/Tune toggle stays pinned at bottom
-            if (customizeSession == null) Column(
+            // Bottom-right upward-expanding collapsible toolbar; active modes remain pinned when collapsed
+            val hasActivePinnedToolbarItem = isEditMenuOpen || isBuildMode || isEditMode ||
+                selectedTool == FarmTool.PICKAXE || selectedTool == FarmTool.RAKE ||
+                selectedTool == FarmTool.FERTILIZER || selectedTool == FarmTool.WATERING_CAN
+            if (!hasObjectSubmenu) Column(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
@@ -3395,7 +3421,7 @@ fun GardenScreen(
                     .padding(end = 10.dp, bottom = 12.dp)
             ) {
                 AnimatedVisibility(
-                    visible = isToolbarOpen,
+                    visible = isToolbarOpen || hasActivePinnedToolbarItem,
                     enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
                     exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut()
                 ) {
@@ -3407,122 +3433,149 @@ fun GardenScreen(
                     ) {
                         Column(
                             modifier = Modifier
+                                .animateContentSize()
                                 .heightIn(max = 380.dp)
                                 .verticalScroll(rememberScrollState())
                                 .padding(vertical = 4.dp, horizontal = 2.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            DockToolBtn(Icons.Rounded.PanTool, "Gezin", selectedTool == FarmTool.HAND && !showPaintBar && !isBuildMode && !isEditMode) {
-                                audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
-                                isEditMenuOpen = false; isBuildMode = false; isEditMode = false; showBuildAddBar = false; showEditAddCatalog = false
-                                buildToolMode = BuildToolMode.NONE; selectedTool = FarmTool.HAND
-                                showPaintBar = false; selectedDecorId = null; clearStructureSelections()
+                            if (isToolbarOpen) {
+                                DockToolBtn(Icons.Rounded.PanTool, "Gezin", selectedTool == FarmTool.HAND && !showPaintBar && !isBuildMode && !isEditMode) {
+                                    audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                    isEditMenuOpen = false; isBuildMode = false; isEditMode = false; showBuildAddBar = false; showEditAddCatalog = false
+                                    buildToolMode = BuildToolMode.NONE; selectedTool = FarmTool.HAND
+                                    showPaintBar = false; selectedDecorId = null; clearStructureSelections()
+                                }
                             }
-                            DockToolBtn(Icons.Rounded.Edit, "Düzenleme", isEditMenuOpen) {
-                                isEditMenuOpen = !isEditMenuOpen
-                                if (!isEditMenuOpen) {
-                                    isBuildMode = false; isEditMode = false
-                                    showBuildAddBar = false; showEditAddCatalog = false; buildToolMode = BuildToolMode.NONE
-                                    selectedTool = FarmTool.HAND; selectedDecorId = null; clearStructureSelections()
-                                } else {
-                                    selectedTool = FarmTool.HAND; showPaintBar = false
+                            if (isToolbarOpen || isEditMenuOpen) {
+                                DockToolBtn(Icons.Rounded.Edit, "Düzenleme", isEditMenuOpen) {
+                                    isEditMenuOpen = !isEditMenuOpen
+                                    if (!isEditMenuOpen) {
+                                        isBuildMode = false; isEditMode = false
+                                        showBuildAddBar = false; showEditAddCatalog = false; buildToolMode = BuildToolMode.NONE
+                                        selectedTool = FarmTool.HAND; selectedDecorId = null; clearStructureSelections()
+                                    } else {
+                                        selectedTool = FarmTool.HAND; showPaintBar = false
+                                    }
                                 }
                             }
                             if (isEditMenuOpen) {
-                            DockToolBtn(Icons.Rounded.Architecture, "İnşa", isBuildMode) {
-                                audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
-                                isBuildMode = !isBuildMode
-                                isEditMode = false; showEditAddCatalog = false; selectedDecorId = null
-                                showPaintBar = false; activeBubble = null; selectedTool = FarmTool.HAND
-                                clearStructureSelections()
-                                if (isBuildMode) {
-                                    showBuildAddBar = true
-                                    if (buildToolMode == BuildToolMode.NONE) buildToolMode = BuildToolMode.WALL
-                                    viewModel.showHint("İnşa modu: Ekle, Bina Taşı veya duvar/çatıya uzun bas!")
-                                } else {
-                                    showBuildAddBar = false
-                                    buildToolMode = BuildToolMode.NONE
-                                    wallDragPreview = null
-                                }
-                            }
-                            if (isBuildMode) {
-                                DockToolBtn(Icons.Rounded.Add, "Yapı Ekle", showBuildAddBar) {
-                                    audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
-                                    showBuildAddBar = !showBuildAddBar
-                                    if (showBuildAddBar && buildToolMode == BuildToolMode.NONE) buildToolMode = BuildToolMode.WALL
-                                    clearStructureSelections()
-                                }
-                                DockToolBtn(Icons.Rounded.OpenWith, "Bina Taşı", buildToolMode == BuildToolMode.MOVE_BUILDING) {
-                                    audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
-                                    buildToolMode = if (buildToolMode == BuildToolMode.MOVE_BUILDING) BuildToolMode.NONE else BuildToolMode.MOVE_BUILDING
-                                    showBuildAddBar = true
-                                    clearStructureSelections()
-                                    if (buildToolMode == BuildToolMode.MOVE_BUILDING) {
-                                        viewModel.showHint("Ev, Ahır veya birleşik yapıya dokun ya da uzun bas.")
+                                if (isToolbarOpen || isBuildMode) {
+                                    DockToolBtn(Icons.Rounded.Architecture, "İnşa", isBuildMode) {
+                                        audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                        isBuildMode = !isBuildMode
+                                        isEditMode = false; showEditAddCatalog = false; selectedDecorId = null
+                                        showPaintBar = false; activeBubble = null; selectedTool = FarmTool.HAND
+                                        clearStructureSelections()
+                                        if (isBuildMode) {
+                                            showBuildAddBar = true
+                                            if (buildToolMode == BuildToolMode.NONE) buildToolMode = BuildToolMode.WALL
+                                            viewModel.showHint("İnşa modu: Ekle, Bina Taşı veya duvar/çatıya uzun bas!")
+                                        } else {
+                                            showBuildAddBar = false
+                                            buildToolMode = BuildToolMode.NONE
+                                            wallDragPreview = null
+                                        }
                                     }
                                 }
-                                DockToolBtn(Icons.Rounded.DeleteOutline, "Kaldır", buildToolMode == BuildToolMode.DEMOLISH) {
-                                    audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
-                                    buildToolMode = if (buildToolMode == BuildToolMode.DEMOLISH) BuildToolMode.NONE else BuildToolMode.DEMOLISH
-                                    showBuildAddBar = true
-                                    clearStructureSelections()
+                                if (isBuildMode) {
+                                    if (isToolbarOpen || showBuildAddBar) {
+                                        DockToolBtn(Icons.Rounded.Add, "Yapı Ekle", showBuildAddBar) {
+                                            audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                            showBuildAddBar = !showBuildAddBar
+                                            if (showBuildAddBar && buildToolMode == BuildToolMode.NONE) buildToolMode = BuildToolMode.WALL
+                                            clearStructureSelections()
+                                        }
+                                    }
+                                    if (isToolbarOpen || buildToolMode == BuildToolMode.MOVE_BUILDING) {
+                                        DockToolBtn(Icons.Rounded.OpenWith, "Bina Taşı", buildToolMode == BuildToolMode.MOVE_BUILDING) {
+                                            audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                            buildToolMode = if (buildToolMode == BuildToolMode.MOVE_BUILDING) BuildToolMode.NONE else BuildToolMode.MOVE_BUILDING
+                                            showBuildAddBar = true
+                                            clearStructureSelections()
+                                            if (buildToolMode == BuildToolMode.MOVE_BUILDING) {
+                                                viewModel.showHint("Ev, Ahır veya birleşik yapıya dokun ya da uzun bas.")
+                                            }
+                                        }
+                                    }
+                                    if (isToolbarOpen || buildToolMode == BuildToolMode.DEMOLISH) {
+                                        DockToolBtn(Icons.Rounded.DeleteOutline, "Kaldır", buildToolMode == BuildToolMode.DEMOLISH) {
+                                            audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                            buildToolMode = if (buildToolMode == BuildToolMode.DEMOLISH) BuildToolMode.NONE else BuildToolMode.DEMOLISH
+                                            showBuildAddBar = true
+                                            clearStructureSelections()
+                                        }
+                                    }
                                 }
-                            }
-                            DockToolBtn(Icons.Rounded.Edit, "Dekor", isEditMode) {
-                                audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
-                                isEditMode = !isEditMode
-                                isBuildMode = false; showBuildAddBar = false; buildToolMode = BuildToolMode.NONE
-                                clearStructureSelections(); showPaintBar = false; activeBubble = null
-                                selectedDecorId = null; selectedTool = FarmTool.HAND
-                                if (isEditMode) {
-                                    viewModel.showHint("Dekor modu: Seçmek için dokun, taşımak için basılı tutup sürükle.")
-                                } else {
-                                    showEditAddCatalog = false; selectedDecorId = null; selectedTool = FarmTool.HAND
+                                if (isToolbarOpen || isEditMode) {
+                                    DockToolBtn(Icons.Rounded.Edit, "Dekor", isEditMode) {
+                                        audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                        isEditMode = !isEditMode
+                                        isBuildMode = false; showBuildAddBar = false; buildToolMode = BuildToolMode.NONE
+                                        clearStructureSelections(); showPaintBar = false; activeBubble = null
+                                        selectedDecorId = null; selectedTool = FarmTool.HAND
+                                        if (isEditMode) {
+                                            viewModel.showHint("Dekor modu: Seçmek için dokun, taşımak için basılı tutup sürükle.")
+                                        } else {
+                                            showEditAddCatalog = false; selectedDecorId = null; selectedTool = FarmTool.HAND
+                                        }
+                                    }
                                 }
-                            }
-                            if (isEditMode) {
-                                DockToolBtn(Icons.Rounded.Add, "Eşya Ekle", showEditAddCatalog) {
-                                    audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
-                                    showEditAddCatalog = !showEditAddCatalog
-                                    selectedTool = if (showEditAddCatalog) FarmTool.DECOR else FarmTool.HAND
-                                    selectedDecorId = null; clearStructureSelections()
+                                if (isEditMode && (isToolbarOpen || showEditAddCatalog)) {
+                                    DockToolBtn(Icons.Rounded.Add, "Eşya Ekle", showEditAddCatalog) {
+                                        audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                        showEditAddCatalog = !showEditAddCatalog
+                                        selectedTool = if (showEditAddCatalog) FarmTool.DECOR else FarmTool.HAND
+                                        selectedDecorId = null; clearStructureSelections()
+                                    }
                                 }
-                            }
-                            if (isEditMode || isBuildMode) DockToolBtn(Icons.Rounded.Undo, "Geri Al", false) { viewModel.undoLastEdit(); clearStructureSelections() }
+                                if (isToolbarOpen && (isEditMode || isBuildMode)) {
+                                    DockToolBtn(Icons.Rounded.Undo, "Geri Al", false) { viewModel.undoLastEdit(); clearStructureSelections() }
+                                }
                             } // Düzenleme alt menüsü
-                            DockToolBtn(Icons.Rounded.Construction, "Kazma", selectedTool == FarmTool.PICKAXE) {
-                                audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
-                                isEditMenuOpen = false; isBuildMode = false; isEditMode = false; showBuildAddBar = false; showEditAddCatalog = false
-                                buildToolMode = BuildToolMode.NONE; clearStructureSelections()
-                                selectedTool = if (selectedTool == FarmTool.PICKAXE) FarmTool.HAND else FarmTool.PICKAXE; showPaintBar = false
+                            if (isToolbarOpen || selectedTool == FarmTool.PICKAXE) {
+                                DockToolBtn(Icons.Rounded.Construction, "Kazma", selectedTool == FarmTool.PICKAXE) {
+                                    audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                    isEditMenuOpen = false; isBuildMode = false; isEditMode = false; showBuildAddBar = false; showEditAddCatalog = false
+                                    buildToolMode = BuildToolMode.NONE; clearStructureSelections()
+                                    selectedTool = if (selectedTool == FarmTool.PICKAXE) FarmTool.HAND else FarmTool.PICKAXE; showPaintBar = false
+                                }
                             }
-                            DockToolBtn(Icons.Rounded.Grass, "Tırmık", selectedTool == FarmTool.RAKE) {
-                                audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
-                                isEditMenuOpen = false; isBuildMode = false; isEditMode = false; showBuildAddBar = false; showEditAddCatalog = false
-                                buildToolMode = BuildToolMode.NONE; clearStructureSelections()
-                                selectedTool = if (selectedTool == FarmTool.RAKE) FarmTool.HAND else FarmTool.RAKE; showPaintBar = false
+                            if (isToolbarOpen || selectedTool == FarmTool.RAKE) {
+                                DockToolBtn(Icons.Rounded.Grass, "Tırmık", selectedTool == FarmTool.RAKE) {
+                                    audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                    isEditMenuOpen = false; isBuildMode = false; isEditMode = false; showBuildAddBar = false; showEditAddCatalog = false
+                                    buildToolMode = BuildToolMode.NONE; clearStructureSelections()
+                                    selectedTool = if (selectedTool == FarmTool.RAKE) FarmTool.HAND else FarmTool.RAKE; showPaintBar = false
+                                }
                             }
-                            DockToolBtn(Icons.Rounded.Spa, "Gübre", selectedTool == FarmTool.FERTILIZER) {
-                                audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
-                                isEditMenuOpen = false; isBuildMode = false; isEditMode = false; showBuildAddBar = false; showEditAddCatalog = false
-                                buildToolMode = BuildToolMode.NONE; clearStructureSelections()
-                                selectedTool = if (selectedTool == FarmTool.FERTILIZER) FarmTool.HAND else FarmTool.FERTILIZER; showPaintBar = false
+                            if (isToolbarOpen || selectedTool == FarmTool.FERTILIZER) {
+                                DockToolBtn(Icons.Rounded.Spa, "Gübre", selectedTool == FarmTool.FERTILIZER) {
+                                    audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                    isEditMenuOpen = false; isBuildMode = false; isEditMode = false; showBuildAddBar = false; showEditAddCatalog = false
+                                    buildToolMode = BuildToolMode.NONE; clearStructureSelections()
+                                    selectedTool = if (selectedTool == FarmTool.FERTILIZER) FarmTool.HAND else FarmTool.FERTILIZER; showPaintBar = false
+                                }
                             }
-                            DockToolBtn(Icons.Rounded.WaterDrop, "İbrik ${effectiveWateringCanCharges}/10", selectedTool == FarmTool.WATERING_CAN) {
-                                audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
-                                isEditMenuOpen = false; isBuildMode = false; isEditMode = false; showBuildAddBar = false; showEditAddCatalog = false
-                                buildToolMode = BuildToolMode.NONE; clearStructureSelections()
-                                selectedTool = if (selectedTool == FarmTool.WATERING_CAN) FarmTool.HAND else FarmTool.WATERING_CAN; showPaintBar = false
+                            if (isToolbarOpen || selectedTool == FarmTool.WATERING_CAN) {
+                                DockToolBtn(Icons.Rounded.WaterDrop, "İbrik ${effectiveWateringCanCharges}/10", selectedTool == FarmTool.WATERING_CAN) {
+                                    audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                    isEditMenuOpen = false; isBuildMode = false; isEditMode = false; showBuildAddBar = false; showEditAddCatalog = false
+                                    buildToolMode = BuildToolMode.NONE; clearStructureSelections()
+                                    selectedTool = if (selectedTool == FarmTool.WATERING_CAN) FarmTool.HAND else FarmTool.WATERING_CAN; showPaintBar = false
+                                }
                             }
-                            DockToolBtn(Icons.Rounded.EmojiEmotions, "Tepki", false) {
-                                audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK); showSocialSheet = true
-                            }
-                            DockToolBtn(Icons.Rounded.Pets, "Hayvan", false) {
-                                audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK); showPetsSheet = true
-                            }
-                            DockToolBtn(Icons.Rounded.Restaurant, "Mutfak", false) {
-                                audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK); showKitchenSheet = true
+                            if (isToolbarOpen) {
+                                DockToolBtn(Icons.Rounded.EmojiEmotions, "Tepki", false) {
+                                    audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK); showSocialSheet = true
+                                }
+                                DockToolBtn(Icons.Rounded.Pets, "Hayvan", false) {
+                                    audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK); showPetsSheet = true
+                                }
+                                DockToolBtn(Icons.Rounded.Restaurant, "Mutfak", false) {
+                                    audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK); showKitchenSheet = true
+                                }
                             }
                         }
                     }
@@ -3583,8 +3636,6 @@ fun GardenScreen(
                         viewModel.showHint("Attan indin.")
                     }
                 )
-                val hasStructureSelection = selectedBuildingKind != null || selectedWallId != null ||
-                    selectedRoofSpec != null || selectedFloorCell != null || selectedOpeningWallId != null
                 if (customizeSession != null) {
                     GardenCustomizeBarHost(
                         activeSession = customizeSession!!,
@@ -4617,11 +4668,13 @@ private fun GardenCustomizeBarHost(
     val hasEditableMaterials = com.example.data.model.MaterialFinishCatalog.editableRegionsFor(activeCap).isNotEmpty()
     val isWindowSession = activeSession is CustomizeSession.Opening && activeSession.openingKind == "window"
     var windowCustomizeTab by remember(sessionKey) { mutableStateOf(0) }
+    var isPanelCollapsed by remember(sessionKey) { mutableStateOf(false) }
+    var lastExpandedHeightPx by remember(sessionKey) { mutableIntStateOf(0) }
     val barExtraContent: (@Composable () -> Unit)? = when {
         isWindowSession -> {
             val winSess = activeSession as CustomizeSession.Opening
             {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (hasEditableMaterials) {
                         CustomizeSectionTabs(
                             selectedTab = windowCustomizeTab,
@@ -4659,6 +4712,9 @@ private fun GardenCustomizeBarHost(
         }
         else -> null
     }
+    LaunchedEffect(isPanelCollapsed, lastExpandedHeightPx) {
+        onBarHeightMeasured(if (isPanelCollapsed) 0 else lastExpandedHeightPx)
+    }
     CustomizeModeOverlayBar(
         modeTitle = activeSession.modeTitle,
         label = activeSession.label,
@@ -4669,7 +4725,14 @@ private fun GardenCustomizeBarHost(
         onReset = onReset,
         onCancel = onCancel,
         onApply = onApply,
-        modifier = Modifier.onSizeChanged { onBarHeightMeasured(it.height) },
+        isCollapsed = isPanelCollapsed,
+        onToggleCollapsed = { isPanelCollapsed = !isPanelCollapsed },
+        modifier = Modifier.onSizeChanged {
+            if (!isPanelCollapsed && it.height > 0) {
+                lastExpandedHeightPx = it.height
+                onBarHeightMeasured(it.height)
+            }
+        },
         extraContent = barExtraContent
     )
 }

@@ -70,34 +70,36 @@ fun ModularWindowCustomizeControls(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(max = 216.dp)
+            .heightIn(max = 186.dp)
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         // 1. Pencere Tipi
-        OptionLabel("Pencere Tipi")
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            WindowType.entries.forEach { t ->
-                OptionChip(
-                    label = t.label,
-                    selected = wSpec.type == t,
-                    testTag = "window_type_${t.id}",
-                    onClick = {
-                        commitWindowSpec { cur ->
-                            val nextH = when {
-                                t == WindowType.PANORAMIC && cur.type != WindowType.PANORAMIC && cur.horizontalBars == 1 && cur.verticalBars == 0 -> 0
-                                t == WindowType.CASEMENT && cur.type == WindowType.PANORAMIC && cur.horizontalBars == 0 && cur.verticalBars == 0 -> 1
-                                else -> cur.horizontalBars
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            OptionLabel("Pencere Tipi")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                WindowType.entries.forEach { t ->
+                    OptionChip(
+                        label = t.label,
+                        selected = wSpec.type == t,
+                        testTag = "window_type_${t.id}",
+                        onClick = {
+                            commitWindowSpec { cur ->
+                                val nextH = when {
+                                    t == WindowType.PANORAMIC && cur.type != WindowType.PANORAMIC && cur.horizontalBars == 1 && cur.verticalBars == 0 -> 0
+                                    t == WindowType.CASEMENT && cur.type == WindowType.PANORAMIC && cur.horizontalBars == 0 && cur.verticalBars == 0 -> 1
+                                    else -> cur.horizontalBars
+                                }
+                                cur.copy(type = t, manualPanelCount = 0, horizontalBars = nextH)
                             }
-                            cur.copy(type = t, manualPanelCount = 0, horizontalBars = nextH)
                         }
-                    }
-                )
+                    )
+                }
             }
         }
 
@@ -108,28 +110,30 @@ fun ModularWindowCustomizeControls(
             WindowType.SLIDING -> listOf(0, 2, 3, 4, 6)
             WindowType.FOLDING -> listOf(0, 2, 3, 4, 6)
         }
-        OptionLabel(if (wSpec.type == WindowType.CASEMENT) "Kanat Sayısı" else "Panel Sayısı")
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            panelChoices.forEach { count ->
-                val text = if (count == 0) "Otomatik" else "$count"
-                OptionChip(
-                    label = text,
-                    selected = wSpec.manualPanelCount == count,
-                    testTag = "window_panel_count_$count",
-                    onClick = { commitWindowSpec { it.copy(manualPanelCount = count) } }
-                )
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            OptionLabel(if (wSpec.type == WindowType.CASEMENT) "Kanat Sayısı" else "Panel Sayısı")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                panelChoices.forEach { count ->
+                    val text = if (count == 0) "Otomatik" else "$count"
+                    OptionChip(
+                        label = text,
+                        selected = wSpec.manualPanelCount == count,
+                        testTag = "window_panel_count_$count",
+                        onClick = { commitWindowSpec { it.copy(manualPanelCount = count) } }
+                    )
+                }
             }
         }
 
         // 3. Ara Çıta Sayısı (Yatay / Dikey) & Çerçeve Kalınlığı
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             BarStepper(
@@ -152,61 +156,67 @@ fun ModularWindowCustomizeControls(
             )
         }
 
-        OptionLabel("Çerçeve Kalınlığı")
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            val thicknesses = listOf(0.75f to "İnce", 1.0f to "Normal", 1.35f to "Kalın")
-            thicknesses.forEachIndexed { idx, (scale, name) ->
-                OptionChip(
-                    label = name,
-                    selected = abs(wSpec.frameThicknessScale - scale) < 0.14f,
-                    testTag = "window_frame_thickness_$idx",
-                    onClick = { commitWindowSpec { it.copy(frameThicknessScale = scale) } }
-                )
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            OptionLabel("Çerçeve Kalınlığı")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                val thicknesses = listOf(0.75f to "İnce", 1.0f to "Normal", 1.35f to "Kalın")
+                thicknesses.forEachIndexed { idx, (scale, name) ->
+                    OptionChip(
+                        label = name,
+                        selected = abs(wSpec.frameThicknessScale - scale) < 0.14f,
+                        testTag = "window_frame_thickness_$idx",
+                        onClick = { commitWindowSpec { it.copy(frameThicknessScale = scale) } }
+                    )
+                }
             }
         }
 
         // 4. Modele özel koşulsal seçenekler
         if (wSpec.type == WindowType.PANORAMIC) {
-            OptionLabel("Panoramik Kanatlar")
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                OptionChip(
-                    label = "Açılır Yanlar",
-                    selected = wSpec.panoramicOpenableSides,
-                    testTag = "window_panoramic_sides_openable",
-                    onClick = { commitWindowSpec { it.copy(panoramicOpenableSides = true) } }
-                )
-                OptionChip(
-                    label = "Tam Sabit",
-                    selected = !wSpec.panoramicOpenableSides,
-                    testTag = "window_panoramic_sides_fixed",
-                    onClick = { commitWindowSpec { it.copy(panoramicOpenableSides = false) } }
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                OptionLabel("Panoramik Kanatlar")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    OptionChip(
+                        label = "Açılır Yanlar",
+                        selected = wSpec.panoramicOpenableSides,
+                        testTag = "window_panoramic_sides_openable",
+                        onClick = { commitWindowSpec { it.copy(panoramicOpenableSides = true) } }
+                    )
+                    OptionChip(
+                        label = "Tam Sabit",
+                        selected = !wSpec.panoramicOpenableSides,
+                        testTag = "window_panoramic_sides_fixed",
+                        onClick = { commitWindowSpec { it.copy(panoramicOpenableSides = false) } }
+                    )
+                }
             }
         }
 
         if (wSpec.type == WindowType.FOLDING) {
-            OptionLabel("Katlanma Yönü")
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                WindowStackMode.entries.forEach { mode ->
-                    OptionChip(
-                        label = mode.label,
-                        selected = wSpec.stackMode == mode,
-                        testTag = "window_stack_${mode.id}",
-                        onClick = { commitWindowSpec { it.copy(stackMode = mode) } }
-                    )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                OptionLabel("Katlanma Yönü")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    WindowStackMode.entries.forEach { mode ->
+                        OptionChip(
+                            label = mode.label,
+                            selected = wSpec.stackMode == mode,
+                            testTag = "window_stack_${mode.id}",
+                            onClick = { commitWindowSpec { it.copy(stackMode = mode) } }
+                        )
+                    }
                 }
             }
         }
@@ -215,57 +225,61 @@ fun ModularWindowCustomizeControls(
             wSpec.type == WindowType.FOLDING ||
             (wSpec.type == WindowType.PANORAMIC && wSpec.panoramicOpenableSides)
         if (supportsSwingDirection) {
-            OptionLabel("Açılma Yönü")
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                WindowSwingDirection.entries.forEach { dir ->
-                    OptionChip(
-                        label = "${dir.label} Açılır",
-                        selected = wSpec.swingDirection == dir,
-                        testTag = "window_swing_${dir.id}",
-                        onClick = { commitWindowSpec { it.copy(swingDirection = dir) } }
-                    )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                OptionLabel("Açılma Yönü")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    WindowSwingDirection.entries.forEach { dir ->
+                        OptionChip(
+                            label = "${dir.label} Açılır",
+                            selected = wSpec.swingDirection == dir,
+                            testTag = "window_swing_${dir.id}",
+                            onClick = { commitWindowSpec { it.copy(swingDirection = dir) } }
+                        )
+                    }
                 }
             }
         }
 
         // 5. Mimari eklentiler
-        OptionLabel("Mimari Eklentiler")
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            OptionChip(
-                label = "Pervaz",
-                selected = wSpec.hasSill,
-                testTag = "window_addon_sill",
-                onClick = { commitWindowSpec { it.copy(hasSill = !it.hasSill) } }
-            )
-            OptionChip(
-                label = "Perde",
-                selected = effectiveCurtain,
-                testTag = "window_addon_curtain",
-                onClick = { commitWindowSpec { it.copy(hasCurtain = !effectiveCurtain) } }
-            )
-            if (isExteriorWall && sillHeight >= 0.20f) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            OptionLabel("Mimari Eklentiler")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 OptionChip(
-                    label = "Çiçeklik",
-                    selected = effectiveFlowerbox,
-                    testTag = "window_addon_flowerbox",
-                    onClick = { commitWindowSpec { it.copy(hasFlowerbox = !effectiveFlowerbox) } }
+                    label = "Pervaz",
+                    selected = wSpec.hasSill,
+                    testTag = "window_addon_sill",
+                    onClick = { commitWindowSpec { it.copy(hasSill = !it.hasSill) } }
                 )
-            }
-            if (isExteriorWall && sillHeight <= ModularWindowGeometry.ACCESSORY_AUTO_MIN_SILL_M) {
                 OptionChip(
-                    label = "Fransız Korkuluk",
-                    selected = effectiveFrenchBalcony,
-                    testTag = "window_addon_french_balcony",
-                    onClick = { commitWindowSpec { it.copy(hasFrenchBalcony = !effectiveFrenchBalcony) } }
+                    label = "Perde",
+                    selected = effectiveCurtain,
+                    testTag = "window_addon_curtain",
+                    onClick = { commitWindowSpec { it.copy(hasCurtain = !effectiveCurtain) } }
                 )
+                if (isExteriorWall && sillHeight >= 0.20f) {
+                    OptionChip(
+                        label = "Çiçeklik",
+                        selected = effectiveFlowerbox,
+                        testTag = "window_addon_flowerbox",
+                        onClick = { commitWindowSpec { it.copy(hasFlowerbox = !effectiveFlowerbox) } }
+                    )
+                }
+                if (isExteriorWall && sillHeight <= ModularWindowGeometry.ACCESSORY_AUTO_MIN_SILL_M) {
+                    OptionChip(
+                        label = "Fransız Korkuluk",
+                        selected = effectiveFrenchBalcony,
+                        testTag = "window_addon_french_balcony",
+                        onClick = { commitWindowSpec { it.copy(hasFrenchBalcony = !effectiveFrenchBalcony) } }
+                    )
+                }
             }
         }
     }
@@ -276,6 +290,7 @@ private fun OptionLabel(text: String) {
     Text(
         text = text,
         fontSize = 11.sp,
+        lineHeight = 13.sp,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
@@ -292,25 +307,25 @@ private fun OptionChip(
 ) {
     Surface(
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(8.dp),
         modifier = Modifier
-            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(8.dp))
             .border(
-                width = if (selected) 1.5.dp else 0.dp,
+                width = if (selected) 1.3.dp else 0.dp,
                 color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(8.dp)
             )
             .clickable(onClick = onClick)
             .testTag(testTag)
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         ) {
             Text(
                 text = label,
                 fontSize = 12.sp,
+                lineHeight = 14.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -332,46 +347,44 @@ private fun BarStepper(
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(8.dp),
         modifier = modifier
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 3.dp)
         ) {
             Surface(
                 color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(6.dp),
                 modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .sizeIn(minWidth = 36.dp, minHeight = 36.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .sizeIn(minWidth = 26.dp, minHeight = 26.dp)
+                    .clip(RoundedCornerShape(6.dp))
                     .clickable(onClick = onDecrement)
                     .testTag(decTag)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text("-", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("-", fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 16.sp)
                 }
             }
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(3.dp))
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                Text("$value", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(label, fontSize = 10.sp, lineHeight = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Text("$value", fontSize = 13.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
             }
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(3.dp))
             Surface(
                 color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(6.dp),
                 modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .sizeIn(minWidth = 36.dp, minHeight = 36.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .sizeIn(minWidth = 26.dp, minHeight = 26.dp)
+                    .clip(RoundedCornerShape(6.dp))
                     .clickable(onClick = onIncrement)
                     .testTag(incTag)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text("+", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("+", fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 16.sp)
                 }
             }
         }

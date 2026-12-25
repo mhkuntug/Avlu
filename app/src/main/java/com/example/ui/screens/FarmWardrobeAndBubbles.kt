@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,6 +34,8 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checkroom
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -66,6 +71,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -74,7 +80,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -1024,148 +1032,255 @@ fun CustomizeModeOverlayBar(
     onCancel: () -> Unit,
     onApply: () -> Unit,
     modifier: Modifier = Modifier,
+    isCollapsed: Boolean = false,
+    onToggleCollapsed: (() -> Unit)? = null,
     extraContent: (@Composable () -> Unit)? = null
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-        shape = RoundedCornerShape(22.dp),
-        tonalElevation = 6.dp,
-        shadowElevation = 10.dp,
+    val density = LocalDensity.current
+    val panelStartPad = 8.dp
+    val panelEndPad = if (onToggleCollapsed != null) 14.dp else 8.dp
+    val handleVisualWidth = 22.dp
+    val handleVisualHeight = 44.dp
+    val handleTouchWidth = 34.dp
+    val handleTouchHeight = 48.dp
+    var expandedPanelHeightPx by remember { mutableIntStateOf(0) }
+    val collapseProgress by animateFloatAsState(
+        targetValue = if (isCollapsed && onToggleCollapsed != null) 1f else 0f,
+        animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing),
+        label = "customizePanelCollapse"
+    )
+    val lockedHeightModifier = if (isCollapsed && expandedPanelHeightPx > 0) {
+        Modifier.height(with(density) { expandedPanelHeightPx.toDp() })
+    } else {
+        Modifier
+    }
+
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.48f), RoundedCornerShape(22.dp))
-            .testTag("customize_mode_bar")
+            .padding(top = 2.dp, bottom = 6.dp)
+            .then(lockedHeightModifier)
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
+        val containerWidth = maxWidth
+        if (collapseProgress < 0.995f) {
+            val panelShape = RoundedCornerShape(18.dp)
+            Surface(
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                shape = panelShape,
+                tonalElevation = 6.dp,
+                shadowElevation = 10.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = panelStartPad, end = panelEndPad)
+                    .graphicsLayer {
+                        val travelPx = size.width + with(density) { panelStartPad.toPx() }
+                        translationX = -collapseProgress * travelPx
+                    }
+                    .onSizeChanged { size ->
+                        if (!isCollapsed && size.height > 0) {
+                            expandedPanelHeightPx = size.height
+                        }
+                    }
+                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.48f), panelShape)
+                    .testTag("customize_mode_bar")
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.AutoAwesome,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = modeTitle,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (dimensionText.isNotBlank()) {
-                    Surface(
-                        color = if (activeAxisLabel != null) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.testTag("customize_dimension_badge")
+                Column(
+                    modifier = Modifier.padding(
+                        start = 10.dp,
+                        end = if (onToggleCollapsed != null) 18.dp else 10.dp,
+                        top = 6.dp,
+                        bottom = 6.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.End,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = modeTitle,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (dimensionText.isNotBlank()) {
+                            Surface(
+                                color = if (activeAxisLabel != null) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.testTag("customize_dimension_badge")
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.End,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    if (activeAxisLabel != null) {
+                                        Text(
+                                            text = activeAxisLabel,
+                                            fontSize = 10.sp,
+                                            lineHeight = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    Text(
+                                        text = dimensionText,
+                                        fontSize = 11.sp,
+                                        lineHeight = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    extraContent?.invoke()
+                    Text(
+                        text = "3B tutamaçları sürükle · İki parmakla çevir ve yakınlaştır",
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(onClick = onCancel)
+                                .testTag("customize_cancel_btn")
                         ) {
-                            if (activeAxisLabel != null) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                            ) {
                                 Text(
-                                    text = activeAxisLabel,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    text = "İptal",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
                                 )
                             }
-                            Text(
-                                text = dimensionText,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                        }
+                        if (canReset) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1.1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(onClick = onReset)
+                                    .testTag("customize_reset_btn")
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = "Varsayılan",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                        Surface(
+                            color = if (hasChanges) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(onClick = onApply)
+                                .testTag("customize_apply_btn")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = "Uygula",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (hasChanges) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
             }
-            extraContent?.invoke()
-            Text(
-                text = "3B tutamaçları sürükle · İki parmakla çevir ve yakınlaştır",
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+        }
+
+        if (onToggleCollapsed != null) {
+            val expandedCenterX = containerWidth - panelEndPad
+            val expandedOffsetX = expandedCenterX - (handleTouchWidth / 2f)
+            val currentOffsetX = expandedOffsetX * (1f - collapseProgress)
+            val visualPillShiftX = -((handleTouchWidth - handleVisualWidth) / 2f) * collapseProgress
+            val startCorner = 11.dp * (1f - collapseProgress)
+            val handleShape = RoundedCornerShape(
+                topStart = startCorner,
+                bottomStart = startCorner,
+                topEnd = 11.dp,
+                bottomEnd = 11.dp
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .offset(x = currentOffsetX)
+                    .size(width = handleTouchWidth, height = handleTouchHeight)
+                    .clickable(onClick = onToggleCollapsed)
+                    .testTag("customize_collapse_handle")
             ) {
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+                    shape = handleShape,
+                    tonalElevation = 6.dp,
+                    shadowElevation = 6.dp,
                     modifier = Modifier
-                        .weight(1f)
-                        .sizeIn(minHeight = 48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable(onClick = onCancel)
-                        .testTag("customize_cancel_btn")
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)) {
-                        Text(
-                            text = "İptal",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface
+                        .offset(x = visualPillShiftX)
+                        .size(width = handleVisualWidth, height = handleVisualHeight)
+                        .border(
+                            width = 1.2.dp,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.72f),
+                            shape = handleShape
                         )
-                    }
-                }
-                if (canReset) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(1.15f)
-                            .sizeIn(minHeight = 48.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable(onClick = onReset)
-                            .testTag("customize_reset_btn")
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp)) {
-                            Text(
-                                text = "Varsayılan",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-                Surface(
-                    color = if (hasChanges) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .sizeIn(minHeight = 48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable(onClick = onApply)
-                        .testTag("customize_apply_btn")
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)) {
-                        Text(
-                            text = "Uygula",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = if (hasChanges) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Icon(
+                            imageVector = if (isCollapsed) Icons.Rounded.ChevronRight else Icons.Rounded.ChevronLeft,
+                            contentDescription = if (isCollapsed) "Özelleştirme panelini aç" else "Özelleştirme panelini gizle",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
