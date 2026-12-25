@@ -33,6 +33,35 @@ object Farm3DMaterial {
     const val BARK = 21f
     const val CONCRETE = 22f
     const val GLASS = 23f
+    const val WOOD_CATHEDRAL = 24f
+    const val WOOD_PINE = 25f
+    const val PLASTIC = 26f
+    const val VELVET = 27f
+    const val MARBLE = 28f
+    const val FROSTED_GLASS = 29f
+    const val METAL_MATTE = 30f
+    const val METAL_POLISHED = 31f
+
+    fun fromSurfaceKind(kind: com.example.data.model.MaterialSurfaceKind): Float = when (kind) {
+        com.example.data.model.MaterialSurfaceKind.WOOD_NATURAL -> WOOD
+        com.example.data.model.MaterialSurfaceKind.WOOD_CATHEDRAL -> WOOD_CATHEDRAL
+        com.example.data.model.MaterialSurfaceKind.WOOD_PINE -> WOOD_PINE
+        com.example.data.model.MaterialSurfaceKind.PAINTED_WOOD -> PAINTED_WOOD
+        com.example.data.model.MaterialSurfaceKind.METAL_MATTE -> METAL_MATTE
+        com.example.data.model.MaterialSurfaceKind.METAL_BRUSHED -> METAL
+        com.example.data.model.MaterialSurfaceKind.METAL_POLISHED -> METAL_POLISHED
+        com.example.data.model.MaterialSurfaceKind.PLASTIC_MATTE,
+        com.example.data.model.MaterialSurfaceKind.PLASTIC_SATIN,
+        com.example.data.model.MaterialSurfaceKind.PLASTIC_GLOSS -> PLASTIC
+        com.example.data.model.MaterialSurfaceKind.FABRIC_WOVEN -> FABRIC
+        com.example.data.model.MaterialSurfaceKind.FABRIC_VELVET -> VELVET
+        com.example.data.model.MaterialSurfaceKind.STONE_MARBLE -> MARBLE
+        com.example.data.model.MaterialSurfaceKind.STONE_ASHLAR -> STONE
+        com.example.data.model.MaterialSurfaceKind.CERAMIC_GLAZED -> CERAMIC
+        com.example.data.model.MaterialSurfaceKind.GLASS_CLEAR,
+        com.example.data.model.MaterialSurfaceKind.GLASS_TINTED -> GLASS
+        com.example.data.model.MaterialSurfaceKind.GLASS_FROSTED -> FROSTED_GLASS
+    }
 }
 
 /**
@@ -343,13 +372,76 @@ object Farm3DShaders {
                 baseColor *= mix(0.92, 1.07, trowel * 0.65 + speck * 0.35);
                 bumpShade = mix(0.95, 1.04, speck);
             } else if (mat == 23.0) {
-                // GLASS: crystal-clear translucent architectural window glass with subtle Fresnel reflection
+                // GLASS: crystal-clear or tinted translucent architectural glass with Fresnel reflection
                 float gNdv = abs(dot(n, viewD));
                 float gFresnel = pow(1.0 - clamp(gNdv, 0.0, 1.0), 2.8);
                 baseColor = mix(baseColor, vec3(0.84, 0.93, 1.0), gFresnel * 0.42);
-                effGloss = 0.88;
+                effGloss = max(effGloss, 0.86);
                 bumpShade = 1.0;
-                outAlpha = clamp(vColor.a + gFresnel * 0.22, 0.16, 0.56);
+                outAlpha = clamp(vColor.a + gFresnel * 0.22, 0.16, 0.68);
+            } else if (mat == 24.0) {
+                // WOOD_CATHEDRAL: rich flowing walnut/mahogany/honey cathedral arch grain
+                float swirl = fbm(vec2(uv.x * 2.2, uv.y * 0.9));
+                float ring = sin((uv.y * 14.0 + swirl * 6.5)) * 0.5 + 0.5;
+                float pore = vnoise(vec2(uv.x * 6.5, uv.y * 28.0));
+                baseColor *= mix(0.76, 1.12, ring * 0.72 + pore * 0.28);
+                bumpShade = mix(0.90, 1.08, ring);
+            } else if (mat == 25.0) {
+                // WOOD_PINE: light crisp straight Scandinavian grain with occasional soft knots
+                float straight = sin(uv.y * 30.0 + vnoise(uv * 3.0) * 0.8) * 0.5 + 0.5;
+                float fiber = vnoise(vec2(uv.x * 3.0, uv.y * 22.0));
+                float knot = smoothstep(0.87, 0.96, vnoise(uv * 2.8));
+                baseColor *= mix(0.90, 1.08, straight * 0.55 + fiber * 0.45);
+                baseColor = mix(baseColor, baseColor * 0.72, knot * 0.45);
+                bumpShade = mix(0.95, 1.05, straight);
+            } else if (mat == 26.0) {
+                // PLASTIC: uniform molded polymer with ultra-fine micro-pebble & soft satin/gloss sheen
+                float micro = vnoise(uv * 48.0);
+                baseColor *= mix(0.97, 1.03, micro);
+                float pNdv = clamp(dot(n, viewD), 0.0, 1.0);
+                float pFres = pow(1.0 - pNdv, 3.0);
+                baseColor = mix(baseColor, vec3(0.96, 0.97, 0.98), pFres * (0.08 + effGloss * 0.14));
+                bumpShade = mix(0.98, 1.02, micro);
+            } else if (mat == 27.0) {
+                // VELVET: plush anisotropic velvet pile that glows softly on grazing Fresnel edges
+                float pile = vnoise(uv * 34.0);
+                float vNdv = clamp(dot(n, viewD), 0.0, 1.0);
+                float sheen = pow(1.0 - vNdv, 2.1);
+                baseColor *= mix(0.86, 1.05, pile);
+                baseColor = mix(baseColor, min(baseColor * 1.48 + vec3(0.08), vec3(1.0)), sheen * 0.52);
+                effGloss = min(effGloss, 0.24);
+                bumpShade = mix(0.92, 1.06, pile);
+            } else if (mat == 28.0) {
+                // MARBLE: flowing mineral veining across polished/honed stone slabs
+                float veinSrc = uv.x * 2.6 + uv.y * 1.8 + fbm(uv * 2.8) * 3.8;
+                float vein = pow(1.0 - abs(sin(veinSrc)), 6.0);
+                float cloud = fbm(uv * 1.6);
+                baseColor *= mix(0.92, 1.06, cloud);
+                baseColor = mix(baseColor, baseColor * 0.62, vein * 0.58);
+                bumpShade = mix(0.97, 1.03, cloud);
+            } else if (mat == 29.0) {
+                // FROSTED_GLASS: soft acid-etched diffusing glass with subtle sparkle frost
+                float frost = vnoise(uv * 32.0);
+                float fNdv = abs(dot(n, viewD));
+                float fFres = pow(1.0 - clamp(fNdv, 0.0, 1.0), 2.2);
+                baseColor = mix(baseColor, vec3(0.94, 0.97, 0.99), frost * 0.26 + fFres * 0.34);
+                effGloss = max(effGloss, 0.42);
+                bumpShade = mix(0.96, 1.04, frost);
+                outAlpha = clamp(vColor.a + fFres * 0.16, 0.42, 0.78);
+            } else if (mat == 30.0) {
+                // METAL_MATTE: powder-coated / wrought matte iron with fine sandblast texture
+                float grit = vnoise(uv * 42.0);
+                baseColor *= mix(0.92, 1.08, grit);
+                effGloss = clamp(effGloss, 0.20, 0.44);
+                bumpShade = mix(0.94, 1.06, grit);
+            } else if (mat == 31.0) {
+                // METAL_POLISHED: high-sheen chrome, satin brass, copper & champagne gold
+                float microBrush = vnoise(vec2(uv.x * 36.0, uv.y * 12.0));
+                float mNdv = clamp(dot(n, viewD), 0.0, 1.0);
+                float mFres = pow(1.0 - mNdv, 2.5);
+                baseColor *= mix(0.94, 1.09, microBrush);
+                baseColor = mix(baseColor, min(baseColor * 1.28 + vec3(0.10), vec3(1.0)), mFres * 0.40);
+                effGloss = max(effGloss, 0.80);
             }
 
             // Soft natural Lambert + slight wrap for realistic grounded 3D form (not flat Minecraft!)
@@ -413,15 +505,18 @@ object Farm3DShaders {
             float rimMask = smoothstep(-0.1, 0.65, n.y) * (1.0 - smoothstep(0.92, 1.0, n.y) * 0.65);
             vec3 rimColor = mix(uAmbientSky, uSunColor, 0.50) * rimRaw * rimMask * (0.14 + effGloss * 0.16);
 
-            // Crisp Blinn-Phong specular highlight on ceramics, chrome, water, eyes, fruits
+            // Crisp Blinn-Phong specular highlight (colored metallic sheen on metals, neutral on dielectrics)
             vec3 halfVec = normalize(sunD + viewD);
-            float specPow = mix(14.0, 48.0, effGloss);
-            float spec = pow(max(dot(n, halfVec), 0.0001), specPow) * effGloss * 0.48;
+            float specPow = mix(12.0, 56.0, effGloss);
+            float isMetal = (mat == 11.0 || mat == 30.0 || mat == 31.0) ? 1.0 : 0.0;
+            float specStrength = mix(0.46, 0.72, isMetal);
+            vec3 specColor = mix(uSunColor, mix(uSunColor, baseColor * 1.25 + vec3(0.08), 0.72), isMetal);
+            float spec = pow(max(dot(n, halfVec), 0.0001), specPow) * effGloss * specStrength;
 
             vec3 thunderLight = vec3(0.76, 0.84, 1.0) * uThunderFlash * (0.5 + hemi * 0.5);
             vec3 lightSum = (ambient + uSunColor * sunFactor * 0.88 + thunderLight + light1 + light2 + light3) * aoGround * bumpShade;
 
-            vec3 lit = baseColor * lightSum + rimColor + uSunColor * spec;
+            vec3 lit = baseColor * lightSum + rimColor + specColor * spec;
 
             // Gentle aerial perspective haze
             float camDist = length(vWorldPos - uCameraPos);

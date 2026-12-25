@@ -108,6 +108,11 @@ object Farm3DPropModels {
         val hs = cSpec.heightScale
         val ds = cSpec.depthScale
         val ls = cSpec.legHeightScale
+        val matOverrides = Farm3DMaterialOverrides.overridesForDecor(cap, cSpec)
+        if (matOverrides.isNotEmpty()) {
+            b.setMaterialOverrides(matOverrides)
+            waterB?.setMaterialOverrides(matOverrides)
+        }
 
         onPickGeometryStart?.invoke()
         when (decor.accessoryId) {
@@ -209,6 +214,8 @@ object Farm3DPropModels {
         b.scale(if (decor.flipX) -s else s, s, s)
         val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
         val cSpec = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).clampedTo(cap)
+        val matOverrides = Farm3DMaterialOverrides.overridesForDecor(cap, cSpec)
+        if (matOverrides.isNotEmpty()) b.setMaterialOverrides(matOverrides)
         when (decor.accessoryId) {
             "fireplace" -> if (fireplaceWoodLevel > 0) buildFireplaceFlames(b, animTime)
             "sprinkler" -> buildSprinklerHead(b, lvl, if (sprinklerOn) animTime else 0f)
@@ -382,17 +389,19 @@ object Farm3DPropModels {
         b.addEllipsoid(-0.10f, handleY, d * 0.5f + 0.04f, 0.032f, 0.032f, 0.032f, GOLD, 5, 8, gloss = 0.78f)
         b.addEllipsoid(0.10f, handleY, d * 0.5f + 0.04f, 0.032f, 0.032f, 0.032f, GOLD, 5, 8, gloss = 0.78f)
 
-        // Sleek brushed metal soundbar & grille strip
+        // Sleek soundbar & grille strip
         val barZ = (d * 0.34f).coerceAtLeast(0.12f)
         val barW = (w * 0.56f).coerceAtLeast(0.55f)
-        b.addRoundedBoxFromBase(0f, cabTopY, barZ, barW, 0.085f, 0.12f, Rgba.fromHex(0x2B3037), bevel = 0.025f, gloss = 0.45f)
-        b.addBoxFromBase(0f, cabTopY + 0.025f, barZ + 0.062f, (w * 0.50f).coerceAtLeast(0.48f), 0.038f, 0.012f, Rgba.fromHex(0x47505A), snowMask = 0f, gloss = 0.6f)
-        // Flat pedestal stand, neck & ultra-thin dark metallic TV bezel
+        b.setMaterial(Farm3DMaterial.PLASTIC)
+        b.addRoundedBoxFromBase(0f, cabTopY, barZ, barW, 0.085f, 0.12f, Rgba.fromHex(0x2B3037), bevel = 0.025f, gloss = 0.40f)
+        b.addBoxFromBase(0f, cabTopY + 0.025f, barZ + 0.062f, (w * 0.50f).coerceAtLeast(0.48f), 0.038f, 0.012f, Rgba.fromHex(0x47505A), snowMask = 0f, gloss = 0.50f, matId = Farm3DMaterial.METAL)
+        // Flat metallic pedestal stand, neck & thin dark TV bezel
         val sw = (1.28f + (lvl - 1) * 0.34f) * ws
         val sh = (0.80f + (lvl - 1) * 0.16f) * hs
+        b.setMaterial(Farm3DMaterial.METAL)
         b.addRoundedBoxFromBase(0f, cabTopY, -0.02f, 0.46f.coerceAtMost(w * 0.45f), 0.045f, 0.24f.coerceAtMost(d * 0.65f), METAL.shade(0.88f), bevel = 0.018f, gloss = 0.62f)
         b.addRoundedBoxFromBase(0f, cabTopY + 0.045f, -0.03f, 0.15f, 0.14f, 0.09f, METAL.shade(0.80f), bevel = 0.018f, gloss = 0.60f)
-        b.addRoundedBoxFromBase(0f, cabTopY + 0.14f, -0.02f, sw, sh, 0.08f, Rgba.fromHex(0x1E2329), bevel = 0.025f, gloss = 0.58f)
+        b.addRoundedBoxFromBase(0f, cabTopY + 0.14f, -0.02f, sw, sh, 0.08f, Rgba.fromHex(0x1E2329), bevel = 0.025f, gloss = 0.48f, matId = Farm3DMaterial.PLASTIC)
 
         if (includeDynamicScreen) {
             buildTvScreenDynamic(b, lvl, tvOn, t, ws, hs, ds)
@@ -2040,9 +2049,9 @@ object Farm3DPropModels {
         b.translate(-doorW * 0.5f, 0f, doorZ)
         b.rotateY(-openDeg)
         b.addRoundedBoxFromBase(doorW * 0.5f, 0.04f, 0.05f, doorW, doorH, 0.09f, retroMint.shade(1.02f), bevel = 0.03f, snowMask = 0f, gloss = 0.45f)
-        b.addBoxFromBase(doorW * 0.5f, doorH * 0.64f, 0.10f, doorW - 0.04f, 0.04f, 0.03f, METAL, snowMask = 0f, gloss = 0.78f)
-        b.addBoxFromBase(doorW - 0.14f, doorH * 0.73f, 0.11f, 0.05f, 0.28f, 0.07f, METAL, snowMask = 0f, gloss = 0.78f)
-        b.addBoxFromBase(doorW - 0.14f, doorH * 0.42f, 0.11f, 0.05f, 0.36f, 0.07f, METAL, snowMask = 0f, gloss = 0.78f)
+        b.addBoxFromBase(doorW * 0.5f, doorH * 0.64f, 0.10f, doorW - 0.04f, 0.04f, 0.03f, METAL, snowMask = 0f, gloss = 0.78f, matId = Farm3DMaterial.METAL_POLISHED)
+        b.addBoxFromBase(doorW - 0.14f, doorH * 0.73f, 0.11f, 0.05f, 0.28f, 0.07f, METAL, snowMask = 0f, gloss = 0.78f, matId = Farm3DMaterial.METAL_POLISHED)
+        b.addBoxFromBase(doorW - 0.14f, doorH * 0.42f, 0.11f, 0.05f, 0.36f, 0.07f, METAL, snowMask = 0f, gloss = 0.78f, matId = Farm3DMaterial.METAL_POLISHED)
         b.pop()
     }
 
@@ -2074,26 +2083,21 @@ object Farm3DPropModels {
         val panelW = (totalSpan * 0.50f) * (1f - open * 0.62f)
         val leftX = -totalSpan * 0.5f + panelW * 0.5f
         val rightX = totalSpan * 0.5f - panelW * 0.5f
-        val matId = com.example.data.model.ModelCustomSpec.decode(customSpec)
+        val rawMatId = com.example.data.model.ModelCustomSpec.decode(customSpec)
             .materials[com.example.data.model.MaterialRegion.FABRIC.id]
-        val fabricHex = when (matId) {
-            "sage" -> 0x9CB398L
-            "terracotta" -> 0xCC7B5BL
-            "navy" -> 0x4A607AL
-            "blush" -> 0xE2B5B8L
-            "mustard" -> 0xD8B05CL
-            "charcoal" -> 0x56595EL
-            else -> 0xE8D8C3L
-        }
-        val fabricC = Rgba.fromHex(fabricHex)
-        b.setMaterial(Farm3DMaterial.FABRIC)
-        b.addRoundedBoxFromBase(leftX, 0.98f, 0.08f, panelW, drapeH, 0.07f, fabricC, bevel = 0.02f, snowMask = 0f)
-        b.addRoundedBoxFromBase(rightX, 0.98f, 0.08f, panelW, drapeH, 0.07f, fabricC.shade(0.97f), bevel = 0.02f, snowMask = 0f)
+        val resolvedFinish = com.example.data.model.MaterialFinishCatalog.resolve(rawMatId)
+            ?.takeIf { it.family == com.example.data.model.MaterialFamily.FABRIC }
+        val fabricC = resolvedFinish?.let { Rgba.fromHex(it.hexColor) } ?: Rgba.fromHex(0xE8D8C3L)
+        val fabricMat = resolvedFinish?.let { Farm3DMaterial.fromSurfaceKind(it.surfaceKind) } ?: Farm3DMaterial.FABRIC
+        val fabricGloss = resolvedFinish?.gloss ?: 0.04f
+        b.setMaterial(fabricMat)
+        b.addRoundedBoxFromBase(leftX, 0.98f, 0.08f, panelW, drapeH, 0.07f, fabricC, bevel = 0.02f, snowMask = 0f, gloss = fabricGloss)
+        b.addRoundedBoxFromBase(rightX, 0.98f, 0.08f, panelW, drapeH, 0.07f, fabricC.shade(0.97f), bevel = 0.02f, snowMask = 0f, gloss = fabricGloss)
         // Tie-back ribbons when drawn open
         if (open > 0.4f) {
             val tieY = 0.98f + drapeH * 0.30f
-            b.addBoxFromBase(leftX, tieY, 0.11f, panelW + 0.02f, 0.06f, 0.03f, GOLD, snowMask = 0f)
-            b.addBoxFromBase(rightX, tieY, 0.11f, panelW + 0.02f, 0.06f, 0.03f, GOLD, snowMask = 0f)
+            b.addBoxFromBase(leftX, tieY, 0.11f, panelW + 0.02f, 0.06f, 0.03f, GOLD, snowMask = 0f, matId = Farm3DMaterial.METAL, gloss = 0.65f)
+            b.addBoxFromBase(rightX, tieY, 0.11f, panelW + 0.02f, 0.06f, 0.03f, GOLD, snowMask = 0f, matId = Farm3DMaterial.METAL, gloss = 0.65f)
         }
     }
 
@@ -2261,7 +2265,7 @@ object Farm3DPropModels {
 
     private fun buildLightSwitch(b: Farm3DMeshBuilder, lightsOn: Boolean) {
         // Wall-mounted ivory faceplate (easy to spot & tap at chest height)
-        b.setMaterial(Farm3DMaterial.PLAIN)
+        b.setMaterial(Farm3DMaterial.PLASTIC)
         b.addRoundedBoxFromBase(0f, 1.18f, 0.04f, 0.32f, 0.44f, 0.08f, CREAM, bevel = 0.02f, snowMask = 0f, gloss = 0.45f)
         b.addRoundedBoxFromBase(0f, 1.24f, 0.09f, 0.24f, 0.32f, 0.04f, Rgba.fromHex(0xD8D0BE), bevel = 0.01f, snowMask = 0f, gloss = 0.30f)
         // Rocker paddle tilted up (ON) or down (OFF)
@@ -2270,6 +2274,6 @@ object Farm3DPropModels {
         b.addRoundedBoxFromBase(0f, paddleY, 0.115f, 0.14f, 0.14f, 0.06f, paddleColor, bevel = 0.015f, snowMask = 0f, gloss = 0.55f)
         // Subtle indicator LED dot (warm amber when ON, dark slate when OFF)
         val ledColor = if (lightsOn) Rgba.fromHex(0xFFD14E) else Rgba.fromHex(0x5B5E63)
-        b.addBoxFromBase(0f, 1.54f, 0.095f, 0.05f, 0.05f, 0.03f, ledColor, snowMask = 0f, gloss = if (lightsOn) 0.9f else 0.1f)
+        b.addBoxFromBase(0f, 1.54f, 0.095f, 0.05f, 0.05f, 0.03f, ledColor, snowMask = 0f, gloss = if (lightsOn) 0.9f else 0.1f, matId = Farm3DMaterial.PLAIN)
     }
 }

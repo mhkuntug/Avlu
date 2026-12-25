@@ -1990,7 +1990,8 @@ class Farm3DRenderer(
                     p.width,
                     p.height,
                     next,
-                    rightHinged = (wall.id == "hw_south_door")
+                    rightHinged = (wall.id == "hw_south_door"),
+                    customSpecRaw = opening.customSpec
                 )
             }
             val showWindowsOnWall = wallH > 2.35f && len >= 1.25f
@@ -2055,7 +2056,8 @@ class Farm3DRenderer(
                         cz = p.cz,
                         isHorizontal = p.isHorizontal,
                         layout = animatedLayout,
-                        isNight = isNight
+                        isNight = isNight,
+                        customSpecRaw = opening.customSpec
                     )
                 }
             }

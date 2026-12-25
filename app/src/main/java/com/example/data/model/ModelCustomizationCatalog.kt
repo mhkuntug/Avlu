@@ -73,6 +73,19 @@ data class ModelCustomSpec(
         )
     }
 
+    fun withMaterial(region: MaterialRegion, finishId: String?): ModelCustomSpec {
+        val next = materials.toMutableMap()
+        if (finishId.isNullOrBlank()) {
+            next.remove(region.id)
+        } else if (isSafeToken(finishId)) {
+            next[region.id] = finishId
+        }
+        return copy(materials = next.toSortedMap())
+    }
+
+    fun withoutRegionMaterial(region: MaterialRegion): ModelCustomSpec =
+        withMaterial(region, null)
+
     fun encode(): String {
         if (isDefault) return ""
         val tokens = mutableListOf<String>()
@@ -296,7 +309,7 @@ object ModelCustomizationCatalog {
             refDepth = 0.28f,
             centerYOffset = 0.59f,
             allowedAxes = planarWH,
-            materialRegions = listOf(MaterialRegion.FRAME, MaterialRegion.GLASS, MaterialRegion.FABRIC),
+            materialRegions = listOf(MaterialRegion.FRAME, MaterialRegion.METAL, MaterialRegion.GLASS, MaterialRegion.FABRIC),
             minScale = 0.65f,
             maxScale = 16f
         )
@@ -324,7 +337,7 @@ object ModelCustomizationCatalog {
         // Wall-mounted planar decor
         "wall_art_botanical" -> ModelCapability(accessoryId, "Botanik Tablo", true, 0.92f, 0.72f, 0.08f, 0.36f, planarWH, listOf(MaterialRegion.FRAME, MaterialRegion.SURFACE), maxScale = 30f)
         "wall_art_landscape" -> ModelCapability(accessoryId, "Manzara Tablosu", true, 1.08f, 0.82f, 0.08f, 0.41f, planarWH, listOf(MaterialRegion.FRAME, MaterialRegion.SURFACE), maxScale = 30f)
-        "bathroom_mirror" -> ModelCapability(accessoryId, "Banyo Aynası", true, 0.98f, 1.04f, 0.09f, 0.52f, planarWH, listOf(MaterialRegion.FRAME, MaterialRegion.GLASS))
+        "bathroom_mirror" -> ModelCapability(accessoryId, "Banyo Aynası", true, 0.98f, 1.04f, 0.09f, 0.52f, planarWH, listOf(MaterialRegion.FRAME))
         "towel_shelf" -> ModelCapability(accessoryId, "Havlu Rafı", true, 0.95f, 0.34f, 0.22f, 0.17f, planarWH, listOf(MaterialRegion.WOOD, MaterialRegion.METAL, MaterialRegion.FABRIC))
         "shower_head" -> ModelCapability(accessoryId, "Duş Başlığı", true, 0.32f, 1.64f, 0.18f, 0.82f, heightOnly, listOf(MaterialRegion.METAL))
         "light_switch" -> ModelCapability(accessoryId, "Işık Anahtarı", true, 0.32f, 0.44f, 0.08f, 0.22f, uniformOnly, listOf(MaterialRegion.PLASTIC, MaterialRegion.FRAME), 0.75f, 1.40f)

@@ -46,6 +46,15 @@ data class Rgba(val r: Float, val g: Float, val b: Float, val a: Float = 1f) {
     }
 }
 
+/** Scoped per-source-material visual override pushed/popped alongside the matrix stack. */
+data class MaterialOverride(
+    val color: Rgba,
+    val matId: Float,
+    val gloss: Float,
+    val preserveAlpha: Boolean = true,
+    val shadingReference: Float = 0.55f
+)
+
 /**
  * High-detail procedural mesh builder with matrix stack, smooth vertex normals,
  * glossy specular hint & procedural material texture IDs (grass, soil, wood, stone,
@@ -77,6 +86,11 @@ class Farm3DMeshBuilder(initialCapacityVertices: Int = 8192) {
     private val matStack = FloatArray(16)
     private var matTop = 0
 
+    // Optional scoped finish overrides keyed by source Farm3DMaterial ID
+    private var activeOverrides: Map<Float, MaterialOverride> = emptyMap()
+    private val overrideStack = Array<Map<Float, MaterialOverride>>(16) { emptyMap() }
+    private var overrideTop = 0
+
     private val tmpV = FloatArray(4)
     private val tmpOut = FloatArray(4)
     private val tmpN = FloatArray(4)
@@ -102,7 +116,9 @@ class Farm3DMeshBuilder(initialCapacityVertices: Int = 8192) {
         vertexCount = 0
         stackTop = 0
         matTop = 0
+        overrideTop = 0
         currentMatId = Farm3DMaterial.PLAIN
+        activeOverrides = emptyMap()
         isDirty = true
         Matrix.setIdentityM(matrixStack[0], 0)
     }
@@ -112,15 +128,21 @@ class Farm3DMeshBuilder(initialCapacityVertices: Int = 8192) {
         System.arraycopy(matrixStack[stackTop], 0, matrixStack[stackTop + 1], 0, 16)
         stackTop++
         matStack[matTop++] = currentMatId
+        overrideStack[overrideTop++] = activeOverrides
     }
 
     fun pop() {
         if (stackTop > 0) stackTop--
         if (matTop > 0) currentMatId = matStack[--matTop]
+        if (overrideTop > 0) activeOverrides = overrideStack[--overrideTop]
     }
 
     fun setMaterial(matId: Float) {
         currentMatId = matId
+    }
+
+    fun setMaterialOverrides(overrides: Map<Float, MaterialOverride>) {
+        activeOverrides = overrides
     }
 
     fun translate(x: Float, y: Float, z: Float) {
@@ -172,6 +194,34 @@ class Farm3DMeshBuilder(initialCapacityVertices: Int = 8192) {
         val ony = if (nl > 1e-5f) tmpNOut[1] / nl else 1f
         val onz = if (nl > 1e-5f) tmpNOut[2] / nl else 0f
 
+        val ov = if (activeOverrides.isEmpty()) null else activeOverrides[matId]
+        val outR: Float
+        val outG: Float
+        val outB: Float
+        val outA: Float
+        val outGloss: Float
+        val outMatId: Float
+        if (ov != null) {
+            // Preserve subtle per-face and accent tonal shading from original vertex luminance
+            val lum = 0.299f * color.r + 0.587f * color.g + 0.114f * color.b
+            val ratio = (lum / ov.shadingReference.coerceAtLeast(0.15f)).coerceIn(0.68f, 1.24f)
+            // Blend ratio gently so very light/dark finishes remain true to their swatch color
+            val shadeMul = 0.72f + 0.28f * ratio
+            outR = (ov.color.r * shadeMul).coerceIn(0f, 1f)
+            outG = (ov.color.g * shadeMul).coerceIn(0f, 1f)
+            outB = (ov.color.b * shadeMul).coerceIn(0f, 1f)
+            outA = if (ov.preserveAlpha) color.a else ov.color.a
+            outGloss = ov.gloss
+            outMatId = ov.matId
+        } else {
+            outR = color.r
+            outG = color.g
+            outB = color.b
+            outA = color.a
+            outGloss = gloss
+            outMatId = matId
+        }
+
         val base = vertexCount * FLOATS_PER_VERTEX
         data[base] = tmpOut[0]
         data[base + 1] = tmpOut[1]
@@ -179,13 +229,13 @@ class Farm3DMeshBuilder(initialCapacityVertices: Int = 8192) {
         data[base + 3] = onx
         data[base + 4] = ony
         data[base + 5] = onz
-        data[base + 6] = color.r
-        data[base + 7] = color.g
-        data[base + 8] = color.b
-        data[base + 9] = color.a
+        data[base + 6] = outR
+        data[base + 7] = outG
+        data[base + 8] = outB
+        data[base + 9] = outA
         data[base + 10] = snowMask
-        data[base + 11] = gloss
-        data[base + 12] = matId
+        data[base + 11] = outGloss
+        data[base + 12] = outMatId
         vertexCount++
     }
 

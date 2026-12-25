@@ -657,13 +657,17 @@ object Farm3DWorldModels {
         width: Float,
         height: Float,
         progress: Float,
-        rightHinged: Boolean = false
+        rightHinged: Boolean = false,
+        customSpecRaw: String = ""
     ) {
         val hingeX = if (rightHinged) width * 0.5f else -width * 0.5f
         val sweep = if (rightHinged) -progress * 100f else progress * 100f
         val bodyOffsetX = if (rightHinged) -width * 0.5f else width * 0.5f
         val handleX = if (rightHinged) -width * 0.83f else width * 0.83f
+        val cSpec = com.example.data.model.ModelCustomSpec.decode(customSpecRaw)
+        val doorOverrides = Farm3DMaterialOverrides.overridesForDoor(cSpec)
         b.push()
+        if (doorOverrides.isNotEmpty()) b.setMaterialOverrides(doorOverrides)
         b.translate(cx, base, cz)
         if (!horizontal) b.rotateY(-90f)
         b.translate(hingeX, 0f, 0f)
@@ -671,7 +675,7 @@ object Farm3DWorldModels {
         b.addBoxFromBase(bodyOffsetX, 0.04f, 0f, width, height - 0.07f, 0.12f, WOOD_WARM.shade(0.88f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
         for (side in listOf(-1f, 1f)) {
             b.addBoxFromBase(bodyOffsetX, 1.45f, side * 0.067f, width * 0.58f, 0.47f, 0.018f, Rgba.fromHex(0xB8D5DF), snowMask = 0f, matId = Farm3DMaterial.PLAIN)
-            b.addEllipsoid(handleX, 1.02f, side * 0.10f, 0.045f, 0.045f, 0.045f, GOLD, 4, 8)
+            b.addEllipsoid(handleX, 1.02f, side * 0.10f, 0.045f, 0.045f, 0.045f, GOLD, 4, 8, gloss = 0.80f, matId = Farm3DMaterial.METAL)
         }
         b.pop()
     }
@@ -763,6 +767,7 @@ object Farm3DWorldModels {
         windowWidths: List<Float> = emptyList(),
         windowHeights: List<Float> = emptyList(),
         windowSpecs: List<com.example.data.model.WindowSpec> = emptyList(),
+        windowCustomSpecs: List<String> = emptyList(),
         isExteriorWall: Boolean = true
     ) {
         val dx = x1 - x0
@@ -896,7 +901,8 @@ object Farm3DWorldModels {
                     layout = layout,
                     outwardSign = outward,
                     curtainColor = curtainColor,
-                    isSelected = isSelected
+                    isSelected = isSelected,
+                    customSpecRaw = windowCustomSpecs.getOrElse(index) { "" }
                 )
             }
         }
@@ -1534,16 +1540,26 @@ object Farm3DWorldModels {
 
             if (doorOpenings.isNotEmpty() && len < 1.95f) {
                 if (showDoors) {
+                    val dFrameOv = if (!isSel) {
+                        Farm3DMaterialOverrides.doorFrameOverride(
+                            com.example.data.model.ModelCustomSpec.decode(doorOpenings.firstOrNull()?.customSpec)
+                        )
+                    } else null
+                    val jambColor = if (isSel) GOLD else (dFrameOv?.color ?: CREAM.shade(0.96f))
+                    val jambMat = if (isSel) Farm3DMaterial.PAINTED_WOOD else (dFrameOv?.matId ?: Farm3DMaterial.PAINTED_WOOD)
+                    val jambGloss = dFrameOv?.gloss ?: 0f
+                    val headerColor = if (isSel) GOLD else (dFrameOv?.color ?: WOOD_DARK)
+                    val headerMat = if (isSel) Farm3DMaterial.WOOD else (dFrameOv?.matId ?: Farm3DMaterial.WOOD)
                     val jambH = if (effectiveH >= 2.1f) (effectiveH - 0.16f).coerceAtMost(2.09f) else 2.09f
                     b.addRoundedBoxFromBase(cx, baseY + 0.01f, cz, if (isHoriz) len else thickness + 0.10f, 0.17f, if (isHoriz) thickness + 0.10f else len, if (isSel) GOLD else WOOD_WARM, bevel = 0.02f, snowMask = 0f, matId = Farm3DMaterial.WOOD)
                     val dx = if (isHoriz) len * 0.45f else 0f
                     val dz = if (isHoriz) 0f else len * 0.45f
                     for (side in listOf(-1f, 1f)) {
-                        b.addRoundedBoxFromBase(cx + side * dx, baseY + 0.16f, cz + side * dz, 0.15f, jambH, thickness + 0.08f, if (isSel) GOLD else CREAM.shade(0.96f), bevel = 0.02f, snowMask = 0f, matId = Farm3DMaterial.PAINTED_WOOD)
+                        b.addRoundedBoxFromBase(cx + side * dx, baseY + 0.16f, cz + side * dz, 0.15f, jambH, thickness + 0.08f, jambColor, bevel = 0.02f, snowMask = 0f, gloss = jambGloss, matId = jambMat)
                     }
                     if (effectiveH >= 2.1f) {
                         val headerBase = baseY + 2.25f
-                        b.addBoxFromBase(cx, headerBase - 0.09f, cz, if (isHoriz) len + 0.08f else thickness + 0.10f, 0.09f, if (isHoriz) thickness + 0.10f else len + 0.08f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                        b.addBoxFromBase(cx, headerBase - 0.09f, cz, if (isHoriz) len + 0.08f else thickness + 0.10f, 0.09f, if (isHoriz) thickness + 0.10f else len + 0.08f, headerColor, snowMask = 0f, gloss = jambGloss, matId = headerMat)
                         val lintelH = (effectiveH - 2.25f).coerceAtLeast(0f)
                         if (lintelH > 0.02f) {
                             b.addBoxFromBase(cx, headerBase, cz, if (isHoriz) len + thickness else thickness, lintelH, if (isHoriz) thickness else len + thickness, wallTint, snowMask = 0f, matId = upperMatId)
@@ -1568,7 +1584,8 @@ object Farm3DWorldModels {
                     val sill: Float,
                     val width: Float,
                     val height: Float,
-                    val spec: com.example.data.model.WindowSpec
+                    val spec: com.example.data.model.WindowSpec,
+                    val customSpec: String
                 )
                 val loAxis = if (isHoriz) kotlin.math.min(w.x0, w.x1) else kotlin.math.min(w.z0, w.z1)
                 val hiAxis = if (isHoriz) kotlin.math.max(w.x0, w.x1) else kotlin.math.max(w.z0, w.z1)
@@ -1577,7 +1594,7 @@ object Farm3DWorldModels {
                     val wd = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(op, wallLength = len, maxWallHeight = effectiveH)
                     val rawOff = com.example.data.model.WallOpeningGeometry.clampRawOffset(op.offset)
                     val wSpec = com.example.data.model.ModelCustomSpec.decode(op.customSpec).windowSpec
-                    WinSpanInfo(loAxis + totalAxis * rawOff, op.sillHeight, wd.width, wd.height, wSpec)
+                    WinSpanInfo(loAxis + totalAxis * rawOff, op.sillHeight, wd.width, wd.height, wSpec, op.customSpec)
                 }
                 if (isHoriz) {
                     val xMin = loAxis
@@ -1598,15 +1615,22 @@ object Farm3DWorldModels {
                                 windowWidths = spanWins.map { it.width },
                                 windowHeights = spanWins.map { it.height },
                                 windowSpecs = spanWins.map { it.spec },
+                                windowCustomSpecs = spanWins.map { it.customSpec },
                                 isExteriorWall = w.isExterior)
                         }
+                        val dFrameOv = if (!isSel) {
+                            Farm3DMaterialOverrides.doorFrameOverride(com.example.data.model.ModelCustomSpec.decode(dOp.customSpec))
+                        } else null
+                        val frameC = if (isSel) GOLD else (dFrameOv?.color ?: WOOD_DARK)
+                        val frameMat = if (isSel) Farm3DMaterial.WOOD else (dFrameOv?.matId ?: Farm3DMaterial.WOOD)
+                        val frameGloss = dFrameOv?.gloss ?: 0f
                         if (showDoors) {
-                            b.addBoxFromBase(g0, baseY, cz, 0.12f, doorH, thickness + 0.08f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                            b.addBoxFromBase(g1, baseY, cz, 0.12f, doorH, thickness + 0.08f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                            b.addBoxFromBase(g0, baseY, cz, 0.12f, doorH, thickness + 0.08f, frameC, snowMask = 0f, gloss = frameGloss, matId = frameMat)
+                            b.addBoxFromBase(g1, baseY, cz, 0.12f, doorH, thickness + 0.08f, frameC, snowMask = 0f, gloss = frameGloss, matId = frameMat)
                         }
                         if (effectiveH >= doorH) {
                             val spanW = (g1 - g0).coerceAtLeast(0.2f)
-                            b.addBoxFromBase(doorCx, baseY + doorH - 0.08f, cz, spanW + 0.12f, 0.09f, thickness + 0.10f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                            b.addBoxFromBase(doorCx, baseY + doorH - 0.08f, cz, spanW + 0.12f, 0.09f, thickness + 0.10f, frameC, snowMask = 0f, gloss = frameGloss, matId = frameMat)
                             val lintelH = (effectiveH - doorH).coerceAtLeast(0f)
                             if (lintelH > 0.02f) {
                                 b.addBoxFromBase(doorCx, baseY + doorH, cz, spanW + 0.12f, lintelH, thickness, wallTint, snowMask = 0f, matId = upperMatId)
@@ -1628,6 +1652,7 @@ object Farm3DWorldModels {
                             windowWidths = spanWins.map { it.width },
                             windowHeights = spanWins.map { it.height },
                             windowSpecs = spanWins.map { it.spec },
+                            windowCustomSpecs = spanWins.map { it.customSpec },
                             isExteriorWall = w.isExterior)
                     }
                 } else {
@@ -1649,15 +1674,22 @@ object Farm3DWorldModels {
                                 windowWidths = spanWins.map { it.width },
                                 windowHeights = spanWins.map { it.height },
                                 windowSpecs = spanWins.map { it.spec },
+                                windowCustomSpecs = spanWins.map { it.customSpec },
                                 isExteriorWall = w.isExterior)
                         }
+                        val dFrameOv = if (!isSel) {
+                            Farm3DMaterialOverrides.doorFrameOverride(com.example.data.model.ModelCustomSpec.decode(dOp.customSpec))
+                        } else null
+                        val frameC = if (isSel) GOLD else (dFrameOv?.color ?: WOOD_DARK)
+                        val frameMat = if (isSel) Farm3DMaterial.WOOD else (dFrameOv?.matId ?: Farm3DMaterial.WOOD)
+                        val frameGloss = dFrameOv?.gloss ?: 0f
                         if (showDoors) {
-                            b.addBoxFromBase(cx, baseY, g0, thickness + 0.08f, doorH, 0.12f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                            b.addBoxFromBase(cx, baseY, g1, thickness + 0.08f, doorH, 0.12f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                            b.addBoxFromBase(cx, baseY, g0, thickness + 0.08f, doorH, 0.12f, frameC, snowMask = 0f, gloss = frameGloss, matId = frameMat)
+                            b.addBoxFromBase(cx, baseY, g1, thickness + 0.08f, doorH, 0.12f, frameC, snowMask = 0f, gloss = frameGloss, matId = frameMat)
                         }
                         if (effectiveH >= doorH) {
                             val spanD = (g1 - g0).coerceAtLeast(0.2f)
-                            b.addBoxFromBase(cx, baseY + doorH - 0.08f, doorCz, thickness + 0.10f, 0.09f, spanD + 0.12f, if (isSel) GOLD else WOOD_DARK, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                            b.addBoxFromBase(cx, baseY + doorH - 0.08f, doorCz, thickness + 0.10f, 0.09f, spanD + 0.12f, frameC, snowMask = 0f, gloss = frameGloss, matId = frameMat)
                             val lintelH = (effectiveH - doorH).coerceAtLeast(0f)
                             if (lintelH > 0.02f) {
                                 b.addBoxFromBase(cx, baseY + doorH, doorCz, thickness, lintelH, spanD + 0.12f, wallTint, snowMask = 0f, matId = upperMatId)
@@ -1679,6 +1711,7 @@ object Farm3DWorldModels {
                             windowWidths = spanWins.map { it.width },
                             windowHeights = spanWins.map { it.height },
                             windowSpecs = spanWins.map { it.spec },
+                            windowCustomSpecs = spanWins.map { it.customSpec },
                             isExteriorWall = w.isExterior)
                     }
                 }
@@ -1701,6 +1734,7 @@ object Farm3DWorldModels {
                     windowWidths = winDims.map { it.width },
                     windowHeights = winDims.map { it.height },
                     windowSpecs = windowOpenings.map { com.example.data.model.ModelCustomSpec.decode(it.customSpec).windowSpec },
+                    windowCustomSpecs = windowOpenings.map { it.customSpec },
                     isExteriorWall = w.isExterior
                 )
             }

@@ -51,10 +51,14 @@ object Farm3DModularWindowRenderer {
         layout: ModularWindowLayout,
         outwardSign: Float,
         curtainColor: Rgba,
-        isSelected: Boolean = false
+        isSelected: Boolean = false,
+        customSpecRaw: String = ""
     ) {
-        val frameC = if (isSelected) METAL_BRASS else WOOD_DARK
-        val sillC = if (isSelected) METAL_BRASS else WOOD_WARM
+        val cSpec = com.example.data.model.ModelCustomSpec.decode(customSpecRaw)
+        val staticOverrides = Farm3DMaterialOverrides.overridesForWindowStatic(cSpec)
+        val resolvedCurtain = Farm3DMaterialOverrides.windowCurtainColor(cSpec, curtainColor)
+        val frameC = if (isSelected && Farm3DMaterial.WOOD !in staticOverrides) METAL_BRASS else WOOD_DARK
+        val sillC = if (isSelected && Farm3DMaterial.WOOD !in staticOverrides) METAL_BRASS else WOOD_WARM
         val winW = layout.outerWidth
         val winH = layout.outerHeight
         val innerW = layout.innerWidth
@@ -64,6 +68,7 @@ object Farm3DModularWindowRenderer {
         val interiorSign = -outwardSign
 
         b.push()
+        if (staticOverrides.isNotEmpty()) b.setMaterialOverrides(staticOverrides)
         b.translate(cx, wallBaseY + layout.sillHeight, cz)
         if (!isHorizontal) b.rotateY(-90f)
 
@@ -121,8 +126,8 @@ object Farm3DModularWindowRenderer {
             b.setMaterial(Farm3DMaterial.WOOD)
             b.addBoxFromBase(0f, winH + 0.06f, interiorZ, winW + 0.44f, 0.05f, 0.05f, WOOD_DARK, snowMask = 0f)
             b.setMaterial(Farm3DMaterial.FABRIC)
-            b.addBoxFromBase(-sideDrapeX, drapeMinY, interiorZ + interiorSign * 0.02f, 0.22f, drapeH, 0.09f, curtainColor, snowMask = 0f)
-            b.addBoxFromBase(sideDrapeX, drapeMinY, interiorZ + interiorSign * 0.02f, 0.22f, drapeH, 0.09f, curtainColor, snowMask = 0f)
+            b.addBoxFromBase(-sideDrapeX, drapeMinY, interiorZ + interiorSign * 0.02f, 0.22f, drapeH, 0.09f, resolvedCurtain, snowMask = 0f)
+            b.addBoxFromBase(sideDrapeX, drapeMinY, interiorZ + interiorSign * 0.02f, 0.22f, drapeH, 0.09f, resolvedCurtain, snowMask = 0f)
         }
 
         // Exterior wooden flowerbox & blooms (clamped above ground, avoids French balcony z-clash)
@@ -180,8 +185,12 @@ object Farm3DModularWindowRenderer {
         cz: Float,
         isHorizontal: Boolean,
         layout: ModularWindowLayout,
-        isNight: Boolean
+        isNight: Boolean,
+        customSpecRaw: String = ""
     ) {
+        val cSpec = com.example.data.model.ModelCustomSpec.decode(customSpecRaw)
+        val panelOverrides = Farm3DMaterialOverrides.overridesForWindowPanels(cSpec)
+        val glassOverride = Farm3DMaterialOverrides.windowGlassOverride(cSpec)
         val glassC = if (isNight) Rgba(0.68f, 0.80f, 0.94f, 0.28f) else Rgba(0.76f, 0.90f, 0.98f, 0.22f)
         val frameC = CREAM.shade(0.96f)
         val innerH = layout.innerHeight
@@ -204,7 +213,9 @@ object Farm3DModularWindowRenderer {
                 verticalBars = layout.verticalBars,
                 windowType = layout.spec.type,
                 frameC = frameC,
-                glassC = glassC
+                glassC = glassC,
+                panelOverrides = panelOverrides,
+                glassOverride = glassOverride
             )
         }
     }
@@ -224,7 +235,9 @@ object Farm3DModularWindowRenderer {
         verticalBars: Int,
         windowType: WindowType,
         frameC: Rgba,
-        glassC: Rgba
+        glassC: Rgba,
+        panelOverrides: Map<Float, MaterialOverride> = emptyMap(),
+        glassOverride: MaterialOverride? = null
     ) {
         val pw = pose.spec.width
         val effectiveStile = if (windowType == WindowType.PANORAMIC && pose.spec.isFixed) {
@@ -249,6 +262,7 @@ object Farm3DModularWindowRenderer {
 
         // Solid frame + muntins + realistic hardware
         pushPose(b)
+        if (panelOverrides.isNotEmpty()) b.setMaterialOverrides(panelOverrides)
         b.setMaterial(Farm3DMaterial.PAINTED_WOOD)
         // Bottom & top rails
         b.addBoxFromBase(midX, 0f, 0f, pw, effectiveStile, sashD, frameC, snowMask = 0f)
@@ -314,6 +328,9 @@ object Farm3DModularWindowRenderer {
 
         // Translucent Fresnel GLASS pane in dynamicWaterBatch
         pushPose(glassB)
+        if (glassOverride != null) {
+            glassB.setMaterialOverrides(mapOf(Farm3DMaterial.GLASS to glassOverride))
+        }
         val gx0 = xStart + effectiveStile
         val gx1 = xEnd - effectiveStile
         glassB.addQuad(

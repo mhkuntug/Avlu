@@ -1397,7 +1397,7 @@ fun GardenScreen(
         val session = customizeSession ?: return
         val activeChat = chat
         if (session.hasChanges && activeChat != null) {
-            val normalized = ModelCustomSpec.decode(session.draftSpecRaw).encode().take(320)
+            val normalized = ModelCustomSpec.decode(session.draftSpecRaw).encode().take(240)
             when (session) {
                 is CustomizeSession.Decor -> {
                     commitDecorTransform(
@@ -4606,6 +4606,59 @@ private fun GardenCustomizeBarHost(
             !normalizedNoWid.isDefault || !hasDefaultWindow
         }
     }
+    val activeCap = when (activeSession) {
+        is CustomizeSession.Decor -> ModelCustomizationCatalog.capabilityForDecor(activeSession.original.accessoryId)
+        is CustomizeSession.Opening -> ModelCustomizationCatalog.capabilityForOpening(activeSession.openingKind)
+    }
+    val sessionKey = when (activeSession) {
+        is CustomizeSession.Decor -> "d:${activeSession.original.id}"
+        is CustomizeSession.Opening -> "o:${activeSession.wallId}:${activeSession.openingKind}:${activeSession.openingOffset}"
+    }
+    val hasEditableMaterials = com.example.data.model.MaterialFinishCatalog.editableRegionsFor(activeCap).isNotEmpty()
+    val isWindowSession = activeSession is CustomizeSession.Opening && activeSession.openingKind == "window"
+    var windowCustomizeTab by remember(sessionKey) { mutableStateOf(0) }
+    val barExtraContent: (@Composable () -> Unit)? = when {
+        isWindowSession -> {
+            val winSess = activeSession as CustomizeSession.Opening
+            {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (hasEditableMaterials) {
+                        CustomizeSectionTabs(
+                            selectedTab = windowCustomizeTab,
+                            onSelectTab = { windowCustomizeTab = it }
+                        )
+                    }
+                    if (!hasEditableMaterials || windowCustomizeTab == 0) {
+                        ModularWindowCustomizeControls(
+                            draftSpecRaw = winSess.draftSpecRaw,
+                            sillHeight = openingPlacement?.sillHeight ?: openingApplied?.sillHeight ?: winSess.initialSillHeight,
+                            outerWidth = openingPlacement?.width ?: 1.24f,
+                            isExteriorWall = openingWall?.isExterior ?: true,
+                            onUpdateDraftSpec = onUpdateDraftSpec
+                        )
+                    } else {
+                        ModelMaterialCustomizeControls(
+                            capability = activeCap,
+                            draftSpecRaw = winSess.draftSpecRaw,
+                            sessionKey = sessionKey,
+                            onUpdateDraftSpec = onUpdateDraftSpec
+                        )
+                    }
+                }
+            }
+        }
+        hasEditableMaterials -> {
+            {
+                ModelMaterialCustomizeControls(
+                    capability = activeCap,
+                    draftSpecRaw = activeSession.draftSpecRaw,
+                    sessionKey = sessionKey,
+                    onUpdateDraftSpec = onUpdateDraftSpec
+                )
+            }
+        }
+        else -> null
+    }
     CustomizeModeOverlayBar(
         modeTitle = activeSession.modeTitle,
         label = activeSession.label,
@@ -4617,17 +4670,7 @@ private fun GardenCustomizeBarHost(
         onCancel = onCancel,
         onApply = onApply,
         modifier = Modifier.onSizeChanged { onBarHeightMeasured(it.height) },
-        extraContent = if (activeSession is CustomizeSession.Opening && activeSession.openingKind == "window") {
-            {
-                ModularWindowCustomizeControls(
-                    draftSpecRaw = activeSession.draftSpecRaw,
-                    sillHeight = openingPlacement?.sillHeight ?: openingApplied?.sillHeight ?: activeSession.initialSillHeight,
-                    outerWidth = openingPlacement?.width ?: 1.24f,
-                    isExteriorWall = openingWall?.isExterior ?: true,
-                    onUpdateDraftSpec = onUpdateDraftSpec
-                )
-            }
-        } else null
+        extraContent = barExtraContent
     )
 }
 
