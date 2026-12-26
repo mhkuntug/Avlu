@@ -122,7 +122,7 @@ object Farm3DPropModels {
             "coffee_table" -> buildCoffeeTable(b, lvl, coffeeTableItems, ws, ds, ls)
             "double_bed" -> buildDoubleBed(b, lvl, bedQuiltProgress, coverOccupancy, ws, ds, ls)
             "wardrobe" -> buildWardrobe(b, wardrobeOpenAmount, ws, hs, ds)
-            "kitchen_counter" -> buildKitchenCounter(b, lvl, animTime, waterB ?: b, ws, hs, ds)
+            "kitchen_counter" -> buildKitchenCounter(b, lvl, animTime, waterB ?: b, servedMeals.filter { it.target == "kitchen_counter" }, ws, hs, ds)
             "kitchen_water_barrel" -> buildKitchenWaterBarrel(b, waterB ?: b, kitchenBarrelWater)
             "garden_water_barrel" -> buildKitchenWaterBarrel(b, waterB ?: b, gardenBarrelWater, isGardenBarrel = true)
             "bathroom_sink" -> buildBathroomSink(b, lvl, waterB ?: b)
@@ -625,6 +625,7 @@ object Farm3DPropModels {
         lvl: Int,
         t: Float,
         waterB: Farm3DMeshBuilder,
+        servedMeals: List<com.example.data.model.ServedMeal> = emptyList(),
         ws: Float = 1f,
         hs: Float = 1f,
         ds: Float = 1f
@@ -717,6 +718,13 @@ object Farm3DPropModels {
             b.addCylinder(-0.38f, shelfY + 0.08f, -baseD * 0.5f + 0.12f, 0.07f, 0.07f, 0.18f, TERRA, 10, gloss = 0.62f, matId = Farm3DMaterial.CERAMIC)
             b.addCylinder(0.0f, shelfY + 0.08f, -baseD * 0.5f + 0.12f, 0.07f, 0.07f, 0.16f, GOLD, 10, gloss = 0.72f, matId = Farm3DMaterial.METAL)
             b.addCylinder(0.38f, shelfY + 0.08f, -baseD * 0.5f + 0.12f, 0.07f, 0.07f, 0.18f, PORCELAIN, 10, gloss = 0.75f, matId = Farm3DMaterial.CERAMIC)
+        }
+        // Plated meals served onto the amerikan mutfak tezgahı (positioned clear of sink & stove)
+        val shownMeals = servedMeals.take(2)
+        shownMeals.forEachIndexed { idx, _ ->
+            val mx = if (idx == 0) (prepX).coerceIn(stoveX + 0.42f, sinkX - sinkW * 0.5f - 0.18f) else (sinkX + sinkW * 0.5f + 0.20f).coerceAtMost(rightEdge - 0.18f)
+            val mz = if (idx == 0) 0.20f else 0.14f
+            buildServedDish(b, mx, topY, mz)
         }
     }
 
@@ -2174,13 +2182,11 @@ object Farm3DPropModels {
     }
 
     private fun buildReadyMealBadge(b: Farm3DMeshBuilder, t: Float, hs: Float = 1f) {
-        val bob = sin(t * 4.2f) * 0.08f
-        val y = 0.88f * hs + 0.74f + bob
+        val bob = sin(t * 4.0f) * 0.05f
+        val y = 0.88f * hs + 0.78f + bob
         b.setMaterial(Farm3DMaterial.PLAIN)
-        // Glowing golden platter cloche above the stove when a meal finishes cooking
-        b.addCylinder(0f, y, 0.10f, 0.24f, 0.26f, 0.05f, GOLD, 14, gloss = 0.72f)
-        b.addEllipsoid(0f, y + 0.12f, 0.10f, 0.21f, 0.15f, 0.21f, Rgba.fromHex(0xFFF0B5), 6, 12, gloss = 0.75f)
-        b.addEllipsoid(0f, y + 0.28f, 0.10f, 0.045f, 0.045f, 0.045f, GOLD, 4, 8)
+        // Single glowing round orb directly above the stove burners (aligned with the interactive Compose orb)
+        b.addEllipsoid(-0.62f, y, 0.06f, 0.13f, 0.13f, 0.13f, Rgba.fromHex(0xFFD55A), 8, 14, gloss = 0.85f)
     }
 
     private fun buildUpperCabinetProp(b: Farm3DMeshBuilder, ws: Float = 1f, hs: Float = 1f, ds: Float = 1f) {

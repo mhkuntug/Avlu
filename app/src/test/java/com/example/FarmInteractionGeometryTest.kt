@@ -319,5 +319,39 @@ class FarmInteractionGeometryTest {
         )
         assertNull(intersectOpenFridgeDoorLocal(missRay, openProgress = 1f))
     }
+
+    @Test fun cutForestTreesRegrowAtDistinctNearbySpotsInSinglePackedKey() {
+        val data = mutableMapOf<String, Long>()
+        // Cycle all 24 trees independently without adding per-tree generation keys
+        for (tree in Farm3DWorld.FOREST_TREES) {
+            assertEquals(0, forestTreeGeneration(data, tree.id))
+            val before = Farm3DWorld.forestTreeLivePos(tree, data)
+
+            data[FOREST_TREE_GEN_KEY] = withIncrementedForestTreeGen(data, tree.id)
+            assertEquals(1, forestTreeGeneration(data, tree.id))
+            val after1 = Farm3DWorld.forestTreeLivePos(tree, data)
+            val stump1 = Farm3DWorld.forestTreeStumpPos(tree, data)
+            assertEquals(before.x, stump1.x, 0.001f)
+            assertEquals(before.z, stump1.z, 0.001f)
+            assertTrue(
+                "Regrowing tree ${tree.id} must be distinct from its stump",
+                kotlin.math.hypot(after1.x - stump1.x, after1.z - stump1.z) > 0.7f
+            )
+        }
+        assertEquals(1, data.size)
+
+        // Second cut shifts ft_1 again away from both previous spots
+        val ft1 = Farm3DWorld.FOREST_TREES.first()
+        val spot1 = Farm3DWorld.forestTreeLivePos(ft1, data)
+        data[FOREST_TREE_GEN_KEY] = withIncrementedForestTreeGen(data, ft1.id)
+        val spot2 = Farm3DWorld.forestTreeLivePos(ft1, data)
+        val stump2 = Farm3DWorld.forestTreeStumpPos(ft1, data)
+        assertEquals(2, forestTreeGeneration(data, ft1.id))
+        assertEquals(spot1.x, stump2.x, 0.001f)
+        assertEquals(spot1.z, stump2.z, 0.001f)
+        assertTrue(kotlin.math.hypot(spot2.x - spot1.x, spot2.z - spot1.z) > 0.7f)
+        // Other trees unaffected
+        assertEquals(1, forestTreeGeneration(data, "ft_24"))
+    }
 }
 

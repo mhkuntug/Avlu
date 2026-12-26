@@ -77,7 +77,7 @@ data class ServedMeal(
     val id: String,
     val recipeId: String,
     val label: String,
-    val target: String, // "dining_table" | "kitchen_bar" | "coffee_table" | "retro_fridge"
+    val target: String, // "dining_table" | "kitchen_counter" | "kitchen_bar" | "coffee_table" | "retro_fridge"
     val servings: Int = 3
 ) {
     fun encode(): String = listOf(
@@ -89,7 +89,7 @@ data class ServedMeal(
     ).joinToString("|")
 
     companion object {
-        val VALID_TARGETS = setOf("dining_table", "kitchen_bar", "coffee_table", "retro_fridge")
+        val VALID_TARGETS = setOf("dining_table", "kitchen_counter", "kitchen_bar", "coffee_table", "retro_fridge")
 
         fun decode(raw: String): ServedMeal? {
             val p = raw.split("|")
@@ -114,10 +114,11 @@ data class ServeTargetOption(
 fun availableServeTargets(decorItems: List<GardenDecor>): List<ServeTargetOption> {
     val ids = decorItems.mapTo(HashSet()) { it.accessoryId }
     return buildList {
-        if ("dining_table" in ids) add(ServeTargetOption("dining_table", "Yemek Masasına Bırak"))
-        if ("kitchen_bar" in ids) add(ServeTargetOption("kitchen_bar", "Amerikan Bara Bırak"))
-        if ("coffee_table" in ids) add(ServeTargetOption("coffee_table", "Sehpaya Bırak"))
-        if ("retro_fridge" in ids) add(ServeTargetOption("retro_fridge", "Buzdolabına Bırak"))
+        if ("dining_table" in ids) add(ServeTargetOption("dining_table", "Yemek Masasına Servis Et"))
+        if ("kitchen_counter" in ids) add(ServeTargetOption("kitchen_counter", "Amerikan Mutfak Tezgahına Servis Et"))
+        if ("kitchen_bar" in ids) add(ServeTargetOption("kitchen_bar", "Amerikan Bara Servis Et"))
+        if ("coffee_table" in ids) add(ServeTargetOption("coffee_table", "Sehpaya Servis Et"))
+        if ("retro_fridge" in ids) add(ServeTargetOption("retro_fridge", "Buzdolabına Kaldır"))
     }
 }
 
@@ -295,9 +296,30 @@ const val BASE_HOUSE_ROOF_ID = "base_house_roof"
 const val REMOVED_FLOOR_STYLE = "ground"
 const val BASE_WALLS_INIT_MARKER = "__base_v1__"
 const val FOREST_LOG_KEY_PREFIX = "logs_"
+const val FOREST_TREE_GEN_KEY = "__ft_gen__"
 const val WHEELBARROW_LOGS_KEY = "__wb_logs__"
 private const val WB_X = "__wb_x__"
 private const val WB_Z = "__wb_z__"
+
+private fun forestTreeIndex(treeId: String): Int? =
+    treeId.removePrefix("ft_").toIntOrNull()?.minus(1)?.takeIf { it in 0..23 }
+
+/** 2-bit generation (0..3) packed into a single non-negative 48-bit Long to stay within Firestore map size limits. */
+fun forestTreeGeneration(forestCutData: Map<String, Long>, treeId: String): Int {
+    val idx = forestTreeIndex(treeId) ?: return 0
+    val packed = forestCutData[FOREST_TREE_GEN_KEY] ?: 0L
+    return ((packed ushr (idx * 2)) and 3L).toInt()
+}
+
+fun withIncrementedForestTreeGen(forestCutData: Map<String, Long>, treeId: String): Long {
+    val idx = forestTreeIndex(treeId) ?: return forestCutData[FOREST_TREE_GEN_KEY] ?: 0L
+    val shift = idx * 2
+    val packed = forestCutData[FOREST_TREE_GEN_KEY] ?: 0L
+    val cur = ((packed ushr shift) and 3L).toInt()
+    val next = ((cur + 1) and 3).toLong()
+    val mask = 3L shl shift
+    return (packed and mask.inv()) or (next shl shift)
+}
 private const val WB_YAW = "__wb_yaw__"
 private const val WB_SCALE = "__wb_scale__"
 

@@ -1307,7 +1307,6 @@ object Farm3DWorldModels {
         }
 
         for (tree in Farm3DWorld.FOREST_TREES) {
-            val treePickStart = b.vertexCount
             val regrowAt = forestCutData[tree.id] ?: 0L
             val fallProgress = fallingTrees[tree.id]
             val isFalling = fallProgress != null && fallProgress < 1f
@@ -1317,39 +1316,29 @@ object Farm3DWorldModels {
                 (1f - ((regrowAt - nowMs).toFloat() / regrowthMs)).coerceIn(0f, 1f)
             } else 1f
             val isStumpOnly = isRegrowing && growth01 < 0.16f
+            val livePos = Farm3DWorld.forestTreeLivePos(tree, forestCutData)
+            val stumpPos = Farm3DWorld.forestTreeStumpPos(tree, forestCutData)
+            val hasStump = isFalling || isRegrowing
 
-            b.push()
-            b.translate(tree.wx, 0f, tree.wz)
-            b.rotateY(tree.yawDeg)
-            b.scale(tree.scale)
-
-            // Flared roots & textured stump base (stays planted even when tree falls!)
-            b.setMaterial(Farm3DMaterial.WOOD)
-            for (r in 0 until 4) {
-                val a = r * (PI.toFloat() * 0.5f) + 0.3f
-                b.addRoundedBoxFromBase(cos(a) * 0.24f, 0f, sin(a) * 0.24f, 0.16f, 0.14f, 0.16f, WOOD_DARK.shade(0.90f), bevel = 0.04f, snowMask = 0.35f)
+            fun drawStumpBase() {
+                b.setMaterial(Farm3DMaterial.WOOD)
+                for (r in 0 until 4) {
+                    val a = r * (PI.toFloat() * 0.5f) + 0.3f
+                    b.addRoundedBoxFromBase(cos(a) * 0.24f, 0f, sin(a) * 0.24f, 0.16f, 0.14f, 0.16f, WOOD_DARK.shade(0.90f), bevel = 0.04f, snowMask = 0.35f)
+                }
+                b.addCylinder(0f, 0f, 0f, 0.30f, 0.24f, 0.42f, WOOD_DARK.shade(1.06f), segments = 10, snowMask = 0.5f)
+                b.addCylinder(0f, 0.41f, 0f, 0.22f, 0.22f, 0.03f, Rgba.fromHex(0xC9A06B), segments = 10, snowMask = 0.7f)
             }
-            b.addCylinder(0f, 0f, 0f, 0.30f, 0.24f, 0.42f, WOOD_DARK.shade(1.06f), segments = 10, snowMask = 0.5f)
-            b.addCylinder(0f, 0.41f, 0f, 0.22f, 0.22f, 0.03f, Rgba.fromHex(0xC9A06B), segments = 10, snowMask = 0.7f)
 
-            if (!isStumpOnly) {
-                val fallAngleDeg = if (isFalling) {
-                    val ease = (fallProgress ?: 0f) * (fallProgress ?: 0f)
-                    ease * 85f
-                } else 0f
-                val growScale = if (isRegrowing) {
-                    val g = ((growth01 - 0.16f) / 0.84f).coerceIn(0f, 1f)
-                    0.26f + 0.74f * (g * (2f - g))
-                } else 1f
+            fun drawTreeCanopy(fallAngleDeg: Float, growScale: Float, baseY: Float) {
                 b.push()
-                b.translate(0f, 0.40f, 0f)
+                b.translate(0f, baseY, 0f)
                 b.scale(growScale)
                 b.rotateX(tree.leanX)
                 b.rotateZ(tree.leanZ + fallAngleDeg)
                 b.addCylinder(0f, -0.02f, 0f, 0.24f, 0.14f, if (tree.species == "pine") 2.65f else 1.56f, WOOD_DARK.shade(1.02f), segments = 10, snowMask = 0.2f)
                 b.setMaterial(Farm3DMaterial.FOLIAGE)
                 if (tree.species == "pine") {
-                    // Realistic layered drooping conifer branch whorls instead of smooth cones
                     val tiers = if (lodReduced) {
                         listOf(
                             Triple(0.72f, 1.04f, 0.86f),
@@ -1367,7 +1356,6 @@ object Farm3DWorldModels {
                         )
                     }
                     tiers.forEachIndexed { ti, (ty, rad, sh) ->
-                        // Dark inner needle core cone
                         b.addCone(0f, ty + 0.08f, 0f, rad * 0.66f, 0.78f - ti * 0.04f, pineColor.shade(sh * 0.82f), 7, snowMask = 0.72f)
                         val fronds = if (lodReduced) 4 else (6 - (ti / 3))
                         val yawOff = ti * 31f
@@ -1377,7 +1365,7 @@ object Farm3DWorldModels {
                             b.push()
                             b.translate(cos(rA) * rad * 0.42f, ty + 0.16f, sin(rA) * rad * 0.42f)
                             b.rotateY(-a + 90f)
-                            b.rotateX(118f - ti * 3f) // drooping pine bough fan
+                            b.rotateX(118f - ti * 3f)
                             b.addStylizedCluster(0f, 0.18f, 0f, rad * 0.36f, rad * 0.48f, 0.14f, pineColor.shade(sh + (fi % 2) * 0.07f), segments = 5, snowMask = 0.92f)
                             b.pop()
                         }
@@ -1389,7 +1377,6 @@ object Farm3DWorldModels {
                     b.push(); b.translate(0.18f, 1.12f, -0.06f); b.rotateZ(-32f); b.addCylinder(0f, 0f, 0f, 0.08f, 0.05f, 0.64f, WOOD_DARK, 7); b.pop()
                     b.push(); b.translate(0.02f, 1.08f, 0.18f); b.rotateX(30f); b.addCylinder(0f, 0f, 0f, 0.07f, 0.042f, 0.56f, WOOD_DARK.shade(0.95f), 6); b.pop()
                     b.setMaterial(Farm3DMaterial.FOLIAGE)
-                    // Deep shaded inner core + asymmetric bough clusters + tilted outer leaf fans
                     b.addStylizedCluster(0f, 1.76f, 0f, 0.86f, 0.64f, 0.82f, oakColor.shade(0.76f), segments = 8, snowMask = 0.55f)
                     b.addStylizedCluster(-0.56f, 1.56f, 0.30f, 0.62f, 0.44f, 0.56f, oakColor.shade(0.92f), segments = 7, snowMask = 0.80f)
                     b.addStylizedCluster(0.54f, 1.98f, -0.22f, 0.58f, 0.42f, 0.54f, oakColor.shade(1.08f), segments = 7, snowMask = 0.82f)
@@ -1410,13 +1397,49 @@ object Farm3DWorldModels {
                 }
                 b.pop()
             }
-            b.pop()
 
-            if (onPickMesh != null) b.pickMesh(treePickStart)?.let { onPickMesh(Farm3DHitResult.ForestTreeHit(tree), it) }
+            if (hasStump) {
+                val stumpPickStart = b.vertexCount
+                b.push()
+                b.translate(stumpPos.x, 0f, stumpPos.z)
+                b.rotateY(tree.yawDeg)
+                b.scale(tree.scale)
+                drawStumpBase()
+                if (isFalling) {
+                    val ease = (fallProgress ?: 0f) * (fallProgress ?: 0f)
+                    drawTreeCanopy(fallAngleDeg = ease * 85f, growScale = 1f, baseY = 0.40f)
+                }
+                b.pop()
+                if (onPickMesh != null) {
+                    val hitTree = tree.copy(wx = stumpPos.x, wz = stumpPos.z)
+                    b.pickMesh(stumpPickStart)?.let { onPickMesh(Farm3DHitResult.ForestTreeHit(hitTree), it) }
+                }
+            }
+
+            if (!isFalling && !isStumpOnly) {
+                val treePickStart = b.vertexCount
+                val growScale = if (isRegrowing) {
+                    val g = ((growth01 - 0.16f) / 0.84f).coerceIn(0f, 1f)
+                    0.22f + 0.78f * (g * (2f - g))
+                } else 1f
+                b.push()
+                b.translate(livePos.x, 0f, livePos.z)
+                b.rotateY(tree.yawDeg + if (isRegrowing) 38f else 0f)
+                b.scale(tree.scale)
+                // Ground-planted root flare + full trunk/canopy at the new spot (never inside the old stump!)
+                drawStumpBase()
+                drawTreeCanopy(fallAngleDeg = 0f, growScale = growScale, baseY = if (isRegrowing) 0.18f * growScale else 0.40f)
+                b.pop()
+                if (onPickMesh != null) {
+                    val hitTree = tree.copy(wx = livePos.x, wz = livePos.z)
+                    b.pickMesh(treePickStart)?.let { onPickMesh(Farm3DHitResult.ForestTreeHit(hitTree), it) }
+                }
+            }
+
             val pileCount = (forestCutData["${com.example.data.model.FOREST_LOG_KEY_PREFIX}${tree.id}"] ?: 0L).toInt().coerceIn(0, 6)
             if (pileCount > 0) {
                 val pilePickStart = b.vertexCount
-                val pPos = Farm3DWorld.forestLogPileWorldPos(tree)
+                val pPos = Farm3DWorld.forestLogPileWorldPos(tree, forestCutData)
                 b.push()
                 b.translate(pPos.x, 0.02f, pPos.z)
                 b.rotateY(22f)

@@ -56,12 +56,13 @@ class Paket11ModelsTest {
         val full = availableServeTargets(
             listOf(
                 GardenDecor(accessoryId = "dining_table"),
+                GardenDecor(accessoryId = "kitchen_counter"),
                 GardenDecor(accessoryId = "kitchen_bar"),
                 GardenDecor(accessoryId = "coffee_table"),
                 GardenDecor(accessoryId = "retro_fridge")
             )
         ).map { it.id }
-        assertEquals(listOf("dining_table", "kitchen_bar", "coffee_table", "retro_fridge"), full)
+        assertEquals(listOf("dining_table", "kitchen_counter", "kitchen_bar", "coffee_table", "retro_fridge"), full)
     }
 
     @Test

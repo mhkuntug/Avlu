@@ -794,8 +794,41 @@ object Farm3DWorld {
             )
         }
 
-    fun forestLogPileWorldPos(tree: com.example.data.model.ForestTreeDef): Point2D {
-        return Point2D(tree.wx + 0.68f, tree.wz + 0.42f)
+    /** Deterministic nearby spot (gen 0..3) so a cut tree regrows beside its stump and shifts on each cut. */
+    fun forestTreeSpotPos(tree: com.example.data.model.ForestTreeDef, gen: Int): Point2D {
+        val g = gen and 3
+        if (g == 0) return Point2D(tree.wx, tree.wz)
+        val idx = tree.id.removePrefix("ft_").toIntOrNull() ?: 1
+        val baseAngle = ((idx * 137.5f) + (g - 1) * 120f) * (Math.PI.toFloat() / 180f)
+        val radius = 1.15f + (g % 2) * 0.14f
+        var sx = (tree.wx + kotlin.math.cos(baseAngle) * radius).coerceIn(FOREST_MIN_X + 0.5f, FOREST_MAX_X - 0.5f)
+        var sz = (tree.wz + kotlin.math.sin(baseAngle) * radius).coerceIn(FOREST_MIN_Z + 0.5f, FOREST_MAX_Z - 0.5f)
+        // Keep the central gate path around Z=-1.2..1.2 clear
+        if (sz in -1.25f..1.25f) {
+            sz = if (tree.wz < 0f) -1.35f else 1.35f
+        }
+        return Point2D(sx, sz)
+    }
+
+    fun forestTreeLivePos(
+        tree: com.example.data.model.ForestTreeDef,
+        forestCutData: Map<String, Long>
+    ): Point2D = forestTreeSpotPos(tree, com.example.data.model.forestTreeGeneration(forestCutData, tree.id))
+
+    fun forestTreeStumpPos(
+        tree: com.example.data.model.ForestTreeDef,
+        forestCutData: Map<String, Long>
+    ): Point2D {
+        val gen = com.example.data.model.forestTreeGeneration(forestCutData, tree.id)
+        return forestTreeSpotPos(tree, (gen + 3) and 3)
+    }
+
+    fun forestLogPileWorldPos(
+        tree: com.example.data.model.ForestTreeDef,
+        forestCutData: Map<String, Long> = emptyMap()
+    ): Point2D {
+        val stump = forestTreeStumpPos(tree, forestCutData)
+        return Point2D(stump.x + 0.68f, stump.z + 0.42f)
     }
 
     val yardFenceWalls: List<WallBox> = listOf(
@@ -1202,8 +1235,9 @@ object Farm3DWorld {
         for (tree in FOREST_TREES) {
             val regrowAt = forestCutData[tree.id] ?: 0L
             if (regrowAt > nowMs) continue
+            val pos = forestTreeLivePos(tree, forestCutData)
             val r = 0.34f * tree.scale
-            out.add(WallBox(tree.wx - r, tree.wx + r, tree.wz - r, tree.wz + r))
+            out.add(WallBox(pos.x - r, pos.x + r, pos.z - r, pos.z + r))
         }
         return out
     }

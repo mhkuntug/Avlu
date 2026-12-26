@@ -284,9 +284,12 @@ fun GardenViewModel.chopForestTree(
     }
     val logsGained = Random.nextInt(3, 5).toLong() // 3-4 kütük yerde birikir
     val logKey = "$FOREST_LOG_KEY_PREFIX$treeId"
+    val nextGenPacked = com.example.data.model.withIncrementedForestTreeGen(chat.forestCutData, treeId)
+    val genKey = com.example.data.model.FOREST_TREE_GEN_KEY
     val nextCut = chat.forestCutData.toMutableMap().apply {
         this[treeId] = nowMs + FOREST_REGROWTH_MS
         this[logKey] = ((this[logKey] ?: 0L) + logsGained).coerceAtMost(6L)
+        this[genKey] = nextGenPacked
     }
     if (isTesterMode) {
         mutateLocalChat { it.copy(forestCutData = nextCut) }
@@ -301,6 +304,7 @@ fun GardenViewModel.chopForestTree(
             mapOf(
                 "forestCutData.$treeId" to nextCut.getValue(treeId),
                 "forestCutData.$logKey" to nextCut.getValue(logKey),
+                "forestCutData.$genKey" to nextGenPacked,
                 "gardenLastAction" to "$actorName ormandan ağaç kesti ($logsGained odun yerde)"
             )
         )?.onSuccess {
@@ -653,6 +657,7 @@ fun GardenViewModel.serveReadyMeal(
     val nextTableRaw = tableList.map { it.encode() }.takeLast(6)
     val whereLabel = when (targetId) {
         "dining_table" -> "yemek masasına"
+        "kitchen_counter" -> "amerikan mutfak tezgahına"
         "kitchen_bar" -> "amerikan bara"
         "coffee_table" -> "sehpaya"
         else -> "buzdolabına"

@@ -141,6 +141,7 @@ sealed interface Farm3DHitResult {
 class Farm3DRenderer(
     private val onWorldPositionChanged: (wx: Float, wz: Float, facingLeft: Boolean) -> Unit = { _, _, _ -> },
     private val onAnchorProjected: (xNorm: Float, yNorm: Float, visible: Boolean) -> Unit = { _, _, _ -> },
+    private val onStoveReadyProjected: (xNorm: Float, yNorm: Float, visible: Boolean) -> Unit = { _, _, _ -> },
     private val onWheelbarrowPose: (Float, Float, Float) -> Unit = { _, _, _ -> },
     private val onAudioFrame: (FarmAudioFrame) -> Unit = {},
     private val onAudioCue: (String, Float) -> Unit = { _, _ -> },
@@ -272,6 +273,7 @@ class Farm3DRenderer(
     private var lastWindowObsHash = 0
     private val forestTreeBoxesCache = ArrayList<Farm3DWorld.WallBox>()
     private var lastCutTreesKey: List<String> = emptyList()
+    private var lastCutGenPacked: Long = -1L
     private val treeFallStartNs = HashMap<String, Long>()
     private val seenLocalFallTriggers = HashMap<String, Long>()
     private var prevCutIds: Set<String> = emptySet()
@@ -285,6 +287,10 @@ class Farm3DRenderer(
     private var lastProjectedAnchorX = Float.NaN
     private var lastProjectedAnchorY = Float.NaN
     private var lastProjectedAnchorVisible: Boolean? = null
+    private var lastStoveEmitNs = 0L
+    private var lastProjectedStoveX = Float.NaN
+    private var lastProjectedStoveY = Float.NaN
+    private var lastProjectedStoveVisible: Boolean? = null
 
     private fun com.google.firebase.Timestamp?.toEpochMs(): Long =
         this?.let { it.seconds * 1000L + it.nanoseconds / 1_000_000L } ?: 0L
@@ -1280,9 +1286,14 @@ class Farm3DRenderer(
                 if (box != null) decorObstacleCache.add(d to box)
             }
         }
-        val activeCutIds = snap.forestCutData.entries.filter { it.value > snap.nowMs }.map { it.key }.sorted()
-        if (activeCutIds != lastCutTreesKey) {
+        val activeCutIds = snap.forestCutData.entries
+            .filter { it.key.startsWith("ft_") && it.value > snap.nowMs }
+            .map { it.key }
+            .sorted()
+        val cutGenPacked = snap.forestCutData[com.example.data.model.FOREST_TREE_GEN_KEY] ?: 0L
+        if (activeCutIds != lastCutTreesKey || cutGenPacked != lastCutGenPacked) {
             lastCutTreesKey = activeCutIds
+            lastCutGenPacked = cutGenPacked
             forestTreeBoxesCache.clear()
             forestTreeBoxesCache.addAll(Farm3DWorld.forestTreeCollisionBoxes(snap.forestCutData, snap.nowMs))
         }
@@ -1642,7 +1653,10 @@ class Farm3DRenderer(
         if (snap.forestCutData !== lastForestLogsInput && snap.forestCutData != lastForestLogsInput) {
             lastForestLogsInput = snap.forestCutData
             cachedForestLogsDigest = snap.forestCutData.entries
-                .filter { it.key.startsWith(com.example.data.model.FOREST_LOG_KEY_PREFIX) }
+                .filter {
+                    it.key.startsWith(com.example.data.model.FOREST_LOG_KEY_PREFIX) ||
+                        it.key == com.example.data.model.FOREST_TREE_GEN_KEY
+                }
                 .sortedBy { it.key }
                 .joinToString(",") { "${it.key}=${it.value}" }
         }
@@ -1661,7 +1675,7 @@ class Farm3DRenderer(
             prevCutIds = activeCutSet
         } else {
             for (cutId in activeCutSet) {
-                if (cutId !in prevCutIds && !cutId.startsWith(com.example.data.model.FOREST_LOG_KEY_PREFIX)) {
+                if (cutId !in prevCutIds && cutId.startsWith("ft_")) {
                     treeFallStartNs.putIfAbsent(cutId, nowNs)
                 }
             }
@@ -2573,6 +2587,59 @@ class Farm3DRenderer(
                 lastProjectedAnchorY = yNorm
                 lastProjectedAnchorVisible = vis
                 onAnchorProjected(xNorm, yNorm, vis)
+            }
+        }
+
+        // --- Project ready-meal round ball indicator directly over the kitchen stove ---
+        val stoveDecor = if (snap.readyMealsCount > 0) {
+            snap.decorItems.firstOrNull { it.accessoryId == "kitchen_counter" }
+        } else null
+        if (stoveDecor == null) {
+            if (lastProjectedStoveVisible == true) {
+                lastProjectedStoveVisible = false
+                onStoveReadyProjected(0.5f, 0.5f, false)
+            }
+        } else if (nowNs - lastStoveEmitNs >= 32_000_000L) {
+            lastStoveEmitNs = nowNs
+            val wx = Farm3DWorld.normToWorldX(stoveDecor.posX)
+            val wz = Farm3DWorld.normToWorldZ(stoveDecor.posY)
+            val fy = Farm3DWorld.floorYAt(wx, wz)
+            val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor("kitchen_counter")
+            val cSpec = com.example.data.model.ModelCustomSpec.decode(stoveDecor.customSpec).clampedTo(cap)
+            val sc = stoveDecor.scale.toFloat().coerceIn(0.45f, 2.0f)
+            val localX = (if (stoveDecor.flipX) -1f else 1f) * (-0.62f * sc)
+            val localZ = 0.06f * sc
+            val yawRad = stoveDecor.rotationDeg.toFloat() * (Math.PI.toFloat() / 180f)
+            val cosY = kotlin.math.cos(yawRad)
+            val sinY = kotlin.math.sin(yawRad)
+            val offX = localX * cosY + localZ * sinY
+            val offZ = -localX * sinY + localZ * cosY
+            val pos = floatArrayOf(wx + offX, fy + (0.88f * cSpec.heightScale + 0.78f) * sc, wz + offZ, 1f)
+            val clip = FloatArray(4)
+            Matrix.multiplyMV(clip, 0, vpMatrix, 0, pos, 0)
+            val xNorm: Float
+            val yNorm: Float
+            val vis: Boolean
+            if (clip[3] > 0.05f) {
+                val ndcX = clip[0] / clip[3]
+                val ndcY = clip[1] / clip[3]
+                xNorm = (ndcX * 0.5f + 0.5f).coerceIn(0.06f, 0.94f)
+                yNorm = (0.5f - ndcY * 0.5f).coerceIn(0.08f, 0.86f)
+                vis = ndcX in -1.05f..1.05f && ndcY in -1.05f..1.05f
+            } else {
+                xNorm = 0.5f
+                yNorm = 0.5f
+                vis = false
+            }
+            val changed = lastProjectedStoveVisible != vis ||
+                lastProjectedStoveX.isNaN() ||
+                kotlin.math.abs(xNorm - lastProjectedStoveX) >= 0.004f ||
+                kotlin.math.abs(yNorm - lastProjectedStoveY) >= 0.004f
+            if (changed) {
+                lastProjectedStoveX = xNorm
+                lastProjectedStoveY = yNorm
+                lastProjectedStoveVisible = vis
+                onStoveReadyProjected(xNorm, yNorm, vis)
             }
         }
     }

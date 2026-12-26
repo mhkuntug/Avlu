@@ -74,6 +74,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.example.data.model.AvatarEmote
 import com.example.data.model.ChatRoom
 import com.example.data.model.FarmCityOption
@@ -1200,3 +1201,371 @@ private fun CareMeterRow(label: String, value: Int, color: Color) {
         )
     }
 }
+
+/**
+ * Compact stove popup:
+ * - "menu": shows primary "Pişir" and "Servis" buttons (plus optional active-cook stir & counter eat actions)
+ * - "cook": 2-column recipe cards; tapping an unlocked card immediately starts cooking
+ * - "serve": destination buttons for the ready meal (fridge, dining table, kitchen counter, bar, coffee table)
+ */
+@Composable
+fun StoveActionDialog(
+    chat: ChatRoom,
+    initialStep: String,
+    serveTargets: List<com.example.data.model.ServeTargetOption>,
+    onCook: (KitchenRecipe) -> Unit,
+    onServe: (String) -> Unit,
+    onStir: () -> Unit,
+    onEatCounter: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var step by remember(initialStep) { mutableStateOf(initialStep) }
+    val (lvl, _) = FarmLifeCatalog.levelFromXp(chat.gardenXp)
+    val readyMeals = chat.readyMealsData.mapNotNull { com.example.data.model.ReadyMeal.decode(it) }
+    val activeJobs = chat.activeCookingData.mapNotNull { com.example.data.model.ActiveCookingJob.decode(it) }
+    val counterServings = chat.servedMealsData
+        .mapNotNull { com.example.data.model.ServedMeal.decode(it) }
+        .filter { it.target == "kitchen_counter" }
+        .sumOf { it.servings }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(18.dp),
+            tonalElevation = 6.dp,
+            shadowElevation = 10.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .sizeIn(maxWidth = 360.dp, maxHeight = 520.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(14.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (step != "menu") {
+                        IconButton(
+                            onClick = { step = "menu" },
+                            modifier = Modifier.testTag("stove_back_btn")
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Geri"
+                            )
+                        }
+                    }
+                    Text(
+                        text = when (step) {
+                            "cook" -> "Yemek Tarifleri"
+                            "serve" -> "Servis Et"
+                            else -> "Ocak"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag("stove_close_btn")
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Kapat")
+                    }
+                }
+
+                when (step) {
+                    "menu" -> {
+                        if (activeJobs.isNotEmpty()) {
+                            val first = activeJobs.first()
+                            val secLeft = ((first.finishAtMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
+                            Surface(
+                                color = MaterialTheme.colorScheme.tertiaryContainer,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${first.label} · ~${secLeft} sn",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.tertiary,
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                onDismiss()
+                                                onStir()
+                                            }
+                                            .testTag("stove_stir_btn")
+                                    ) {
+                                        Text(
+                                            text = "Karıştır",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onTertiary,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { step = "cook" }
+                                    .testTag("stove_cook_btn")
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(vertical = 18.dp, horizontal = 10.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Restaurant,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(26.dp)
+                                    )
+                                    Text(
+                                        text = "Pişir",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                color = if (readyMeals.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { step = "serve" }
+                                    .testTag("stove_serve_btn")
+                            ) {
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    if (readyMeals.isNotEmpty()) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(8.dp)
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFFFFD55A))
+                                        )
+                                    }
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 18.dp, horizontal = 10.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.CheckCircle,
+                                            contentDescription = null,
+                                            tint = if (readyMeals.isNotEmpty()) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.size(26.dp)
+                                        )
+                                        Text(
+                                            text = if (readyMeals.isNotEmpty()) "Servis (${readyMeals.size})" else "Servis",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (readyMeals.isNotEmpty()) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (counterServings > 0) {
+                            OutlinedButton(
+                                onClick = {
+                                    onDismiss()
+                                    onEatCounter()
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("stove_eat_counter_btn")
+                            ) {
+                                Text("Tezgahtaki Yemeği Ye ($counterServings)")
+                            }
+                        }
+                    }
+
+                    "cook" -> {
+                        val waterInfo = if (chat.kitchenBarrelWater > 0L) {
+                            "Su fıçısı: ${chat.kitchenBarrelWater}/20"
+                        } else {
+                            "Su fıçısı boş"
+                        }
+                        Text(
+                            text = waterInfo,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        val rows = FarmLifeCatalog.recipes.chunked(2)
+                        rows.forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                pair.forEach { recipe ->
+                                    val hasLevel = lvl >= recipe.unlockLevel
+                                    val hasIngredients = recipe.ingredients.all { (id, qty) -> (chat.gardenPantry[id] ?: 0L) >= qty }
+                                    val supportsFallback = recipe.id == "popcorn" || recipe.id == "lavender_tea"
+                                    val canCook = hasLevel && (hasIngredients || (supportsFallback && chat.gardenSparkles >= 10L))
+                                    val ingText = recipe.ingredients.entries.joinToString(" · ") { "${FarmLifeCatalog.ingredientLabel(it.key)}×${it.value}" }
+                                    Surface(
+                                        color = if (canCook) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .border(
+                                                width = 1.dp,
+                                                color = if (canCook) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant,
+                                                shape = RoundedCornerShape(12.dp)
+                                            )
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable(enabled = canCook) { onCook(recipe) }
+                                            .testTag("stove_recipe_card_${recipe.id}")
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Text(
+                                                    text = recipe.name,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    color = if (canCook) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                if (!hasLevel) {
+                                                    Icon(
+                                                        Icons.Rounded.Lock,
+                                                        contentDescription = "Kilitli",
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = if (hasLevel) ingText else "Sv. ${recipe.unlockLevel}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            if (hasLevel && !hasIngredients && supportsFallback) {
+                                                Text(
+                                                    text = "10 Parıltı ile pişir",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                            Text(
+                                                text = "+${recipe.rewardSparkles} parıltı",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (canCook) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                                if (pair.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+
+                    "serve" -> {
+                        val firstReady = readyMeals.firstOrNull()
+                        if (firstReady == null) {
+                            Text(
+                                text = "Servise hazır yemek yok.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Button(
+                                onClick = { step = "cook" },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Pişir")
+                            }
+                        } else {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "${firstReady.label} hazır",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
+                            if (serveTargets.isEmpty()) {
+                                Text(
+                                    text = "Servis edilecek mobilya bulunamadı.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                serveTargets.forEach { opt ->
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primary,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { onServe(opt.id) }
+                                            .testTag("stove_serve_target_${opt.id}")
+                                    ) {
+                                        Text(
+                                            text = opt.label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

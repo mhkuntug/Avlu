@@ -80,6 +80,7 @@ fun Farm3DWorldView(
     ) -> Unit = { _, _, _, _ -> },
     onTransferOpeningToWallTap: (sourceWallId: String, targetWallId: String, targetOffset: Float) -> Unit = { _, _, _ -> },
     onAnchorProjected: (xNorm: Float, yNorm: Float, visible: Boolean) -> Unit = { _, _, _ -> },
+    onStoveReadyProjected: (xNorm: Float, yNorm: Float, visible: Boolean) -> Unit = { _, _, _ -> },
     onWheelbarrowPose: (Float, Float, Float) -> Unit = { _, _, _ -> },
     cameraYaw: Float = 0f,
     onAudioFrame: (FarmAudioFrame) -> Unit = {},
@@ -130,6 +131,7 @@ fun Farm3DWorldView(
     val currentOnLongPressStructure by rememberUpdatedState(onLongPressStructure)
     val currentOnTransferOpeningToWallTap by rememberUpdatedState(onTransferOpeningToWallTap)
     val currentOnAnchorProjected by rememberUpdatedState(onAnchorProjected)
+    val currentOnStoveReadyProjected by rememberUpdatedState(onStoveReadyProjected)
     val currentOnWheelbarrowPose by rememberUpdatedState(onWheelbarrowPose)
     val currentOnAudioFrame by rememberUpdatedState(onAudioFrame)
     val currentOnAudioCue by rememberUpdatedState(onAudioCue)
@@ -148,6 +150,9 @@ fun Farm3DWorldView(
             onWorldPositionChanged = { wx, wz, left -> currentOnAvatarWalked(wx, wz, left) },
             onAnchorProjected = { xn, yn, vis ->
                 mainHandler.post { currentOnAnchorProjected(xn, yn, vis) }
+            },
+            onStoveReadyProjected = { xn, yn, vis ->
+                mainHandler.post { currentOnStoveReadyProjected(xn, yn, vis) }
             },
             onWheelbarrowPose = { x, z, yaw -> currentOnWheelbarrowPose(x, z, yaw) },
             onAudioFrame = { currentOnAudioFrame(it) },
@@ -598,10 +603,8 @@ fun Farm3DWorldView(
                 }
                 if (currentIsCustomizeMode && event.actionMasked == MotionEvent.ACTION_DOWN) {
                     val h = renderer.hitTestCustomizeHandle(event.x, event.y, handleCaptureRadiusPx)
-                    // Handles have priority; only empty scene space starts an orbit.
-                    customizeOrbitEligible = h == null &&
-                        renderer.rayCastDecorOnly(event.x, event.y) == null &&
-                        renderer.rayCastOpeningHit(event.x, event.y) == null
+                    // Handles have priority; any other single-finger drag orbits around the customized item.
+                    customizeOrbitEligible = h == null
                     orbitStartX = event.x
                     orbitLastX = event.x
                     val frame = renderer.getCustomizeFrame()

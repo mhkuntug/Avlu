@@ -7,6 +7,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -23,6 +28,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -31,6 +37,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -106,10 +113,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.Lifecycle
@@ -117,8 +126,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.withWheelbarrowParking
@@ -606,6 +617,8 @@ fun GardenScreen(
     var showSocialSheet by remember { mutableStateOf(false) }
     var showPetsSheet by remember { mutableStateOf(false) }
     var showKitchenSheet by remember { mutableStateOf(false) }
+    var showStoveSheet by remember { mutableStateOf(false) }
+    var stoveSheetStep by remember { mutableStateOf("menu") }
     var showWeatherSheet by remember { mutableStateOf(false) }
     var showWardrobeSheet by remember { mutableStateOf(false) }
     var showGraphicsDialog by remember { mutableStateOf(false) }
@@ -618,6 +631,9 @@ fun GardenScreen(
     var anchorXNorm by remember { mutableFloatStateOf(0.5f) }
     var anchorYNorm by remember { mutableFloatStateOf(0.5f) }
     var anchorVisible by remember { mutableStateOf(false) }
+    var stoveReadyXNorm by remember { mutableFloatStateOf(0.5f) }
+    var stoveReadyYNorm by remember { mutableFloatStateOf(0.5f) }
+    var stoveReadyVisible by remember { mutableStateOf(false) }
     var buildToolMode by remember { mutableStateOf(BuildToolMode.NONE) }
     var selectedFloorStyleId by remember { mutableStateOf("oak") }
     var wallDragPreview by remember { mutableStateOf<WallDragPreview?>(null) }
@@ -1719,6 +1735,7 @@ fun GardenScreen(
         val destAnchor = Farm3DWorld.interactionAnchor(destDecor, 0f, destDist, yawOffsetDeg = 180f)
         val whereLabel = when (targetId) {
             "dining_table" -> "yemek masasına"
+            "kitchen_counter" -> "amerikan mutfak tezgahına"
             "kitchen_bar" -> "amerikan bara"
             "coffee_table" -> "sehpaya"
             else -> "buzdolabına"
@@ -1728,6 +1745,12 @@ fun GardenScreen(
             val stillReady = liveAtCounter.readyMealsData.mapNotNull { ReadyMeal.decode(it) }.firstOrNull { it.id == meal.id }
                 ?: liveAtCounter.readyMealsData.mapNotNull { ReadyMeal.decode(it) }.firstOrNull()
                 ?: return@walkAndRunAtArrival
+            if (targetId == "kitchen_counter") {
+                val ok = viewModel.serveReadyMeal(liveAtCounter, stillReady.id, targetId, currentUserName)
+                if (ok) audioManager.play(FarmSfx.INTERACT, view, FarmHaptic.CONFIRM)
+                sendAvatarAction(counterAnchor.wx, counterAnchor.wz, "idle", true, counterDecor.zone, facingYawDeg = counterAnchor.yawDeg, cancelTasks = false)
+                return@walkAndRunAtArrival
+            }
             viewModel.showHint("${stillReady.label} $whereLabel götürülüyor...")
             walkAndRunAtArrival(destAnchor.wx, destAnchor.wz, "carry_meal", true, destDecor.zone, destAnchor.yawDeg) {
                 val liveAtDest = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
@@ -2010,12 +2033,12 @@ fun GardenScreen(
                             }
                         }
                     }
-                    "serve_dining_table", "serve_kitchen_bar", "serve_coffee_table", "serve_retro_fridge" -> {
+                    "serve_dining_table", "serve_kitchen_counter", "serve_kitchen_bar", "serve_coffee_table", "serve_retro_fridge" -> {
                         val targetId = actionKey.removePrefix("serve_")
                         val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
                         walkAndServeReadyMeal(d, targetId, liveChat)
                     }
-                    "eat_dining_table", "eat_kitchen_bar", "eat_retro_fridge" -> {
+                    "eat_dining_table", "eat_kitchen_counter", "eat_kitchen_bar", "eat_retro_fridge" -> {
                         val targetId = actionKey.removePrefix("eat_")
                         val a = Farm3DWorld.interactionAnchor(d, 0f, 0.88f, yawOffsetDeg = 180f)
                         walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg, targetDecorIdOverride = d.id) {
@@ -2998,10 +3021,14 @@ fun GardenScreen(
                         if (hit.decor.accessoryId == "retro_fridge" && fridgeCurrentlyOpen && sameBubbleOpen) {
                             activeBubble = null
                             handleBubbleAction("fridge_toggle", explicitTarget = candidate)
-                        } else {
-                            if (hit.decor.accessoryId == "kitchen_counter" && liveChat.activeCookingData.isNotEmpty()) {
+                        } else if (hit.decor.accessoryId == "kitchen_counter") {
+                            if (liveChat.activeCookingData.isNotEmpty()) {
                                 viewModel.tickCookingJobs(liveChat, System.currentTimeMillis())
                             }
+                            activeBubble = null
+                            stoveSheetStep = "menu"
+                            showStoveSheet = true
+                        } else {
                             openOrRunTarget(candidate)
                         }
                     } else {
@@ -3045,7 +3072,7 @@ fun GardenScreen(
                 }
             }
             is Farm3DHitResult.ForestLogPileHit -> {
-                val pPos = Farm3DWorld.forestLogPileWorldPos(hit.tree)
+                val pPos = Farm3DWorld.forestLogPileWorldPos(hit.tree, activeChat.forestCutData)
                 activeBubble = null
                 handleBubbleAction("logs_load", explicitTarget = AnchoredBubbleTarget.ForestLogPile(hit.tree, hit.logCount, pPos.x, 0.72f, pPos.z))
             }
@@ -3520,6 +3547,11 @@ fun GardenScreen(
                         anchorYNorm = yn
                         anchorVisible = vis
                     },
+                    onStoveReadyProjected = { xn, yn, vis ->
+                        stoveReadyXNorm = xn
+                        stoveReadyYNorm = yn
+                        stoveReadyVisible = vis
+                    },
                     isWallDecorPlacement = selectedTool == FarmTool.DECOR && isWallMountedDecor(selectedPropId),
                     onWallDecorTap = { id, offset, side, height ->
                         val activeChat = chat ?: return@Farm3DWorldView
@@ -3668,6 +3700,52 @@ fun GardenScreen(
                     onAction = ::handleBubbleAction,
                     onDismiss = { activeBubble = null }
                 )
+
+                // Pure circular round ball indicator floating directly over the stove when a meal is ready
+                if (chat.readyMealsData.isNotEmpty() && stoveReadyVisible && !showStoveSheet && activeBubble == null) {
+                    val pulseTransition = rememberInfiniteTransition(label = "stove_ready_pulse")
+                    val pulseScale by pulseTransition.animateFloat(
+                        initialValue = 0.94f,
+                        targetValue = 1.08f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 850),
+                            repeatMode = RepeatMode.Reverse
+                        ),
+                        label = "stove_ready_scale"
+                    )
+                    val density = LocalDensity.current
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val wPx = with(density) { maxWidth.toPx() }
+                        val hPx = with(density) { maxHeight.toPx() }
+                        val targetPx = with(density) { 48.dp.toPx() }
+                        val offX = (stoveReadyXNorm * wPx - targetPx * 0.5f).roundToInt()
+                        val offY = (stoveReadyYNorm * hPx - targetPx * 0.5f).roundToInt()
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .offset { IntOffset(offX, offY) }
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                    stoveSheetStep = "serve"
+                                    showStoveSheet = true
+                                }
+                                .testTag("stove_ready_ball_btn")
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .graphicsLayer {
+                                        scaleX = pulseScale
+                                        scaleY = pulseScale
+                                    }
+                                    .background(Color(0xFFFFD55A), CircleShape)
+                                    .border(2.5.dp, Color(0xFFFFF8DC), CircleShape)
+                            )
+                        }
+                    }
+                }
             }
 
             // Top overlay controls (view toggle + undo + tester controls) so toggling never resizes GLSurfaceView
@@ -4377,6 +4455,112 @@ fun GardenScreen(
         onDismissWardrobe = { showWardrobeSheet = false },
         onDismissGraphicsDialog = { showGraphicsDialog = false }
     )
+
+    if (showStoveSheet && chat != null) {
+        val liveStoveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: chat
+        StoveActionDialog(
+            chat = liveStoveChat,
+            initialStep = stoveSheetStep,
+            serveTargets = availableServeTargets(mergedDecorItems),
+            onCook = { recipe ->
+                val activeChat = (viewModel.chatState.value as? UiState.Success)?.data ?: liveStoveChat
+                if (!handsFree()) return@StoveActionDialog
+                val curLevel = FarmLifeCatalog.levelFromXp(activeChat.gardenXp).first
+                if (curLevel < recipe.unlockLevel) {
+                    viewModel.showHint("Bu tarif için Çiftlik Sv. ${recipe.unlockLevel} gerekli.")
+                    return@StoveActionDialog
+                }
+                if (activeChat.kitchenBarrelWater <= 0L) {
+                    viewModel.showHint("Mutfak su fıçısı boş! Kuyudan su kovası alıp fıçıyı doldur.")
+                    return@StoveActionDialog
+                }
+                var sparkleFallbackCost = 0L
+                val missingItems = mutableListOf<String>()
+                for ((key, need) in recipe.ingredients) {
+                    val have = activeChat.gardenPantry[key] ?: 0L
+                    if (have < need) {
+                        val deficit = need - have
+                        if (recipe.id == "popcorn" || recipe.id == "lavender_tea") {
+                            sparkleFallbackCost += deficit * 10L
+                        } else {
+                            missingItems.add(FarmLifeCatalog.ingredientLabel(key))
+                        }
+                    }
+                }
+                if (missingItems.isNotEmpty()) {
+                    viewModel.showHint("Eksik malzeme: ${missingItems.joinToString(", ")}")
+                    return@StoveActionDialog
+                }
+                if (sparkleFallbackCost > 0L && activeChat.gardenSparkles < sparkleFallbackCost) {
+                    viewModel.showHint("Tarladan malzeme yok; $sparkleFallbackCost Parıltı gerekli.")
+                    return@StoveActionDialog
+                }
+                showStoveSheet = false
+                focusRoom("kitchen")
+                val counter = mergedDecorItems.firstOrNull { it.accessoryId == "kitchen_counter" }
+                val targetWx: Float
+                val targetWz: Float
+                val targetYaw: Float
+                if (counter != null) {
+                    val anchor = Farm3DWorld.interactionAnchor(counter, -0.20f, 0.88f, yawOffsetDeg = 180f)
+                    targetWx = anchor.wx; targetWz = anchor.wz; targetYaw = anchor.yawDeg
+                } else {
+                    targetWx = 0.4f; targetWz = -4.4f; targetYaw = 180f
+                }
+                val prepStyle = FarmLifeCatalog.recipePrepStyle(recipe.id)
+                val initialPrepAction = if (prepStyle == "pot_only") "prep_pot" else "prep_chop"
+                walkAndRunAtArrival(targetWx, targetWz, initialPrepAction, true, "house", targetYaw, targetDecorIdOverride = counter?.id) {
+                    prepJob?.cancel()
+                    activePrepLabel = recipe.name
+                    prepJob = scope.launch {
+                        when (prepStyle) {
+                            "pot_only" -> {
+                                sendAvatarAction(targetWx, targetWz, "prep_pot", true, "house", facingYawDeg = targetYaw, cancelTasks = false, pendingDecorId = counter?.id)
+                                delay(2500L)
+                            }
+                            "kettle_prep" -> {
+                                sendAvatarAction(targetWx, targetWz, "prep_chop", true, "house", facingYawDeg = targetYaw, cancelTasks = false, pendingDecorId = counter?.id)
+                                delay(1800L)
+                                sendAvatarAction(targetWx, targetWz, "prep_pot", true, "house", facingYawDeg = targetYaw, cancelTasks = false, pendingDecorId = counter?.id)
+                                delay(2200L)
+                            }
+                            else -> {
+                                sendAvatarAction(targetWx, targetWz, "prep_chop", true, "house", facingYawDeg = targetYaw, cancelTasks = false, pendingDecorId = counter?.id)
+                                delay(2600L)
+                                sendAvatarAction(targetWx, targetWz, "prep_pot", true, "house", facingYawDeg = targetYaw, cancelTasks = false, pendingDecorId = counter?.id)
+                                delay(2400L)
+                            }
+                        }
+                        activePrepLabel = null
+                        sendAvatarAction(targetWx, targetWz, "idle", true, "house", facingYawDeg = targetYaw, cancelTasks = false, pendingDecorId = counter?.id)
+                        val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+                        val liveAv = avatarsList.firstOrNull { it.userId == currentUid } ?: effectiveSelfAvatar
+                        viewModel.startCookingJob(liveChat, recipe, liveAv, currentUserName)
+                        prepJob = null
+                    }
+                }
+            },
+            onServe = { targetId ->
+                val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: liveStoveChat
+                val counter = mergedDecorItems.firstOrNull { it.accessoryId == "kitchen_counter" } ?: return@StoveActionDialog
+                showStoveSheet = false
+                walkAndServeReadyMeal(counter, targetId, liveChat)
+            },
+            onStir = {
+                val counter = mergedDecorItems.firstOrNull { it.accessoryId == "kitchen_counter" } ?: return@StoveActionDialog
+                val wx = Farm3DWorld.normToWorldX(counter.posX)
+                val wz = Farm3DWorld.normToWorldZ(counter.posY)
+                handleBubbleAction("kitchen_stir", explicitTarget = AnchoredBubbleTarget.Decor(counter, wx, Farm3DWorld.floorYAt(wx, wz) + 1.55f, wz))
+            },
+            onEatCounter = {
+                val counter = mergedDecorItems.firstOrNull { it.accessoryId == "kitchen_counter" } ?: return@StoveActionDialog
+                val wx = Farm3DWorld.normToWorldX(counter.posX)
+                val wz = Farm3DWorld.normToWorldZ(counter.posY)
+                handleBubbleAction("eat_kitchen_counter", explicitTarget = AnchoredBubbleTarget.Decor(counter, wx, Farm3DWorld.floorYAt(wx, wz) + 1.55f, wz))
+            },
+            onDismiss = { showStoveSheet = false }
+        )
+    }
     }
 }
 
