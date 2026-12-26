@@ -10,8 +10,8 @@ Bu dosya AI Studio, Antigravity, GPT/Codex ve diğer geliştiriciler arasında b
 ## 1. Güncel durum
 
 - **Son doğrulanan karar:** Kotlin/OpenGL motoru korunacak; Unity/Godot geçişi yapılmayacak.
-- **Öncelikli sıradaki iş:** G1 — mevcut prosedürel malzemeyi koruyarak harici doku yükleme ve shader örnekleme yolunu prototiplemek.
-- **Başlangıç durumu:** GitHub `main` (\`aba75024\`) üzerinden G1 kaynak incelemesi yapıldı. Gerçek cihaz sonuçları henüz doğrulanmadı. Diğer aşamaların durumu yeni görsel planın takip durumudur.
+- **Öncelikli sıradaki iş:** G1 prototipini CI, emülatör ve gerçek cihazda doğrulamak.
+- **Başlangıç durumu:** GitHub `main` (`aba75024`) üzerinden G1 kaynak incelemesi yapıldı. Gerçek cihaz sonuçları henüz doğrulanmadı. Diğer aşamaların durumu yeni görsel planın takip durumudur.
 - **İncelenen kaynak:** `main` / `aba75024f46b791775a685e693b56b7dc7f7d561`.
 - **En son APK/test:** Henüz kaydedilmedi.
 - **Bilinen engeller:** Henüz bu plan kapsamında doğrulanmadı.
@@ -32,7 +32,7 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 
 | ID | Hedef | Önerilen ortam | Durum | Devralınacak iş / doğrulama |
 |---|---|---|---|---|
-| G1 | Doku, shader, ortak malzeme altyapısı | Antigravity / GPT | Devam ediyor | Kaynak incelemesi tamamlandı; harici doku yükleme ve örnekleme prototipi, fallback ve cihaz testi sırada. |
+| G1 | Doku, shader, ortak malzeme altyapısı | Antigravity / GPT | Test bekliyor | Harici doku atlası prototipi ve debug örneği mevcut; CI ve gerçek cihaz görsel/perf. testi gerekli. |
 | G2 | Texture Pack entegrasyonu | Antigravity | İncelenecek | Seçilen yüzeyler, malzeme ve renk uyumu, doğal doku tekrarı. |
 | G3 | GLTF/GLB yükleme ve önbellek | Antigravity / GPT | İncelenecek | Örnek model, materyal, ölçek/pivot, kaynak yaşam döngüsü. |
 | G4 | Çevresel 3D Asset Pack | Antigravity / AI Studio | İncelenecek | Doğa modelleri ve seyrek 3D çimen; işlevleri koru. |
@@ -61,21 +61,21 @@ Aşamalar tamamlanmadan sonraki aşama araştırılabilir veya prototiplenebilir
 
 ## 4. Aktif devir notu
 
-İlk kayıt: Görsel yol haritası oluşturuldu. Motor kararı kesinleşti. Henüz herhangi bir G aşaması bu belgeye göre doğrulanmış değil. İlk iş, G1'in gerçek ihtiyacını incelemek. Varlık indirme ve proje entegrasyonu bu kayıtta doğrulanmış değil.
+G1 prototipi hazır; doğrulama bekliyor. Üretim dokusu indirilmedi. Koda ve CI sonuçlarına göre devam edin.
 
 Bir görev devredilirken bu bölümü güncelle:
 
 | Alan | Son bilgi |
 |---|---|
 | Tarih ve çalışan ortam | 26.12.2026 / GPT (planlama) |
-| Aşama ve alt görev | G1 öncesi planlama |
-| Dal / commit / PR | — |
-| Uygulanan işler | Tasarım ve iş akışı belgelendi. |
-| Kalan işler | G1 kod incelemesi, teknik durumun doğrulanması. |
-| Derleme ve birim testleri | Bu dokümantasyon çalışmasında çalıştırılmadı. |
+| Aşama ve alt görev | G1: harici doku atlası prototipi |
+| Dal / commit / PR | codex/avlu-g1-texture-atlas |
+| Uygulanan işler | Atlas yükleyici, shader varyantı, fallback, debug örneği ve birim testleri eklendi. |
+| Kalan işler | CI, emülatör ve gerçek cihaz kontrolleri. |
+| Derleme ve birim testleri | Yerel ortamda çalıştırılamadı; CI sonucunu kontrol et. |
 | Emülatör / gerçek cihaz kontrolü | Yapılmadı. |
 | Bilinen hata veya engel | — |
-| Sonraki somut adım | Renderer/malzeme altyapısını incele ve önceki işi tekrarlamadan G1 kapsamını belirle. |
+| Sonraki somut adım | Debug deseninin görüntüsünü, fallback'i ve performansı doğrula. |
 
 ## 5. Kısa değişiklik geçmişi
 
@@ -100,3 +100,10 @@ Yeni engel veya karar kaydı gerektiğinde kısa biçimde tarih, ilgili aşama, 
 - `Farm3DRenderer.kt` ve `Farm3DView.kt`: GL kaynakları ve context yeniden yaratımı mevcut; Android asset erişimi View üzerinden sağlanabilir. Doku yükleme GPU bağlamında bir kez yapılmalı, her karede decode/yükleme yapılmamalı.
 - İlk öneri: isteğe bağlı doku atlası/tek sampler, eksik dokuda mevcut prosedürel görünüm, yüzeyin alfa ve gloss özelliklerini koruma; gerçek paket seçilmeden üretim görselini değiştirmeme. Test örneği ve cihaz doğrulaması G1'i tamamlamak için gereklidir.
 - Bu inceleme statiktir; Gradle, GLSL çalışma zamanı ve cihaz performans testi yapılmadı.
+
+## 8. G1 prototip devir notu
+
+- Dal: `codex/avlu-g1-texture-atlas`. Doku atlasa yüklenir, shader mevcut malzeme kimliğini kullanır; eksik/uyumsuz tile ve shader derleme hatasında prosedürel yol korunur. Kullanıcı kataloğu/Firestore/mesh formatında değişiklik yok.
+- Debug-only özgün test deseni ve atlas yerleşimi/kenar sarma JVM testleri eklendi. Ayrıntılı kullanım: [docs/AVLU-G1-TEXTURES.md](docs/AVLU-G1-TEXTURES.md).
+- Yerel Android SDK/Gradle ortamı mevcut değildi; CI ve cihaz testleri henüz doğrulanmadı. Yeni testlerin geçeceği varsayılmamalı. G1'in tamamlanma ölçütü gerçek görüntü, fallback ve performansın doğrulanmasıdır.
+- Sıradaki iş: CI çıktısı, emülatör ve gerçek telefon üzerinde test; ardından G2 gerçek doku paketi seçimi. Debug test deseni nihai stil tercihi değildir.

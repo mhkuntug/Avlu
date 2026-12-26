@@ -48,11 +48,11 @@ Bir malzeme ailesi için dikişsiz nötr doku + uygun renk çeşitlendirme kulla
 
 ## 4. Gerçek varlık envanteri
 
-Henüz bu görsel yenileme kapsamında doğrulanmış indirilmiş/entegre edilmiş varlık kaydı yok. Mevcut proje varlıklarını bu durumla karıştırmayın. Envanter doldurulurken her bağımsız varlığa veya ortak lisanslı ve birlikte kullanılan sete kısa bir kimlik verilebilir.
+G1 dalında yalnızca özgün, debug-only teknik örnek eklendi; henüz seçilmiş üçüncü taraf üretim dokusu entegre edilmedi. Mevcut proje varlıklarını bu durumla karıştırmayın. Envanter doldurulurken her bağımsız varlığa veya ortak lisanslı ve birlikte kullanılan sete kısa bir kimlik verilebilir.
 
 | Kimlik | Varlık / paket | Projedeki dosya yolu | Lisans / kaynak | Ölçü / format | Kullanım | Durum |
 |---|---|---|---|---|---|---|
-| — | — | — | — | — | — | — |
+| G1-DEMO-WOOD | Özgün gri test deseni | app/src/debug/assets/avlu_textures/wood.png | Proje için üretilmiş teknik örnek; dış kaynak yok | 64 × 64 PNG, opak | Yalnızca debug, WOOD ID 3 | Entegre; gerçek cihaz testi bekliyor |
 
 **Durumlar:** Aday · İndirildi · Lisans doğrulandı · Optimize edildi · Entegre · Test edildi · Kullanılmayacak.
 

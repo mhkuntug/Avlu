@@ -161,7 +161,8 @@ fun Farm3DWorldView(
             onWheelbarrowPose = { x, z, yaw -> currentOnWheelbarrowPose(x, z, yaw) },
             onAudioFrame = { currentOnAudioFrame(it) },
             onAudioCue = { key, volume -> currentOnAudioCue(key,volume) },
-            onThunderStrike = { weatherId -> currentOnThunderStrike(weatherId) }
+            onThunderStrike = { weatherId -> currentOnThunderStrike(weatherId) },
+            textureAssets = context.applicationContext.assets
         ).also { r ->
             r.onSelfFloorChanged = { fl -> mainHandler.post { currentOnSelfFloorChanged(fl) } }
         }
