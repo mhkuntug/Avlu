@@ -19,6 +19,10 @@ jobs:
     name: Debug build and unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      release_ready: ${{ steps.distribution.outputs.ready }}
+      artifact_name: Avlu-APK-${{ github.run_number }}-${{ github.run_attempt }}
+      version_code: ${{ steps.distribution.outputs.version_code }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -193,6 +197,7 @@ jobs:
           PY
           echo "Keystore, upload alias, and Firebase SHA-1 fingerprint validated."
           echo "ready=true" >> "$GITHUB_OUTPUT"
+          echo "version_code=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
 
       - name: Build signed Avlu APK
         if: success() && steps.distribution.outputs.ready == 'true'
@@ -211,7 +216,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/avlu-apk/Avlu.apk"
           (cd "$RUNNER_TEMP/avlu-apk" && sha256sum Avlu.apk > SHA256SUMS.txt)
           echo "### Avlu APK: signed and verified" >> "$GITHUB_STEP_SUMMARY"
-          echo "Download the Avlu-APK artifact below, extract Avlu.apk, then share it with testers." >> "$GITHUB_STEP_SUMMARY"
+          echo "Signed \`Avlu.apk\` uploaded as an Actions artifact and queued for the \`latest\` GitHub Release." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload signed Avlu APK
         if: success() && steps.distribution.outputs.ready == 'true'
@@ -229,3 +234,79 @@ jobs:
         shell: bash
         run: |
           rm -f "$RUNNER_TEMP/avlu-upload.p12" app/google-services.json
+
+  release:
+    name: Publish latest GitHub Release
+    needs: android
+    if: success() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.android.outputs.release_ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: latest
+      TARGET_SHA: ${{ github.sha }}
+      VERSION_CODE: ${{ needs.android.outputs.version_code }}
+      RUN_NUMBER: ${{ github.run_number }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Download signed Avlu APK artifact
+        uses: actions/download-artifact@v5
+        with:
+          name: ${{ needs.android.outputs.artifact_name }}
+          path: ${{ runner.temp }}/avlu-release
+
+      - name: Publish APK to rolling latest release
+        shell: bash
+        working-directory: ${{ runner.temp }}/avlu-release
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS.txt
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          target_sha = os.environ["TARGET_SHA"]
+          short_sha = target_sha[:7]
+          version_code = os.environ["VERSION_CODE"]
+          run_number = os.environ["RUN_NUMBER"]
+          run_url = os.environ["RUN_URL"]
+          sha256_hash = Path("SHA256SUMS.txt").read_text().split()[0]
+
+          notes = (
+              "Güncel imzalı **Avlu** test APK'sı (her başarılı `main` build'inde otomatik güncellenir).\n\n"
+              f"- **Sürüm kodu (`versionCode`):** `{version_code}`\n"
+              f"- **Commit:** `{short_sha}` (`{target_sha}`)\n"
+              f"- **CI çalıştırması:** [#{run_number}]({run_url})\n"
+              f"- **SHA-256:** `{sha256_hash}`\n\n"
+              "Doğrudan kurmak için aşağıdaki `Avlu.apk` dosyasını indirip yükleyin. "
+              "Bütünlük doğrulaması için `SHA256SUMS.txt` dosyasını kullanabilirsiniz.\n"
+          )
+          Path("release-notes.md").write_text(notes, encoding="utf-8")
+          PY
+
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/${RELEASE_TAG}" \
+              -f sha="$TARGET_SHA" -F force=true > /dev/null
+            gh release upload "$RELEASE_TAG" Avlu.apk SHA256SUMS.txt \
+              --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$RELEASE_TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Avlu (Latest — #${RUN_NUMBER})" \
+              --notes-file release-notes.md \
+              --latest
+          else
+            gh release create "$RELEASE_TAG" Avlu.apk SHA256SUMS.txt \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$TARGET_SHA" \
+              --title "Avlu (Latest — #${RUN_NUMBER})" \
+              --notes-file release-notes.md \
+              --latest
+          fi
+
+          {
+            echo "### Avlu GitHub Release updated"
+            echo "Published \`Avlu.apk\` and \`SHA256SUMS.txt\` to release \`${RELEASE_TAG}\` (build #${RUN_NUMBER}, \`versionCode ${VERSION_CODE}\`)."
+            echo "Direct download: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/latest/download/Avlu.apk"
+          } >> "$GITHUB_STEP_SUMMARY"

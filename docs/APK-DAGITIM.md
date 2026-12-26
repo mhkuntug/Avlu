@@ -1,6 +1,6 @@
 # Avlu — Test APK dağıtımı
 
-Her `main` push'ında veya Actions > Avlu Android CI > Run workflow ile önce sahte Firebase yapılandırmasıyla CI derlemesi ve birim testleri çalışır. Başarılı olursa, **yalnızca main üzerinde** gerçek Firebase yapılandırması ve sabit imzalama anahtarıyla ayrı release APK oluşturulur. Bu workflow PR çalıştırmalarında dağıtım secret'larını kullanmaz. Eksik secret varsa CI testi çalışır ancak paylaşım APK'sı üretilmez; Actions özeti eksik adları gösterir.
+Her `main` push'ında veya Actions > Avlu Android CI > Run workflow ile önce sahte Firebase yapılandırmasıyla CI derlemesi ve birim testleri çalışır. Başarılı olursa, **yalnızca main üzerinde** gerçek Firebase yapılandırması ve sabit imzalama anahtarıyla ayrı release APK oluşturulur; Actions Artifact olarak yüklenir ve sabit `latest` GitHub Release'inde güncellenir. Bu workflow PR çalıştırmalarında dağıtım secret'larını ve `contents: write` yetkisini kullanmaz. Eksik secret varsa CI testi çalışır ancak paylaşım APK'sı üretilmez; Actions özeti eksik adları gösterir.
 
 ## Bir defalık kurulum (repo yöneticisi)
 
@@ -28,7 +28,9 @@ Her `main` push'ında veya Actions > Avlu Android CI > Run workflow ile önce sa
 
    İlgili secret'a yapıştır; sonra panoyu temizle. Anahtar veya parolayı GitHub kaynak koduna, AI Studio prompt'una veya sohbet mesajına ekleme. Repo yönetim yetkisi yoksa repo yöneticisi bu adımları yapmalı.
 
-5. Actions > Avlu Android CI > Run workflow (main). İş tamamlanınca **Artifacts > Avlu-APK-...** arşivini indir. İçinden `Avlu.apk` dosyasını çıkar ve test kullanıcılarına gönder. SHA256SUMS.txt bütünlük kontrolü içindir. Arşiv 30 gün saklanır; repo erişimi olmayan kişilere GitHub özel artifact bağlantısı yerine APK dosyası gönder.
+5. Actions > Avlu Android CI > Run workflow (main) veya `main` push'ı tamamlanınca iki yerden erişilebilir:
+   - **GitHub Releases (`latest`):** Her başarılı `main` çalıştırmasında `Avlu.apk` ve `SHA256SUMS.txt` sabit `latest` release'ine otomatik yüklenir ve önceki dosyaların yerini alır. Doğrudan indirme bağlantısı: `https://github.com/mhkuntug/Avlu/releases/latest/download/Avlu.apk`
+   - **Actions > Artifacts > Avlu-APK-...:** 30 gün saklanan yedek arşivdir (`Avlu.apk` ve `SHA256SUMS.txt` içerir).
 6. İlk test: ayrı Android cihazda yükleme, gerçek hesapla oturum açma, ortak bahçeyi açma; sonraki sürümde mevcut kurulum üzerine güncelleme. Yeni CI release'leri sürüm kodu olarak 1000 + workflow run numarasını kullanır; AI Studio yerel sürüm kodu değişmez. Uygulama kimliği ve imzalama Gradle yapılandırması korunur.
 
 ## Güvenlik
