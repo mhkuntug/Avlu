@@ -993,15 +993,13 @@ class Farm3DRenderer(
                     }
                 }
             } else if (accId == "retro_fridge" && fridgeOpenProgress > 0.04f) {
-                val w = 0.86f * cSpec.widthScale
-                val h = 1.98f * cSpec.heightScale
-                val doorZ = -0.10f * cSpec.depthScale + 0.68f * cSpec.depthScale * 0.5f + 0.15f
-                val doorW = (w - 0.02f).coerceAtLeast(0.42f)
-                val doorH = (h - 0.08f).coerceAtLeast(0.85f)
-                val openDeg = fridgeOpenProgress.coerceIn(0f, 1f) * 98f
-                val hingeOrigin = rotateVecY(Vec3(localRay.origin.x + doorW * 0.5f, localRay.origin.y, localRay.origin.z - doorZ), openDeg)
-                val hingeDir = rotateVecY(localRay.dir, openDeg)
-                val t = Farm3DWorld.intersectRayAABB(Ray3D(hingeOrigin, hingeDir), 0f, 0.04f, -0.01f, doorW, 0.04f + doorH, 0.15f)
+                val t = intersectOpenFridgeDoorLocal(
+                    localRay = localRay,
+                    openProgress = fridgeOpenProgress,
+                    widthScale = cSpec.widthScale,
+                    heightScale = cSpec.heightScale,
+                    depthScale = cSpec.depthScale
+                )
                 if (t != null && t < limit) {
                     limit = t
                     best = rawDecor to t
@@ -2046,8 +2044,25 @@ class Farm3DRenderer(
                 liveDoors.add(key)
                 val base = if (wall.id.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f
                 val p = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningPlacement(wall, opening, base)
-                val near = hypot(selfCurX-p.cx,selfCurZ-p.cz) < 1.9f || snap.avatars.any {
-                    it.userId != snap.selfUid && hypot(Farm3DWorld.normToWorldX(it.posX)-p.cx,Farm3DWorld.normToWorldZ(it.posY)-p.cz) < 1.9f
+                val near = shouldDoorOpenForPath(
+                    actorX = selfCurX,
+                    actorZ = selfCurZ,
+                    path = selfPath.toList(),
+                    doorCx = p.cx,
+                    doorCz = p.cz,
+                    doorWidth = p.width,
+                    isHorizontal = p.isHorizontal
+                ) || snap.avatars.any {
+                    it.userId != snap.selfUid && isActorInDoorThreshold(
+                        actorX = Farm3DWorld.normToWorldX(it.posX),
+                        actorZ = Farm3DWorld.normToWorldZ(it.posY),
+                        doorCx = p.cx,
+                        doorCz = p.cz,
+                        doorWidth = p.width,
+                        isHorizontal = p.isHorizontal,
+                        thresholdDepth = 0.72f,
+                        halfWidthMargin = 0.25f
+                    )
                 }
                 val priorTarget = audioDoorTargets.put(key, near)
                 if (priorTarget != null && priorTarget != near) {

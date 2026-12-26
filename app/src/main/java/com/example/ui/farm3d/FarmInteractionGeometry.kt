@@ -548,3 +548,126 @@ internal fun shouldPreferWindowTap(
     if (tapResult is Farm3DHitResult.GroundHit || tapResult is Farm3DHitResult.PlotHit) return true
     return windowHitT <= tapHitT + 0.03f
 }
+
+/**
+ * Returns true while an actor is physically standing/stepping inside the doorway opening zone
+ * so the door never clips them mid-pass, without triggering side doors from the hallway center.
+ */
+internal fun isActorInDoorThreshold(
+    actorX: Float,
+    actorZ: Float,
+    doorCx: Float,
+    doorCz: Float,
+    doorWidth: Float,
+    isHorizontal: Boolean,
+    thresholdDepth: Float = 0.58f,
+    halfWidthMargin: Float = 0.12f
+): Boolean {
+    val along = if (isHorizontal) abs(actorX - doorCx) else abs(actorZ - doorCz)
+    val perp = if (isHorizontal) abs(actorZ - doorCz) else abs(actorX - doorCx)
+    val doorHalf = (doorWidth * 0.5f).coerceAtLeast(0.25f)
+    return perp < thresholdDepth && along < doorHalf + halfWidthMargin
+}
+
+/**
+ * Opens a door ONLY when the actor is physically stepping through its threshold OR when their
+ * active navigation path crosses through that doorway within approach range.
+ * Passing down the hallway parallel to side doors leaves those doors closed.
+ */
+internal fun shouldDoorOpenForPath(
+    actorX: Float,
+    actorZ: Float,
+    path: List<Farm3DWorld.Point2D>,
+    doorCx: Float,
+    doorCz: Float,
+    doorWidth: Float,
+    isHorizontal: Boolean,
+    approachDist: Float = 1.9f,
+    widthMargin: Float = 0.25f,
+    thresholdDepth: Float = 0.58f
+): Boolean {
+    if (isActorInDoorThreshold(actorX, actorZ, doorCx, doorCz, doorWidth, isHorizontal, thresholdDepth)) {
+        return true
+    }
+    if (path.isEmpty()) return false
+    val doorHalf = (doorWidth * 0.5f).coerceAtLeast(0.25f)
+    val maxAlong = doorHalf + widthMargin
+    val doorPlane = if (isHorizontal) doorCz else doorCx
+    val doorCenterAlong = if (isHorizontal) doorCx else doorCz
+
+    var prevX = actorX
+    var prevZ = actorZ
+    var traveled = 0f
+    val maxTravel = approachDist + 0.35f
+
+    for (wp in path) {
+        val segDx = wp.x - prevX
+        val segDz = wp.z - prevZ
+        val segLen = hypot(segDx, segDz)
+        if (segLen > 1e-4f) {
+            val p0 = if (isHorizontal) prevZ else prevX
+            val p1 = if (isHorizontal) wp.z else wp.x
+            val a0 = if (isHorizontal) prevX else prevZ
+            val a1 = if (isHorizontal) wp.x else wp.z
+            val d0 = p0 - doorPlane
+            val d1 = p1 - doorPlane
+            val denom = d0 - d1
+            if ((d0 <= 0f && d1 >= 0f || d0 >= 0f && d1 <= 0f) && abs(denom) > 1e-5f) {
+                val u = (d0 / denom).coerceIn(0f, 1f)
+                val crossAlong = a0 + (a1 - a0) * u
+                val crossX = prevX + segDx * u
+                val crossZ = prevZ + segDz * u
+                val distAlongPath = traveled + segLen * u
+                val directDist = hypot(crossX - actorX, crossZ - actorZ)
+                if (abs(crossAlong - doorCenterAlong) <= maxAlong &&
+                    distAlongPath <= maxTravel &&
+                    directDist <= approachDist
+                ) {
+                    return true
+                }
+            } else if (abs(d1) < thresholdDepth && abs(a1 - doorCenterAlong) <= maxAlong) {
+                val distAlongPath = traveled + segLen
+                val directDist = hypot(wp.x - actorX, wp.z - actorZ)
+                if (distAlongPath <= maxTravel && directDist <= approachDist) {
+                    return true
+                }
+            }
+        }
+        traveled += segLen
+        if (traveled > maxTravel) break
+        prevX = wp.x
+        prevZ = wp.z
+    }
+    return false
+}
+
+/**
+ * Ray-AABB intersection against the swinging retro fridge door in the fridge's local space.
+ * Includes slight padding around the handle/edge so tapping the open door reliably closes it.
+ */
+internal fun intersectOpenFridgeDoorLocal(
+    localRay: Ray3D,
+    openProgress: Float,
+    widthScale: Float = 1f,
+    heightScale: Float = 1f,
+    depthScale: Float = 1f
+): Float? {
+    if (openProgress <= 0.04f) return null
+    val w = 0.86f * widthScale
+    val h = 1.98f * heightScale
+    val doorZ = -0.10f * depthScale + 0.68f * depthScale * 0.5f + 0.15f
+    val doorW = (w - 0.02f).coerceAtLeast(0.42f)
+    val doorH = (h - 0.08f).coerceAtLeast(0.85f)
+    val openDeg = openProgress.coerceIn(0f, 1f) * 98f
+    val hingeOrigin = rotateVecY(
+        Vec3(localRay.origin.x + doorW * 0.5f, localRay.origin.y, localRay.origin.z - doorZ),
+        openDeg
+    )
+    val hingeDir = rotateVecY(localRay.dir, openDeg)
+    return Farm3DWorld.intersectRayAABB(
+        Ray3D(hingeOrigin, hingeDir),
+        -0.03f, 0.02f, -0.04f,
+        doorW + 0.03f, 0.06f + doorH, 0.19f
+    )
+}
+

@@ -832,6 +832,8 @@ fun PetsManagerSheet(
 @Composable
 fun KitchenQuestsSheet(
     chat: ChatRoom,
+    serveTargets: List<com.example.data.model.ServeTargetOption> = emptyList(),
+    onServeReadyMeal: (String) -> Unit = {},
     onCook: (KitchenRecipe) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -876,6 +878,43 @@ fun KitchenQuestsSheet(
                         "Su fıçısı boş — mutfak kovası kullanılır"
                     }
                     Text("$waterInfo · $pantrySummary", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                    val readyMeals = chat.readyMealsData.mapNotNull { com.example.data.model.ReadyMeal.decode(it) }
+                    if (readyMeals.isNotEmpty() && serveTargets.isNotEmpty()) {
+                        val firstReady = readyMeals.first()
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "${firstReady.label} hazır! Servis et:",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                serveTargets.forEach { opt ->
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primary,
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { onServeReadyMeal(opt.id) }
+                                    ) {
+                                        Text(
+                                            text = opt.label,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
 
                     val activeJobs = chat.activeCookingData.mapNotNull { com.example.data.model.ActiveCookingJob.decode(it) }
                     if (activeJobs.isNotEmpty()) {

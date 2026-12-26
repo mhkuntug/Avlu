@@ -368,6 +368,7 @@ fun GardenScreen(
     LaunchedEffect(chat?.id, chat?.activeCookingData) {
         val activeChat = chat ?: return@LaunchedEffect
         if (activeChat.activeCookingData.isEmpty()) return@LaunchedEffect
+        viewModel.tickCookingJobs(activeChat, System.currentTimeMillis())
         while (true) {
             delay(1_000L)
             val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
@@ -649,6 +650,11 @@ fun GardenScreen(
     var localWaterBucketOverride by remember { mutableStateOf<Long?>(null) }
     var isTransferringBucket by remember { mutableStateOf(false) }
     var localWateringCanOverride by remember { mutableStateOf<Long?>(null) }
+    var localFridgeOpenOverride by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(chat?.fridgeOpen) {
+        localFridgeOpenOverride = null
+    }
+    val effectiveFridgeOpen = localFridgeOpenOverride ?: (chat?.fridgeOpen ?: false)
     val localFallTriggers = remember { mutableStateMapOf<String, Long>() }
 
     // Paket 11B: Build -> Wall Paint & Wood Panel preview draft + cinematic save sweep
@@ -1727,8 +1733,9 @@ fun GardenScreen(
                 val liveAtDest = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
                 if (targetId == "retro_fridge") {
                     scope.launch {
-                        val openedHere = !liveAtDest.fridgeOpen
+                        val openedHere = !(localFridgeOpenOverride ?: liveAtDest.fridgeOpen)
                         if (openedHere) {
+                            localFridgeOpenOverride = true
                             viewModel.setFridgeOpen(liveAtDest, true, currentUserName)
                             audioManager.playRecorded("cabinet", 0.56f)
                             delay(280L)
@@ -1742,6 +1749,7 @@ fun GardenScreen(
                         delay(360L)
                         if (openedHere) {
                             val afterServeChat = (viewModel.chatState.value as? UiState.Success)?.data ?: latestChat
+                            localFridgeOpenOverride = false
                             viewModel.setFridgeOpen(afterServeChat, false, currentUserName)
                             audioManager.playRecorded("cabinet", 0.52f)
                         }
@@ -2004,7 +2012,8 @@ fun GardenScreen(
                     }
                     "serve_dining_table", "serve_kitchen_bar", "serve_coffee_table", "serve_retro_fridge" -> {
                         val targetId = actionKey.removePrefix("serve_")
-                        walkAndServeReadyMeal(d, targetId, activeChat)
+                        val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+                        walkAndServeReadyMeal(d, targetId, liveChat)
                     }
                     "eat_dining_table", "eat_kitchen_bar", "eat_retro_fridge" -> {
                         val targetId = actionKey.removePrefix("eat_")
@@ -2026,7 +2035,10 @@ fun GardenScreen(
                         audioManager.performHaptic(view, FarmHaptic.TICK)
                     }
                     "fridge_toggle" -> {
-                        viewModel.setFridgeOpen(activeChat, !activeChat.fridgeOpen, currentUserName)
+                        val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+                        val nextOpen = !(localFridgeOpenOverride ?: liveChat.fridgeOpen)
+                        localFridgeOpenOverride = nextOpen
+                        viewModel.setFridgeOpen(liveChat, nextOpen, currentUserName)
                         audioManager.playRecorded("cabinet", 0.56f)
                         audioManager.performHaptic(view, FarmHaptic.TICK)
                     }
@@ -2570,9 +2582,12 @@ fun GardenScreen(
                 audioManager.playRecorded("cabinet", 0.56f)
             }
             "retro_fridge" -> {
+                val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+                val nextOpen = !(localFridgeOpenOverride ?: liveChat.fridgeOpen)
+                localFridgeOpenOverride = nextOpen
                 audioManager.playRecorded("cabinet", 0.56f)
                 audioManager.performHaptic(view, FarmHaptic.TICK)
-                viewModel.setFridgeOpen(activeChat, !activeChat.fridgeOpen, currentUserName)
+                viewModel.setFridgeOpen(liveChat, nextOpen, currentUserName)
             }
             "curtain" -> {
                 audioManager.playRecorded("curtain", 0.50f)
@@ -2976,7 +2991,19 @@ fun GardenScreen(
                     } else if (hit.decor.accessoryId in bubbleProps) {
                         val wx = Farm3DWorld.normToWorldX(hit.decor.posX)
                         val wz = Farm3DWorld.normToWorldZ(hit.decor.posY)
-                        openOrRunTarget(AnchoredBubbleTarget.Decor(hit.decor, wx, Farm3DWorld.floorYAt(wx, wz) + 1.55f, wz))
+                        val candidate = AnchoredBubbleTarget.Decor(hit.decor, wx, Farm3DWorld.floorYAt(wx, wz) + 1.55f, wz)
+                        val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+                        val fridgeCurrentlyOpen = localFridgeOpenOverride ?: liveChat.fridgeOpen
+                        val sameBubbleOpen = (activeBubble as? AnchoredBubbleTarget.Decor)?.decor?.id == hit.decor.id
+                        if (hit.decor.accessoryId == "retro_fridge" && fridgeCurrentlyOpen && sameBubbleOpen) {
+                            activeBubble = null
+                            handleBubbleAction("fridge_toggle", explicitTarget = candidate)
+                        } else {
+                            if (hit.decor.accessoryId == "kitchen_counter" && liveChat.activeCookingData.isNotEmpty()) {
+                                viewModel.tickCookingJobs(liveChat, System.currentTimeMillis())
+                            }
+                            openOrRunTarget(candidate)
+                        }
                     } else {
                         activeBubble = null
                         if (activeFurnitureDecor != null && activeFurnitureDecor?.id != hit.decor.id) {
@@ -3136,7 +3163,7 @@ fun GardenScreen(
         isShiveringNow, graphicsQuality, activeBubble, season, weather.id, windSpeedKmh,
         atmosphere, selectedDecorId, targetDecorId, draggingDecorId, nowMs, chat?.activeCookingData,
         customizeSession, chat?.tvOn, chat?.sprinklerOffIds, chat?.openWindowKeys, chat?.openCurtainIds,
-        chat?.fridgeOpen, chat?.readyMealsData, chat?.servedMealsData,
+        effectiveFridgeOpen, chat?.readyMealsData, chat?.servedMealsData,
         paintSweepWallId, paintSweepColorId, paintSweepIsWood, paintSweepProgress01
     ) {
         val cSess = customizeSession
@@ -3246,7 +3273,7 @@ fun GardenScreen(
             sprinklerOffIds = chat?.sprinklerOffIds.orEmpty().toSet(),
             openWindowKeys = chat?.openWindowKeys.orEmpty().toSet(),
             openCurtainIds = chat?.openCurtainIds.orEmpty().toSet(),
-            fridgeOpen = chat?.fridgeOpen ?: false,
+            fridgeOpen = effectiveFridgeOpen,
             readyMealsCount = chat?.readyMealsData.orEmpty().size,
             servedMeals = chat?.servedMealsData.orEmpty().mapNotNull { ServedMeal.decode(it) },
             paintSweepWallId = paintSweepWallId,
@@ -3636,7 +3663,7 @@ fun GardenScreen(
                     serveTargets = availableServeTargets(mergedDecorItems),
                     sprinklerOffIds = chat.sprinklerOffIds.toSet(),
                     openCurtainIds = chat.openCurtainIds.toSet(),
-                    fridgeOpen = chat.fridgeOpen,
+                    fridgeOpen = effectiveFridgeOpen,
                     servedMealsByTarget = chat.servedMealsData.mapNotNull { ServedMeal.decode(it) }.groupBy { it.target },
                     onAction = ::handleBubbleAction,
                     onDismiss = { activeBubble = null }
@@ -4336,6 +4363,12 @@ fun GardenScreen(
                     prepJob = null
                 }
             }
+        },
+        onServeReadyMeal = { targetId ->
+            val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: chat ?: return@GardenDialogsHost
+            val counter = mergedDecorItems.firstOrNull { it.accessoryId == "kitchen_counter" } ?: return@GardenDialogsHost
+            showKitchenSheet = false
+            walkAndServeReadyMeal(counter, targetId, liveChat)
         },
         onDismissKitchenSheet = { showKitchenSheet = false },
         onRequestLocationPermission = { locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION) },
@@ -5248,6 +5281,7 @@ private fun GardenDialogsHost(
     onDismissSocialSheet: () -> Unit,
     onDismissPetsSheet: () -> Unit,
     onCookRecipe: (com.example.data.model.KitchenRecipe) -> Unit,
+    onServeReadyMeal: (String) -> Unit = {},
     onDismissKitchenSheet: () -> Unit,
     onRequestLocationPermission: () -> Unit,
     onDismissWeatherSheet: () -> Unit,
@@ -5403,6 +5437,8 @@ private fun GardenDialogsHost(
     if (showKitchenSheet && chat != null) {
         KitchenQuestsSheet(
             chat = chat,
+            serveTargets = availableServeTargets(mergedDecorItems),
+            onServeReadyMeal = onServeReadyMeal,
             onCook = onCookRecipe,
             onDismiss = onDismissKitchenSheet
         )

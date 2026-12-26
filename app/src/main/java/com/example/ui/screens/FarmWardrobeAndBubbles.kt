@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -24,8 +25,10 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -149,13 +152,22 @@ fun FloatingAnchoredBubbleOverlay(
         val density = LocalDensity.current
         val wPx = with(density) { maxWidth.toPx() }
         val hPx = with(density) { maxHeight.toPx() }
-        val bubbleHalfWPx = with(density) { 108.dp.toPx() }
-        val bubbleHeightPx = with(density) { 118.dp.toPx() }
+        val bubbleW = 216.dp
+        val fallbackWPx = with(density) { bubbleW.toPx() }
+        val fallbackHPx = with(density) { 140.dp.toPx() }
+        var measuredWPx by remember(target) { mutableIntStateOf(0) }
+        var measuredHPx by remember(target) { mutableIntStateOf(0) }
+        val bubbleWPx = if (measuredWPx > 0) measuredWPx.toFloat() else fallbackWPx
+        val bubbleHPx = if (measuredHPx > 0) measuredHPx.toFloat() else fallbackHPx
 
-        val rawX = anchorXNorm * wPx - bubbleHalfWPx
-        val rawY = anchorYNorm * hPx - bubbleHeightPx - with(density) { 12.dp.toPx() }
-        val clampedX = rawX.coerceIn(with(density) { 8.dp.toPx() }, (wPx - bubbleHalfWPx * 2f - with(density) { 64.dp.toPx() }).coerceAtLeast(8f))
-        val clampedY = rawY.coerceIn(with(density) { 8.dp.toPx() }, (hPx - bubbleHeightPx - with(density) { 18.dp.toPx() }).coerceAtLeast(8f))
+        val padPx = with(density) { 8.dp.toPx() }
+        val rightDockReservePx = with(density) { 64.dp.toPx() }
+        val bottomReservePx = with(density) { 18.dp.toPx() }
+        val gapPx = with(density) { 12.dp.toPx() }
+        val rawX = anchorXNorm * wPx - bubbleWPx * 0.5f
+        val rawY = anchorYNorm * hPx - bubbleHPx - gapPx
+        val clampedX = rawX.coerceIn(padPx, (wPx - bubbleWPx - rightDockReservePx).coerceAtLeast(padPx))
+        val clampedY = rawY.coerceIn(padPx, (hPx - bubbleHPx - bottomReservePx).coerceAtLeast(padPx))
 
         Surface(
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
@@ -164,12 +176,19 @@ fun FloatingAnchoredBubbleOverlay(
             shadowElevation = 10.dp,
             modifier = Modifier
                 .offset { IntOffset(clampedX.roundToInt(), clampedY.roundToInt()) }
-                .width(216.dp)
+                .width(bubbleW)
+                .heightIn(max = (maxHeight - 28.dp).coerceAtLeast(140.dp))
+                .onSizeChanged {
+                    measuredWPx = it.width
+                    measuredHPx = it.height
+                }
                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(18.dp))
                 .testTag("floating_anchored_bubble")
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 when (target) {
@@ -304,10 +323,6 @@ fun FloatingAnchoredBubbleOverlay(
                                 BubbleActionPill("Odun Al", Icons.Rounded.Layers, Modifier.fillMaxWidth()) { onAction("fire_load") }
                             }
                             "kitchen_counter" -> {
-                                BubbleActionPill("Ocak & Tarifler", Icons.Rounded.Restaurant, Modifier.fillMaxWidth()) { onAction("kitchen_open") }
-                                if (activeCookingCount > 0) {
-                                    BubbleActionPill("Yemeği Karıştır", Icons.Rounded.Restaurant, Modifier.fillMaxWidth()) { onAction("kitchen_stir") }
-                                }
                                 val firstReady = readyMeals.firstOrNull()
                                 if (firstReady != null) {
                                     Text(
@@ -321,6 +336,10 @@ fun FloatingAnchoredBubbleOverlay(
                                             onAction("serve_${opt.id}")
                                         }
                                     }
+                                }
+                                BubbleActionPill("Ocak & Tarifler", Icons.Rounded.Restaurant, Modifier.fillMaxWidth()) { onAction("kitchen_open") }
+                                if (activeCookingCount > 0) {
+                                    BubbleActionPill("Yemeği Karıştır", Icons.Rounded.Restaurant, Modifier.fillMaxWidth()) { onAction("kitchen_stir") }
                                 }
                             }
                             "coffee_table" -> {

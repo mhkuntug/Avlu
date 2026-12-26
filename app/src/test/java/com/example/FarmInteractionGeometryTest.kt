@@ -261,5 +261,63 @@ class FarmInteractionGeometryTest {
         }
         assertTrue(openHitsSideDrape)
     }
+
+    @Test fun onlyDestinationRoomDoorOpensAlongHallwayPath() {
+        // Hallway spans x = [-5.2, -3.2], interior doors sit on x = -5.2 (bed/living) and x = -3.2 (bath/kitchen)
+        val livingDoorCx = -5.2f; val livingDoorCz = -3.8f
+        val kitchenDoorCx = -3.2f; val kitchenDoorCz = -3.8f
+        val bathDoorCx = -3.2f; val bathDoorCz = -8.2f
+        val bedDoorCx = -5.2f; val bedDoorCz = -8.2f
+        val frontDoorCx = -4.1f; val frontDoorCz = -1.6f
+
+        // Walking straight north down the center of the hallway (x = -4.2) toward bedroom door
+        val hallToBedPath = listOf(
+            Farm3DWorld.Point2D(-4.2f, -8.2f),
+            Farm3DWorld.Point2D(-6.8f, -8.2f)
+        )
+        assertFalse(shouldDoorOpenForPath(-4.2f, -3.8f, hallToBedPath, livingDoorCx, livingDoorCz, 1.1f, isHorizontal = false))
+        assertFalse(shouldDoorOpenForPath(-4.2f, -3.8f, hallToBedPath, kitchenDoorCx, kitchenDoorCz, 1.1f, isHorizontal = false))
+        assertFalse(shouldDoorOpenForPath(-4.2f, -3.8f, hallToBedPath, bathDoorCx, bathDoorCz, 1.1f, isHorizontal = false))
+        assertFalse(shouldDoorOpenForPath(-4.2f, -3.8f, hallToBedPath, frontDoorCx, frontDoorCz, 1.2f, isHorizontal = true))
+        // Bedroom door stays closed while far away, then opens once actor approaches it
+        assertFalse(shouldDoorOpenForPath(-4.2f, -3.8f, hallToBedPath, bedDoorCx, bedDoorCz, 1.1f, isHorizontal = false))
+        assertTrue(shouldDoorOpenForPath(-4.2f, -7.2f, hallToBedPath, bedDoorCx, bedDoorCz, 1.1f, isHorizontal = false))
+        // Bathroom door directly across from bedroom door stays closed!
+        assertFalse(shouldDoorOpenForPath(-4.2f, -7.2f, hallToBedPath, bathDoorCx, bathDoorCz, 1.1f, isHorizontal = false))
+
+        // Stepping directly through the threshold keeps that door open (and not the opposite wall door)
+        assertTrue(isActorInDoorThreshold(-5.0f, -3.8f, livingDoorCx, livingDoorCz, 1.1f, isHorizontal = false))
+        assertFalse(isActorInDoorThreshold(-5.0f, -3.8f, kitchenDoorCx, kitchenDoorCz, 1.1f, isHorizontal = false))
+        // Center of hallway does not trigger threshold on either side door
+        assertFalse(isActorInDoorThreshold(-4.2f, -3.8f, livingDoorCx, livingDoorCz, 1.1f, isHorizontal = false))
+        assertFalse(isActorInDoorThreshold(-4.2f, -3.8f, kitchenDoorCx, kitchenDoorCz, 1.1f, isHorizontal = false))
+
+        // Walking from living room to kitchen opens living door on exit, then kitchen door when crossing hall
+        val livingToKitchen = listOf(Farm3DWorld.Point2D(1.0f, -3.8f))
+        assertTrue(shouldDoorOpenForPath(-6.5f, -3.8f, livingToKitchen, livingDoorCx, livingDoorCz, 1.1f, isHorizontal = false))
+        assertFalse(shouldDoorOpenForPath(-6.5f, -3.8f, livingToKitchen, kitchenDoorCx, kitchenDoorCz, 1.1f, isHorizontal = false))
+        assertTrue(shouldDoorOpenForPath(-4.5f, -3.8f, livingToKitchen, kitchenDoorCx, kitchenDoorCz, 1.1f, isHorizontal = false))
+        assertFalse(shouldDoorOpenForPath(-4.5f, -3.8f, livingToKitchen, frontDoorCx, frontDoorCz, 1.2f, isHorizontal = true))
+    }
+
+    @Test fun openRetroFridgeDoorIsPickableFromStarterLayout() {
+        val wx = 3.27f
+        val wz = -2.48f
+        val fy = Farm3DWorld.HOUSE_FLOOR_Y
+        // Ray aiming from kitchen floor toward the swung-open door of starter fridge (rot -90deg)
+        val openDoorRay = worldRayToLocalDecor(
+            ray = Ray3D(Vec3(2.45f, fy + 1.1f, -1.2f), Vec3(0f, 0f, -1f)),
+            wx = wx, fy = fy, wz = wz, rotationDeg = -90f, scale = 1f, flipX = false
+        )
+        assertNull(intersectOpenFridgeDoorLocal(openDoorRay, openProgress = 0f))
+        assertNotNull(intersectOpenFridgeDoorLocal(openDoorRay, openProgress = 1f))
+
+        // Ray far away from the open door misses
+        val missRay = worldRayToLocalDecor(
+            ray = Ray3D(Vec3(0.5f, fy + 1.1f, -1.2f), Vec3(0f, 0f, -1f)),
+            wx = wx, fy = fy, wz = wz, rotationDeg = -90f, scale = 1f, flipX = false
+        )
+        assertNull(intersectOpenFridgeDoorLocal(missRay, openProgress = 1f))
+    }
 }
 
