@@ -1,5 +1,6 @@
 package com.example.ui.farm3d
 
+import android.content.res.AssetManager
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
@@ -150,7 +151,8 @@ class Farm3DRenderer(
     private val onWheelbarrowPose: (Float, Float, Float) -> Unit = { _, _, _ -> },
     private val onAudioFrame: (FarmAudioFrame) -> Unit = {},
     private val onAudioCue: (String, Float) -> Unit = { _, _ -> },
-    private val onThunderStrike: (String) -> Unit = {}
+    private val onThunderStrike: (String) -> Unit = {},
+    private val textureAssets: AssetManager? = null
 ) : GLSurfaceView.Renderer {
 
     private data class QuadTarget(
@@ -212,6 +214,8 @@ class Farm3DRenderer(
 
     // GL handles
     private var litProgram = 0
+    private var materialAtlasTexture = 0
+    private var uMaterialAtlas = -1
     private var unlitProgram = 0
     private var uMVP = 0; private var uModel = 0
     private var aPos = 0; private var aNormal = 0; private var aColor = 0; private var aSnowMask = 0; private var aGloss = -1; private var aMatId = -1
@@ -386,6 +390,9 @@ class Farm3DRenderer(
         Matrix.setIdentityM(identityModel, 0)
         litProgram = 0
         unlitProgram = 0
+        // Old texture names belong to the previous EGL context.
+        materialAtlasTexture = 0
+        uMaterialAtlas = -1
         worldCacheKey = null
         propsCacheKey = null
         staticWorldBatch.invalidateVbo()
@@ -400,8 +407,25 @@ class Farm3DRenderer(
     }
 
     private fun initPrograms() {
-        litProgram = Farm3DShaders.compileProgram(Farm3DShaders.LIT_VERTEX_SHADER, Farm3DShaders.LIT_FRAGMENT_SHADER)
+        materialAtlasTexture = textureAssets?.let { Farm3DTextureAtlas.load(it) } ?: 0
+        if (materialAtlasTexture != 0) {
+            litProgram = Farm3DShaders.compileProgram(
+                Farm3DShaders.LIT_VERTEX_SHADER,
+                "#define AVLU_MATERIAL_ATLAS\n" + Farm3DShaders.LIT_FRAGMENT_SHADER
+            )
+            if (litProgram == 0) {
+                // Even a driver-specific shader failure must not prevent drawing the original world.
+                GLES20.glDeleteTextures(1, intArrayOf(materialAtlasTexture), 0)
+                materialAtlasTexture = 0
+            }
+        }
+        if (litProgram == 0) {
+            litProgram = Farm3DShaders.compileProgram(Farm3DShaders.LIT_VERTEX_SHADER, Farm3DShaders.LIT_FRAGMENT_SHADER)
+        }
         unlitProgram = Farm3DShaders.compileProgram(Farm3DShaders.UNLIT_VERTEX_SHADER, Farm3DShaders.UNLIT_FRAGMENT_SHADER)
+        uMaterialAtlas = if (materialAtlasTexture != 0 && litProgram != 0) {
+            GLES20.glGetUniformLocation(litProgram, "uMaterialAtlas")
+        } else -1
 
         uMVP = GLES20.glGetUniformLocation(litProgram, "uMVP")
         uModel = GLES20.glGetUniformLocation(litProgram, "uModel")
@@ -2857,6 +2881,11 @@ class Farm3DRenderer(
 
         // --- Render Lit World Pass ---
         GLES20.glUseProgram(litProgram)
+        if (uMaterialAtlas >= 0) {
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, materialAtlasTexture)
+            GLES20.glUniform1i(uMaterialAtlas, 0)
+        }
         GLES20.glUniformMatrix4fv(uMVP, 1, false, vpMatrix, 0)
         GLES20.glUniformMatrix4fv(uModel, 1, false, identityModel, 0)
         GLES20.glUniform3f(uSunDir, sunX, sunY, sunZ)

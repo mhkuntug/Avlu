@@ -124,6 +124,9 @@ object Farm3DShaders {
         uniform vec3 uCameraPos;
         uniform float uTime;
         uniform float uFastShader;
+        #ifdef AVLU_MATERIAL_ATLAS
+        uniform sampler2D uMaterialAtlas;
+        #endif
 
         varying vec3 vWorldPos;
         varying vec3 vNormal;
@@ -458,6 +461,21 @@ object Farm3DShaders {
                 }
             }
 
+            #ifdef AVLU_MATERIAL_ATLAS
+            // Material IDs address independent tiles; alpha is an availability mask,
+            // never a replacement for the model's opacity. World units repeat without stretching.
+            // Four wrapped pixels on each side keep bilinear filtering inside the tile.
+            if (mat >= 1.0 && mat <= 31.0) {
+                vec2 cell = vec2(mod(mat, 8.0), floor(mat / 8.0));
+                vec2 atlasUV = (cell + (vec2(4.0) + fract(uv) * 248.0) / 256.0) / vec2(8.0, 4.0);
+                vec4 surface = texture2D(uMaterialAtlas, atlasUV);
+                if (surface.a > 0.99) {
+                    baseColor = vColor.rgb * surface.rgb;
+                    bumpShade = 1.0;
+                }
+            }
+            #endif
+
             // Soft natural Lambert + slight wrap for realistic grounded 3D form (not flat Minecraft!)
             float ndl = max(dot(n, sunD), 0.0);
             float wrapNdl = clamp((dot(n, sunD) + 0.25) / 1.25, 0.0, 1.0);
@@ -577,8 +595,18 @@ object Farm3DShaders {
 
     fun compileProgram(vertSrc: String, fragSrc: String): Int {
         val vs = compileShader(GLES20.GL_VERTEX_SHADER, vertSrc)
+        if (vs == 0) return 0
         val fs = compileShader(GLES20.GL_FRAGMENT_SHADER, fragSrc)
+        if (fs == 0) {
+            GLES20.glDeleteShader(vs)
+            return 0
+        }
         val program = GLES20.glCreateProgram()
+        if (program == 0) {
+            GLES20.glDeleteShader(vs)
+            GLES20.glDeleteShader(fs)
+            return 0
+        }
         GLES20.glAttachShader(program, vs)
         GLES20.glAttachShader(program, fs)
         GLES20.glLinkProgram(program)
@@ -587,6 +615,8 @@ object Farm3DShaders {
         if (linkStatus[0] == 0) {
             Log.e(TAG, "Program link error: ${GLES20.glGetProgramInfoLog(program)}")
             GLES20.glDeleteProgram(program)
+            GLES20.glDeleteShader(vs)
+            GLES20.glDeleteShader(fs)
             return 0
         }
         GLES20.glDeleteShader(vs)
@@ -596,12 +626,15 @@ object Farm3DShaders {
 
     private fun compileShader(type: Int, src: String): Int {
         val shader = GLES20.glCreateShader(type)
+        if (shader == 0) return 0
         GLES20.glShaderSource(shader, src)
         GLES20.glCompileShader(shader)
         val status = IntArray(1)
         GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, status, 0)
         if (status[0] == 0) {
             Log.e(TAG, "Shader compile error: ${GLES20.glGetShaderInfoLog(shader)}")
+            GLES20.glDeleteShader(shader)
+            return 0
         }
         return shader
     }
