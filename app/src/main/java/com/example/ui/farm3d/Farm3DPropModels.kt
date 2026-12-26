@@ -69,7 +69,7 @@ object Farm3DPropModels {
         val wx = Farm3DWorld.normToWorldX(decor.posX)
         val wz = Farm3DWorld.normToWorldZ(decor.posY)
         val fy = WallMount.decode(decor.wallMount)?.let { mount ->
-            mountBounds(decor.accessoryId)?.let { wallBaseY(mount.wallId, decor.floorLevel) + mount.bottom - it.low * decor.scale.toFloat() }
+            mountBounds(decor.accessoryId)?.let { wallBaseY(mount.wallId, decor.floorLevel, wx, wz) + mount.bottom - it.low * decor.scale.toFloat() }
         } ?: if (decor.floorLevel >= 2) {
             Farm3DWorld.floorBaseY(2, Farm3DWorld.isPointOnHouseFloor2(wx, wz) || decor.zone == "house")
         } else {
@@ -178,6 +178,7 @@ object Farm3DPropModels {
             "dining_table" -> buildDiningTableProp(b, servedMeals.filter { it.target == "dining_table" }, ws, ds, ls)
             "kitchen_bar" -> buildKitchenBarProp(b, servedMeals.filter { it.target == "kitchen_bar" }, ws, hs, ds)
             "straight_stairs" -> buildStraightStairs(b, ws, ds)
+            "u_turn_stairs" -> buildUTurnStairs(b, ws, ds)
             "climb_ladder" -> buildClimbLadder(b, ws)
             else -> buildTree(b, "oak", season, treeStage, false, animTime, treeGrowth01)
         }
@@ -2335,6 +2336,89 @@ object Farm3DPropModels {
         // Subtle brass nose trim on bottom and top steps for instant visual readability
         b.addBoxFromBase(0f, stepH - 0.01f, zFront - 0.01f, totalW - 0.06f, 0.02f, 0.04f, GOLD, snowMask = 0f, matId = Farm3DMaterial.METAL)
         b.addBoxFromBase(0f, totalH - 0.01f, -zFront + 0.02f, totalW - 0.06f, 0.02f, 0.04f, GOLD, snowMask = 0f, matId = Farm3DMaterial.METAL)
+    }
+
+    /** U-turn switchback wooden stairs: ascends half floor toward back landing, turns 180 degrees, and returns forward to Floor 2. */
+    private fun buildUTurnStairs(b: Farm3DMeshBuilder, ws: Float = 1f, ds: Float = 1f) {
+        val totalW = 1.54f * ws
+        val totalRun = 2.30f * ds
+        val totalH = Farm3DWorld.WALL_HEIGHT
+        val halfH = totalH * 0.5f
+        val landingD = (totalRun * 0.33f).coerceIn(0.62f, 0.90f)
+        val slopedRun = totalRun - landingD
+        val flightGap = 0.08f * ws
+        val flightW = (totalW - flightGap) * 0.5f
+        val leftX = -(flightW + flightGap) * 0.5f
+        val rightX = +(flightW + flightGap) * 0.5f
+        val zFront = totalRun * 0.5f
+        val zLandingFront = -zFront + landingD
+        val zLandingMid = -zFront + landingD * 0.5f
+        val stepsPerFlight = 6
+        val stepH = halfH / stepsPerFlight
+        val stepD = slopedRun / stepsPerFlight
+        val railHeight = 0.88f
+
+        b.setMaterial(Farm3DMaterial.WOOD)
+        // Lower Flight 1 (left side, rising from front +Z toward back -Z landing: 0 -> 0.5H)
+        for (i in 0 until stepsPerFlight) {
+            val zCenter = zFront - (i + 0.5f) * stepD
+            val riserTopY = (i + 1) * stepH
+            b.addBoxFromBase(leftX, 0f, zCenter, flightW - 0.08f, riserTopY - 0.04f, stepD * 0.95f, WOOD_DARK.shade(0.95f), snowMask = 0f)
+            b.addRoundedBoxFromBase(leftX, riserTopY - 0.075f, zCenter + 0.015f, flightW, 0.075f, stepD + 0.04f, WOOD_LIGHT, bevel = 0.015f, snowMask = 0f)
+        }
+        // Back Half-Landing Platform at y = 0.5H (full width, supports turn)
+        b.addRoundedBoxFromBase(0f, halfH - 0.14f, zLandingMid, totalW + 0.02f, 0.14f, landingD + 0.02f, WOOD_LIGHT.shade(0.96f), bevel = 0.018f, snowMask = 0f)
+        b.addBoxFromBase(0f, halfH - 0.22f, zLandingMid, totalW - 0.06f, 0.08f, landingD - 0.04f, WOOD_DARK, snowMask = 0f)
+        for (px in floatArrayOf(-totalW * 0.5f + 0.06f, totalW * 0.5f - 0.06f)) {
+            b.addRoundedBoxFromBase(px, 0f, -zFront + 0.06f, 0.11f, halfH + railHeight + 0.06f, 0.11f, WOOD_DARK, bevel = 0.02f, snowMask = 0f)
+            b.addEllipsoid(px, halfH + railHeight + 0.09f, -zFront + 0.06f, 0.065f, 0.055f, 0.065f, GOLD, 4, 8, gloss = 0.5f, matId = Farm3DMaterial.METAL)
+        }
+        // Back guard rail along the landing
+        b.addBoxFromBase(0f, halfH + railHeight - 0.05f, -zFront + 0.05f, totalW - 0.06f, 0.08f, 0.08f, WOOD_DARK, snowMask = 0f)
+        for (bx in floatArrayOf(-0.48f * ws, -0.16f * ws, 0.16f * ws, 0.48f * ws)) {
+            b.addBoxFromBase(bx, halfH, -zFront + 0.05f, 0.045f, railHeight - 0.04f, 0.045f, CREAM.shade(0.92f), snowMask = 0f, matId = Farm3DMaterial.PAINTED_WOOD)
+        }
+
+        // Upper Flight 2 (right side, rising from back -Z landing toward front +Z exit: 0.5H -> H)
+        for (i in 0 until stepsPerFlight) {
+            val zCenter = zLandingFront + (i + 0.5f) * stepD
+            val riserTopY = halfH + (i + 1) * stepH
+            b.addBoxFromBase(rightX, halfH * 0.5f, zCenter, flightW - 0.08f, riserTopY - halfH * 0.5f - 0.04f, stepD * 0.95f, WOOD_DARK.shade(0.92f), snowMask = 0f)
+            b.addRoundedBoxFromBase(rightX, riserTopY - 0.075f, zCenter - 0.015f, flightW, 0.075f, stepD + 0.04f, WOOD_LIGHT, bevel = 0.015f, snowMask = 0f)
+        }
+
+        // Outer newel posts & angled handrails + central dividing newel & rail
+        val leftOuterX = -totalW * 0.5f + 0.045f
+        val rightOuterX = totalW * 0.5f - 0.045f
+        b.addRoundedBoxFromBase(leftOuterX, 0f, zFront - 0.05f, 0.10f, railHeight + 0.16f, 0.10f, WOOD_DARK, bevel = 0.02f, snowMask = 0f)
+        b.addEllipsoid(leftOuterX, railHeight + 0.19f, zFront - 0.05f, 0.065f, 0.055f, 0.065f, GOLD, 4, 8, gloss = 0.5f, matId = Farm3DMaterial.METAL)
+        b.addRoundedBoxFromBase(rightOuterX, 0f, zFront - 0.05f, 0.10f, totalH + railHeight + 0.10f, 0.10f, WOOD_DARK, bevel = 0.02f, snowMask = 0f)
+        b.addEllipsoid(rightOuterX, totalH + railHeight + 0.13f, zFront - 0.05f, 0.065f, 0.055f, 0.065f, GOLD, 4, 8, gloss = 0.5f, matId = Farm3DMaterial.METAL)
+        b.addRoundedBoxFromBase(0f, 0f, zFront - 0.05f, 0.09f, totalH + railHeight + 0.06f, 0.09f, WOOD_DARK, bevel = 0.018f, snowMask = 0f)
+        b.addRoundedBoxFromBase(0f, 0f, zLandingFront, 0.09f, halfH + railHeight + 0.08f, 0.09f, WOOD_DARK, bevel = 0.018f, snowMask = 0f)
+
+        for (i in 0 until stepsPerFlight) {
+            // Left outer balustrade
+            val z1 = zFront - (i + 0.5f) * stepD
+            val y1 = (i + 1) * stepH
+            if (i % 2 == 1) {
+                b.addBoxFromBase(leftOuterX, y1, z1, 0.04f, railHeight, 0.04f, CREAM.shade(0.92f), snowMask = 0f, matId = Farm3DMaterial.PAINTED_WOOD)
+            }
+            b.addRoundedBoxFromBase(leftOuterX, y1 + railHeight - 0.05f, z1, 0.075f, 0.07f, stepD + 0.05f, WOOD_DARK, bevel = 0.014f, snowMask = 0f)
+
+            // Right outer balustrade + inner divider rail
+            val z2 = zLandingFront + (i + 0.5f) * stepD
+            val y2 = halfH + (i + 1) * stepH
+            if (i % 2 == 1) {
+                b.addBoxFromBase(rightOuterX, y2, z2, 0.04f, railHeight, 0.04f, CREAM.shade(0.92f), snowMask = 0f, matId = Farm3DMaterial.PAINTED_WOOD)
+                b.addBoxFromBase(0f, y2, z2, 0.04f, railHeight, 0.04f, CREAM.shade(0.92f), snowMask = 0f, matId = Farm3DMaterial.PAINTED_WOOD)
+            }
+            b.addRoundedBoxFromBase(rightOuterX, y2 + railHeight - 0.05f, z2, 0.075f, 0.07f, stepD + 0.05f, WOOD_DARK, bevel = 0.014f, snowMask = 0f)
+            b.addRoundedBoxFromBase(0f, y2 + railHeight - 0.05f, z2, 0.07f, 0.065f, stepD + 0.05f, WOOD_DARK, bevel = 0.012f, snowMask = 0f)
+        }
+        // Subtle brass accents at bottom entry and top Floor-2 exit
+        b.addBoxFromBase(leftX, stepH - 0.01f, zFront - 0.01f, flightW - 0.06f, 0.02f, 0.04f, GOLD, snowMask = 0f, matId = Farm3DMaterial.METAL)
+        b.addBoxFromBase(rightX, totalH - 0.01f, zFront - 0.01f, flightW - 0.06f, 0.02f, 0.04f, GOLD, snowMask = 0f, matId = Farm3DMaterial.METAL)
     }
 
     /** Vertical wooden climbable ladder reaching from floor 1 up through a 1x1 floor-2 opening. */

@@ -75,7 +75,7 @@ fun parseFloorTileKey(rawKey: String): ParsedFloorTileKey? {
 }
 
 fun isStairProp(accessoryId: String): Boolean =
-    accessoryId == "straight_stairs" || accessoryId == "climb_ladder"
+    accessoryId == "straight_stairs" || accessoryId == "u_turn_stairs" || accessoryId == "climb_ladder"
 
 val GardenDecor.floorLevel: Int
     get() = ModelCustomSpec.decode(customSpec).floor.coerceIn(1, 2)

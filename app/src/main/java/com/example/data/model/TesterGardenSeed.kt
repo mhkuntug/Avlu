@@ -26,15 +26,9 @@ object TesterGardenSeed {
         val seedWalls = listOf(
             BASE_WALLS_INIT_MARKER,
             HouseWallSegment("hw_north_bed", minX, minZ, hallMinX, minZ, opening = "window", colorId = "sage", isExterior = true).encode(),
-            HouseWallSegment("hw_north_hall", hallMinX, minZ, midX, minZ, opening = "none", colorId = "cream", isExterior = true).encode(),
             HouseWallSegment("hw_north_bath", midX, minZ, maxX, minZ, opening = "window", colorId = "sky", isExterior = true).encode(),
             HouseWallSegment("hw_west_bed", minX, minZ, minX, midZ, opening = "window", colorId = "sage", isExterior = true).encode(),
-            HouseWallSegment(
-                id = "hw_west_living",
-                x0 = minX, z0 = midZ, x1 = minX, z1 = maxZ,
-                opening = "door", colorId = "cream", isExterior = false,
-                openings = listOf(WallOpening("door", 0.54f))
-            ).encode(),
+            HouseWallSegment("hw_west_living", minX, midZ, minX, maxZ, opening = "window", colorId = "cream", isExterior = true).encode(),
             HouseWallSegment("hw_east_bath", maxX, minZ, maxX, midZ, opening = "none", colorId = "sky", isExterior = true).encode(),
             HouseWallSegment("hw_east_kitchen", maxX, midZ, maxX, maxZ, opening = "window", colorId = "warm_white", isExterior = true).encode(),
             HouseWallSegment("hw_south_left", minX, maxZ, -4.85f, maxZ, opening = "window", colorId = "cream", isExterior = true).encode(),
@@ -46,14 +40,14 @@ object TesterGardenSeed {
             HouseWallSegment("hw_mid_v_hall_kitchen", midX, midZ, midX, maxZ, opening = "door", colorId = "cream", isExterior = false).encode(),
             HouseWallSegment("hw_mid_h1", minX, midZ, hallMinX, midZ, opening = "none", colorId = "sage", isExterior = false).encode(),
             HouseWallSegment("hw_mid_h3", midX, midZ, maxX, midZ, opening = "none", colorId = "warm_white", isExterior = false).encode(),
-            // Attached West Stair Wing (X[-13.0..-10.4], Z[-7.0..-2.0]) sized cleanly for straight stairs
-            HouseWallSegment("w_test_stair_north", -13.0f, -7.0f, minX, -7.0f, opening = "window", colorId = "cream", isExterior = true).encode(),
-            HouseWallSegment("w_test_stair_west", -13.0f, -7.0f, -13.0f, -2.0f, opening = "window", colorId = "cream", isExterior = true).encode(),
-            HouseWallSegment("w_test_stair_south", -13.0f, -2.0f, minX, -2.0f, opening = "window", colorId = "cream", isExterior = true).encode()
+            // Attached North Hallway Stair Wing (X[-5.2..-3.2], Z[-12.6..-10.6]) clear of interior doorways
+            HouseWallSegment("w_test_stair_west", hallMinX, -12.6f, hallMinX, minZ, opening = "none", colorId = "cream", isExterior = true).encode(),
+            HouseWallSegment("w_test_stair_north", hallMinX, -12.6f, midX, -12.6f, opening = "window", colorId = "cream", isExterior = true).encode(),
+            HouseWallSegment("w_test_stair_east", midX, -12.6f, midX, minZ, opening = "none", colorId = "cream", isExterior = true).encode()
         )
         val seedFloors = linkedMapOf<String, String>().apply {
-            for (gx in -13..-11) {
-                for (gz in -7..-3) {
+            for (gx in -5..-4) {
+                for (gz in -13..-11) {
                     put(floorTileKey(gx, gz, 1), "oak")
                 }
             }
@@ -62,8 +56,8 @@ object TesterGardenSeed {
                     put(floorTileKey(gx, gz, 2), "oak")
                 }
             }
-            for (gx in -13..-11) {
-                for (gz in -7..-3) {
+            for (gx in -5..-4) {
+                for (gz in -13..-12) {
                     put(floorTileKey(gx, gz, 2), "oak")
                 }
             }
@@ -76,8 +70,8 @@ object TesterGardenSeed {
             ).encode(),
             CustomRoofSpec(
                 id = "rf_test_stair_wing",
-                minX = -13.0f, maxX = minX, minZ = -7.0f, maxZ = -2.0f,
-                style = "gable_x", colorId = "brick", floor = 2
+                minX = hallMinX, maxX = midX, minZ = -12.6f, maxZ = minZ,
+                style = "gable_z", colorId = "brick", floor = 2
             ).encode()
         )
         return ChatRoom(
@@ -166,13 +160,13 @@ object TesterGardenSeed {
             GardenDecor(id = "test_bookshelf", memberUids = listOf(TESTER_UID), accessoryId = "bookshelf", posX = 0.1700, posY = 0.4136, placedBy = TESTER_DISPLAY_NAME, zone = "house", rotationDeg = 90.0, level = 1L, createdAt = now, updatedAt = now),
             GardenDecor(id = "test_kitchen_chair", memberUids = listOf(TESTER_UID), accessoryId = "kitchen_chair", posX = 0.555, posY = 0.3875, placedBy = TESTER_DISPLAY_NAME, zone = "house", level = 1L, createdAt = now, updatedAt = now),
             GardenDecor(id = "test_light_switch", memberUids = listOf(TESTER_UID), accessoryId = "light_switch", posX = 0.4267, posY = 0.2821, placedBy = TESTER_DISPLAY_NAME, zone = "house", level = 1L, createdAt = now, updatedAt = now),
-            // West Stair Wing — straight wooden stairs leading up to Floor 2
+            // North Hallway Stair Wing — U-turn switchback stairs ascending to Floor 2 without blocking doors
             GardenDecor(
-                id = "test_straight_stairs",
+                id = "test_u_turn_stairs",
                 memberUids = listOf(TESTER_UID),
-                accessoryId = "straight_stairs",
-                posX = (-12.05 / 30.0) + 0.5,
-                posY = (-4.40 / 28.0) + 0.5,
+                accessoryId = "u_turn_stairs",
+                posX = (-4.20 / 30.0) + 0.5,
+                posY = (-11.35 / 28.0) + 0.5,
                 placedBy = TESTER_DISPLAY_NAME,
                 zone = "house",
                 rotationDeg = 0.0,

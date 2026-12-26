@@ -235,14 +235,33 @@ internal fun mountBounds(id: String): MountBounds? = when (id) {
     else -> null
 }
 
-internal fun wallBaseY(wallId: String, floor: Int = 1): Float {
+internal fun wallBaseY(
+    wallId: String,
+    floor: Int = 1,
+    wx: Float? = null,
+    wz: Float? = null
+): Float {
+    val onHouseWing = when {
+        wallId.startsWith("hw_") -> true
+        wallId.startsWith("bw_") -> false
+        floor >= 2 && wx != null && wz != null ->
+            Farm3DWorld.isPointOnHouseFloor2(wx, wz) ||
+                Farm3DWorld.isPointOnHouseFloor2(wx - 0.22f, wz) ||
+                Farm3DWorld.isPointOnHouseFloor2(wx + 0.22f, wz) ||
+                Farm3DWorld.isPointOnHouseFloor2(wx, wz - 0.22f) ||
+                Farm3DWorld.isPointOnHouseFloor2(wx, wz + 0.22f)
+        else -> false
+    }
     val base = when {
-        wallId.startsWith("hw_") -> Farm3DWorld.HOUSE_FLOOR_Y
+        onHouseWing -> Farm3DWorld.HOUSE_FLOOR_Y
         wallId.startsWith("bw_") -> Farm3DWorld.BARN_FLOOR_Y
         else -> 0f
     }
     return if (floor >= 2) base + Farm3DWorld.WALL_HEIGHT else base
 }
+
+internal fun wallBaseY(wall: com.example.data.model.HouseWallSegment): Float =
+    wallBaseY(wall.id, wall.floor, (wall.x0 + wall.x1) * 0.5f, (wall.z0 + wall.z1) * 0.5f)
 
 internal fun isWallArtDecor(accessoryId: String): Boolean =
     accessoryId == "wall_art_botanical" || accessoryId == "wall_art_landscape"
@@ -437,7 +456,7 @@ internal fun attachDecor(decor: com.example.data.model.GardenDecor, wall: com.ex
     val z = wall.z0 + dz * mount.offset + nz * depth
     val yaw = Math.toDegrees(atan2(nx, nz).toDouble())
     return decor.copy(posX = Farm3DWorld.worldToNormX(x), posY = Farm3DWorld.worldToNormY(z),
-        rotationDeg = yaw, wallMount = mount.encode(), zone = Farm3DWorld.zoneAt(x, z))
+        rotationDeg = yaw, wallMount = mount.encode(), zone = Farm3DWorld.zoneAtFloor(x, z, wall.floor))
         .withFloor(wall.floor)
 }
 
@@ -470,7 +489,7 @@ internal fun wallPlanePoint(ray: Ray3D, wall: com.example.data.model.HouseWallSe
     val t = ((wall.x0-ray.origin.x)*n.x+(wall.z0-ray.origin.z)*n.z)/denom
     if (t < 0f) return null
     val p=ray.origin+ray.dir*t
-    return WallPlanePoint(((p.x-wall.x0)*dx+(p.z-wall.z0)*dz)/lenSq,p.y-wallBaseY(wall.id, wall.floor),
+    return WallPlanePoint(((p.x-wall.x0)*dx+(p.z-wall.z0)*dz)/lenSq,p.y-wallBaseY(wall),
         if (denom < 0f) 1 else -1)
 }
 

@@ -254,6 +254,28 @@ object Farm3DWorld {
         else -> "garden"
     }
 
+    fun zoneAtFloor(
+        wx: Float,
+        wz: Float,
+        floor: Int = 1,
+        hox: Float = activeHouseOffsetX,
+        hoz: Float = activeHouseOffsetZ,
+        box: Float = activeBarnOffsetX,
+        boz: Float = activeBarnOffsetZ
+    ): String {
+        if (floor >= 2) {
+            val gx = kotlin.math.floor(wx).toInt()
+            val gz = kotlin.math.floor(wz).toInt()
+            if (isInsideHouse(wx, wz, hox, hoz) ||
+                (gx to gz) in activeHouseF2Cells ||
+                (gx to gz) in activeConcreteCells
+            ) {
+                return "house"
+            }
+        }
+        return zoneAt(wx, wz, hox, hoz, box, boz)
+    }
+
     fun allowedZonesForProp(accessoryId: String): Set<String> = when (accessoryId) {
         "fireplace", "tv_stand", "cozy_sofa", "coffee_table",
         "double_bed", "wardrobe", "kitchen_counter", "kitchen_water_barrel",
@@ -263,7 +285,7 @@ object Farm3DWorld {
         "bathroom_mirror", "shower_head", "towel_shelf",
         "retro_fridge", "upper_cabinet", "range_hood", "bookshelf",
         "kitchen_chair", "light_switch", "curtain", "dining_table", "kitchen_bar" -> setOf("house")
-        "straight_stairs", "climb_ladder" -> setOf("house", "garden")
+        "straight_stairs", "u_turn_stairs", "climb_ladder" -> setOf("house", "garden")
         "hay_bale", "water_trough", "corner_feed_bowl", "corner_water_bowl" -> setOf("barn", "garden")
         "woodshed", "garden_water_barrel" -> setOf("garden")
         else -> setOf("garden")
@@ -309,6 +331,20 @@ object Farm3DWorld {
             hasConcreteFloor || (gx to gz) in activeConcreteCells -> HOUSE_FLOOR_Y
             isInsideBarn(wx, wz, box, boz) -> BARN_FLOOR_Y
             else -> 0.0f
+        }
+    }
+
+    fun decorFloorY(
+        decor: com.example.data.model.GardenDecor,
+        hox: Float = activeHouseOffsetX,
+        hoz: Float = activeHouseOffsetZ
+    ): Float {
+        val wx = normToWorldX(decor.posX)
+        val wz = normToWorldZ(decor.posY)
+        return if (decor.floorLevel >= 2) {
+            floorBaseY(2, isPointOnHouseFloor2(wx, wz, hox, hoz) || decor.zone == "house")
+        } else {
+            floorYAt(wx, wz, hox = hox, hoz = hoz)
         }
     }
 
@@ -1156,7 +1192,7 @@ object Farm3DWorld {
                 "fairy_lights", "rug_living", "rug_bedroom", "rug_bathroom",
                 "wall_art_botanical", "wall_art_landscape", "bathroom_mirror",
                 "shower_head", "towel_shelf", "upper_cabinet", "range_hood", "light_switch", "curtain",
-                "straight_stairs", "climb_ladder"
+                "straight_stairs", "u_turn_stairs", "climb_ladder"
             )
         ) return null
         val lvl = decor.level.toInt().coerceIn(1, 3)
@@ -1922,7 +1958,7 @@ object Farm3DWorld {
     /** World coordinates for floor-1 bottom approach and floor-2 top exit of a stair or ladder. */
     data class StairEndpoints(
         val decorId: String,
-        val kind: String, // "straight_stairs" or "climb_ladder"
+        val kind: String, // "straight_stairs", "u_turn_stairs", or "climb_ladder"
         val centerX: Float,
         val centerZ: Float,
         val bottomX: Float,
@@ -1936,7 +1972,12 @@ object Farm3DWorld {
         val width: Float,
         val runLength: Float,
         val rotationDeg: Float,
-        val isHouse: Boolean
+        val isHouse: Boolean,
+        val flipX: Boolean = false,
+        val landingStartX: Float = centerX,
+        val landingStartZ: Float = centerZ,
+        val landingEndX: Float = centerX,
+        val landingEndZ: Float = centerZ
     )
 
     fun stairEndpoints(
@@ -1958,42 +1999,79 @@ object Farm3DWorld {
             return (cx + sx * cosR + lz * sinR) to (cz - sx * sinR + lz * cosR)
         }
         val inHouse = isPointOnHouseFloor2(cx, cz, hox, hoz) || decor.zone == "house"
-        return if (decor.accessoryId == "straight_stairs") {
-            val w = 1.08f * spec.widthScale * s
-            val run = 3.10f * spec.depthScale * s
-            val halfRun = run * 0.5f
-            val (s0x, s0z) = toWorld(0f, halfRun)
-            val (s1x, s1z) = toWorld(0f, -halfRun)
-            val (bx, bz) = toWorld(0f, halfRun + 0.36f)
-            val (tx, tz) = toWorld(0f, -halfRun - 0.36f)
-            StairEndpoints(
-                decorId = decor.id,
-                kind = decor.accessoryId,
-                centerX = cx, centerZ = cz,
-                bottomX = bx, bottomZ = bz,
-                topX = tx, topZ = tz,
-                stairStartX = s0x, stairStartZ = s0z,
-                stairEndX = s1x, stairEndZ = s1z,
-                width = w, runLength = run,
-                rotationDeg = decor.rotationDeg.toFloat(),
-                isHouse = inHouse
-            )
-        } else {
-            val w = 0.68f * spec.widthScale * s
-            val (bx, bz) = toWorld(0f, 0.52f * s)
-            val (tx, tz) = toWorld(0f, -0.46f * s)
-            StairEndpoints(
-                decorId = decor.id,
-                kind = decor.accessoryId,
-                centerX = cx, centerZ = cz,
-                bottomX = bx, bottomZ = bz,
-                topX = tx, topZ = tz,
-                stairStartX = cx, stairStartZ = cz,
-                stairEndX = cx, stairEndZ = cz,
-                width = w, runLength = 0.50f * s,
-                rotationDeg = decor.rotationDeg.toFloat(),
-                isHouse = inHouse
-            )
+        return when (decor.accessoryId) {
+            "straight_stairs" -> {
+                val w = 1.08f * spec.widthScale * s
+                val run = 3.10f * spec.depthScale * s
+                val halfRun = run * 0.5f
+                val (s0x, s0z) = toWorld(0f, halfRun)
+                val (s1x, s1z) = toWorld(0f, -halfRun)
+                val (bx, bz) = toWorld(0f, halfRun + 0.36f)
+                val (tx, tz) = toWorld(0f, -halfRun - 0.36f)
+                StairEndpoints(
+                    decorId = decor.id,
+                    kind = decor.accessoryId,
+                    centerX = cx, centerZ = cz,
+                    bottomX = bx, bottomZ = bz,
+                    topX = tx, topZ = tz,
+                    stairStartX = s0x, stairStartZ = s0z,
+                    stairEndX = s1x, stairEndZ = s1z,
+                    width = w, runLength = run,
+                    rotationDeg = decor.rotationDeg.toFloat(),
+                    isHouse = inHouse,
+                    flipX = decor.flipX
+                )
+            }
+            "u_turn_stairs" -> {
+                val w = 1.54f * spec.widthScale * s
+                val run = 2.30f * spec.depthScale * s
+                val halfRun = run * 0.5f
+                val landingD = (run * 0.33f).coerceIn(0.62f * s, 0.90f * s)
+                val flightGap = 0.08f * spec.widthScale * s
+                val flightW = (w - flightGap) * 0.5f
+                val leftX = -(flightW + flightGap) * 0.5f
+                val rightX = +(flightW + flightGap) * 0.5f
+                val zLandingMid = -halfRun + landingD * 0.48f
+                val (bx, bz) = toWorld(leftX, halfRun + 0.34f)
+                val (tx, tz) = toWorld(rightX, halfRun + 0.34f)
+                val (l0x, l0z) = toWorld(leftX, zLandingMid)
+                val (l1x, l1z) = toWorld(rightX, zLandingMid)
+                val (s0x, s0z) = toWorld(leftX, halfRun)
+                val (s1x, s1z) = toWorld(rightX, halfRun)
+                StairEndpoints(
+                    decorId = decor.id,
+                    kind = decor.accessoryId,
+                    centerX = cx, centerZ = cz,
+                    bottomX = bx, bottomZ = bz,
+                    topX = tx, topZ = tz,
+                    stairStartX = s0x, stairStartZ = s0z,
+                    stairEndX = s1x, stairEndZ = s1z,
+                    width = w, runLength = run,
+                    rotationDeg = decor.rotationDeg.toFloat(),
+                    isHouse = inHouse,
+                    flipX = decor.flipX,
+                    landingStartX = l0x, landingStartZ = l0z,
+                    landingEndX = l1x, landingEndZ = l1z
+                )
+            }
+            else -> {
+                val w = 0.68f * spec.widthScale * s
+                val (bx, bz) = toWorld(0f, 0.52f * s)
+                val (tx, tz) = toWorld(0f, -0.46f * s)
+                StairEndpoints(
+                    decorId = decor.id,
+                    kind = decor.accessoryId,
+                    centerX = cx, centerZ = cz,
+                    bottomX = bx, bottomZ = bz,
+                    topX = tx, topZ = tz,
+                    stairStartX = cx, stairStartZ = cz,
+                    stairEndX = cx, stairEndZ = cz,
+                    width = w, runLength = 0.50f * s,
+                    rotationDeg = decor.rotationDeg.toFloat(),
+                    isHouse = inHouse,
+                    flipX = decor.flipX
+                )
+            }
         }
     }
 
@@ -2007,23 +2085,45 @@ object Farm3DWorld {
         for (d in decorItems) {
             if (d.floorLevel != 1 || !com.example.data.model.isStairProp(d.accessoryId)) continue
             val ep = stairEndpoints(d, hox, hoz) ?: continue
-            if (ep.kind == "climb_ladder") {
-                out.add(kotlin.math.floor(ep.centerX).toInt() to kotlin.math.floor(ep.centerZ).toInt())
-            } else {
-                // Leave the upper 70% of the straight stair run open so characters never clip the slab.
-                val dx = ep.stairEndX - ep.stairStartX
-                val dz = ep.stairEndZ - ep.stairStartZ
-                val len = kotlin.math.hypot(dx, dz).coerceAtLeast(0.01f)
-                val nx = -dz / len
-                val nz = dx / len
-                val halfW = (ep.width * 0.42f).coerceAtLeast(0.32f)
-                val steps = 8
-                for (i in 2..steps) {
-                    val t = i.toFloat() / steps.toFloat()
-                    val px = ep.stairStartX + dx * t
-                    val pz = ep.stairStartZ + dz * t
-                    for (side in floatArrayOf(-halfW, 0f, halfW)) {
-                        out.add(kotlin.math.floor(px + nx * side).toInt() to kotlin.math.floor(pz + nz * side).toInt())
+            when (ep.kind) {
+                "climb_ladder" -> {
+                    out.add(kotlin.math.floor(ep.centerX).toInt() to kotlin.math.floor(ep.centerZ).toInt())
+                }
+                "u_turn_stairs" -> {
+                    val rad = Math.toRadians(ep.rotationDeg.toDouble())
+                    val cosR = kotlin.math.cos(rad).toFloat()
+                    val sinR = kotlin.math.sin(rad).toFloat()
+                    val halfRun = ep.runLength * 0.5f
+                    val halfW = (ep.width * 0.42f).coerceAtLeast(0.45f)
+                    val zStart = -halfRun + 0.12f
+                    val zEnd = halfRun - 0.16f
+                    val steps = 8
+                    for (i in 0..steps) {
+                        val lz = zStart + (zEnd - zStart) * (i.toFloat() / steps.toFloat())
+                        for (lx in floatArrayOf(-halfW, 0f, halfW)) {
+                            val sx = if (ep.flipX) -lx else lx
+                            val wx = ep.centerX + sx * cosR + lz * sinR
+                            val wz = ep.centerZ - sx * sinR + lz * cosR
+                            out.add(kotlin.math.floor(wx).toInt() to kotlin.math.floor(wz).toInt())
+                        }
+                    }
+                }
+                else -> {
+                    // Leave the upper 70% of the straight stair run open so characters never clip the slab.
+                    val dx = ep.stairEndX - ep.stairStartX
+                    val dz = ep.stairEndZ - ep.stairStartZ
+                    val len = kotlin.math.hypot(dx, dz).coerceAtLeast(0.01f)
+                    val nx = -dz / len
+                    val nz = dx / len
+                    val halfW = (ep.width * 0.42f).coerceAtLeast(0.32f)
+                    val steps = 8
+                    for (i in 2..steps) {
+                        val t = i.toFloat() / steps.toFloat()
+                        val px = ep.stairStartX + dx * t
+                        val pz = ep.stairStartZ + dz * t
+                        for (side in floatArrayOf(-halfW, 0f, halfW)) {
+                            out.add(kotlin.math.floor(px + nx * side).toInt() to kotlin.math.floor(pz + nz * side).toInt())
+                        }
                     }
                 }
             }
@@ -2031,28 +2131,53 @@ object Farm3DWorld {
         return out
     }
 
-    /** Returns exact world Y along a straight staircase if `(wx, wz)` lies inside its sloped run. */
+    /** Returns exact world Y along a staircase if `(wx, wz)` lies inside its run or half-landing. */
     fun stairHeightAt(
         wx: Float,
         wz: Float,
         stairs: List<StairEndpoints>
     ): Float? {
         for (ep in stairs) {
-            if (ep.kind != "straight_stairs") continue
-            val dx = ep.stairEndX - ep.stairStartX
-            val dz = ep.stairEndZ - ep.stairStartZ
-            val lenSq = dx * dx + dz * dz
-            if (lenSq < 0.01f) continue
-            val len = sqrt(lenSq)
-            val vx = wx - ep.stairStartX
-            val vz = wz - ep.stairStartZ
-            val along = (vx * dx + vz * dz) / len
-            if (along < -0.05f || along > len + 0.05f) continue
-            val perp = abs((vx * (-dz) + vz * dx) / len)
-            if (perp <= ep.width * 0.55f) {
-                val t = (along / len).coerceIn(0f, 1f)
-                val base1 = floorBaseY(1, ep.isHouse)
-                return base1 + WALL_HEIGHT * t
+            if (ep.kind == "straight_stairs") {
+                val dx = ep.stairEndX - ep.stairStartX
+                val dz = ep.stairEndZ - ep.stairStartZ
+                val lenSq = dx * dx + dz * dz
+                if (lenSq < 0.01f) continue
+                val len = sqrt(lenSq)
+                val vx = wx - ep.stairStartX
+                val vz = wz - ep.stairStartZ
+                val along = (vx * dx + vz * dz) / len
+                if (along < -0.05f || along > len + 0.05f) continue
+                val perp = abs((vx * (-dz) + vz * dx) / len)
+                if (perp <= ep.width * 0.55f) {
+                    val t = (along / len).coerceIn(0f, 1f)
+                    val base1 = floorBaseY(1, ep.isHouse)
+                    return base1 + WALL_HEIGHT * t
+                }
+            } else if (ep.kind == "u_turn_stairs") {
+                val rad = Math.toRadians(ep.rotationDeg.toDouble())
+                val cosR = kotlin.math.cos(rad).toFloat()
+                val sinR = kotlin.math.sin(rad).toFloat()
+                val dwx = wx - ep.centerX
+                val dwz = wz - ep.centerZ
+                val sx = dwx * cosR - dwz * sinR
+                val lx = if (ep.flipX) -sx else sx
+                val lz = dwx * sinR + dwz * cosR
+                val halfRun = ep.runLength * 0.5f
+                if (abs(lx) <= ep.width * 0.58f && lz in (-halfRun - 0.14f)..(halfRun + 0.14f)) {
+                    val base1 = floorBaseY(1, ep.isHouse)
+                    val landingD = (ep.runLength * 0.33f).coerceIn(0.62f, 0.90f)
+                    val zLandingFront = -halfRun + landingD
+                    if (lz <= zLandingFront) {
+                        return base1 + WALL_HEIGHT * 0.5f
+                    }
+                    val t = ((halfRun - lz) / (halfRun - zLandingFront).coerceAtLeast(0.05f)).coerceIn(0f, 1f)
+                    return if (lx < 0f) {
+                        base1 + WALL_HEIGHT * 0.5f * t
+                    } else {
+                        base1 + WALL_HEIGHT * (1f - 0.5f * t)
+                    }
+                }
             }
         }
         return null
@@ -2127,31 +2252,42 @@ object Farm3DWorld {
             findPathAroundWalls(exitX, exitZ, endX, endZ, emptyList(), floor2Walls)
         }
 
-        val out = ArrayList<NavWaypoint>(leg1.size + leg2.size + 2)
+        val out = ArrayList<NavWaypoint>(leg1.size + leg2.size + 4)
         for (p in leg1) out.add(NavWaypoint(p.x, p.z, floor = sf))
-        // Vertical transition waypoint carries stair metadata so renderer smoothly interpolates Y & plays climb pose
-        out.add(
-            NavWaypoint(
-                x = if (chosen.kind == "climb_ladder") chosen.centerX else entryX,
-                z = if (chosen.kind == "climb_ladder") chosen.centerZ else entryZ,
-                floor = sf,
-                stairKind = chosen.kind,
-                stairDecorId = chosen.decorId,
-                stairYawDeg = if (chosen.kind == "climb_ladder" || climbingUp) climbYaw else normalizeYawDeg(chosen.rotationDeg),
-                isClimbingUp = climbingUp
+        if (chosen.kind == "u_turn_stairs") {
+            val lFirstX = if (climbingUp) chosen.landingStartX else chosen.landingEndX
+            val lFirstZ = if (climbingUp) chosen.landingStartZ else chosen.landingEndZ
+            val lSecondX = if (climbingUp) chosen.landingEndX else chosen.landingStartX
+            val lSecondZ = if (climbingUp) chosen.landingEndZ else chosen.landingStartZ
+            out.add(NavWaypoint(x = entryX, z = entryZ, floor = sf))
+            out.add(NavWaypoint(x = lFirstX, z = lFirstZ, floor = sf, stairKind = chosen.kind, stairDecorId = chosen.decorId, stairYawDeg = climbYaw, isClimbingUp = climbingUp))
+            out.add(NavWaypoint(x = lSecondX, z = lSecondZ, floor = sf, stairKind = chosen.kind, stairDecorId = chosen.decorId, stairYawDeg = normalizeYawDeg(chosen.rotationDeg), isClimbingUp = climbingUp))
+            out.add(NavWaypoint(x = exitX, z = exitZ, floor = ef, stairKind = chosen.kind, stairDecorId = chosen.decorId, stairYawDeg = normalizeYawDeg(chosen.rotationDeg), isClimbingUp = climbingUp))
+        } else {
+            // Vertical transition waypoint carries stair metadata so renderer smoothly interpolates Y & plays climb pose
+            out.add(
+                NavWaypoint(
+                    x = if (chosen.kind == "climb_ladder") chosen.centerX else entryX,
+                    z = if (chosen.kind == "climb_ladder") chosen.centerZ else entryZ,
+                    floor = sf,
+                    stairKind = chosen.kind,
+                    stairDecorId = chosen.decorId,
+                    stairYawDeg = if (chosen.kind == "climb_ladder" || climbingUp) climbYaw else normalizeYawDeg(chosen.rotationDeg),
+                    isClimbingUp = climbingUp
+                )
             )
-        )
-        out.add(
-            NavWaypoint(
-                x = exitX,
-                z = exitZ,
-                floor = ef,
-                stairKind = chosen.kind,
-                stairDecorId = chosen.decorId,
-                stairYawDeg = if (chosen.kind == "climb_ladder" || climbingUp) climbYaw else normalizeYawDeg(chosen.rotationDeg),
-                isClimbingUp = climbingUp
+            out.add(
+                NavWaypoint(
+                    x = exitX,
+                    z = exitZ,
+                    floor = ef,
+                    stairKind = chosen.kind,
+                    stairDecorId = chosen.decorId,
+                    stairYawDeg = if (chosen.kind == "climb_ladder" || climbingUp) climbYaw else normalizeYawDeg(chosen.rotationDeg),
+                    isClimbingUp = climbingUp
+                )
             )
-        )
+        }
         for (p in leg2) out.add(NavWaypoint(p.x, p.z, floor = ef))
         return out
     }

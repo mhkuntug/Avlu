@@ -3,6 +3,7 @@ package com.example
 import com.example.data.model.BASE_WALLS_INIT_MARKER
 import com.example.data.model.CustomRoofSpec
 import com.example.data.model.FLOOR_2_KEY_PREFIX
+import com.example.data.model.FarmLifeCatalog
 import com.example.data.model.GardenDecor
 import com.example.data.model.HouseFloorOverride
 import com.example.data.model.HouseWallSegment
@@ -220,7 +221,7 @@ class MultiFloorTest {
         val connectedF1Ids = Farm3DWorld.houseConnectedFloor1WallIds(decodedWalls, hox = 0f, hoz = 0f)
         assertTrue("w_test_stair_north" in connectedF1Ids)
         assertTrue("w_test_stair_west" in connectedF1Ids)
-        assertTrue("w_test_stair_south" in connectedF1Ids)
+        assertTrue("w_test_stair_east" in connectedF1Ids)
 
         val floorOverrides = chat.houseFloorsData.mapNotNull { (k, style) ->
             parseFloorTileKey(k)?.let { parsed ->
@@ -228,25 +229,25 @@ class MultiFloorTest {
             }
         }
         val houseF2Cells = Farm3DWorld.houseElevatedFloor2Cells(floorOverrides, hox = 0f, hoz = 0f)
-        assertTrue("Wing F2 cell (-13, -7) should align to house height", (-13 to -7) in houseF2Cells)
+        assertTrue("Wing F2 cell (-5, -13) should align to house height", (-5 to -13) in houseF2Cells)
         assertTrue("Main house F2 cell (0, -5) should be in house F2 set", (0 to -5) in houseF2Cells)
 
         val cutouts = Farm3DWorld.stairOpeningCells(decor, hox = 0f, hoz = 0f)
-        assertTrue((-13 to -5) in cutouts || (-12 to -5) in cutouts)
-        assertFalse("Top landing (-12, -7) must remain solid on Floor 2", (-12 to -7) in cutouts)
-        assertFalse("Wing corridor (-11, -5) must remain solid on Floor 2", (-11 to -5) in cutouts)
+        assertTrue((-5 to -12) in cutouts && (-4 to -12) in cutouts)
+        assertFalse("Top hallway landing (-4, -10) must remain solid on Floor 2", (-4 to -10) in cutouts)
+        assertFalse("Hallway cell (-5, -10) must remain solid on Floor 2", (-5 to -10) in cutouts)
 
-        val stairDecor = decor.firstOrNull { it.id == "test_straight_stairs" }
+        val stairDecor = decor.firstOrNull { it.id == "test_u_turn_stairs" }
         assertNotNull(stairDecor)
-        assertEquals("straight_stairs", stairDecor!!.accessoryId)
+        assertEquals("u_turn_stairs", stairDecor!!.accessoryId)
 
         val f1WallBoxes = Farm3DWorld.customWallsToBoxes(decodedWalls.filter { it.floor == 1 })
         val upPath = Farm3DWorld.findPathTwoFloors(
             startX = -6.5f,
             startZ = -3.7f,
             startFloor = 1,
-            endX = -5.0f,
-            endZ = -5.0f,
+            endX = -4.5f,
+            endZ = -5.5f,
             endFloor = 2,
             floor1ExtraWalls = f1WallBoxes,
             floor2Walls = emptyList(),
@@ -255,7 +256,108 @@ class MultiFloorTest {
             hox = 0f,
             hoz = 0f
         )
-        assertNotNull("Avatar in living room should reach Floor 2 via test_straight_stairs", upPath)
-        assertTrue(upPath!!.any { it.stairDecorId == "test_straight_stairs" && it.stairKind == "straight_stairs" && it.isClimbingUp && it.floor == 2 })
+        assertNotNull("Avatar in living room should reach Floor 2 via back hallway test_u_turn_stairs", upPath)
+        assertTrue(upPath!!.any { it.stairDecorId == "test_u_turn_stairs" && it.stairKind == "u_turn_stairs" && it.isClimbingUp && it.floor == 2 })
+        assertTrue(upPath.count { it.stairKind == "u_turn_stairs" } == 3)
+    }
+
+    @Test
+    fun uTurnStairsCatalogHalfLandingHeightAndClosedRoofFullWallsWork() {
+        assertTrue(isStairProp("u_turn_stairs"))
+        assertTrue(FarmLifeCatalog.placeableProps.any { it.id == "u_turn_stairs" && it.category == "house" })
+
+        val uStair = GardenDecor(
+            id = "u_cat_1",
+            accessoryId = "u_turn_stairs",
+            posX = Farm3DWorld.worldToNormX(-4.20f),
+            posY = Farm3DWorld.worldToNormY(-11.35f),
+            zone = "house"
+        )
+        val ep = Farm3DWorld.stairEndpoints(uStair, hox = 0f, hoz = 0f)!!
+        assertEquals(ep.bottomZ, ep.topZ, 0.01f)
+        assertTrue("Bottom & top entry must sit north of Z=-9.15 bedroom doorframes", ep.bottomZ < -9.4f)
+
+        val yBottom = Farm3DWorld.stairHeightAt(ep.stairStartX, ep.stairStartZ, listOf(ep))!!
+        val yLanding = Farm3DWorld.stairHeightAt(ep.landingStartX, ep.landingStartZ, listOf(ep))!!
+        val yLandingTurn = Farm3DWorld.stairHeightAt(ep.landingEndX, ep.landingEndZ, listOf(ep))!!
+        val yTop = Farm3DWorld.stairHeightAt(ep.stairEndX, ep.stairEndZ, listOf(ep))!!
+        assertEquals(Farm3DWorld.HOUSE_FLOOR_Y, yBottom, 0.05f)
+        assertEquals(Farm3DWorld.HOUSE_FLOOR_Y + Farm3DWorld.WALL_HEIGHT * 0.5f, yLanding, 0.05f)
+        assertEquals(Farm3DWorld.HOUSE_FLOOR_Y + Farm3DWorld.WALL_HEIGHT * 0.5f, yLandingTurn, 0.05f)
+        assertEquals(Farm3DWorld.HOUSE_FLOOR_Y + Farm3DWorld.WALL_HEIGHT, yTop, 0.05f)
+
+        val decodedWalls = TesterGardenSeed.createChat().houseWallsData
+            .filter { it != BASE_WALLS_INIT_MARKER }
+            .mapNotNull { HouseWallSegment.decode(it) }
+        for (yaw in floatArrayOf(0f, 45f, 135f, 225f, 315f)) {
+            val closedHeights = Farm3DWorld.customCutawayHeights(decodedWalls, "closed", yaw)
+            for (wall in decodedWalls) {
+                assertEquals(
+                    "Closed roof mode must keep full height for wall ${wall.id} at yaw $yaw",
+                    Farm3DWorld.WALL_HEIGHT,
+                    closedHeights[wall.id] ?: 0f,
+                    0.001f
+                )
+            }
+        }
+    }
+
+    @Test
+    fun floor2CustomWallElevationDecorZonesAndWalkingWork() {
+        val chat = TesterGardenSeed.createChat()
+        val floorOverrides = chat.houseFloorsData.mapNotNull { (k, style) ->
+            parseFloorTileKey(k)?.let { parsed ->
+                HouseFloorOverride(parsed.gx, parsed.gz, style, parsed.floor)
+            }
+        }
+        val prevActiveF2 = Farm3DWorld.activeHouseF2Cells
+        val prevConcrete = Farm3DWorld.activeConcreteCells
+        try {
+            val houseF2Cells = Farm3DWorld.houseElevatedFloor2Cells(floorOverrides, hox = 0f, hoz = 0f)
+            Farm3DWorld.activeHouseF2Cells = houseF2Cells
+            Farm3DWorld.activeConcreteCells = setOf(8 to 4, 8 to 5, 9 to 4, 9 to 5)
+
+            // House-elevated custom Floor-2 wall on the north wing uses HOUSE_FLOOR_Y + WALL_HEIGHT
+            val wingF2Wall = HouseWallSegment("cw_f2_wing", -5.2f, -12.6f, -3.2f, -12.6f, isExterior = true, floor = 2)
+            assertEquals(Farm3DWorld.HOUSE_FLOOR_Y + Farm3DWorld.WALL_HEIGHT, wallBaseY(wingF2Wall), 0.001f)
+
+            val mountedF2Art = attachDecor(GardenDecor(accessoryId = "wall_art_landscape"), wingF2Wall, 0.5f, 1, 1.5f)!!
+            assertEquals(2, mountedF2Art.floorLevel)
+            assertEquals("house", mountedF2Art.zone)
+
+            // Detached Floor-2 concrete building resolves zone="house" at Floor 2 while detached terrace resolves "garden"
+            assertEquals("house", Farm3DWorld.zoneAtFloor(8.5f, 4.5f, floor = 2, hox = 0f, hoz = 0f))
+            assertEquals("garden", Farm3DWorld.zoneAtFloor(-1.5f, 6.5f, floor = 2, hox = 0f, hoz = 0f))
+
+            // Floor-2 sofa uses elevated Floor 2 surface height and walks seamlessly across Floor 2
+            val f2Sofa = GardenDecor(
+                id = "d_f2_sofa",
+                accessoryId = "cozy_sofa",
+                posX = Farm3DWorld.worldToNormX(-6.0f),
+                posY = Farm3DWorld.worldToNormY(-5.5f),
+                zone = "house"
+            ).withFloor(2)
+            assertEquals(Farm3DWorld.HOUSE_FLOOR_Y + Farm3DWorld.WALL_HEIGHT, Farm3DWorld.decorFloorY(f2Sofa, 0f, 0f), 0.001f)
+
+            val f2Walk = Farm3DWorld.findPathTwoFloors(
+                startX = -3.8f,
+                startZ = -9.8f,
+                startFloor = 2,
+                endX = -6.0f,
+                endZ = -5.5f,
+                endFloor = 2,
+                floor1ExtraWalls = emptyList(),
+                floor2Walls = emptyList(),
+                decorItems = TesterGardenSeed.createDecor()
+            )
+            assertNotNull(f2Walk)
+            assertEquals(2, f2Walk!!.last().floor)
+            assertEquals(-6.0f, f2Walk.last().x, 0.05f)
+            assertEquals(-5.5f, f2Walk.last().z, 0.05f)
+        } finally {
+            Farm3DWorld.activeHouseF2Cells = prevActiveF2
+            Farm3DWorld.activeConcreteCells = prevConcrete
+        }
     }
 }
+

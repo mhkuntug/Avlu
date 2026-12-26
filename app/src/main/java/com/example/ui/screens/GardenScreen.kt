@@ -150,6 +150,7 @@ import com.example.data.model.GardenAtmosphere
 import com.example.data.model.GardenCatalog
 import com.example.data.model.GardenClockEngine
 import com.example.data.model.GardenDecor
+import com.example.data.model.floorLevel
 import com.example.data.model.GardenPlot
 import com.example.data.model.isFertilized
 import com.example.data.model.shouldResetSoil
@@ -1036,7 +1037,7 @@ fun GardenScreen(
         }
         selfFacingLeft = wx < selfTargetX
         selfTargetX = wx.coerceIn(-24.0f, 12.5f)
-        selfTargetZ = wz.coerceIn(-11.0f, 11.4f)
+        selfTargetZ = wz.coerceIn(-12.5f, 11.8f)
         selfFacingYawDeg = facingYawDeg
         activePetId = targetPetId
         selfZone = zone
@@ -1226,7 +1227,7 @@ fun GardenScreen(
         val runWalk: () -> Unit = {
             val liveX = lastStepPos[0].takeUnless { it.isNaN() } ?: selfTargetX
             val liveZ = lastStepPos[1].takeUnless { it.isNaN() } ?: selfTargetZ
-            val alreadyNear = kotlin.math.hypot(tx - liveX, tz - liveZ) < 0.42f
+            val alreadyNear = kotlin.math.hypot(tx - liveX, tz - liveZ) < 0.42f && selfFloor == selfTargetFloor
             if (alreadyNear) {
                 pendingArrivalAction = null
                 sendAvatarAction(
@@ -1270,7 +1271,7 @@ fun GardenScreen(
         }
         val wx = Farm3DWorld.normToWorldX(candidate.posX)
         val wz = Farm3DWorld.normToWorldZ(candidate.posY)
-        val targetZone = Farm3DWorld.zoneAt(wx, wz)
+        val targetZone = Farm3DWorld.zoneAtFloor(wx, wz, candidate.floorLevel)
         if (!mounted && !Farm3DWorld.isZoneAllowedForProp(updated.accessoryId, targetZone)) {
             audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
             viewModel.showHint(Farm3DWorld.zoneRejectionMessage(prop.name, updated.accessoryId, targetZone))
@@ -2454,6 +2455,21 @@ fun GardenScreen(
             return
         }
 
+        if (!com.example.data.model.isStairProp(decor.accessoryId)) {
+            val targetFl = decor.floorLevel.coerceIn(1, 2)
+            if (targetFl >= 2 && selfFloor < 2) {
+                val hasStair = mergedDecorItems.any {
+                    com.example.data.model.ModelCustomSpec.decode(it.customSpec).floor <= 1 &&
+                        com.example.data.model.isStairProp(it.accessoryId)
+                }
+                if (!hasStair) {
+                    viewModel.showHint("Önce üst kata çıkan bir merdiven yerleştir.")
+                    return
+                }
+            }
+            selfTargetFloor = targetFl
+        }
+
         val propSfx = when (decor.accessoryId) {
             "sprinkler" -> FarmSfx.WATER
             else -> FarmSfx.INTERACT
@@ -2686,7 +2702,7 @@ fun GardenScreen(
             "nightstand" -> {
                 audioManager.playRecorded("drawer", 0.56f)
             }
-            "straight_stairs", "climb_ladder" -> {
+            "straight_stairs", "u_turn_stairs", "climb_ladder" -> {
                 if (isPushingWheelbarrow) {
                     viewModel.showHint("El arabası merdivenden çıkarılamaz.")
                     return
@@ -3119,7 +3135,12 @@ fun GardenScreen(
                     } else if (hit.decor.accessoryId in bubbleProps) {
                         val wx = Farm3DWorld.normToWorldX(hit.decor.posX)
                         val wz = Farm3DWorld.normToWorldZ(hit.decor.posY)
-                        val candidate = AnchoredBubbleTarget.Decor(hit.decor, wx, Farm3DWorld.floorYAt(wx, wz) + 1.55f, wz)
+                        val bubbleY = Farm3DWorld.decorFloorY(
+                            hit.decor,
+                            activeChat.houseOffsetX.toFloat(),
+                            activeChat.houseOffsetZ.toFloat()
+                        ) + 1.55f
+                        val candidate = AnchoredBubbleTarget.Decor(hit.decor, wx, bubbleY, wz)
                         val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
                         val fridgeCurrentlyOpen = localFridgeOpenOverride ?: liveChat.fridgeOpen
                         val sameBubbleOpen = (activeBubble as? AnchoredBubbleTarget.Decor)?.decor?.id == hit.decor.id
@@ -3198,7 +3219,8 @@ fun GardenScreen(
                         viewModel.showHint("Bu dekoru bir duvar yüzeyine dokunarak yerleştir.")
                         return
                     }
-                    if (selectedFloor >= 2 && com.example.data.model.isStairProp(prop.id)) {
+                    val placeFloor = if (selectedFloor >= 2 && hit.floor >= 2) 2 else 1
+                    if (placeFloor >= 2 && com.example.data.model.isStairProp(prop.id)) {
                         viewModel.showHint("Merdiveni 1. kattan yerleştir; üst kata otomatik bağlanır.")
                         return
                     }
@@ -3209,9 +3231,10 @@ fun GardenScreen(
                     }
                     audioManager.play(FarmSfx.PLANT, view, FarmHaptic.CONFIRM)
                     if (prop.isTree) {
+                        if (placeFloor == 1) selfTargetFloor = 1
                         sendAvatarAction(hit.worldX, hit.worldZ + 0.7f, "plant_tree", continuous = false, zone = hit.zone)
                     }
-                    val specForFloor = if (selectedFloor >= 2) {
+                    val specForFloor = if (placeFloor >= 2) {
                         com.example.data.model.ModelCustomSpec(floor = 2).encode()
                     } else ""
                     viewModel.placeDecor(
@@ -3226,7 +3249,7 @@ fun GardenScreen(
                 } else {
                     selectedDecorId = null
                     clearStructureSelections()
-                    if (selectedFloor >= 2) {
+                    if (selectedFloor >= 2 && hit.floor >= 2) {
                         if (isPushingWheelbarrow) {
                             viewModel.showHint("El arabası merdivenden çıkarılamaz.")
                             return
@@ -3241,7 +3264,7 @@ fun GardenScreen(
                         }
                         selfTargetFloor = 2
                         leaveActiveFurnitureIfNeeded {
-                            sendAvatarAction(hit.worldX, hit.worldZ, "idle", continuous = true, zone = "house", pendingDecorId = null)
+                            sendAvatarAction(hit.worldX, hit.worldZ, "idle", continuous = true, zone = hit.zone, pendingDecorId = null)
                         }
                     } else {
                         selfTargetFloor = 1
@@ -3786,10 +3809,13 @@ fun GardenScreen(
                             ?: mergedDecorItems.firstOrNull { it.id == activeId }
                             ?: return@Farm3DWorldView
                         if (isWallMountedDecor(base.accessoryId)) return@Farm3DWorldView
+                        val resolvedZone = if (base.floorLevel >= 2) {
+                            Farm3DWorld.zoneAtFloor(wx, wz, base.floorLevel)
+                        } else zone
                         localDecorEdits[activeId] = base.copy(
                             posX = Farm3DWorld.worldToNormX(wx),
                             posY = Farm3DWorld.worldToNormY(wz),
-                            zone = zone
+                            zone = resolvedZone
                         )
                     },
                     onDragDecorEnd = {
@@ -3805,7 +3831,7 @@ fun GardenScreen(
                                 }
                                 val wx = Farm3DWorld.normToWorldX(edited.posX)
                                 val wz = Farm3DWorld.normToWorldZ(edited.posY)
-                                val targetZone = Farm3DWorld.zoneAt(wx, wz)
+                                val targetZone = Farm3DWorld.zoneAtFloor(wx, wz, edited.floorLevel)
                                 val prop = FarmLifeCatalog.propById(edited.accessoryId)
                                 val hitSlot = Farm3DWorld.plotIndexAt(wx, wz)
                                 val hitPlot = hitSlot?.let { s -> plots.firstOrNull { it.slotIndex.toInt() == s } }
@@ -4378,13 +4404,16 @@ fun GardenScreen(
                             clearStructureSelections()
                             buildToolMode = it; buildWarningText = null
                             if (it in listOf(BuildToolMode.ROOF, BuildToolMode.FLAT_ROOF, BuildToolMode.REMOVE_ROOF)) {
+                                lastLocalRoofChangeMs = System.currentTimeMillis()
                                 roofMode = "closed"
                                 showRoofPreview = true
                             } else if (it in listOf(BuildToolMode.FLOOR, BuildToolMode.REMOVE_FLOOR, BuildToolMode.SECOND_FLOOR)) {
+                                lastLocalRoofChangeMs = System.currentTimeMillis()
                                 roofMode = "cutaway"
                                 showRoofPreview = false
                                 if (selectedFloor == 1) floor1RoofMode = "cutaway"
                             } else if (it == BuildToolMode.PAINT_WALL) {
+                                lastLocalRoofChangeMs = System.currentTimeMillis()
                                 roofMode = "cutaway"
                                 showRoofPreview = false
                                 if (selectedFloor == 1) floor1RoofMode = "cutaway"
@@ -4545,6 +4574,7 @@ fun GardenScreen(
         onTogglePreview = { previewOffline = !previewOffline },
         onDismissAvatarSheet = { showAvatarSheet = false },
         onSetRoofMode = { next ->
+            lastLocalRoofChangeMs = System.currentTimeMillis()
             roofMode = next
             if (selectedFloor == 1) floor1RoofMode = next
             if (next != "closed") showRoofPreview = false

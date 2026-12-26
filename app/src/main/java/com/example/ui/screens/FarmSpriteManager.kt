@@ -97,7 +97,7 @@ object FarmSpriteCache {
         val customIds = listOf(
             "gazebo", "lamp_post", "fence_lamp", "lounge_set", "patio_sofa_set", "garden_planter",
             "wardrobe", "kitchen_water_barrel", "woodshed", "corner_feed_bowl", "corner_water_bowl",
-            "corn"
+            "corn", "straight_stairs", "u_turn_stairs", "climb_ladder"
         )
         customIds.forEach { cid ->
             decor[cid] = createCustomPropIcon(cid).asImageBitmap()
@@ -162,9 +162,13 @@ object FarmSpriteCache {
             SpriteCategory.FURNITURE -> {
                 val sheet = decodeSheetSampled(context, R.drawable.img_iso_furniture_sheet, 1) ?: return base
                 val furniture = base.furniture.toMutableMap()
-                FarmLifeCatalog.placeableProps.filter { it.sheet == "furniture" }.forEach { prop ->
+                val skipCustomFurniture = setOf("straight_stairs", "u_turn_stairs", "climb_ladder")
+                FarmLifeCatalog.placeableProps.filter { it.sheet == "furniture" && it.id !in skipCustomFurniture }.forEach { prop ->
                     val cell = sliceGridCell(sheet, cols = 4, rows = 2, col = prop.col, row = prop.row, padFrac = 0.032f)
                     furniture[prop.id] = stripExteriorWhiteAndTrim(cell, maxDim = 260).asImageBitmap()
+                }
+                skipCustomFurniture.forEach { sid ->
+                    base.decor[sid]?.let { furniture[sid] = it }
                 }
                 sheet.recycle()
                 base.copy(furniture = furniture)
@@ -388,6 +392,60 @@ object FarmSpriteCache {
                 p.color = 0xFFD99E20.toInt()
                 for (row in 0..4) {
                     c.drawLine(64f, 44f + row * 12f, 96f, 44f + row * 12f, p)
+                }
+            }
+            "straight_stairs" -> {
+                p.color = 0xFF6B472B.toInt()
+                for (i in 0..5) {
+                    val x = 24f + i * 18f
+                    val y = 122f - i * 16f
+                    c.drawRoundRect(RectF(x, y, x + 28f, 134f), 4f, 4f, p)
+                    p.color = 0xFFC89B62.toInt()
+                    c.drawRoundRect(RectF(x - 2f, y - 5f, x + 30f, y + 6f), 4f, 4f, p)
+                    p.color = 0xFF6B472B.toInt()
+                }
+                p.strokeWidth = 6f
+                p.color = 0xFF53361F.toInt()
+                c.drawLine(32f, 92f, 130f, 18f, p)
+                c.drawLine(34f, 92f, 34f, 132f, p)
+                c.drawLine(128f, 18f, 128f, 134f, p)
+                p.strokeWidth = 0f
+            }
+            "u_turn_stairs" -> {
+                // Back half-landing platform
+                p.color = 0xFF7D5436.toInt()
+                c.drawRoundRect(RectF(26f, 52f, 134f, 78f), 6f, 6f, p)
+                p.color = 0xFFC89B62.toInt()
+                c.drawRoundRect(RectF(24f, 46f, 136f, 58f), 5f, 5f, p)
+                // Lower left flight descending forward
+                for (i in 0..3) {
+                    val y = 66f + i * 16f
+                    p.color = 0xFF6B472B.toInt()
+                    c.drawRoundRect(RectF(28f, y, 76f, y + 14f), 4f, 4f, p)
+                    p.color = 0xFFCFA36B.toInt()
+                    c.drawRoundRect(RectF(26f, y - 3f, 78f, y + 6f), 4f, 4f, p)
+                }
+                // Upper right flight ascending forward from landing
+                for (i in 0..3) {
+                    val y = 44f - i * 8f
+                    val topY = 74f + i * 14f
+                    p.color = 0xFF5C3B22.toInt()
+                    c.drawRoundRect(RectF(84f, topY - 12f, 132f, topY + 6f), 4f, 4f, p)
+                    p.color = 0xFFDEB27A.toInt()
+                    c.drawRoundRect(RectF(82f, topY - 16f, 134f, topY - 6f), 4f, 4f, p)
+                }
+                p.color = 0xFFD9B24C.toInt()
+                c.drawCircle(108f, 114f, 6f, p)
+                c.drawCircle(52f, 126f, 6f, p)
+            }
+            "climb_ladder" -> {
+                p.color = 0xFF7D5436.toInt()
+                c.drawRoundRect(RectF(48f, 20f, 60f, 140f), 4f, 4f, p)
+                c.drawRoundRect(RectF(100f, 20f, 112f, 140f), 4f, 4f, p)
+                p.color = 0xFFC89B62.toInt()
+                for (i in 0..4) {
+                    val y = 34f + i * 22f
+                    c.drawRoundRect(RectF(46f, y, 114f, y + 9f), 4f, 4f, p)
                 }
             }
             else -> { // garden_planter
