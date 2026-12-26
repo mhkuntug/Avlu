@@ -89,12 +89,21 @@ jobs:
               -validity 365 -dname "CN=Avlu CI,O=Avlu,C=US"
           fi
 
+      - name: Cache Robolectric runtime dependencies
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'app/src/test/resources/robolectric.properties') }}
+
       - name: Build debug APK and run JVM unit tests
+        env:
+          # Avoid repo1.maven.org HTTP 429 throttling on cold cache misses.
+          ROBOLECTRIC_DEPENDENCY_REPO_URL: https://maven-central.storage-download.googleapis.com/maven2/
         run: bash gradlew --no-daemon --no-configuration-cache --stacktrace :app:assembleDebug :app:testDebugUnitTest
 
       - name: Upload unit test reports
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: avlu-unit-test-results
           path: |
@@ -220,7 +229,7 @@ jobs:
 
       - name: Upload signed Avlu APK
         if: success() && steps.distribution.outputs.ready == 'true'
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: Avlu-APK-${{ github.run_number }}-${{ github.run_attempt }}
           path: |
@@ -252,7 +261,7 @@ jobs:
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - name: Download signed Avlu APK artifact
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v8
         with:
           name: ${{ needs.android.outputs.artifact_name }}
           path: ${{ runner.temp }}/avlu-release

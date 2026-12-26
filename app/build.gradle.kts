@@ -64,7 +64,17 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all {
+        val robolectricRepoUrl = providers.environmentVariable("ROBOLECTRIC_DEPENDENCY_REPO_URL").orNull
+        if (!robolectricRepoUrl.isNullOrBlank()) {
+          it.systemProperty("robolectric.dependency.repo.url", robolectricRepoUrl)
+        }
+      }
+    }
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
