@@ -137,7 +137,7 @@ object Farm3DActorModels {
         val effectiveAction = when {
             isRidingHorse -> "ride_horse"
             isPushingWheelbarrow && !isMoving && action == "idle" -> "push_wheelbarrow"
-            isMoving && action !in listOf("get_up_bed", "step_out_tub", "stand_up_seat", "pull_quilt", "pull_blanket") -> "walk"
+            isMoving && action !in listOf("get_up_bed", "step_out_tub", "stand_up_seat", "pull_quilt", "pull_blanket", "stair_climb_up", "stair_climb_down", "ladder_climb") -> "walk"
             else -> action
         }
         val isBathing = effectiveAction == "bath" || effectiveAction == "step_out_tub"
@@ -190,6 +190,55 @@ object Farm3DActorModels {
                     rElbowBend = -14f - maxOf(0f, -s) * 18f
                 }
                 headYaw = -bodyTwist * 0.5f
+            }
+            "stair_climb_up" -> {
+                val ph = animTime * 7.6f
+                val s = sin(ph)
+                val c = cos(ph)
+                bodyBob = abs(s) * 0.048f
+                bodyPitch = 14f
+                bodyTwist = s * 5f
+                lThighPitch = -22f - maxOf(0f, s) * 38f + maxOf(0f, -s) * 14f
+                rThighPitch = -22f - maxOf(0f, -s) * 38f + maxOf(0f, s) * 14f
+                lKneeBend = 28f + maxOf(0f, s) * 44f
+                rKneeBend = 28f + maxOf(0f, -s) * 44f
+                lArmPitch = -32f + s * 24f; rArmPitch = -32f - s * 24f
+                lElbowBend = -28f - maxOf(0f, -c) * 16f
+                rElbowBend = -28f - maxOf(0f, c) * 16f
+                headPitch = -10f
+            }
+            "stair_climb_down" -> {
+                val ph = animTime * 7.2f
+                val s = sin(ph)
+                bodyBob = abs(s) * 0.036f
+                bodyPitch = -4f
+                bodyTwist = s * 4.5f
+                lThighPitch = s * 20f - 8f
+                rThighPitch = -s * 20f - 8f
+                lKneeBend = 22f + maxOf(0f, s) * 28f
+                rKneeBend = 22f + maxOf(0f, -s) * 28f
+                lArmPitch = -18f - s * 18f; rArmPitch = -18f + s * 18f
+                lElbowBend = -22f; rElbowBend = -22f
+                headPitch = 16f
+            }
+            "ladder_climb" -> {
+                val ph = animTime * 6.8f
+                val s = sin(ph)
+                bodyBob = abs(s) * 0.03f
+                bodyPitch = 8f
+                bodyTwist = s * 4f
+                // Alternating high knee step matching rung spacing
+                lThighPitch = -34f - maxOf(0f, s) * 42f
+                rThighPitch = -34f - maxOf(0f, -s) * 42f
+                lKneeBend = 48f + maxOf(0f, s) * 42f
+                rKneeBend = 48f + maxOf(0f, -s) * 42f
+                // Alternating overhead hand reach gripping ladder rungs
+                lArmPitch = -120f - s * 34f
+                rArmPitch = -120f + s * 34f
+                lElbowBend = -42f + s * 20f
+                rElbowBend = -42f - s * 20f
+                lArmRoll = 8f; rArmRoll = -8f
+                headPitch = -22f
             }
             "get_up_bed" -> {
                 // Smoothly sit up from pillow -> swing torso upright -> rise off mattress edge

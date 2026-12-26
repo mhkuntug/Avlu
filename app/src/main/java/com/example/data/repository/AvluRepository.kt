@@ -2145,7 +2145,8 @@ class AvluRepository(private val db: FirebaseFirestore) {
         actorName: String,
         zone: String = "garden",
         decorIdOverride: String? = null,
-        wallMount: String = "", rotationDeg: Double = 0.0
+        wallMount: String = "", rotationDeg: Double = 0.0,
+        customSpec: String = ""
     ): Result<GardenDecor> {
         return try {
             requireUserId()
@@ -2170,6 +2171,7 @@ class AvluRepository(private val db: FirebaseFirestore) {
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             if (wallMount.isNotEmpty()) createMap["wallMount"] = wallMount
+            if (customSpec.isNotBlank()) createMap["customSpec"] = customSpec.take(240)
             if (prop.isTree) {
                 createMap["plantedAt"] = FieldValue.serverTimestamp()
             }
@@ -2185,7 +2187,8 @@ class AvluRepository(private val db: FirebaseFirestore) {
             }.await()
             Result.success(GardenDecor(id = decorId, memberUids = chat.memberUids,
                 accessoryId = prop.id, posX = posX.coerceIn(0.05, 0.95),
-                posY = posY.coerceIn(0.10, 0.94), placedBy = actorName.take(80), zone = safeZone, wallMount = wallMount, rotationDeg = rotationDeg))
+                posY = posY.coerceIn(0.10, 0.94), placedBy = actorName.take(80), zone = safeZone,
+                wallMount = wallMount, rotationDeg = rotationDeg, customSpec = customSpec.take(240)))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

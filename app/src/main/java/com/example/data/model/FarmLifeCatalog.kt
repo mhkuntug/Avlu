@@ -562,7 +562,9 @@ object FarmLifeCatalog {
         IsometricPropDef("bookshelf", "Köşe Kitaplık", "furniture", 0, 0, "house", 32, 1, baseSizeDp = 74f, description = "Raflı ve kitaplı ahşap salon kitaplığı"),
         IsometricPropDef("curtain", "Perde", "furniture", 0, 0, "house", 18, 1, baseSizeDp = 64f, description = "Pencere üstüne yerleştirilen açılır kapanır kumaş perde"),
         IsometricPropDef("dining_table", "Yemek Masası", "furniture", 0, 0, "house", 48, 1, baseSizeDp = 78f, description = "Pişen yemekleri servis edebileceğin ahşap yemek masası"),
-        IsometricPropDef("kitchen_bar", "Amerikan Bar", "furniture", 0, 0, "house", 54, 1, baseSizeDp = 78f, description = "Tabureli Amerikan mutfak barı ve servis tezgahı")
+        IsometricPropDef("kitchen_bar", "Amerikan Bar", "furniture", 0, 0, "house", 54, 1, baseSizeDp = 78f, description = "Tabureli Amerikan mutfak barı ve servis tezgahı"),
+        IsometricPropDef("straight_stairs", "Düz Merdiven", "furniture", 0, 0, "house", 35, 1, baseSizeDp = 82f, description = "2. kata çıkan korkuluklu düz ahşap merdiven"),
+        IsometricPropDef("climb_ladder", "Tırmanma Merdiveni", "furniture", 0, 0, "house", 20, 1, baseSizeDp = 64f, description = "Dar alanlar ve özel yapılar için tırmanılabilir merdiven")
     )
 
     fun upgradeCostForLevel(currentLevel: Long): Int = when (currentLevel) {

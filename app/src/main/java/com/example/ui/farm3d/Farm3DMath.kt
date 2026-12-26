@@ -3,6 +3,7 @@ package com.example.ui.farm3d
 import android.opengl.Matrix
 import com.example.data.model.GARDEN_GRID_COLS
 import com.example.data.model.GARDEN_GRID_ROWS
+import com.example.data.model.floorLevel
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -56,6 +57,8 @@ object Farm3DWorld {
 
     // Live movable offsets (kept in sync with active ChatRoom on render & action frames)
     @Volatile var removedFloorCells: Set<String> = emptySet()
+    @Volatile var activeConcreteCells: Set<Pair<Int, Int>> = emptySet()
+    @Volatile var activeHouseF2Cells: Set<Pair<Int, Int>> = emptySet()
     @Volatile var activeHouseHasHall: Boolean = true
     @Volatile var activeHouseOffsetX: Float = 0f
     @Volatile var activeHouseOffsetZ: Float = 0f
@@ -260,6 +263,7 @@ object Farm3DWorld {
         "bathroom_mirror", "shower_head", "towel_shelf",
         "retro_fridge", "upper_cabinet", "range_hood", "bookshelf",
         "kitchen_chair", "light_switch", "curtain", "dining_table", "kitchen_bar" -> setOf("house")
+        "straight_stairs", "climb_ladder" -> setOf("house", "garden")
         "hay_bale", "water_trough", "corner_feed_bowl", "corner_water_bowl" -> setOf("barn", "garden")
         "woodshed", "garden_water_barrel" -> setOf("garden")
         else -> setOf("garden")
@@ -296,12 +300,16 @@ object Farm3DWorld {
         hoz: Float = activeHouseOffsetZ,
         box: Float = activeBarnOffsetX,
         boz: Float = activeBarnOffsetZ
-    ): Float = when {
-        "${kotlin.math.floor(wx).toInt()}_${kotlin.math.floor(wz).toInt()}" in removedFloorCells -> 0f
-        isInsideHouse(wx, wz, hox, hoz) -> HOUSE_FLOOR_Y + (if (isOnRug(wx, wz, hox, hoz)) RUG_TOP_OFFSET else 0.0f)
-        hasConcreteFloor -> HOUSE_FLOOR_Y
-        isInsideBarn(wx, wz, box, boz) -> BARN_FLOOR_Y
-        else -> 0.0f
+    ): Float {
+        val gx = kotlin.math.floor(wx).toInt()
+        val gz = kotlin.math.floor(wz).toInt()
+        return when {
+            "${gx}_${gz}" in removedFloorCells -> 0f
+            isInsideHouse(wx, wz, hox, hoz) -> HOUSE_FLOOR_Y + (if (isOnRug(wx, wz, hox, hoz)) RUG_TOP_OFFSET else 0.0f)
+            hasConcreteFloor || (gx to gz) in activeConcreteCells -> HOUSE_FLOOR_Y
+            isInsideBarn(wx, wz, box, boz) -> BARN_FLOOR_Y
+            else -> 0.0f
+        }
     }
 
     fun roomAt(
@@ -340,30 +348,32 @@ object Farm3DWorld {
         }
     }
 
-    /** Compute front-facing custom walls from each connected structure, not wall ID names. */
+    /** Compute front-facing custom walls from each connected structure per floor, not wall ID names. */
     fun customCutawayHeights(walls: List<com.example.data.model.HouseWallSegment>, mode: String, yaw: Float): Map<String, Float> {
         if (mode != "cutaway") return walls.associate { it.id to cutawayWallHeight(it.id, mode, yaw) }
-        val custom = walls.filterNot { it.id.startsWith("hw_") }
-        val remaining = custom.map { it.id }.toMutableSet()
         val heights = mutableMapOf<String, Float>()
         for (wall in walls.filter { it.id.startsWith("hw_") }) heights[wall.id] = cutawayWallHeight(wall.id, mode, yaw)
-        while (remaining.isNotEmpty()) {
-            val ids = findConnectedWallClusterIds(custom, remaining.first())
-            remaining.removeAll(ids)
-            val bounds = connectedComponentBounds(custom, ids) ?: continue
-            val cx = (bounds.minX+bounds.maxX)*0.5f
-            val cz = (bounds.minZ+bounds.maxZ)*0.5f
-            for (wall in custom.filter { it.id in ids }) {
-                val horizontal = kotlin.math.abs(wall.x1-wall.x0) >= kotlin.math.abs(wall.z1-wall.z0)
-                val offset = if (horizontal) (wall.z0+wall.z1)*0.5f-cz else (wall.x0+wall.x1)*0.5f-cx
-                val span = if (horizontal) bounds.maxZ-bounds.minZ else bounds.maxX-bounds.minX
-                val normal = if (offset < 0f) -1f else 1f
-                val front = if (span < 0.55f) {
-                    sectionFacing(if(horizontal) 0f else 1f,if(horizontal) 1f else 0f,yaw) ||
-                        sectionFacing(if(horizontal) 0f else -1f,if(horizontal) -1f else 0f,yaw)
-                } else sectionFacing(if(horizontal) 0f else normal,if(horizontal) normal else 0f,yaw)
-                heights[wall.id] = if (span >= 0.55f && kotlin.math.abs(offset) < span*0.32f) 0.65f
-                    else if (front) 0.18f else WALL_HEIGHT
+        for (floorLevel in intArrayOf(1, 2)) {
+            val custom = walls.filter { !it.id.startsWith("hw_") && it.floor.coerceIn(1, 2) == floorLevel }
+            val remaining = custom.map { it.id }.toMutableSet()
+            while (remaining.isNotEmpty()) {
+                val ids = findConnectedWallClusterIds(custom, remaining.first())
+                remaining.removeAll(ids)
+                val bounds = connectedComponentBounds(custom, ids) ?: continue
+                val cx = (bounds.minX + bounds.maxX) * 0.5f
+                val cz = (bounds.minZ + bounds.maxZ) * 0.5f
+                for (wall in custom.filter { it.id in ids }) {
+                    val horizontal = kotlin.math.abs(wall.x1 - wall.x0) >= kotlin.math.abs(wall.z1 - wall.z0)
+                    val offset = if (horizontal) (wall.z0 + wall.z1) * 0.5f - cz else (wall.x0 + wall.x1) * 0.5f - cx
+                    val span = if (horizontal) bounds.maxZ - bounds.minZ else bounds.maxX - bounds.minX
+                    val normal = if (offset < 0f) -1f else 1f
+                    val front = if (span < 0.55f) {
+                        sectionFacing(if (horizontal) 0f else 1f, if (horizontal) 1f else 0f, yaw) ||
+                            sectionFacing(if (horizontal) 0f else -1f, if (horizontal) -1f else 0f, yaw)
+                    } else sectionFacing(if (horizontal) 0f else normal, if (horizontal) normal else 0f, yaw)
+                    heights[wall.id] = if (span >= 0.55f && kotlin.math.abs(offset) < span * 0.32f) 0.65f
+                        else if (front) 0.18f else WALL_HEIGHT
+                }
             }
         }
         return heights
@@ -481,6 +491,47 @@ object Farm3DWorld {
         val spec = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).clampedTo(com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId))
         val lx = (if (decor.flipX) -localX else localX) * s * spec.widthScale
         val lz = localZ * s * spec.depthScale
+        val wx = baseWx + lx * cosR + lz * sinR
+        val wz = baseWz - lx * sinR + lz * cosR
+        val yawDeg = normalizeYawDeg(decor.rotationDeg.toFloat() + yawOffsetDeg)
+        return InteractionAnchor(wx, wz, yawDeg)
+    }
+
+    /**
+     * Local X coordinate of the stove burner center on `kitchen_counter`, shared by mesh rendering,
+     * the ready-meal orb projection, and avatar interaction anchors.
+     */
+    fun kitchenCounterStoveOffsetX(lvl: Int, ws: Float = 1f): Float {
+        val safeLvl = lvl.coerceIn(1, 3)
+        val w = (2.48f + (safeLvl - 1) * 0.24f) * ws
+        val sinkX = (w * 0.28f).coerceIn(-w * 0.2f, w * 0.5f - 0.48f)
+        val sinkW = 0.70f.coerceAtMost(w * 0.38f)
+        return (-w * 0.25f).coerceIn(-w * 0.5f + 0.46f, sinkX - sinkW * 0.5f - 0.48f)
+    }
+
+    /**
+     * Standing anchor that scales the furniture's own footprint (`halfDepth * depthScale`) while
+     * keeping human standing `clearance` constant so narrowed/deepened furniture stays reachable.
+     */
+    fun standingInteractionAnchor(
+        decor: com.example.data.model.GardenDecor,
+        localX: Float,
+        halfDepth: Float,
+        clearance: Float,
+        yawOffsetDeg: Float = 180f,
+        scaleLocalX: Boolean = false
+    ): InteractionAnchor {
+        val baseWx = normToWorldX(decor.posX)
+        val baseWz = normToWorldZ(decor.posY)
+        val rad = Math.toRadians(decor.rotationDeg)
+        val cosR = kotlin.math.cos(rad).toFloat()
+        val sinR = kotlin.math.sin(rad).toFloat()
+        val s = decor.scale.toFloat().coerceIn(0.45f, 2.0f)
+        val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
+        val spec = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).clampedTo(cap)
+        val effLocalX = if (scaleLocalX) localX * spec.widthScale else localX
+        val lx = (if (decor.flipX) -effLocalX else effLocalX) * s
+        val lz = (halfDepth * spec.depthScale + clearance) * s
         val wx = baseWx + lx * cosR + lz * sinR
         val wz = baseWz - lx * sinR + lz * cosR
         val yawDeg = normalizeYawDeg(decor.rotationDeg.toFloat() + yawOffsetDeg)
@@ -794,6 +845,53 @@ object Farm3DWorld {
             )
         }
 
+    const val BARN_WALL_HALF_THICKNESS = 0.13f
+
+    /** Fixed structural barn walls (north/west/east; south face is open) exposed strictly for wall-decor anchoring. */
+    val DEFAULT_BARN_WALLS: List<com.example.data.model.HouseWallSegment> = listOf(
+        com.example.data.model.HouseWallSegment("bw_north", BARN_MIN_X, BARN_MIN_Z, BARN_MAX_X, BARN_MIN_Z, opening = "none", colorId = "barn_red", isExterior = true),
+        com.example.data.model.HouseWallSegment("bw_west", BARN_MIN_X, BARN_MIN_Z, BARN_MIN_X, BARN_MAX_Z, opening = "none", colorId = "barn_red", isExterior = true),
+        com.example.data.model.HouseWallSegment("bw_east", BARN_MAX_X, BARN_MIN_Z, BARN_MAX_X, BARN_MAX_Z, opening = "none", colorId = "barn_red", isExterior = true)
+    )
+
+    fun shiftedDefaultBarnWalls(
+        box: Float = activeBarnOffsetX,
+        boz: Float = activeBarnOffsetZ
+    ): List<com.example.data.model.HouseWallSegment> =
+        DEFAULT_BARN_WALLS.map { seg ->
+            seg.copy(
+                x0 = seg.x0 + box,
+                z0 = seg.z0 + boz,
+                x1 = seg.x1 + box,
+                z1 = seg.z1 + boz
+            )
+        }
+
+    /** Matches Farm3DWorldModels.buildBarn wall heights across roof modes, cutaway yaw, and customize focus. */
+    fun barnFixedWallHeight(
+        wallId: String,
+        roofMode: String,
+        cameraYaw: Float,
+        focusWallId: String? = null
+    ): Float {
+        if (focusWallId != null && focusWallId.startsWith("bw_")) {
+            return if (focusWallId == wallId) 3.15f else 0.18f
+        }
+        val wh = when (roofMode) {
+            "full_cutaway" -> 0.24f
+            "open" -> 0.55f
+            else -> 3.15f
+        }
+        if (roofMode != "cutaway") return wh
+        val normal = when (wallId) {
+            "bw_north" -> 0f to -1f
+            "bw_west" -> -1f to 0f
+            "bw_east" -> 1f to 0f
+            else -> return wh
+        }
+        return if (sectionFacing(normal.first, normal.second, cameraYaw)) 0.18f else wh
+    }
+
     /** Deterministic nearby spot (gen 0..3) so a cut tree regrows beside its stump and shifts on each cut. */
     fun forestTreeSpotPos(tree: com.example.data.model.ForestTreeDef, gen: Int): Point2D {
         val g = gen and 3
@@ -1057,52 +1155,58 @@ object Farm3DWorld {
         if (decor.accessoryId in setOf(
                 "fairy_lights", "rug_living", "rug_bedroom", "rug_bathroom",
                 "wall_art_botanical", "wall_art_landscape", "bathroom_mirror",
-                "shower_head", "towel_shelf", "upper_cabinet", "range_hood", "light_switch", "curtain"
+                "shower_head", "towel_shelf", "upper_cabinet", "range_hood", "light_switch", "curtain",
+                "straight_stairs", "climb_ladder"
             )
         ) return null
-        val (baseHW, baseHD) = when (decor.accessoryId) {
-            "double_bed" -> 0.98f to 1.06f
-            "cozy_sofa" -> 1.02f to 0.50f
-            "patio_sofa_set", "lounge_set" -> 1.02f to 0.78f
-            "gazebo" -> 1.32f to 1.32f
-            "kitchen_counter" -> 0.92f to 0.46f
-            "retro_fridge" -> 0.46f to 0.46f
-            "bookshelf" -> 0.48f to 0.25f
-            "dining_table" -> 0.96f to 0.54f
-            "kitchen_bar" -> 1.05f to 0.36f
-            "nightstand" -> 0.30f to 0.26f
-            "fireplace" -> 0.84f to 0.46f
-            "tv_stand" -> 0.78f to 0.30f
-            "coffee_table" -> 0.62f to 0.40f
-            "wardrobe" -> 0.66f to 0.36f
-            "bathtub" -> 0.84f to 0.46f
-            "bathroom_sink" -> 0.50f to 0.34f
-            "toilet" -> 0.32f to 0.40f
-            "wishing_well" -> 0.76f to 0.76f
-            "woodshed" -> 0.92f to 0.58f
-            "water_trough" -> 0.74f to 0.42f
-            "hay_bale" -> 0.60f to 0.46f
-            "bench" -> 0.76f to 0.34f
-            "kitchen_chair" -> 0.28f to 0.28f
-            "wheelbarrow" -> 0.58f to 0.38f
-            "kitchen_water_barrel", "garden_water_barrel" -> 0.38f to 0.38f
-            "corner_feed_bowl", "corner_water_bowl" -> 0.34f to 0.34f
-            "birdbath" -> 0.40f to 0.40f
-            "sprinkler" -> 0.26f to 0.26f
-            "lantern", "lamp_post", "fence_lamp", "ceramic_pot" -> 0.28f to 0.28f
-            "fence" -> 0.88f to 0.20f
-            "blossom_bush", "garden_planter" -> 0.56f to 0.42f
-            "tree_apple", "tree_cherry", "tree_lemon", "tree_peach",
-            "oak_tree", "apple_tree", "cypress_tree" -> 0.34f to 0.34f
-            else -> 0.44f to 0.44f
-        }
+        val lvl = decor.level.toInt().coerceIn(1, 3)
         val s = decor.scale.toFloat().coerceIn(0.45f, 2.0f)
         val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
         val spec = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).clampedTo(cap)
         val ws = spec.widthScale
         val ds = if (decor.accessoryId == "ceramic_pot") spec.widthScale else spec.depthScale
-        val hw = baseHW * s * ws
-        val hd = baseHD * s * ds
+        val (hw, hd) = when (decor.accessoryId) {
+            "double_bed" -> ((2.08f + (lvl - 1) * 0.12f) * 0.5f * ws * s) to (1.17f * ds * s)
+            "cozy_sofa" -> (cozySofaLayout(lvl, ws).totalWidth * 0.5f * s) to (0.46f * ds * s)
+            "patio_sofa_set" -> ((patioSofaLayout(ws).totalWidth * 0.5f + 0.36f) * s) to (0.78f * ds * s)
+            "lounge_set" -> ((0.92f * ws + 0.34f) * s) to (0.72f * ds * s)
+            "kitchen_counter" -> ((2.48f + (lvl - 1) * 0.24f) * 0.5f * ws * s) to (0.43f * ds * s)
+            "bathtub" -> ((1.94f + (lvl - 1) * 0.14f) * 0.5f * ws * s) to (0.49f * ds * s)
+            "bench" -> ((1.72f + (lvl - 1) * 0.20f) * 0.5f * ws * s) to (0.28f * ds * s)
+            else -> {
+                val (baseHW, baseHD) = when (decor.accessoryId) {
+                    "gazebo" -> 1.32f to 1.32f
+                    "retro_fridge" -> 0.46f to 0.46f
+                    "bookshelf" -> 0.48f to 0.25f
+                    "dining_table" -> 0.96f to 0.54f
+                    "kitchen_bar" -> 1.05f to 0.36f
+                    "nightstand" -> 0.30f to 0.26f
+                    "fireplace" -> 0.84f to 0.46f
+                    "tv_stand" -> 0.78f to 0.30f
+                    "coffee_table" -> 0.62f to 0.40f
+                    "wardrobe" -> 0.66f to 0.36f
+                    "bathroom_sink" -> 0.50f to 0.34f
+                    "toilet" -> 0.32f to 0.40f
+                    "wishing_well" -> 0.76f to 0.76f
+                    "woodshed" -> 0.92f to 0.58f
+                    "water_trough" -> 0.74f to 0.42f
+                    "hay_bale" -> 0.60f to 0.46f
+                    "kitchen_chair" -> 0.28f to 0.28f
+                    "wheelbarrow" -> 0.58f to 0.38f
+                    "kitchen_water_barrel", "garden_water_barrel" -> 0.38f to 0.38f
+                    "corner_feed_bowl", "corner_water_bowl" -> 0.34f to 0.34f
+                    "birdbath" -> 0.40f to 0.40f
+                    "sprinkler" -> 0.26f to 0.26f
+                    "lantern", "lamp_post", "fence_lamp", "ceramic_pot" -> 0.28f to 0.28f
+                    "fence" -> 0.88f to 0.20f
+                    "blossom_bush", "garden_planter" -> 0.56f to 0.42f
+                    "tree_apple", "tree_cherry", "tree_lemon", "tree_peach",
+                    "oak_tree", "apple_tree", "cypress_tree" -> 0.34f to 0.34f
+                    else -> 0.44f to 0.44f
+                }
+                (baseHW * s * ws) to (baseHD * s * ds)
+            }
+        }
         val rad = Math.toRadians(decor.rotationDeg)
         val cosA = abs(kotlin.math.cos(rad).toFloat())
         val sinA = abs(kotlin.math.sin(rad).toFloat())
@@ -1143,10 +1247,13 @@ object Farm3DWorld {
             return true
         }
 
-        // 1. Original clear entry point if still unobstructed & reasonably close
+        // 1. Original clear entry point if still unobstructed & within furniture reach
+        val maxPrefDist = if (box != null) {
+            kotlin.math.hypot(box.maxX - box.minX, box.maxZ - box.minZ) * 0.65f + 1.2f
+        } else 2.6f
         if (preferredX != null && preferredZ != null) {
             val dist = kotlin.math.hypot(preferredX - wx, preferredZ - wz)
-            if (dist <= 2.6f && isClearOutsideSelf(preferredX, preferredZ)) {
+            if (dist <= maxPrefDist && isClearOutsideSelf(preferredX, preferredZ)) {
                 return Point2D(preferredX, preferredZ)
             }
         }
@@ -1702,6 +1809,351 @@ object Farm3DWorld {
             i = farthest + 1
         }
         return smooth
+    }
+
+    // --- Multi-Floor & Vertical Circulation (Stairs / Ladders) ---
+
+    const val FLOOR_2_SLAB_THICKNESS = 0.18f
+
+    fun floorBaseY(floor: Int, isHouse: Boolean = true): Float {
+        val base = if (isHouse) HOUSE_FLOOR_Y else 0f
+        return if (floor >= 2) base + WALL_HEIGHT else base
+    }
+
+    /**
+     * Returns all active Floor-2 grid cells `(gx, gz)` that belong to the main house OR any
+     * Floor-2 extension directly connected to it so the whole upper floor stays perfectly level.
+     */
+    fun houseElevatedFloor2Cells(
+        floorOverrides: List<com.example.data.model.HouseFloorOverride>,
+        hox: Float = activeHouseOffsetX,
+        hoz: Float = activeHouseOffsetZ
+    ): Set<Pair<Int, Int>> {
+        val activeF2 = HashSet<Pair<Int, Int>>()
+        for (ov in floorOverrides) {
+            if (ov.floor >= 2 && ov.styleId != com.example.data.model.REMOVED_FLOOR_STYLE) {
+                activeF2.add(ov.gx to ov.gz)
+            }
+        }
+        if (activeF2.isEmpty()) return emptySet()
+        val hx0 = HOUSE_MIN_X + hox + 0.05f
+        val hx1 = HOUSE_MAX_X + hox - 0.05f
+        val hz0 = HOUSE_MIN_Z + hoz + 0.05f
+        val hz1 = HOUSE_MAX_Z + hoz - 0.05f
+        val elevated = HashSet<Pair<Int, Int>>()
+        val q = ArrayDeque<Pair<Int, Int>>()
+        for (cell in activeF2) {
+            val overlapsHouse = (cell.first + 1f) > hx0 && cell.first.toFloat() < hx1 &&
+                (cell.second + 1f) > hz0 && cell.second.toFloat() < hz1
+            if (overlapsHouse) {
+                elevated.add(cell)
+                q.add(cell)
+            }
+        }
+        val dirs = arrayOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
+        while (q.isNotEmpty()) {
+            val cur = q.removeFirst()
+            for ((dx, dz) in dirs) {
+                val nxt = (cur.first + dx) to (cur.second + dz)
+                if (nxt in activeF2 && elevated.add(nxt)) {
+                    q.add(nxt)
+                }
+            }
+        }
+        return elevated
+    }
+
+    fun isPointOnHouseFloor2(
+        wx: Float,
+        wz: Float,
+        hox: Float = activeHouseOffsetX,
+        hoz: Float = activeHouseOffsetZ
+    ): Boolean {
+        if (isInsideHouse(wx, wz, hox, hoz)) return true
+        val cell = kotlin.math.floor(wx).toInt() to kotlin.math.floor(wz).toInt()
+        return cell in activeHouseF2Cells
+    }
+
+    /**
+     * Identifies non-`hw_` Floor-1 custom walls that are attached to the main farmhouse footprint or
+     * any `hw_` wall so house wings align flush at `HOUSE_FLOOR_Y`..`HOUSE_FLOOR_Y + WALL_HEIGHT`.
+     */
+    fun houseConnectedFloor1WallIds(
+        walls: List<com.example.data.model.HouseWallSegment>,
+        hox: Float = activeHouseOffsetX,
+        hoz: Float = activeHouseOffsetZ
+    ): Set<String> {
+        val customF1 = walls.filter { !it.id.startsWith("hw_") && it.floor <= 1 }
+        if (customF1.isEmpty()) return emptySet()
+        val hx0 = HOUSE_MIN_X + hox - 0.35f
+        val hx1 = HOUSE_MAX_X + hox + 0.35f
+        val hz0 = HOUSE_MIN_Z + hoz - 0.35f
+        val hz1 = HOUSE_MAX_Z + hoz + 0.35f
+        fun touchesHouse(w: com.example.data.model.HouseWallSegment): Boolean =
+            (w.x0 in hx0..hx1 && w.z0 in hz0..hz1) || (w.x1 in hx0..hx1 && w.z1 in hz0..hz1)
+        val out = HashSet<String>()
+        val remaining = customF1.map { it.id }.toMutableSet()
+        while (remaining.isNotEmpty()) {
+            val seedId = remaining.first()
+            val cluster = findConnectedWallClusterIds(customF1, seedId)
+            remaining.removeAll(cluster)
+            if (customF1.any { it.id in cluster && touchesHouse(it) }) {
+                out.addAll(cluster)
+            }
+        }
+        return out
+    }
+
+    fun builtFloorCount(
+        houseFloorsData: Map<String, String>,
+        houseWallsData: List<String>,
+        decorItems: List<com.example.data.model.GardenDecor>
+    ): Int {
+        if (houseFloorsData.keys.any { it.startsWith(com.example.data.model.FLOOR_2_KEY_PREFIX) }) return 2
+        if (houseWallsData.any { raw ->
+                raw != com.example.data.model.BASE_WALLS_INIT_MARKER &&
+                    (com.example.data.model.HouseWallSegment.decode(raw)?.floor ?: 1) >= 2
+            }
+        ) return 2
+        if (decorItems.any { it.floorLevel >= 2 }) return 2
+        return 1
+    }
+
+    /** World coordinates for floor-1 bottom approach and floor-2 top exit of a stair or ladder. */
+    data class StairEndpoints(
+        val decorId: String,
+        val kind: String, // "straight_stairs" or "climb_ladder"
+        val centerX: Float,
+        val centerZ: Float,
+        val bottomX: Float,
+        val bottomZ: Float,
+        val topX: Float,
+        val topZ: Float,
+        val stairStartX: Float,
+        val stairStartZ: Float,
+        val stairEndX: Float,
+        val stairEndZ: Float,
+        val width: Float,
+        val runLength: Float,
+        val rotationDeg: Float,
+        val isHouse: Boolean
+    )
+
+    fun stairEndpoints(
+        decor: com.example.data.model.GardenDecor,
+        hox: Float = activeHouseOffsetX,
+        hoz: Float = activeHouseOffsetZ
+    ): StairEndpoints? {
+        if (!com.example.data.model.isStairProp(decor.accessoryId)) return null
+        val cx = normToWorldX(decor.posX)
+        val cz = normToWorldZ(decor.posY)
+        val s = decor.scale.toFloat().coerceIn(0.45f, 2.0f)
+        val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
+        val spec = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).clampedTo(cap)
+        val rad = Math.toRadians(decor.rotationDeg)
+        val cosR = kotlin.math.cos(rad).toFloat()
+        val sinR = kotlin.math.sin(rad).toFloat()
+        fun toWorld(lx: Float, lz: Float): Pair<Float, Float> {
+            val sx = if (decor.flipX) -lx else lx
+            return (cx + sx * cosR + lz * sinR) to (cz - sx * sinR + lz * cosR)
+        }
+        val inHouse = isPointOnHouseFloor2(cx, cz, hox, hoz) || decor.zone == "house"
+        return if (decor.accessoryId == "straight_stairs") {
+            val w = 1.08f * spec.widthScale * s
+            val run = 3.10f * spec.depthScale * s
+            val halfRun = run * 0.5f
+            val (s0x, s0z) = toWorld(0f, halfRun)
+            val (s1x, s1z) = toWorld(0f, -halfRun)
+            val (bx, bz) = toWorld(0f, halfRun + 0.36f)
+            val (tx, tz) = toWorld(0f, -halfRun - 0.36f)
+            StairEndpoints(
+                decorId = decor.id,
+                kind = decor.accessoryId,
+                centerX = cx, centerZ = cz,
+                bottomX = bx, bottomZ = bz,
+                topX = tx, topZ = tz,
+                stairStartX = s0x, stairStartZ = s0z,
+                stairEndX = s1x, stairEndZ = s1z,
+                width = w, runLength = run,
+                rotationDeg = decor.rotationDeg.toFloat(),
+                isHouse = inHouse
+            )
+        } else {
+            val w = 0.68f * spec.widthScale * s
+            val (bx, bz) = toWorld(0f, 0.52f * s)
+            val (tx, tz) = toWorld(0f, -0.46f * s)
+            StairEndpoints(
+                decorId = decor.id,
+                kind = decor.accessoryId,
+                centerX = cx, centerZ = cz,
+                bottomX = bx, bottomZ = bz,
+                topX = tx, topZ = tz,
+                stairStartX = cx, stairStartZ = cz,
+                stairEndX = cx, stairEndZ = cz,
+                width = w, runLength = 0.50f * s,
+                rotationDeg = decor.rotationDeg.toFloat(),
+                isHouse = inHouse
+            )
+        }
+    }
+
+    /** Returns floor-2 grid cells `(gx, gz)` left open above placed stairs or ladders. */
+    fun stairOpeningCells(
+        decorItems: List<com.example.data.model.GardenDecor>,
+        hox: Float = activeHouseOffsetX,
+        hoz: Float = activeHouseOffsetZ
+    ): Set<Pair<Int, Int>> {
+        val out = HashSet<Pair<Int, Int>>()
+        for (d in decorItems) {
+            if (d.floorLevel != 1 || !com.example.data.model.isStairProp(d.accessoryId)) continue
+            val ep = stairEndpoints(d, hox, hoz) ?: continue
+            if (ep.kind == "climb_ladder") {
+                out.add(kotlin.math.floor(ep.centerX).toInt() to kotlin.math.floor(ep.centerZ).toInt())
+            } else {
+                // Leave the upper 70% of the straight stair run open so characters never clip the slab.
+                val dx = ep.stairEndX - ep.stairStartX
+                val dz = ep.stairEndZ - ep.stairStartZ
+                val len = kotlin.math.hypot(dx, dz).coerceAtLeast(0.01f)
+                val nx = -dz / len
+                val nz = dx / len
+                val halfW = (ep.width * 0.42f).coerceAtLeast(0.32f)
+                val steps = 8
+                for (i in 2..steps) {
+                    val t = i.toFloat() / steps.toFloat()
+                    val px = ep.stairStartX + dx * t
+                    val pz = ep.stairStartZ + dz * t
+                    for (side in floatArrayOf(-halfW, 0f, halfW)) {
+                        out.add(kotlin.math.floor(px + nx * side).toInt() to kotlin.math.floor(pz + nz * side).toInt())
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    /** Returns exact world Y along a straight staircase if `(wx, wz)` lies inside its sloped run. */
+    fun stairHeightAt(
+        wx: Float,
+        wz: Float,
+        stairs: List<StairEndpoints>
+    ): Float? {
+        for (ep in stairs) {
+            if (ep.kind != "straight_stairs") continue
+            val dx = ep.stairEndX - ep.stairStartX
+            val dz = ep.stairEndZ - ep.stairStartZ
+            val lenSq = dx * dx + dz * dz
+            if (lenSq < 0.01f) continue
+            val len = sqrt(lenSq)
+            val vx = wx - ep.stairStartX
+            val vz = wz - ep.stairStartZ
+            val along = (vx * dx + vz * dz) / len
+            if (along < -0.05f || along > len + 0.05f) continue
+            val perp = abs((vx * (-dz) + vz * dx) / len)
+            if (perp <= ep.width * 0.55f) {
+                val t = (along / len).coerceIn(0f, 1f)
+                val base1 = floorBaseY(1, ep.isHouse)
+                return base1 + WALL_HEIGHT * t
+            }
+        }
+        return null
+    }
+
+    data class NavWaypoint(
+        val x: Float,
+        val z: Float,
+        val floor: Int = 1,
+        val stairKind: String? = null,
+        val stairDecorId: String? = null,
+        val stairYawDeg: Float? = null,
+        val isClimbingUp: Boolean = true
+    )
+
+    /**
+     * Multi-floor route builder. Same-floor walks delegate to [findPathAroundWalls] using that
+     * floor's walls. Cross-floor routes select the closest stair or ladder and insert vertical
+     * traversal waypoints, or return `null` when no stair/ladder exists.
+     */
+    fun findPathTwoFloors(
+        startX: Float,
+        startZ: Float,
+        startFloor: Int,
+        endX: Float,
+        endZ: Float,
+        endFloor: Int,
+        floor1ExtraWalls: List<WallBox>,
+        floor2Walls: List<WallBox>,
+        floor1BaseWallsOverride: List<WallBox>? = null,
+        decorItems: List<com.example.data.model.GardenDecor>,
+        hox: Float = activeHouseOffsetX,
+        hoz: Float = activeHouseOffsetZ
+    ): List<NavWaypoint>? {
+        val sf = startFloor.coerceIn(1, 2)
+        val ef = endFloor.coerceIn(1, 2)
+        if (sf == ef) {
+            val pts = if (sf == 1) {
+                findPathAroundWalls(startX, startZ, endX, endZ, floor1ExtraWalls, floor1BaseWallsOverride)
+            } else {
+                findPathAroundWalls(startX, startZ, endX, endZ, emptyList(), floor2Walls)
+            }
+            return pts.map { NavWaypoint(it.x, it.z, floor = sf) }
+        }
+        val stairs = decorItems.filter { it.floorLevel == 1 && com.example.data.model.isStairProp(it.accessoryId) }
+            .mapNotNull { stairEndpoints(it, hox, hoz) }
+        if (stairs.isEmpty()) return null
+
+        val climbingUp = ef > sf
+        val chosen = stairs.minByOrNull { ep ->
+            val sx = if (climbingUp) ep.bottomX else ep.topX
+            val sz = if (climbingUp) ep.bottomZ else ep.topZ
+            val ex = if (climbingUp) ep.topX else ep.bottomX
+            val ez = if (climbingUp) ep.topZ else ep.bottomZ
+            kotlin.math.hypot(sx - startX, sz - startZ) + kotlin.math.hypot(endX - ex, endZ - ez) * 0.35f
+        } ?: return null
+
+        val entryX = if (climbingUp) chosen.bottomX else chosen.topX
+        val entryZ = if (climbingUp) chosen.bottomZ else chosen.topZ
+        val exitX = if (climbingUp) chosen.topX else chosen.bottomX
+        val exitZ = if (climbingUp) chosen.topZ else chosen.bottomZ
+        val climbYaw = normalizeYawDeg(chosen.rotationDeg + 180f) // face toward stair/ladder (-Z local)
+
+        val leg1 = if (sf == 1) {
+            findPathAroundWalls(startX, startZ, entryX, entryZ, floor1ExtraWalls, floor1BaseWallsOverride)
+        } else {
+            findPathAroundWalls(startX, startZ, entryX, entryZ, emptyList(), floor2Walls)
+        }
+        val leg2 = if (ef == 1) {
+            findPathAroundWalls(exitX, exitZ, endX, endZ, floor1ExtraWalls, floor1BaseWallsOverride)
+        } else {
+            findPathAroundWalls(exitX, exitZ, endX, endZ, emptyList(), floor2Walls)
+        }
+
+        val out = ArrayList<NavWaypoint>(leg1.size + leg2.size + 2)
+        for (p in leg1) out.add(NavWaypoint(p.x, p.z, floor = sf))
+        // Vertical transition waypoint carries stair metadata so renderer smoothly interpolates Y & plays climb pose
+        out.add(
+            NavWaypoint(
+                x = if (chosen.kind == "climb_ladder") chosen.centerX else entryX,
+                z = if (chosen.kind == "climb_ladder") chosen.centerZ else entryZ,
+                floor = sf,
+                stairKind = chosen.kind,
+                stairDecorId = chosen.decorId,
+                stairYawDeg = if (chosen.kind == "climb_ladder" || climbingUp) climbYaw else normalizeYawDeg(chosen.rotationDeg),
+                isClimbingUp = climbingUp
+            )
+        )
+        out.add(
+            NavWaypoint(
+                x = exitX,
+                z = exitZ,
+                floor = ef,
+                stairKind = chosen.kind,
+                stairDecorId = chosen.decorId,
+                stairYawDeg = if (chosen.kind == "climb_ladder" || climbingUp) climbYaw else normalizeYawDeg(chosen.rotationDeg),
+                isClimbingUp = climbingUp
+            )
+        )
+        for (p in leg2) out.add(NavWaypoint(p.x, p.z, floor = ef))
+        return out
     }
 }
 

@@ -353,5 +353,102 @@ class FarmInteractionGeometryTest {
         // Other trees unaffected
         assertEquals(1, forestTreeGeneration(data, "ft_24"))
     }
+
+    @Test fun paket13CollisionBoxesAndStandingAnchorsMatchResizedGeometry() {
+        val counterLvl1 = GardenDecor(accessoryId = "kitchen_counter", level = 1, posX = 0.5, posY = 0.5)
+        val counterLvl3 = GardenDecor(accessoryId = "kitchen_counter", level = 3, posX = 0.5, posY = 0.5, customSpec = "w=1.5;d=0.6")
+        val box1 = Farm3DWorld.decorCollisionBox(counterLvl1)!!
+        val box3 = Farm3DWorld.decorCollisionBox(counterLvl3)!!
+        assertEquals(2.48f, box1.maxX - box1.minX, 0.01f)
+        assertEquals((2.48f + 0.48f) * 1.5f, box3.maxX - box3.minX, 0.02f)
+
+        // Stove burner stays on left half of the counter and shifts with level/width
+        val stove1 = Farm3DWorld.kitchenCounterStoveOffsetX(1, 1f)
+        val stove3 = Farm3DWorld.kitchenCounterStoveOffsetX(3, 1.5f)
+        assertTrue(stove1 < -0.4f)
+        assertTrue(stove3 < stove1)
+
+        // Standing anchor keeps human clearance constant outside narrowed & deepened counters
+        val narrow = GardenDecor(accessoryId = "kitchen_counter", posX = 0.5, posY = 0.5, customSpec = "d=0.5")
+        val deep = GardenDecor(accessoryId = "kitchen_counter", posX = 0.5, posY = 0.5, customSpec = "d=1.6")
+        val narrowBox = Farm3DWorld.decorCollisionBox(narrow)!!
+        val deepBox = Farm3DWorld.decorCollisionBox(deep)!!
+        val aNarrow = Farm3DWorld.standingInteractionAnchor(narrow, stove1, halfDepth = 0.43f, clearance = 0.45f)
+        val aDeep = Farm3DWorld.standingInteractionAnchor(deep, stove1, halfDepth = 0.43f, clearance = 0.45f)
+        assertEquals(0.45f, aNarrow.wz - narrowBox.maxZ, 0.02f)
+        assertEquals(0.45f, aDeep.wz - deepBox.maxZ, 0.02f)
+
+        // Wide bed keeps its clear entry side instead of rejecting it at 2.6m
+        val wideBed = GardenDecor(accessoryId = "double_bed", posX = 0.5, posY = 0.5, customSpec = "w=2.0")
+        val wideBox = Farm3DWorld.decorCollisionBox(wideBed)!!
+        val entryX = wideBox.maxX + 0.55f
+        val exit = Farm3DWorld.findSafeExitAnchor(wideBed, entryX, 0f, otherWalls = emptyList(), baseWallsOverride = emptyList())
+        assertEquals(entryX, exit.x, 0.05f)
+        assertEquals(0f, exit.z, 0.05f)
+    }
+
+    @Test fun fixedBarnWallsAnchorShiftAndCutawayVisibility() {
+        val baseBarn = Farm3DWorld.shiftedDefaultBarnWalls(0f, 0f)
+        assertEquals(listOf("bw_north", "bw_west", "bw_east"), baseBarn.map { it.id })
+        assertEquals(Farm3DWorld.BARN_FLOOR_Y, wallBaseY("bw_north"), 0.001f)
+
+        val art = GardenDecor(id = "d_barn_art", accessoryId = "wall_art_botanical")
+        val west = baseBarn.first { it.id == "bw_west" }
+        val attached = attachDecor(art, west, offset = 0.5f, side = -1, bottom = 1.4f)!!
+        assertEquals("bw_west", WallMount.decode(attached.wallMount)?.wallId)
+        val expectedInnerX = Farm3DWorld.BARN_MIN_X + Farm3DWorld.BARN_WALL_HALF_THICKNESS +
+            mountBounds("wall_art_botanical")!!.back + 0.006f
+        assertEquals(expectedInnerX, Farm3DWorld.normToWorldX(attached.posX), 0.005f)
+        assertEquals(90.0, attached.rotationDeg, 0.5)
+
+        // Shifting the barn moves wall-mounted decor by the exact same delta when resolved
+        val shiftedBarn = Farm3DWorld.shiftedDefaultBarnWalls(box = 2.0f, boz = -1.5f)
+        val resolved = resolveWallDecor(attached, shiftedBarn)!!
+        assertEquals(expectedInnerX + 2.0f, Farm3DWorld.normToWorldX(resolved.posX), 0.005f)
+        assertEquals(Farm3DWorld.normToWorldZ(attached.posY) - 1.5f, Farm3DWorld.normToWorldZ(resolved.posY), 0.005f)
+
+        // Cutaway hides decor on lowered barn wall, keeps visible when wall is upright or focused
+        val northLoweredYaw = 180f // looking toward north wall from north -> normal (0, -1) faces camera
+        val hCut = Farm3DWorld.barnFixedWallHeight("bw_north", "cutaway", northLoweredYaw)
+        assertTrue(hCut < 0.5f)
+        val northArt = attachDecor(art, baseBarn.first { it.id == "bw_north" }, 0.5f, 1, 1.4f)!!
+        val loweredPairs = baseBarn.map { it to Farm3DWorld.barnFixedWallHeight(it.id, "cutaway", northLoweredYaw) }
+        assertFalse(isWallMountedDecorVisible("wall_art_botanical", 0f, 0f, loweredPairs, "cutaway", northArt.wallMount))
+        assertTrue(isWallMountedDecorVisible("wall_art_botanical", 0f, 0f, loweredPairs, "cutaway", attached.wallMount))
+        assertEquals(3.15f, Farm3DWorld.barnFixedWallHeight("bw_north", "cutaway", northLoweredYaw, focusWallId = "bw_north"), 0.001f)
+        assertEquals(0.18f, Farm3DWorld.barnFixedWallHeight("bw_west", "cutaway", northLoweredYaw, focusWallId = "bw_north"), 0.001f)
+        val openPairs = baseBarn.map { it to Farm3DWorld.barnFixedWallHeight(it.id, "open", 0f) }
+        assertFalse(isWallMountedDecorVisible("wall_art_botanical", 0f, 0f, openPairs, "open", northArt.wallMount))
+
+        // Newly built custom room walls (w_*) and house walls (hw_*) follow the exact same anchor & cutaway rules
+        val customRoom = listOf(
+            HouseWallSegment("w_north", -2f, 2f, 2f, 2f, colorId = "cream", isExterior = true),
+            HouseWallSegment("w_south", -2f, 6f, 2f, 6f, colorId = "cream", isExterior = true),
+            HouseWallSegment("w_west", -2f, 2f, -2f, 6f, colorId = "cream", isExterior = true),
+            HouseWallSegment("w_east", 2f, 2f, 2f, 6f, colorId = "cream", isExterior = true)
+        )
+        val customSouth = customRoom.first { it.id == "w_south" }
+        val customArt = attachDecor(art, customSouth, offset = 0.5f, side = 1, bottom = 1.3f)!!
+        assertEquals("w_south", WallMount.decode(customArt.wallMount)?.wallId)
+        assertEquals(0f, wallBaseY("w_south"), 0.001f)
+        val movedCustomRoom = customRoom.map { it.copy(x0 = it.x0 + 3f, x1 = it.x1 + 3f) }
+        val movedCustomArt = resolveWallDecor(customArt, movedCustomRoom)!!
+        assertEquals(
+            Farm3DWorld.normToWorldX(customArt.posX) + 3f,
+            Farm3DWorld.normToWorldX(movedCustomArt.posX),
+            0.005f
+        )
+        // Looking from south (yaw = 0) lowers w_south, keeps w_north upright
+        val customCut = Farm3DWorld.customCutawayHeights(customRoom, "cutaway", 0f)
+        val customCutPairs = customRoom.map { it to (customCut[it.id] ?: Farm3DWorld.WALL_HEIGHT) }
+        val customNorthArt = attachDecor(art, customRoom.first { it.id == "w_north" }, 0.5f, 1, 1.3f)!!
+        assertFalse(isWallMountedDecorVisible("wall_art_botanical", 0f, 0f, customCutPairs, "cutaway", customArt.wallMount))
+        assertTrue(isWallMountedDecorVisible("wall_art_botanical", 0f, 0f, customCutPairs, "cutaway", customNorthArt.wallMount))
+
+        val houseSouth = Farm3DWorld.shiftedDefaultHouseWalls(0f, 0f).first { it.id == "hw_south_left" }
+        val houseArt = attachDecor(art, houseSouth, offset = 0.18f, side = -1, bottom = 1.2f)!!
+        val housePairs = listOf(houseSouth to Farm3DWorld.cutawayWallHeight(houseSouth.id, "cutaway", 0f))
+        assertFalse(isWallMountedDecorVisible("wall_art_botanical", 0f, 0f, housePairs, "cutaway", houseArt.wallMount))
+    }
 }
 

@@ -1,8 +1,8 @@
 # Avlu — AI Studio geliştirme rehberi ve yol haritası
 
-**Güncelleme:** 24 Aralık 2026  
-**Durum:** Paket 1–9 GitHub `main` dalına birleştirildi. Paket 9'un Android CI derlemesi ve JVM birim testleri başarılı; emülatör/gerçek cihaz kabul testi ve canlı Firestore kuralları dağıtımı henüz doğrulanmadı.  
-**Referans oyun sürümü:** `6ac816c95a4b3cf2e7b47623837e362ac78020e8` (Paket 9 birleştirme commit'i). Bu belge sonraki değişikliklerle güncellenmelidir; daima güncel kaynak kodu esas alın.
+**Güncelleme:** 26 Aralık 2026  
+**Durum:** Paket 1–13.1 + 2. kat ve dikey yaşam mimarisi (boş inşa edilebilir 2. kat döşemesi, düz merdiven ve tırmanma merdiveni, iki katlı yol bulma ve tırmanma animasyonu, alt katta üst kat gizleme) kaynakta mevcuttur; CI/APK dağıtım akışı (`docs/APK-DAGITIM.md`) ile JVM birim testleri çalışmaktadır. Gerçek cihaz kabul testi ve canlı Firestore kuralları dağıtımı ayrıca doğrulanmalıdır.
+**Referans oyun sürümü:** `6ac816c95a4b3cf2e7b47623837e362ac78020e8` (Paket 9 birleştirme commit'i) + sonraki AI Studio/CI güncellemeleri. Bu belge sonraki değişikliklerle güncellenmelidir; daima güncel kaynak kodu esas alın.
 
 > Bu dosya Google AI Studio, ChatGPT/Codex ve projeye daha sonra katkı verecek geliştiriciler için ortak hafızadır. Kullanıcı onaylı davranışlar, daha önce yaşanan regresyonlar, teknik sözleşmeler ve gelecek planı birlikte açıklanır. Bu rehberi okumadan kapsamlı refaktör veya özellik geliştirmesi yapmayın. Birleştirilmiş olması, her özelliğin gerçek cihazda veya canlı Firebase'de test edildiği anlamına gelmez.
 
@@ -92,7 +92,7 @@ Tüm Kotlin yolları aksi belirtilmedikçe `app/src/main/java/com/example/` alt�
 - El arabası konumu ve yükü `forestCutData` içindeki mevcut tekerlekli araba veri anahtarlarıyla birlikte yönetilir. Sıradan dekor taşıma akışıyla el arabası yük kaydını ayırmayın; mevcut atomik helper'ları kullanın.
 - Undo yerel oturumda işlem sırasını korur ve ortak bahçede karşı tarafın sonradan yaptığı değişiklikleri ezmemek için beklenen durumu kontrol eder. Yeni özelliğin undo'su da bu yola bağlanmalıdır.
 
-**Açık noktalar:** Eski ve duvardan uzak bazı dekorlar otomatik bağlanamayabilir; gerektiğinde oyuncu yeniden duvara yerleştirebilir. Ahırın sabit duvarları Paket 9'daki yeni ankraj kapsamına henüz alınmadı. Gerçek ortak bahçede `wallMount` için değişen Firestore kuralı yayımlanmadan yeni bağlantı kaydı çalışmayabilir. Canlı kural dağıtımı yapılmış varsayılmamalıdır; önce kullanıcıya bildirip onay alın.
+**Açık noktalar:** Eski ve duvardan uzak bazı dekorlar otomatik bağlanamayabilir; gerektiğinde oyuncu yeniden duvara yerleştirebilir. Ahırın sabit duvarları (`bw_north`, `bw_west`, `bw_east`) duvar dekor ankrajına eklendi; ahır hareketinde ve kesit/açık mod gizlemelerinde birlikte güncellenir (cihaz kabulü bekliyor). Gerçek ortak bahçede `wallMount` için değişen Firestore kuralı yayımlanmadan yeni bağlantı kaydı çalışmayabilir. Canlı kural dağıtımı yapılmış varsayılmamalıdır; önce kullanıcıya bildirip onay alın.
 
 ## 5. SFX ve ortam sesi sözleşmesi
 
@@ -149,22 +149,23 @@ Yukarıdaki sınıflandırma kullanıcı örneklerini somutlaştırır. Her kata
 - Küçük önizleme, mevcut seçim, varsayılanı geri yükleme, iptal/uygula; ücretsiz işlem. Kullanıcının onayladığı katalog görsel ve oynanışla uyumlu olmalıdır. Mevcut `Farm3DMaterial`/shader sistemini donanım performansına dikkat ederek genişletin.
 - Materyal ve boyut seçimleri yeniden açınca bulunmalı; karşı oyuncu gerçek bahçede aynı özelleştirilmiş modeli görmeli.
 
-### Paket 13 — Bütünleşik fizik, etkileşim ve son kalite kontrolü (önerilen)
+### Paket 13 — Bütünleşik fizik, etkileşim ve son kalite kontrolü (kısmen uygulandı; cihaz kabulü bekliyor)
 
-Fiziksel uyarlama en baştan her paketin zorunlu parçasıdır; bu paket yalnızca sonunda kapsamlı bütünleşik kontrolleri toplar.
+Fiziksel uyarlama en baştan her paketin zorunlu parçasıdır; bu paket sonunda kapsamlı bütünleşik kontrolleri toplar.
 
-- Model boyutları değiştiğinde aynı parametrik kaynak çizim, raycast, çarpışma, yol bulma, yürüyüş hedefi, oturma/yatma/örtü, kapı menteşesi, pencere duvar deliği, lavabo/küvet, mutfak eylemi ve el tutamaçlarının hesabını beslemelidir.
-- Tavan, duvar, kapı/pencere ve başka nesne çakışmaları; dar modellerin içinden geçme; yeni boyutlu kapının gerçekten açılması; duvar dekorunun tam model boyutuyla sınırlanması.
-- Karakter oturma/yatma pozunu ve kumaş geometrisini güncelle. Örneğin genişleyen yatakta yalnızca dolu tarafta yorgan kabarıklığı, uzayan bankta uygun oturma noktaları, uzayan masada el/araç pozları.
-- Düzenleme, duvar bağlantısı, model özelleştirme, tekrar boyutlandırma/renk ve bütün bina hareketinin undo/kalıcılık zincirini test edin. Eş zamanlı ortak bahçede iki kullanıcının değişiklikleri korunmalı.
-- Doku tekrarı, seçim doğruluğu, kamera, mobil FPS, mesh/audio cache, gerçek Android cihaz görüntüsü ve erişilebilir ekran kontrolleri. Ahır sabit duvar ankrajı ve eski duvar dekorlarının geçişi de değerlendirilir.
+- `kitchen_counter`, `double_bed`, `cozy_sofa`, `patio_sofa_set`, `lounge_set`, `bathtub` ve `bench` çarpışma kutuları seviye ve özel boyutlarla (`widthScale`/`depthScale`) eşitlendi.
+- Mutfak ocağı konumu (`kitchenCounterStoveOffsetX`) mesh, hazır yemek küresi projeksiyonu ve karakter etkileşim ankrajlarında ortak kaynaktan hesaplanır; `standingInteractionAnchor` daraltılmış/derinleştirilmiş mobilyalarda sabit insan duruş mesafesini korur.
+- Genişletilmiş yatak ve koltuklarda `findSafeExitAnchor` ve `furniturePoseLift` mesafe eşikleri gerçek çarpışma kutusuna bağlandı.
+- Ev (`hw_*`), ahır sabit duvarları (`bw_north`, `bw_west`, `bw_east`) ve sonradan inşa edilen tüm özel duvar/binalar (`w_*`) aynı duvar dekor ankraj, yönlü kesit/açık mod gizleme, odaklama ve yapı taşıma kurallarını kullanır (ahır duvarları düzenleme/yıkma araçlarından ayrı tutulur).
+- **2. Kat ve Dikey Yaşam (cihaz kabulü bekliyor):** Ana ev ve kapalı tüm özel binalar üzerine İnşa → Zemin → **2. Kat Zemini** (`SECOND_FLOOR`) ile boş inşa edilebilir 2. kat döşemesi (`f2_gx_gz`) eklenebilir; mevcut çatı otomatik 2. kata yükselir. Oyuncu 2. katta duvar (`HouseWallSegment.floor`), pencere/kapı ve dekor (`ModelCustomSpec.floor`) ekleyebilir. Katalogda **Düz Merdiven** (`straight_stairs`) ve **Tırmanma Merdiveni** (`climb_ladder`) bulunur; katlar arası geçiş gerçek merdiven/tırmanma animasyonu ve merdiven boşluğu kesimiyle çalışır. 1. kat görünümünde 2. kat yapı, duvar, dekor ve çatıları tamamen gizlenir. Mevcut canlı Firestore kurallarıyla geriye uyumlu ek alanlar kullanılmıştır; yeni alan ayrımı gerektiğinde canlı kural dağıtımı için ayrıca onay alınır.
+- Açık kalan cihaz/kabul maddeleri: eş zamanlı ortak bahçe doğrulaması, mobil FPS/görsel kontrol, eski duvar dekor geçişi ve 2. kat cihaz kabul testi.
 
 ### Paket 13.1 — Menü düzeni ve kullanım kolaylığı
 
 - Sağdaki kayan/açılır araç çubuğu ve üstteki göz simgeli görünüm çubuğunun genel formu korunur. Tarım araçları tek kategori altında; seçili araç kapanmış çubukta kalır ve yeniden dokunularak bırakılır.
 - Düzenleme ayrı alt çalışma alanıdır: İnşa / Dekor geçişi, aktif moda uygun katalog ve tek çıkış. İnşa kategorileri yatay kayar; taşıma/silme araçları mevcut Taşı/Sil kategorisindedir. Geri alma üstteki tek kontroldür. Nesne seçimi ve özelleştirme sırasında mod şeridi gizlenir; bitince ilgili moda dönülür.
 - Dekor taşıma uzun basıp sürükleme ile çalışır. Özelleştir ve hızlı döndür önceliklidir; hassas yön, dönüş ve ölçek kontrolleri isteğe bağlı açılır. Duvara bağlı nesnelerde dönme kontrolleri gösterilmez. Mevcut yükseltme/hasat işlevleri korunur.
-- Ses ve grafik kalitesi üstteki Ayarlar açılır menüsünde; hava durumu bağlantısı ve avatar erişimi korunur. Çok katlı sistem hazır olmadığı için mevcut çatı önizlemesinin etiketi “Çatı”dır.
+- Ses ve grafik kalitesi üstteki Ayarlar açılır menüsünde; hava durumu bağlantısı ve avatar erişimi korunur. Göz menüsündeki kat anahtarı 1. Kat, 2. Kat (varsa) ve Çatı arasında geçiş yapar.
 - Cihaz kabulü: mod değiştirme/geri/çıkış, katalog aç-kapat, nesne seçme-taşıma-özelleştirme, duvar boyası kaydet/iptal, bina/çatı/zemin taşıma ve silme, tarım aracını bırakma, ses/grafik, kova/el arabası bırakma, küçük ekran ve yatay/dikey kullanım. Bu değişiklik Firebase şemasına veya hava durumuna dokunmaz; cihaz testi gereklidir.
 
 ## 7. Geliştirme iş akışı (AI Studio + ChatGPT + GitHub)

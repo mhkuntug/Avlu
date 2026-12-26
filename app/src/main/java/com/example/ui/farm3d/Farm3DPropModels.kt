@@ -2,6 +2,7 @@ package com.example.ui.farm3d
 
 import com.example.data.model.FarmSeason
 import com.example.data.model.GardenDecor
+import com.example.data.model.floorLevel
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -68,8 +69,12 @@ object Farm3DPropModels {
         val wx = Farm3DWorld.normToWorldX(decor.posX)
         val wz = Farm3DWorld.normToWorldZ(decor.posY)
         val fy = WallMount.decode(decor.wallMount)?.let { mount ->
-            mountBounds(decor.accessoryId)?.let { wallBaseY(mount.wallId) + mount.bottom - it.low * decor.scale.toFloat() }
-        } ?: Farm3DWorld.floorYAt(wx, wz)
+            mountBounds(decor.accessoryId)?.let { wallBaseY(mount.wallId, decor.floorLevel) + mount.bottom - it.low * decor.scale.toFloat() }
+        } ?: if (decor.floorLevel >= 2) {
+            Farm3DWorld.floorBaseY(2, Farm3DWorld.isPointOnHouseFloor2(wx, wz) || decor.zone == "house")
+        } else {
+            Farm3DWorld.floorYAt(wx, wz)
+        }
         val lvl = decor.level.toInt().coerceIn(1, 3)
 
         b.push()
@@ -172,6 +177,8 @@ object Farm3DPropModels {
             "curtain" -> buildCurtainProp(b, decor.customSpec, ws, hs)
             "dining_table" -> buildDiningTableProp(b, servedMeals.filter { it.target == "dining_table" }, ws, ds, ls)
             "kitchen_bar" -> buildKitchenBarProp(b, servedMeals.filter { it.target == "kitchen_bar" }, ws, hs, ds)
+            "straight_stairs" -> buildStraightStairs(b, ws, ds)
+            "climb_ladder" -> buildClimbLadder(b, ws)
             else -> buildTree(b, "oak", season, treeStage, false, animTime, treeGrowth01)
         }
 
@@ -223,7 +230,7 @@ object Farm3DPropModels {
             "tv_stand" -> buildTvScreenDynamic(b, lvl, tvOn, animTime, cSpec.widthScale, cSpec.heightScale, cSpec.depthScale)
             "retro_fridge" -> buildRetroFridgeDoorDynamic(b, fridgeOpenProgress, cSpec.widthScale, cSpec.heightScale, cSpec.depthScale)
             "curtain" -> buildCurtainDrapesDynamic(b, curtainOpenProgress, decor.customSpec, cSpec.widthScale, cSpec.heightScale)
-            "kitchen_counter" -> if (readyMealsCount > 0) buildReadyMealBadge(b, animTime, cSpec.heightScale)
+            "kitchen_counter" -> if (readyMealsCount > 0) buildReadyMealBadge(b, lvl, animTime, cSpec.widthScale, cSpec.heightScale)
         }
         b.pop()
     }
@@ -677,7 +684,7 @@ object Farm3DPropModels {
         )
 
         val topY = baseH + 0.09f
-        val stoveX = (-w * 0.25f).coerceIn(-w * 0.5f + 0.46f, sinkX - sinkW * 0.5f - 0.48f)
+        val stoveX = Farm3DWorld.kitchenCounterStoveOffsetX(lvl, ws)
         // Sleek black glass cooktop + 4 burner rings with raised cast-iron grates
         b.setMaterial(Farm3DMaterial.METAL)
         b.addRoundedBoxFromBase(stoveX, topY, 0f, 0.84f, 0.036f, 0.64f.coerceAtMost(cDepth - 0.14f), Rgba.fromHex(0x23272C), bevel = 0.012f, gloss = 0.78f)
@@ -2181,12 +2188,13 @@ object Farm3DPropModels {
         b.addEllipsoid(x - 0.03f, y + 0.09f, z + 0.02f, 0.03f, 0.025f, 0.03f, Rgba.fromHex(0x63A658), 4, 6)
     }
 
-    private fun buildReadyMealBadge(b: Farm3DMeshBuilder, t: Float, hs: Float = 1f) {
+    private fun buildReadyMealBadge(b: Farm3DMeshBuilder, lvl: Int, t: Float, ws: Float = 1f, hs: Float = 1f) {
         val bob = sin(t * 4.0f) * 0.05f
         val y = 0.88f * hs + 0.78f + bob
+        val stoveX = Farm3DWorld.kitchenCounterStoveOffsetX(lvl, ws)
         b.setMaterial(Farm3DMaterial.PLAIN)
         // Single glowing round orb directly above the stove burners (aligned with the interactive Compose orb)
-        b.addEllipsoid(-0.62f, y, 0.06f, 0.13f, 0.13f, 0.13f, Rgba.fromHex(0xFFD55A), 8, 14, gloss = 0.85f)
+        b.addEllipsoid(stoveX, y, 0.06f, 0.13f, 0.13f, 0.13f, Rgba.fromHex(0xFFD55A), 8, 14, gloss = 0.85f)
     }
 
     private fun buildUpperCabinetProp(b: Farm3DMeshBuilder, ws: Float = 1f, hs: Float = 1f, ds: Float = 1f) {
@@ -2281,5 +2289,75 @@ object Farm3DPropModels {
         // Subtle indicator LED dot (warm amber when ON, dark slate when OFF)
         val ledColor = if (lightsOn) Rgba.fromHex(0xFFD14E) else Rgba.fromHex(0x5B5E63)
         b.addBoxFromBase(0f, 1.54f, 0.095f, 0.05f, 0.05f, 0.03f, ledColor, snowMask = 0f, gloss = if (lightsOn) 0.9f else 0.1f, matId = Farm3DMaterial.PLAIN)
+    }
+
+    /** Straight wooden staircase ascending from +Z (floor 1) toward -Z (floor 2 landing). */
+    private fun buildStraightStairs(b: Farm3DMeshBuilder, ws: Float = 1f, ds: Float = 1f) {
+        val totalW = 1.08f * ws
+        val totalRun = 3.10f * ds
+        val totalH = Farm3DWorld.WALL_HEIGHT
+        val stepCount = 12
+        val stepH = totalH / stepCount
+        val stepD = totalRun / stepCount
+        val zFront = totalRun * 0.5f
+
+        b.setMaterial(Farm3DMaterial.WOOD)
+        // Stepped treads + closed wooden risers
+        for (i in 0 until stepCount) {
+            val zCenter = zFront - (i + 0.5f) * stepD
+            val treadBaseY = i * stepH
+            val riserTopY = (i + 1) * stepH
+            // Riser / solid underside step block (every step supported cleanly)
+            b.addBoxFromBase(0f, 0f, zCenter, totalW - 0.10f, treadBaseY + stepH * 0.72f, stepD * 0.96f, WOOD_DARK.shade(0.95f), snowMask = 0f)
+            // Rounded warm oak tread overhang
+            b.addRoundedBoxFromBase(0f, riserTopY - 0.075f, zCenter + 0.02f, totalW, 0.075f, stepD + 0.05f, WOOD_LIGHT, bevel = 0.015f, snowMask = 0f)
+        }
+        // Left & right angled timber stringers built with stepped beams
+        val sideX = totalW * 0.5f - 0.045f
+        for (side in floatArrayOf(-sideX, sideX)) {
+            val railHeight = 0.90f
+            // Bottom and top newel posts
+            b.addRoundedBoxFromBase(side, 0f, zFront - 0.05f, 0.11f, railHeight + 0.18f, 0.11f, WOOD_DARK, bevel = 0.02f, snowMask = 0f)
+            b.addRoundedBoxFromBase(side, 0f, -zFront + 0.05f, 0.11f, totalH + railHeight + 0.10f, 0.11f, WOOD_DARK, bevel = 0.02f, snowMask = 0f)
+            // Cap finials
+            b.addEllipsoid(side, railHeight + 0.21f, zFront - 0.05f, 0.075f, 0.06f, 0.075f, GOLD, 4, 8, gloss = 0.5f, matId = Farm3DMaterial.METAL)
+            b.addEllipsoid(side, totalH + railHeight + 0.13f, -zFront + 0.05f, 0.075f, 0.06f, 0.075f, GOLD, 4, 8, gloss = 0.5f, matId = Farm3DMaterial.METAL)
+            // Vertical balusters + sloped handrail segments
+            for (i in 0 until stepCount) {
+                val zMid = zFront - (i + 0.5f) * stepD
+                val yMid = (i + 1) * stepH
+                if (i % 2 == 1) {
+                    b.addBoxFromBase(side, yMid, zMid, 0.045f, railHeight, 0.045f, CREAM.shade(0.92f), snowMask = 0f, matId = Farm3DMaterial.PAINTED_WOOD)
+                }
+                b.addRoundedBoxFromBase(side, yMid + railHeight - 0.05f, zMid, 0.085f, 0.08f, stepD + 0.06f, WOOD_DARK, bevel = 0.015f, snowMask = 0f)
+            }
+        }
+        // Subtle brass nose trim on bottom and top steps for instant visual readability
+        b.addBoxFromBase(0f, stepH - 0.01f, zFront - 0.01f, totalW - 0.06f, 0.02f, 0.04f, GOLD, snowMask = 0f, matId = Farm3DMaterial.METAL)
+        b.addBoxFromBase(0f, totalH - 0.01f, -zFront + 0.02f, totalW - 0.06f, 0.02f, 0.04f, GOLD, snowMask = 0f, matId = Farm3DMaterial.METAL)
+    }
+
+    /** Vertical wooden climbable ladder reaching from floor 1 up through a 1x1 floor-2 opening. */
+    private fun buildClimbLadder(b: Farm3DMeshBuilder, ws: Float = 1f) {
+        val ladderW = 0.68f * ws
+        val halfW = ladderW * 0.5f - 0.045f
+        val totalH = Farm3DWorld.WALL_HEIGHT + 0.62f // Grab rails extend comfortably above floor 2
+        val rungCount = 10
+        val rungStep = (Farm3DWorld.WALL_HEIGHT - 0.16f) / rungCount
+
+        b.setMaterial(Farm3DMaterial.WOOD)
+        // Side rails with subtle rubber/metal floor shoes
+        for (side in floatArrayOf(-halfW, halfW)) {
+            b.addBoxFromBase(side, 0f, 0f, 0.095f, 0.08f, 0.12f, METAL, snowMask = 0f, matId = Farm3DMaterial.METAL)
+            b.addRoundedBoxFromBase(side, 0.06f, 0f, 0.08f, totalH, 0.09f, WOOD_DARK, bevel = 0.018f, snowMask = 0f)
+            // Upper steel mounting hook brackets near floor-2 lip
+            b.addBoxFromBase(side, Farm3DWorld.WALL_HEIGHT - 0.08f, -0.10f, 0.06f, 0.08f, 0.18f, METAL, snowMask = 0f, matId = Farm3DMaterial.METAL)
+        }
+        // Sturdy rounded wooden rungs
+        for (i in 0..rungCount) {
+            val ry = 0.30f + i * rungStep
+            if (ry > Farm3DWorld.WALL_HEIGHT + 0.10f) break
+            b.addRoundedBoxFromBase(0f, ry, 0.02f, ladderW - 0.08f, 0.055f, 0.065f, WOOD_LIGHT, bevel = 0.014f, snowMask = 0f)
+        }
     }
 }

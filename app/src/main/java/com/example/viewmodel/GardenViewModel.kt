@@ -716,7 +716,17 @@ class GardenViewModel(
         }
     }
 
-    fun placeDecor(chat: ChatRoom, accessoryId: String, posX: Double, posY: Double, actorName: String, zone: String = "garden", wallMount: String = "", rotationDeg: Double = 0.0) {
+    fun placeDecor(
+        chat: ChatRoom,
+        accessoryId: String,
+        posX: Double,
+        posY: Double,
+        actorName: String,
+        zone: String = "garden",
+        wallMount: String = "",
+        rotationDeg: Double = 0.0,
+        customSpec: String = ""
+    ) {
         val prop = FarmLifeCatalog.propById(accessoryId)
         val curLevel = FarmLifeCatalog.levelFromXp(chat.gardenXp).first
         if (curLevel < prop.unlockLevel) {
@@ -739,7 +749,9 @@ class GardenViewModel(
                 posY = posY,
                 placedBy = actorName,
                 zone = zone,
-                wallMount = wallMount, rotationDeg = rotationDeg,
+                wallMount = wallMount,
+                rotationDeg = rotationDeg,
+                customSpec = customSpec.take(240),
                 level = 1L,
                 plantedAt = if (prop.isTree) now else null,
                 createdAt = now,
@@ -761,7 +773,10 @@ class GardenViewModel(
         val seq = beginTrackedEdit()
         viewModelScope.launch {
             try {
-                repository?.placeDecor(chat, accessoryId, posX, posY, actorName, zone, wallMount = wallMount, rotationDeg = rotationDeg)
+                repository?.placeDecor(
+                    chat, accessoryId, posX, posY, actorName, zone,
+                    wallMount = wallMount, rotationDeg = rotationDeg, customSpec = customSpec
+                )
                     ?.onSuccess { placed ->
                         pushEditUndo(seq) {
                             repository.removeDecorIfUnchanged(chatId, placed, refundCost).isSuccess

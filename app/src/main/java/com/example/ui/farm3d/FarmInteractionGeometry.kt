@@ -1,5 +1,6 @@
 package com.example.ui.farm3d
 
+import com.example.data.model.withFloor
 import kotlin.math.*
 
 /** Occupancy in the furniture's (possibly mirrored) local coordinate system. */
@@ -167,10 +168,17 @@ internal fun isWallMountedDecorVisible(
     wx: Float,
     wz: Float,
     wallsWithHeight: List<Pair<com.example.data.model.HouseWallSegment, Float>>,
-    roofMode: String
+    roofMode: String,
+    wallMountRaw: String = ""
 ): Boolean {
     if (!isWallMountedDecor(accessoryId)) return true
-    return roofMode != "full_cutaway"
+    if (roofMode == "full_cutaway") return false
+    val mount = WallMount.decode(wallMountRaw)
+    if (mount != null) {
+        val h = wallsWithHeight.firstOrNull { it.first.id == mount.wallId }?.second
+        if (h != null && h < 1.5f) return false
+    }
+    return true
 }
 
 internal fun normalizeCameraYaw(deg: Float): Float {
@@ -227,7 +235,14 @@ internal fun mountBounds(id: String): MountBounds? = when (id) {
     else -> null
 }
 
-internal fun wallBaseY(wallId: String) = if (wallId.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f
+internal fun wallBaseY(wallId: String, floor: Int = 1): Float {
+    val base = when {
+        wallId.startsWith("hw_") -> Farm3DWorld.HOUSE_FLOOR_Y
+        wallId.startsWith("bw_") -> Farm3DWorld.BARN_FLOOR_Y
+        else -> 0f
+    }
+    return if (floor >= 2) base + Farm3DWorld.WALL_HEIGHT else base
+}
 
 internal fun isWallArtDecor(accessoryId: String): Boolean =
     accessoryId == "wall_art_botanical" || accessoryId == "wall_art_landscape"
@@ -412,12 +427,18 @@ internal fun attachDecor(decor: com.example.data.model.GardenDecor, wall: com.ex
     val dx = wall.x1 - wall.x0; val dz = wall.z1 - wall.z0
     val len = hypot(dx, dz)
     val nx = -dz / len * side; val nz = dx / len * side
-    val depth = (if (wall.id.startsWith("hw_mid_")) .11f else Farm3DWorld.WALL_THICKNESS / 2f) + bounds.back * scale * spec.depthScale + .006f
+    val halfWallThickness = when {
+        wall.id.startsWith("hw_mid_") -> 0.11f
+        wall.id.startsWith("bw_") -> Farm3DWorld.BARN_WALL_HALF_THICKNESS
+        else -> Farm3DWorld.WALL_THICKNESS / 2f
+    }
+    val depth = halfWallThickness + bounds.back * scale * spec.depthScale + .006f
     val x = wall.x0 + dx * mount.offset + nx * depth
     val z = wall.z0 + dz * mount.offset + nz * depth
     val yaw = Math.toDegrees(atan2(nx, nz).toDouble())
     return decor.copy(posX = Farm3DWorld.worldToNormX(x), posY = Farm3DWorld.worldToNormY(z),
         rotationDeg = yaw, wallMount = mount.encode(), zone = Farm3DWorld.zoneAt(x, z))
+        .withFloor(wall.floor)
 }
 
 internal fun inferWallMount(decor: com.example.data.model.GardenDecor, walls: List<com.example.data.model.HouseWallSegment>): com.example.data.model.GardenDecor? {
@@ -449,7 +470,7 @@ internal fun wallPlanePoint(ray: Ray3D, wall: com.example.data.model.HouseWallSe
     val t = ((wall.x0-ray.origin.x)*n.x+(wall.z0-ray.origin.z)*n.z)/denom
     if (t < 0f) return null
     val p=ray.origin+ray.dir*t
-    return WallPlanePoint(((p.x-wall.x0)*dx+(p.z-wall.z0)*dz)/lenSq,p.y-wallBaseY(wall.id),
+    return WallPlanePoint(((p.x-wall.x0)*dx+(p.z-wall.z0)*dz)/lenSq,p.y-wallBaseY(wall.id, wall.floor),
         if (denom < 0f) 1 else -1)
 }
 

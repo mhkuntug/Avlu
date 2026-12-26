@@ -35,6 +35,7 @@ enum class BuildToolMode(val id: String, val label: String) {
     DOOR_WALL("door", "Kapılı Duvar"),
     WINDOW_WALL("window", "Pencereli Duvar"),
     FLOOR("floor", "Zemin Döşe"),
+    SECOND_FLOOR("second_floor", "2. Kat Zemini"),
     ROOF("roof", "Çatı Ekle"),
     FLAT_ROOF("flat_roof", "Düz Dam"),
     REMOVE_ROOF("remove_roof", "Çatı Sil"),
@@ -56,6 +57,33 @@ enum class BuildToolMode(val id: String, val label: String) {
 const val DEFAULT_COOKING_DURATION_SEC = 60L
 const val WALL_FINISH_WOOD_PANEL = "wood_panel"
 const val PAINT_COST_PER_WALL = 4L
+const val SECOND_FLOOR_SLAB_COST = 60L
+const val FLOOR_2_KEY_PREFIX = "f2_"
+
+fun floorTileKey(gx: Int, gz: Int, floor: Int = 1): String =
+    if (floor >= 2) "$FLOOR_2_KEY_PREFIX${gx}_${gz}" else "${gx}_${gz}"
+
+data class ParsedFloorTileKey(val gx: Int, val gz: Int, val floor: Int)
+
+fun parseFloorTileKey(rawKey: String): ParsedFloorTileKey? {
+    val isFloor2 = rawKey.startsWith(FLOOR_2_KEY_PREFIX)
+    val body = if (isFloor2) rawKey.removePrefix(FLOOR_2_KEY_PREFIX) else rawKey
+    val parts = body.split("_")
+    val gx = parts.getOrNull(0)?.toIntOrNull() ?: return null
+    val gz = parts.getOrNull(1)?.toIntOrNull() ?: return null
+    return ParsedFloorTileKey(gx, gz, if (isFloor2) 2 else 1)
+}
+
+fun isStairProp(accessoryId: String): Boolean =
+    accessoryId == "straight_stairs" || accessoryId == "climb_ladder"
+
+val GardenDecor.floorLevel: Int
+    get() = ModelCustomSpec.decode(customSpec).floor.coerceIn(1, 2)
+
+fun GardenDecor.withFloor(floor: Int): GardenDecor {
+    val nextSpec = ModelCustomSpec.decode(customSpec).copy(floor = floor.coerceIn(1, 2)).encode()
+    return copy(customSpec = nextSpec)
+}
 
 data class ReadyMeal(
     val id: String,
@@ -400,7 +428,8 @@ data class HouseWallSegment(
     val colorId: String = "cream",
     val isExterior: Boolean = false,
     val openingOffset: Float = 0.5f,
-    val openings: List<WallOpening> = emptyList()
+    val openings: List<WallOpening> = emptyList(),
+    val floor: Int = 1
 ) {
     val wallLength: Float get() = kotlin.math.hypot(x1 - x0, z1 - z0)
 
@@ -436,14 +465,18 @@ data class HouseWallSegment(
         val first = list.firstOrNull()
         val legOp = first?.kind ?: "none"
         val legOff = first?.offset ?: 0.5f
+        val safeFloor = floor.coerceIn(1, 2)
         val base = "$id|$x0|$z0|$x1|$z1|$legOp|$colorId|${if (isExterior) 1 else 0}|$legOff"
         val hasCustomSpec = list.any { it.customSpec.isNotBlank() }
-        if (list.isEmpty() || (!hasCustomSpec && list.size == 1 && (first?.kind == "door" || first?.sillHeight == WallOpeningGeometry.DEFAULT_WINDOW_SILL))) return base
-        val extra = list.joinToString(",") { op ->
-            val head = "${op.kind}:${String.format(java.util.Locale.US, "%.3f", op.offset)}:${String.format(java.util.Locale.US, "%.3f", op.sillHeight)}"
-            if (op.customSpec.isNotBlank()) "$head:${op.customSpec.trim()}" else head
-        }
-        return "$base|$extra"
+        val needsExtra = list.isNotEmpty() && (hasCustomSpec || list.size > 1 || (first?.kind == "window" && first.sillHeight != WallOpeningGeometry.DEFAULT_WINDOW_SILL))
+        if (!needsExtra && safeFloor == 1) return base
+        val extra = if (needsExtra) {
+            list.joinToString(",") { op ->
+                val head = "${op.kind}:${String.format(java.util.Locale.US, "%.3f", op.offset)}:${String.format(java.util.Locale.US, "%.3f", op.sillHeight)}"
+                if (op.customSpec.isNotBlank()) "$head:${op.customSpec.trim()}" else head
+            }
+        } else ""
+        return if (safeFloor > 1) "$base|$extra|$safeFloor" else "$base|$extra"
     }
 
     companion object {
@@ -474,6 +507,7 @@ data class HouseWallSegment(
                 legOpening != "none" -> listOf(WallOpening(legOpening, legOffset))
                 else -> emptyList()
             }
+            val parsedFloor = parts.getOrNull(10)?.toIntOrNull()?.coerceIn(1, 2) ?: 1
             val first = finalOpenings.firstOrNull()
             return HouseWallSegment(
                 id = parts[0],
@@ -482,7 +516,8 @@ data class HouseWallSegment(
                 colorId = parts.getOrNull(6)?.ifBlank { "cream" } ?: "cream",
                 isExterior = parts.getOrNull(7) == "1",
                 openingOffset = first?.offset ?: 0.5f,
-                openings = finalOpenings
+                openings = finalOpenings,
+                floor = parsedFloor
             )
         }
     }
@@ -495,9 +530,14 @@ data class CustomRoofSpec(
     val minZ: Float,
     val maxZ: Float,
     val style: String = "gable_x", // "gable_x", "gable_z", "flat"
-    val colorId: String = "brick"
+    val colorId: String = "brick",
+    val floor: Int = 1
 ) {
-    fun encode(): String = "$id|$minX|$maxX|$minZ|$maxZ|$style|$colorId"
+    fun encode(): String {
+        val safeFloor = floor.coerceIn(1, 2)
+        val base = "$id|$minX|$maxX|$minZ|$maxZ|$style|$colorId"
+        return if (safeFloor > 1) "$base|$safeFloor" else base
+    }
 
     companion object {
         fun decode(raw: String): CustomRoofSpec? {
@@ -514,7 +554,8 @@ data class CustomRoofSpec(
                 minZ = minOf(z0, z1),
                 maxZ = maxOf(z0, z1),
                 style = p.getOrNull(5)?.takeIf { it in listOf("gable_x", "gable_z", "flat", "none") } ?: "gable_x",
-                colorId = p.getOrNull(6)?.ifBlank { "brick" } ?: "brick"
+                colorId = p.getOrNull(6)?.ifBlank { "brick" } ?: "brick",
+                floor = p.getOrNull(7)?.toIntOrNull()?.coerceIn(1, 2) ?: 1
             )
         }
     }
@@ -523,11 +564,12 @@ data class CustomRoofSpec(
 data class HouseFloorOverride(
     val gx: Int,
     val gz: Int,
-    val styleId: String
+    val styleId: String,
+    val floor: Int = 1
 ) {
     val cellX: Float get() = gx.toFloat()
     val cellZ: Float get() = gz.toFloat()
-    fun key(): String = "${gx}_$gz"
+    fun key(): String = floorTileKey(gx, gz, floor)
 }
 
 data class ForestTreeDef(

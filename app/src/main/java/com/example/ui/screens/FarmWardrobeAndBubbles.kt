@@ -783,7 +783,7 @@ fun BuildToolsOverlayBar(
         mutableStateOf(
             when {
                 activeMode.isOpeningTool -> BuildCategory.OPENINGS
-                activeMode in listOf(BuildToolMode.FLOOR, BuildToolMode.REMOVE_FLOOR) -> BuildCategory.FLOOR
+                activeMode in listOf(BuildToolMode.FLOOR, BuildToolMode.SECOND_FLOOR, BuildToolMode.REMOVE_FLOOR) -> BuildCategory.FLOOR
                 activeMode in listOf(BuildToolMode.ROOF, BuildToolMode.FLAT_ROOF, BuildToolMode.REMOVE_ROOF) -> BuildCategory.ROOF
                 activeMode == BuildToolMode.MOVE_BUILDING || activeMode == BuildToolMode.DEMOLISH -> BuildCategory.MANAGE
                 else -> BuildCategory.STRUCTURE
@@ -793,7 +793,7 @@ fun BuildToolsOverlayBar(
     androidx.compose.runtime.LaunchedEffect(activeMode) {
         when {
             activeMode.isWallTool -> activeCategory = BuildCategory.STRUCTURE
-            activeMode in listOf(BuildToolMode.FLOOR, BuildToolMode.REMOVE_FLOOR) -> activeCategory = BuildCategory.FLOOR
+            activeMode in listOf(BuildToolMode.FLOOR, BuildToolMode.SECOND_FLOOR, BuildToolMode.REMOVE_FLOOR) -> activeCategory = BuildCategory.FLOOR
             activeMode.isOpeningTool -> activeCategory = BuildCategory.OPENINGS
             activeMode in listOf(BuildToolMode.ROOF, BuildToolMode.FLAT_ROOF, BuildToolMode.REMOVE_ROOF) -> activeCategory = BuildCategory.ROOF
             activeMode == BuildToolMode.MOVE_BUILDING || activeMode == BuildToolMode.DEMOLISH -> activeCategory = BuildCategory.MANAGE
@@ -868,6 +868,7 @@ fun BuildToolsOverlayBar(
                     }
                     BuildCategory.FLOOR -> {
                         item { BuildChip("Zemin", Icons.Rounded.GridOn, activeMode == BuildToolMode.FLOOR) { onSelectMode(BuildToolMode.FLOOR) } }
+                        item { BuildChip("2. Kat Zemini", Icons.Rounded.Layers, activeMode == BuildToolMode.SECOND_FLOOR, testTag = "build_second_floor_chip") { onSelectMode(BuildToolMode.SECOND_FLOOR) } }
                         item { BuildChip("Zemin Sil", Icons.Rounded.DeleteOutline, activeMode == BuildToolMode.REMOVE_FLOOR) { onSelectMode(BuildToolMode.REMOVE_FLOOR) } }
                     }
                     BuildCategory.OPENINGS -> {
@@ -887,7 +888,7 @@ fun BuildToolsOverlayBar(
                 }
             }
 
-            if (activeCategory == BuildCategory.FLOOR && activeMode == BuildToolMode.FLOOR) {
+            if (activeCategory == BuildCategory.FLOOR && activeMode in listOf(BuildToolMode.FLOOR, BuildToolMode.SECOND_FLOOR)) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 1.dp)) {
                     items(FarmLifeCatalog.floorStyles, key = { it.id }) { style ->
                         CompactOptionPill(
@@ -902,6 +903,7 @@ fun BuildToolsOverlayBar(
 
             val hintText = when (activeMode) {
                 BuildToolMode.FLOOR -> "Zemin desenini seçip döşemek istediğin hücreye dokun."
+                BuildToolMode.SECOND_FLOOR -> "Ana eve veya kapalı bir binaya dokunarak boş 2. kat zemini ekle (${com.example.data.model.SECOND_FLOOR_SLAB_COST} Parıltı)."
                 BuildToolMode.ROOF, BuildToolMode.FLAT_ROOF -> "Çatıya dokunarak türünü değiştir veya boş alana yeni çatı ekle."
                 BuildToolMode.REMOVE_ROOF -> "Çatıyı seçmek için dokun, ardından üstteki çöp kutusuna bas."
                 BuildToolMode.REMOVE_FLOOR -> "Zemini seçmek için dokun, ardından üstteki çöp kutusuna bas."

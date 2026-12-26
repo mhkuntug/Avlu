@@ -64,6 +64,7 @@ fun Farm3DWorldView(
     onWallDragUpdate: (x0: Float, z0: Float, x1: Float, z1: Float, active: Boolean) -> Unit = { _, _, _, _, _ -> },
     onWallDragCommit: (x0: Float, z0: Float, x1: Float, z1: Float) -> Unit = { _, _, _, _ -> },
     onFloorPaintTap: (cellX: Float, cellZ: Float) -> Unit = { _, _ -> },
+    onSecondFloorTap: (wx: Float, wz: Float) -> Unit = { _, _ -> },
     onRoofTap: (wx: Float, wz: Float) -> Unit = { _, _ -> },
     onDemolishWallTap: (wallId: String) -> Unit = {},
     onDemolishFloorOrRoofTap: (floorCell: Pair<Int, Int>?, roofId: String?) -> Unit = { _, _ -> },
@@ -96,7 +97,8 @@ fun Farm3DWorldView(
     customizeDraftScale: Double = 1.0,
     onCustomizeDraftChanged: (specRaw: String, scale: Double) -> Unit = { _, _ -> },
     onCustomizeActiveAxisChanged: (String?) -> Unit = {},
-    onCapturePoseReady: ((() -> CameraPoseSnapshot) -> Unit)? = null
+    onCapturePoseReady: ((() -> CameraPoseSnapshot) -> Unit)? = null,
+    onSelfFloorChanged: (Int) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -142,6 +144,8 @@ fun Farm3DWorldView(
     val currentCustomizeDraftScale by rememberUpdatedState(customizeDraftScale)
     val currentOnCustomizeDraftChanged by rememberUpdatedState(onCustomizeDraftChanged)
     val currentOnCustomizeAxisChanged by rememberUpdatedState(onCustomizeActiveAxisChanged)
+    val currentOnSecondFloorTap by rememberUpdatedState(onSecondFloorTap)
+    val currentOnSelfFloorChanged by rememberUpdatedState(onSelfFloorChanged)
     val gestureRotating = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
@@ -158,7 +162,9 @@ fun Farm3DWorldView(
             onAudioFrame = { currentOnAudioFrame(it) },
             onAudioCue = { key, volume -> currentOnAudioCue(key,volume) },
             onThunderStrike = { weatherId -> currentOnThunderStrike(weatherId) }
-        )
+        ).also { r ->
+            r.onSelfFloorChanged = { fl -> mainHandler.post { currentOnSelfFloorChanged(fl) } }
+        }
     }
 
     LaunchedEffect(sceneState) {
@@ -376,6 +382,14 @@ fun Farm3DWorldView(
                             }
                             return true
                         }
+                        if (tool == BuildToolMode.SECOND_FLOOR) {
+                            val gHit = renderer.rayCastGroundOnly(e.x, e.y)
+                            if (gHit != null) {
+                                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                                post { currentOnSecondFloorTap(gHit.worldX, gHit.worldZ) }
+                            }
+                            return true
+                        }
                         if (tool == BuildToolMode.ROOF || tool == BuildToolMode.FLAT_ROOF) {
                             val roof = renderer.rayCastCustomRoof(e.x, e.y, includeHidden = true)
                             val gHit = renderer.rayCastGroundOnly(e.x, e.y)
@@ -470,7 +484,7 @@ fun Farm3DWorldView(
                             }
                         }
                         if (currentWallDecorPlacement) {
-                            val wall = renderer.rayCastWallHit(e.x,e.y)
+                            val wall = renderer.rayCastWallHit(e.x, e.y, includeBarnWalls = true)
                             val point = wall?.let { renderer.dragWallPoint(it.wall.id,e.x,e.y) }
                             if (wall != null && point != null) {
                                 post { currentOnWallDecorTap(wall.wall.id,point.offset,point.side,point.height) }

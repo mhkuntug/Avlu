@@ -307,7 +307,8 @@ object Farm3DWorldModels {
         cameraYaw: Float = 0f,
         focusWallId: String? = null,
         hideRoofs: Boolean = false,
-        hasHall: Boolean = Farm3DWorld.activeHouseHasHall
+        hasHall: Boolean = Farm3DWorld.activeHouseHasHall,
+        hasFloor2: Boolean = false
     ) {
         val minX = Farm3DWorld.HOUSE_MIN_X
         val midX = Farm3DWorld.HOUSE_MID_X
@@ -501,7 +502,7 @@ object Farm3DWorldModels {
             val houseCZ = (minZ + maxZ) * 0.5f
             b.addGabledRoof(
                 cx = houseCX,
-                baseY = fy + whFull - 0.05f,
+                baseY = fy + whFull * (if (hasFloor2) 2f else 1f) - 0.05f,
                 cz = houseCZ,
                 widthX = (maxX - minX) + 1.05f,
                 depthZ = (maxZ - minZ) + 1.05f,
@@ -720,7 +721,10 @@ object Farm3DWorldModels {
     ) {
         val p = progress01.coerceIn(0f, 1f)
         if (p <= 0.01f) return
-        val baseY = if (w.id.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f
+        val baseY = if (w.floor >= 2) {
+            val cx = (w.x0 + w.x1) * 0.5f; val cz = (w.z0 + w.z1) * 0.5f
+            Farm3DWorld.floorBaseY(2, w.id.startsWith("hw_") || Farm3DWorld.isPointOnHouseFloor2(cx, cz))
+        } else if (w.id.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f
         val wallH = Farm3DWorld.WALL_HEIGHT - 0.12f
         val len = kotlin.math.hypot(w.x1 - w.x0, w.z1 - w.z0).coerceAtLeast(0.4f)
         val horiz = kotlin.math.abs(w.x1 - w.x0) >= kotlin.math.abs(w.z1 - w.z0)
@@ -923,7 +927,8 @@ object Farm3DWorldModels {
         offsetX: Float = 0f,
         offsetZ: Float = 0f,
         isSelected: Boolean = false,
-        cameraYaw: Float = 0f
+        cameraYaw: Float = 0f,
+        focusWallId: String? = null
     ) {
         val minX = Farm3DWorld.BARN_MIN_X
         val maxX = Farm3DWorld.BARN_MAX_X
@@ -953,11 +958,10 @@ object Farm3DWorldModels {
         b.addBoxFromBase(cx, 0.14f, cz, w, 0.08f, d, WOOD_WARM.shade(0.84f), snowMask = 0f)
         b.addBoxFromBase(cx + 0.8f, 0.22f, cz - 0.8f, 2.3f, 0.05f, 1.9f, Rgba.fromHex(0xDFBD68), snowMask = 0f, matId = Farm3DMaterial.WICKER_STRAW)
 
-        // The barn has an open south face. Lower only existing camera-facing walls.
-        fun sideHeight(nx: Float, nz: Float) = if (roofMode == "cutaway" && sectionFacing(nx,nz,cameraYaw)) 0.18f else wh
-        val backH = sideHeight(0f,-1f)
-        val leftH = sideHeight(-1f,0f)
-        val rightH = sideHeight(1f,0f)
+        // The barn has an open south face. Lower only existing camera-facing walls unless focused for customization.
+        val backH = Farm3DWorld.barnFixedWallHeight("bw_north", roofMode, cameraYaw, focusWallId)
+        val leftH = Farm3DWorld.barnFixedWallHeight("bw_west", roofMode, cameraYaw, focusWallId)
+        val rightH = Farm3DWorld.barnFixedWallHeight("bw_east", roofMode, cameraYaw, focusWallId)
         b.addBoxFromBase(cx, 0.16f, minZ, w, backH, 0.26f, BARN_RED, snowMask = 0f)
         b.addBoxFromBase(minX, 0.16f, cz, 0.26f, leftH, d, BARN_RED.shade(0.92f), snowMask = 0f)
         b.addBoxFromBase(maxX, 0.16f, cz, 0.26f, rightH, d, BARN_RED.shade(0.92f), snowMask = 0f)
@@ -1481,7 +1485,9 @@ object Farm3DWorldModels {
         cameraYaw: Float = 0f,
         wallColors: Map<String, String> = emptyMap(),
         focusWallId: String? = null,
-        wallStyles: Map<String, String> = emptyMap()
+        wallStyles: Map<String, String> = emptyMap(),
+        floorFilter: Int = 1,
+        stairCutoutCells: Set<Pair<Int, Int>> = emptySet()
     ) {
         val fy = Farm3DWorld.HOUSE_FLOOR_Y
         val showDoors = isDoorVisibleInRoofMode(roofMode)
@@ -1492,54 +1498,136 @@ object Farm3DWorldModels {
         }
         val winColor = if (isNight) WINDOW_NIGHT else WINDOW_DAY
 
-        val enclosed = Farm3DWorld.computeEnclosedConcreteCells(customWalls, hox, hoz, box, boz)
-        val overrideMap = floorOverrides.associateBy { it.key() }
-        val drawnKeys = HashSet<String>(enclosed.size + floorOverrides.size)
-        for ((ex, ez) in enclosed) {
-            val key = "${kotlin.math.floor(ex).toInt()}_${kotlin.math.floor(ez).toInt()}"
-            drawnKeys.add(key)
-            val ov = overrideMap[key]
-            if (ov?.styleId == com.example.data.model.REMOVED_FLOOR_STYLE) continue
-            val style = FarmLifeCatalog.floorStyleById(ov?.styleId ?: "concrete")
-            val c1 = Rgba.fromCompose(style.baseColor)
-            val mat = when (style.id) {
-                "concrete" -> Farm3DMaterial.CONCRETE
-                "oak", "walnut_floor", "oak_plank" -> Farm3DMaterial.WOOD
-                else -> Farm3DMaterial.TILE
+        if (floorFilter <= 1) {
+            val f1Overrides = floorOverrides.filter { it.floor <= 1 }
+            val f1WallsForFlood = customWalls.filter { it.floor <= 1 }
+            val enclosed = Farm3DWorld.computeEnclosedConcreteCells(f1WallsForFlood, hox, hoz, box, boz)
+            val overrideMap = f1Overrides.associateBy { it.key() }
+            val drawnKeys = HashSet<String>(enclosed.size + f1Overrides.size)
+            for ((ex, ez) in enclosed) {
+                val key = "${kotlin.math.floor(ex).toInt()}_${kotlin.math.floor(ez).toInt()}"
+                drawnKeys.add(key)
+                val ov = overrideMap[key]
+                if (ov?.styleId == com.example.data.model.REMOVED_FLOOR_STYLE) continue
+                val style = FarmLifeCatalog.floorStyleById(ov?.styleId ?: "concrete")
+                val c1 = Rgba.fromCompose(style.baseColor)
+                val mat = when (style.id) {
+                    "concrete" -> Farm3DMaterial.CONCRETE
+                    "oak", "walnut_floor", "oak_plank" -> Farm3DMaterial.WOOD
+                    else -> Farm3DMaterial.TILE
+                }
+                b.addBoxFromBase(ex, 0f, ez, 1.02f, fy, 1.02f, c1, snowMask = 0f, matId = mat)
             }
-            b.addBoxFromBase(ex, 0f, ez, 1.02f, fy, 1.02f, c1, snowMask = 0f, matId = mat)
+
+            for (ov in f1Overrides) {
+                if (ov.key() in drawnKeys || ov.styleId == com.example.data.model.REMOVED_FLOOR_STYLE ||
+                    Farm3DWorld.defaultFloorStyle(ov.gx, ov.gz, hox, hoz, emptyMap()) != null) continue
+                val wx = ov.gx + 0.5f
+                val wz = ov.gz + 0.5f
+                val style = FarmLifeCatalog.floorStyleById(ov.styleId)
+                val mat = when (style.id) {
+                    "concrete" -> Farm3DMaterial.CONCRETE
+                    "oak", "walnut_floor", "oak_plank" -> Farm3DMaterial.WOOD
+                    else -> Farm3DMaterial.TILE
+                }
+                val baseH = if (Farm3DWorld.isInsideHouse(wx, wz, hox, hoz)) fy + 0.004f else 0.06f
+                b.addBoxFromBase(wx, baseH - 0.04f, wz, 1.0f, 0.04f, 1.0f, Rgba.fromCompose(style.baseColor), snowMask = 0f, matId = mat)
+            }
+        } else {
+            // 2nd floor structural slab with stairwell cutouts so stairs/ladders open cleanly upward.
+            val slabT = Farm3DWorld.FLOOR_2_SLAB_THICKNESS
+            val f2Overrides = floorOverrides.filter { it.floor >= 2 }
+            val houseF2Cells = Farm3DWorld.houseElevatedFloor2Cells(f2Overrides, hox, hoz)
+            val activeF2All = HashSet<Pair<Int, Int>>(f2Overrides.size)
+            val cellMap = HashSet<Pair<Int, Int>>(f2Overrides.size)
+            for (ov in f2Overrides) {
+                if (ov.styleId != com.example.data.model.REMOVED_FLOOR_STYLE) {
+                    activeF2All.add(ov.gx to ov.gz)
+                    if ((ov.gx to ov.gz) !in stairCutoutCells) {
+                        cellMap.add(ov.gx to ov.gz)
+                    }
+                }
+            }
+            val hx0 = Farm3DWorld.HOUSE_MIN_X + hox
+            val hx1 = Farm3DWorld.HOUSE_MAX_X + hox
+            val hz0 = Farm3DWorld.HOUSE_MIN_Z + hoz
+            val hz1 = Farm3DWorld.HOUSE_MAX_Z + hoz
+            for (ov in f2Overrides) {
+                if (ov.styleId == com.example.data.model.REMOVED_FLOOR_STYLE) continue
+                if ((ov.gx to ov.gz) in stairCutoutCells) continue
+                val isHouseElev = (ov.gx to ov.gz) in houseF2Cells
+                var tx0 = ov.gx.toFloat()
+                var tx1 = ov.gx + 1f
+                var tz0 = ov.gz.toFloat()
+                var tz1 = ov.gz + 1f
+                if (isHouseElev) {
+                    if (tx0 < hx0 && tx1 > hx0 && ((ov.gx - 1) to ov.gz) !in activeF2All) tx0 = hx0
+                    if (tx0 < hx1 && tx1 > hx1 && ((ov.gx + 1) to ov.gz) !in activeF2All) tx1 = hx1
+                    if (tz0 < hz0 && tz1 > hz0 && (ov.gx to (ov.gz - 1)) !in activeF2All) tz0 = hz0
+                    if (tz0 < hz1 && tz1 > hz1 && (ov.gx to (ov.gz + 1)) !in activeF2All) tz1 = hz1
+                }
+                if (tx1 <= tx0 + 0.02f || tz1 <= tz0 + 0.02f) continue
+                val wx = (tx0 + tx1) * 0.5f
+                val wz = (tz0 + tz1) * 0.5f
+                val tw = (tx1 - tx0) + 0.01f
+                val td = (tz1 - tz0) + 0.01f
+                val topY = Farm3DWorld.floorBaseY(2, isHouseElev)
+                val slabBaseY = topY - slabT
+                val style = FarmLifeCatalog.floorStyleById(ov.styleId)
+                val mat = when (style.id) {
+                    "concrete" -> Farm3DMaterial.CONCRETE
+                    "oak", "walnut_floor", "oak_plank", "terrace" -> Farm3DMaterial.WOOD
+                    else -> Farm3DMaterial.TILE
+                }
+                val topColor = Rgba.fromCompose(if ((ov.gx + ov.gz) % 2 == 0) style.baseColor else style.altColor)
+                // Structural underside beam slab
+                b.addBoxFromBase(wx, slabBaseY, wz, tw, slabT - 0.04f, td, WOOD_DARK.shade(1.08f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                // Finished walkable top surface flush at topY
+                b.addBoxFromBase(wx, topY - 0.04f, wz, tw, 0.04f, td, topColor, snowMask = 0f, matId = mat)
+                // Perimeter edge trim along open edges (including stairwell openings!)
+                if (((ov.gx - 1) to ov.gz) !in cellMap) {
+                    b.addBoxFromBase(tx0 + 0.03f, slabBaseY - 0.01f, wz, 0.06f, slabT + 0.02f, td + 0.01f, WOOD_WARM, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                }
+                if (((ov.gx + 1) to ov.gz) !in cellMap) {
+                    b.addBoxFromBase(tx1 - 0.03f, slabBaseY - 0.01f, wz, 0.06f, slabT + 0.02f, td + 0.01f, WOOD_WARM, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                }
+                if ((ov.gx to (ov.gz - 1)) !in cellMap) {
+                    b.addBoxFromBase(wx, slabBaseY - 0.01f, tz0 + 0.03f, tw + 0.01f, slabT + 0.02f, 0.06f, WOOD_WARM, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                }
+                if ((ov.gx to (ov.gz + 1)) !in cellMap) {
+                    b.addBoxFromBase(wx, slabBaseY - 0.01f, tz1 - 0.03f, tw + 0.01f, slabT + 0.02f, 0.06f, WOOD_WARM, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                }
+            }
         }
 
-        for (ov in floorOverrides) {
-            if (ov.key() in drawnKeys || ov.styleId == com.example.data.model.REMOVED_FLOOR_STYLE ||
-                Farm3DWorld.defaultFloorStyle(ov.gx, ov.gz, hox, hoz, emptyMap()) != null) continue
-            val wx = ov.gx + 0.5f
-            val wz = ov.gz + 0.5f
-            val style = FarmLifeCatalog.floorStyleById(ov.styleId)
-            val mat = when (style.id) {
-                "concrete" -> Farm3DMaterial.CONCRETE
-                "oak", "walnut_floor", "oak_plank" -> Farm3DMaterial.WOOD
-                else -> Farm3DMaterial.TILE
-            }
-            val baseH = if (Farm3DWorld.isInsideHouse(wx, wz, hox, hoz)) fy + 0.004f else 0.06f
-            b.addBoxFromBase(wx, baseH - 0.04f, wz, 1.0f, 0.04f, 1.0f, Rgba.fromCompose(style.baseColor), snowMask = 0f, matId = mat)
-        }
-
-        val sectionHeights = Farm3DWorld.customCutawayHeights(customWalls, roofMode, cameraYaw)
-        for (w in customWalls) {
+        val activeWalls = customWalls.filter { if (floorFilter <= 1) it.floor <= 1 else it.floor >= 2 }
+        val houseConnectedF1Ids = if (floorFilter <= 1) {
+            Farm3DWorld.houseConnectedFloor1WallIds(activeWalls, hox, hoz)
+        } else emptySet()
+        val sectionHeights = Farm3DWorld.customCutawayHeights(activeWalls, roofMode, cameraYaw)
+        for (w in activeWalls) {
             val isHoriz = kotlin.math.abs(w.x1 - w.x0) >= kotlin.math.abs(w.z1 - w.z0)
             val len = kotlin.math.hypot(w.x1 - w.x0, w.z1 - w.z0)
             if (len < 0.35f) continue
             val isBaseHouse = w.id.startsWith("hw_")
             val isInteriorMid = w.id.startsWith("hw_mid_")
-            val baseY = if (isBaseHouse) fy else 0f
+            val isHouseWingWall = w.floor <= 1 && w.id in houseConnectedF1Ids
+            val cx = (w.x0 + w.x1) * 0.5f
+            val cz = (w.z0 + w.z1) * 0.5f
+            val baseY = if (w.floor >= 2) {
+                Farm3DWorld.floorBaseY(2, isBaseHouse || Farm3DWorld.isPointOnHouseFloor2(cx, cz, hox, hoz))
+            } else if (isBaseHouse || isHouseWingWall) fy else 0f
+            val thickness = if (isInteriorMid) 0.22f else Farm3DWorld.WALL_THICKNESS
+            if (isHouseWingWall) {
+                val pSx = if (isHoriz) len + thickness + 0.14f else thickness + 0.14f
+                val pSz = if (isHoriz) thickness + 0.14f else len + thickness + 0.14f
+                b.addBoxFromBase(cx, 0f, cz, pSx, fy, pSz, STONE_BASE, snowMask = 0.15f, matId = Farm3DMaterial.STONE)
+            }
             val effectiveH = if (focusWallId != null) {
                 if (w.id == focusWallId) Farm3DWorld.WALL_HEIGHT else 0.18f
             } else {
                 sectionHeights[w.id] ?: Farm3DWorld.cutawayWallHeight(w.id, roofMode, cameraYaw)
             }
-            val cx = (w.x0 + w.x1) * 0.5f
-            val cz = (w.z0 + w.z1) * 0.5f
             val wallRoomId = Farm3DWorld.defaultRoomIdForHouseWall(w.id)
             val perWallStyle = wallStyles[w.id]
             val isWoodPanel = perWallStyle == com.example.data.model.WALL_FINISH_WOOD_PANEL ||
@@ -1548,7 +1636,6 @@ object Farm3DWorldModels {
                 wallColors[wallRoomId] ?: FarmLifeCatalog.defaultRoomWalls[wallRoomId] ?: w.colorId
             } else w.colorId
             val wallC = if (isWoodPanel) Rgba.fromHex(0xB5895A) else Rgba.fromCompose(FarmLifeCatalog.wallColorById(resolvedColorId))
-            val thickness = if (isInteriorMid) 0.22f else Farm3DWorld.WALL_THICKNESS
             val hasWainscot = isBaseHouse && !isInteriorMid && !w.id.contains("bath") && !isWoodPanel
             val hasTileWainscot = isBaseHouse && w.id.contains("bath") && !isWoodPanel
             val isSel = w.id in selectedWallIds
@@ -1778,6 +1865,7 @@ object Farm3DWorldModels {
         roofMode: String,
         selectedRoofId: String? = null,
         hideRoofs: Boolean = false,
+        elevatedRoofCheck: ((com.example.data.model.CustomRoofSpec) -> Boolean)? = null,
         onPickMesh: ((com.example.data.model.CustomRoofSpec, FarmPickMesh) -> Unit)? = null
     ) {
         if (hideRoofs || customRoofs.isEmpty() || roofMode == "open" || roofMode == "full_cutaway") return
@@ -1785,7 +1873,9 @@ object Farm3DWorldModels {
         for (roof in customRoofs) {
             if (roof.style == "none") continue
             val isBase = roof.id == com.example.data.model.BASE_HOUSE_ROOF_ID
-            val y = if (isBase) Farm3DWorld.HOUSE_FLOOR_Y + Farm3DWorld.WALL_HEIGHT - 0.05f else baseY
+            val isFloor2 = roof.floor >= 2 || (elevatedRoofCheck?.invoke(roof) == true)
+            val floorBoost = if (isFloor2) Farm3DWorld.WALL_HEIGHT else 0f
+            val y = (if (isBase) Farm3DWorld.HOUSE_FLOOR_Y + Farm3DWorld.WALL_HEIGHT - 0.05f else baseY) + floorBoost
             val overhang = if (isBase) 1.05f else 0.7f
             val ridge = if (isBase) 2.65f else 1.75f
             val isSel = roof.id == selectedRoofId
@@ -1828,7 +1918,8 @@ object Farm3DWorldModels {
     fun buildWallDragPreview(
         b: Farm3DMeshBuilder,
         x0: Float, z0: Float, x1: Float, z1: Float,
-        isValid: Boolean
+        isValid: Boolean,
+        baseY: Float = 0.05f
     ) {
         val color = if (isValid) Rgba(0.24f, 0.85f, 0.45f, 0.58f) else Rgba(0.95f, 0.24f, 0.22f, 0.68f)
         val cx = (x0 + x1) * 0.5f
@@ -1838,7 +1929,7 @@ object Farm3DWorldModels {
         val sx = if (isHoriz) len + 0.28f else 0.30f
         val sz = if (isHoriz) 0.30f else len + 0.28f
         b.setMaterial(Farm3DMaterial.PLAIN)
-        b.addBoxFromBase(cx, 0.05f, cz, sx, 2.2f, sz, color, snowMask = 0f)
+        b.addBoxFromBase(cx, baseY, cz, sx, 2.2f, sz, color, snowMask = 0f)
     }
 
     /**

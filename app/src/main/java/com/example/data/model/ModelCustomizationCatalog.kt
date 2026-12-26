@@ -44,7 +44,8 @@ data class ModelCustomSpec(
     val legHeightScale: Float = 1f,
     val materials: Map<String, String> = emptyMap(),
     val windowSill: Float? = null,
-    val windowSpec: WindowSpec = WindowSpec.DEFAULT
+    val windowSpec: WindowSpec = WindowSpec.DEFAULT,
+    val floor: Int = 1
 ) {
     val isDefault: Boolean
         get() = abs(widthScale - 1f) < EPS &&
@@ -52,7 +53,8 @@ data class ModelCustomSpec(
             abs(depthScale - 1f) < EPS &&
             abs(legHeightScale - 1f) < EPS &&
             materials.isEmpty() && windowSill == null &&
-            windowSpec.isDefault
+            windowSpec.isDefault &&
+            floor <= 1
 
     fun clampedTo(cap: ModelCapability): ModelCustomSpec {
         val lo = cap.minScale
@@ -69,7 +71,8 @@ data class ModelCustomSpec(
         return ModelCustomSpec(
             CURRENT_VERSION, w, h, d, leg, cleanMats,
             windowSill?.takeIf { cap.id == "opening_window" }?.coerceIn(0f, WallOpeningGeometry.MAX_OPENING_TOP_Y),
-            cleanWin
+            cleanWin,
+            floor.coerceIn(1, 2)
         )
     }
 
@@ -95,6 +98,7 @@ data class ModelCustomSpec(
         if (abs(depthScale - 1f) >= EPS) tokens.add("d=${fmt(depthScale)}")
         if (abs(legHeightScale - 1f) >= EPS) tokens.add("l=${fmt(legHeightScale)}")
         windowSill?.let { tokens.add("s=${fmt3(it)}") }
+        if (floor >= 2) tokens.add("fl=${floor.coerceIn(1, 2)}")
         tokens.addAll(windowSpec.encodeTokens())
         for ((region, mat) in materials.toSortedMap()) {
             if (isSafeToken(region) && isSafeToken(mat)) {
@@ -123,6 +127,7 @@ data class ModelCustomSpec(
             var d = 1f
             var l = 1f
             var sill: Float? = null
+            var fl = 1
             val mats = mutableMapOf<String, String>()
             var win = WindowSpec.DEFAULT
             for (part in raw.split(";")) {
@@ -142,6 +147,7 @@ data class ModelCustomSpec(
                     key == "d" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0.4f..2.5f }?.let { d = it }
                     key == "l" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0.4f..2.5f }?.let { l = it }
                     key == "s" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0f..WallOpeningGeometry.MAX_OPENING_TOP_Y }?.let { sill = it }
+                    key == "fl" -> value.toIntOrNull()?.coerceIn(1, 2)?.let { fl = it }
                     key == "wt" -> win = win.copy(type = WindowType.fromId(value))
                     key == "wp" -> value.toIntOrNull()?.takeIf { it in 0..12 }?.let { win = win.copy(manualPanelCount = it) }
                     key == "wmh" -> value.toIntOrNull()?.takeIf { it in 0..4 }?.let { win = win.copy(horizontalBars = it) }
@@ -173,7 +179,7 @@ data class ModelCustomSpec(
                     }
                 }
             }
-            return ModelCustomSpec(version, w, h, d, l, mats.toSortedMap(), sill, win.clamped())
+            return ModelCustomSpec(version, w, h, d, l, mats.toSortedMap(), sill, win.clamped(), fl)
         }
     }
 }
