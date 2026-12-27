@@ -11,10 +11,10 @@ Bu dosya AI Studio, Antigravity, GPT/Codex ve diğer geliştiriciler arasında b
 
 - **Son doğrulanan karar:** Kotlin/OpenGL motoru korunacak; Unity/Godot geçişi yapılmayacak.
 - **Öncelikli sıradaki iş:**
-  1. G2 dalını (`codex/avlu-g2-texture-pack`) incelemek, emülatör/gerçek cihazda görsel olarak doğrulamak ve kullanıcı onayıyla `main`'e merge etmek.
+  1. G2 entegrasyonunu (27.12.2026'da `main`'e merge edildi: `4eeb2ba`) emülatör/gerçek cihazda görsel olarak doğrulamak ve CI sonucunu izlemek.
   2. Kaynak dokuların lisansını teyit etmek (StylizedTextures indirme kaynağı/koşulu); teyit edilemezse 11 yüzeyi TEX-02 (Poly Haven / AmbientCG, CC0) ile değiştirmek.
   3. Eksik 14 Tier 2/3 yüzeyini (kumaş, metal, seramik, beton, duvar kağıdı, deri, plastik, kadife, mermer, boyalı ahşap, ahşap damar türleri, metal varyantları) CC0 kaynaklardan tamamlamak.
-- **G2 durumu (27.12.2026):** `codex/avlu-g2-texture-pack` dalında 50 orijinal PNG incelendi; **11/25 doku** (`wood, grass, soil, stone, plaster, roof, brick, tile, flagstone, wicker_straw, bark`) nötr gri, opak, dikişsiz `256×256` kayıpsız WebP olarak `app/src/main/assets/avlu_textures/` altına eklendi (toplam 505,6 KiB; yükleyicide `4×4` = `1024×1024` atlas, 4 MiB VRAM). Kalan 14 slot için uyumlu kaynak yok; prosedürel shader fallback'i korunuyor. G1 debug örneği `wood.png` kaldırıldı. **Lisanslar doğrulanmadı.** Dal `main`'e merge edilmedi.
+- **G2 durumu (27.12.2026):** `codex/avlu-g2-texture-pack` dalında 50 orijinal PNG incelendi; **11/25 doku** (`wood, grass, soil, stone, plaster, roof, brick, tile, flagstone, wicker_straw, bark`) nötr gri, opak, dikişsiz `256×256` kayıpsız WebP olarak `app/src/main/assets/avlu_textures/` altına eklendi (toplam 505,6 KiB; yükleyicide `4×4` = `1024×1024` atlas, 4 MiB VRAM). Kalan 14 slot için uyumlu kaynak yok; prosedürel shader fallback'i korunuyor. G1 debug örneği `wood.png` kaldırıldı. **Lisanslar doğrulanmadı.** 27.12.2026'da `main`'e merge edildi (merge commit `4eeb2ba`) ve `origin/main`'e push edildi.
 - **Başlangıç ve denetim durumu:** GPT'nin `main` ile birleştirdiği G1 doku atlası altyapısı bağımsız olarak denetlendi; 4 teknik/performans iyileştirmesi uygulandı, Android derleme ve 146 JVM/Robolectric birim testi geçti. Canlı emülatör/cihaz üzerinde görsel piksel ve FPS kontrolü henüz kullanıcı/cihaz ortamında yapılmayı bekliyor.
 - **En son derleme / test kanıtı:** G1 (main @ `a612ecf`): `compile_applet` başarılı + `./gradlew :app:testDebugUnitTest` -> **146 test geçti (0 hata, 0 atlanan)**; `Farm3DTextureAtlasLayoutTest` (5 test) + `Farm3DTextureAtlasTest` (1 Robolectric asset testi) dahil. **G2 (`codex/avlu-g2-texture-pack`):** ayrıntı ve yerel çalıştırma sonucu §8'dedir.
 - **Bilinen engeller:** G2 kaynak dokularının lisansı doğrulanmadı (dosyalarda lisans/metadata yok, indirme kaynağı teyit edilmedi); 14 Tier 2/3 doku kaynak sette yok/uyumsuz; ajan ortamında ADB/emülatör yok — canlı görsel/FPS kontrolü kullanıcıya/streaming emülatöre bırakıldı.
@@ -36,7 +36,7 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 | ID | Hedef | Önerilen ortam | Durum | Devralınacak iş / doğrulama |
 |---|---|---|---|---|
 | G1 | Doku, shader, ortak malzeme altyapısı | AI Studio / Antigravity | Test bekliyor (görsel) | Bağımsız denetim + bellek/shader/UV optimizasyonları uygulandı; CI/JVM/Robolectric geçti. Canlı emülatör ve gerçek cihaz görsel/FPS testi bekleniyor. |
-| G2 | Texture Pack entegrasyonu | AI Studio / Antigravity | Devam ediyor (kısmi: 11/25 doku) | `codex/avlu-g2-texture-pack` dalında 11 doku entegre edildi (8/8 Tier 1, 2/8 Tier 2, 1/9 Tier 3), test güncellendi (§8). Kalan: lisans teyidi, eksik 14 yüzey, cihazda görsel doğrulama ve kullanıcı onayıyla `main`'e merge. |
+| G2 | Texture Pack entegrasyonu | AI Studio / Antigravity | Devam ediyor (kısmi: 11/25 doku; `main`'e merge edildi) | 11 doku entegre edildi (8/8 Tier 1, 2/8 Tier 2, 1/9 Tier 3), test güncellendi, yerel `assembleDebug` + 146/146 birim testi geçti (§8); `main`'e merge `4eeb2ba`. Kalan: lisans teyidi, eksik 14 yüzey, cihazda görsel doğrulama. |
 | G3 | GLTF/GLB yükleme ve önbellek | Antigravity / GPT | İncelenecek | Örnek model, materyal, ölçek/pivot, kaynak yaşam döngüsü. |
 | G4 | Çevresel 3D Asset Pack | Antigravity / AI Studio | İncelenecek | Doğa modelleri ve seyrek 3D çimen; işlevleri koru. |
 | G5 | İskelet, skinning, animasyon, IK | Antigravity / GPT | İncelenecek | Rig, animasyon ve etkileşim hizalama prototipi. |
@@ -63,7 +63,7 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 | Tarih ve çalışan ortam | 27.12.2026 / OpenCode (G2 Texture Pack entegrasyonu, `codex/avlu-g2-texture-pack`) |
 | Aşama ve alt görev | G2 — Texture Pack entegrasyonu (kısmi: 11/25 doku) |
 | Uygulanan işler | (1) `texture_sources/` içindeki 50 orijinal PNG envanterlendi ve kategorilendirildi; (2) 11 uyumlu doku 4096→256 wrap-safe box indirme + BT.709 nötr griye çevirme + periyodik gradyan dikiş onarımı + hedef parlaklık normalizasyonu ile `app/src/main/assets/avlu_textures/*.webp` (kayıpsız VP8L, 256×256, opak) olarak eklendi; (3) G1 debug `app/src/debug/assets/avlu_textures/wood.png` kaldırıldı; (4) `Farm3DTextureAtlasTest.kt` 11 üretim tile'ı ve `4×4`/`1024×1024` atlas beklentisiyle güncellendi; (5) `AVLU_ASSETS.md`, `AVLU_PROGRESS.md`, `docs/AVLU-G1-TEXTURES.md` güncellendi ve `docs/AVLU-G2-TEXTURES.md` eklendi. |
-| Kalan işler | Lisans teyidi; eksik/uyumsuz 14 Tier 2/3 yüzeyi için CC0 kaynak (Poly Haven / AmbientCG); emülatör/gerçek cihazda görsel + FPS + bellek doğrulaması; kullanıcı onayıyla `main`'e merge. |
+| Kalan işler | Lisans teyidi; eksik/uyumsuz 14 Tier 2/3 yüzeyi için CC0 kaynak (Poly Haven / AmbientCG); emülatör/gerçek cihazda görsel + FPS + bellek doğrulaması. (`main`'e merge edildi: `4eeb2ba`) |
 | Derleme ve birim testleri | G1 (`main @ a612ecf`): `./gradlew :app:testDebugUnitTest` 146/146 geçti. **G2:** yerel `testDebugUnitTest`/`assembleDebug` çalıştırma sonucu §8'de (çalıştırılmadıysa açıkça belirtilir; CI'da `assembleDebug` + `testDebugUnitTest` çalışır). |
 | Emülatör / gerçek cihaz kontrolü | ADB/emülatör olmadığı için yapılamadı; kullanıcı streaming emülatörde doğrulayacak. G2'de görsel kontrol yalnızca Chrome/2×2 tile önizlemeleriyle yapıldı. |
 | Bilinen hata veya engel | 11 kaynak dokunun lisansı **doğrulanmadı** (lisans dosyası/metadata yok, indirme kaynağı teyit edilmedi). 14 Tier 2/3 slot kaynak sette yok/uyumsuz. |
@@ -76,7 +76,7 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 | 26.12.2026 | Planlama | GPT | Görsel gelişim rehberi, ilerleme ve varlık takibi düzeni hazırlandı. | Yerel dokümantasyon |
 | 26.12.2026 | G1 | GPT | Sabit `2048x1024` harici doku atlası prototipi, debug `wood.png` ve temel layout testi eklendi. | `codex/avlu-g1-texture-atlas` -> `main` |
 | 27.12.2026 | G1 Denetim | AI Studio | Bağımsız denetimde shader boşta gürültü hesabı, 8 MiB bitmap israfı, GL-thread blokajı ve fp16 `mediump` UV hassasiyet riski giderildi; POT kompakt atlas + 32x1 LUT + arka plan decode + Robolectric testi eklendi. | `compile_applet` OK, `testDebugUnitTest` 146/146 geçti |
-| 27.12.2026 | G2 (kısmi) | OpenCode | 50 kaynak PNG incelendi; 11/25 doku (`wood, grass, soil, stone, plaster, roof, brick, tile, flagstone, wicker_straw, bark`) nötr gri, dikişsiz 256×256 kayıpsız WebP olarak eklendi; G1 debug `wood.png` kaldırıldı; `Farm3DTextureAtlasTest` üretim setine göre güncellendi; `AVLU_ASSETS.md`, `AVLU_PROGRESS.md`, `docs/AVLU-G1-TEXTURES.md` ve `docs/AVLU-G2-TEXTURES.md` güncellendi. | `codex/avlu-g2-texture-pack` (yerel dal, `main`'e merge edilmedi); test kanıtı §8 |
+| 27.12.2026 | G2 (kısmi) | OpenCode | 50 kaynak PNG incelendi; 11/25 doku (`wood, grass, soil, stone, plaster, roof, brick, tile, flagstone, wicker_straw, bark`) nötr gri, dikişsiz 256×256 kayıpsız WebP olarak eklendi; G1 debug `wood.png` kaldırıldı; `Farm3DTextureAtlasTest` üretim setine göre güncellendi; `AVLU_ASSETS.md`, `AVLU_PROGRESS.md`, `docs/AVLU-G1-TEXTURES.md` ve `docs/AVLU-G2-TEXTURES.md` güncellendi. | `codex/avlu-g2-texture-pack` (`f63f7bf`) → `main` merge `4eeb2ba`; yerel `assembleDebug` + 146/146 test geçti (§8) |
 
 ## 6. Açık kararlar ve engeller
 
@@ -95,7 +95,7 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 
 ## 8. G2 — Texture Pack entegrasyonu (27.12.2026)
 
-**Dal:** `codex/avlu-g2-texture-pack` (`main @ a612ecf` üzerinden; `main`'e merge edilmedi, push edilmedi). Ayrıntılı teknik kayıt: [docs/AVLU-G2-TEXTURES.md](docs/AVLU-G2-TEXTURES.md), varlık envanteri: [AVLU_ASSETS.md](AVLU_ASSETS.md) §4.
+**Dal:** `codex/avlu-g2-texture-pack` (`main @ a612ecf` üzerinden; 27.12.2026'da kullanıcı talebiyle `main`'e merge edildi — merge commit `4eeb2ba`, `origin/main`'e push edildi). Ayrıntılı teknik kayıt: [docs/AVLU-G2-TEXTURES.md](docs/AVLU-G2-TEXTURES.md), varlık envanteri: [AVLU_ASSETS.md](AVLU_ASSETS.md) §4.
 
 ### 8.1 Yapılanlar
 
@@ -115,7 +115,7 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 | Görsel (statik önizleme) | 50 kaynak + 11 final için 2×2 tile gri / yüksek kontrast / tintli önizleme incelemesi | Dikiş çizgisi/tekrar bozulması yok; tintli görünüm doğal |
 | JVM / Robolectric birim testleri | Yerel (Windows 11, Temurin JDK 21.0.13 + geçici Android SDK 37.0/build-tools 36.0.0 + geçici fake `app/google-services.json` ve `debug.keystore`): `./gradlew --no-daemon --no-configuration-cache :app:assembleDebug :app:testDebugUnitTest` | **BUILD SUCCESSFUL — 146/146 test geçti** (19 suite, 0 hata, 0 atlanan). Atlas testleri: `Farm3DTextureAtlasTest` 1/1, `Farm3DTextureAtlasLayoutTest` 5/5. Robolectric native çözücü `wood.webp`'yi `256×256 ARGB_8888`, `hasAlpha=false`, `image/webp` olarak çözdü; örnek pikseller 256 px PNG referansıyla birebir aynı (`FFE2E2E2`, `FFE1E1E1`, …) |
 | Android derleme (`assembleDebug`) | Yerel (aynı komut) | **Başarılı** — `app/build/outputs/apk/debug/app-debug.apk` (41,62 MB); `jar tf` ile `assets/avlu_textures/` altında 11 `.webp` paketlenmiş, `wood.png` yok |
-| CI (GitHub Actions) | `main`'e merge/push sonrası tetiklenecek | Bu oturumda çalıştırılmadı |
+| CI (GitHub Actions) | `main`'e push sonrası `Android CI` workflow'u tetiklenir (`assembleDebug` + `testDebugUnitTest`) | Bu oturumda yerel olarak çalıştırılmadı; sonuç GitHub Actions'tan kontrol edilmeli |
 | Emülatör / gerçek cihaz | Yapılmadı (bu ortamda bağlı ADB cihazı/emülatör yok) | Görsel/FPS/bellek/EGL yeniden yükleme kontrolü kullanıcıya kaldı |
 
 **Yerel test ortamı notu:** Android SDK sistemde kurulu değildi; doğrulama için `C:\Users\MHKun\AppData\Local\Temp\opencode\android-sdk` altına geçici cmdline-tools + `platforms;android-37.0` + `build-tools;36.0.0` + `platform-tools` kuruldu. `local.properties`, `app/google-services.json` ve `debug.keystore` yalnızca yerel doğrulama içindir, `.gitignore` kapsamındadır ve commit'e girmez. Kaynaklara/bağımlılık listesine dokunulmadı. Windows'a özgü iki yerel çalıştırma ayarı (proje değişikliği değil, CI Linux'ta gerekmez): (1) JVM'de Türkçe yerel ayar Conscrypt'in native kütüphane adını bozduğundan (`conscrypt_openjdk_jni-wındows-x86_64`) testler `JAVA_TOOL_OPTIONS="-Duser.language=en -Duser.country=US"` ile çalıştırıldı; (2) Robolectric Windows'ta varsayılan olarak legacy bitmap shadow kullandığından `Farm3DTextureAtlasTest`'e `@GraphicsMode(NATIVE)` eklendi (legacy shadow WebP'yi çözemiyor, boş `100×100` bitmap dönüyordu; native DLL'de libwebp desteği mevcut).
@@ -125,4 +125,4 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 - **Lisans teyidi (kullanıcı):** 11 dokunun tamamı "lisans doğrulanmadı". Dosya adları StylizedTextures adlandırması (`Stylized_*_<map>.png`) ve sitenin ücretsiz dokuları CC0 olarak belgelenmiş olsa da indirme kaynağı/koşulu (ücretsiz katalog mu, Patreon/özel paket mi) teyit edilmedi. Teyit edilemezse 11 yüzey TEX-02 (Poly Haven / AmbientCG, CC0) ile değiştirilmeli.
 - **Eksik 14 yüzey:** Tier 2/3 kumaş, metal, seramik, beton, duvar kağıdı, deri, plastik, kadife, mermer, boyalı ahşap, ahşap damar türleri, metal varyantları. Öneri: CC0 kaynaklardan aynı 256 px nötr gri hattıyla tamamlama (12–16 doku `1024×1024`, 17+ doku `2048×1024` atlas).
 - **Cihaz doğrulaması:** 11 malzemenin oyunda görünümü, renk özelleştirme tintleri, gece/kar/mevsim, 14 eksik malzemede prosedürel fallback, EGL context yeniden yükleme, FPS/frame time ve bellek.
-- **Dal:** `codex/avlu-g2-texture-pack` — kullanıcı incelemesi/onayı sonrası `main`'e merge ve CI doğrulaması bekliyor.
+- **Dal:** `codex/avlu-g2-texture-pack` → `main`'e merge edildi (`4eeb2ba`) ve `origin/main`'e push edildi; CI doğrulaması GitHub Actions'ta yapılacak.

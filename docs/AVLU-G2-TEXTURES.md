@@ -1,7 +1,7 @@
 # G2 — Texture Pack Entegrasyonu (StylizedTextures → Avlu)
 
 **Tarih:** 27 Aralık 2026  
-**Dal:** `codex/avlu-g2-texture-pack` (`main` @ `a612ecf` üzerinden; `main`'e merge edilmedi)  
+**Dal:** `codex/avlu-g2-texture-pack` (`main` @ `a612ecf` üzerinden; 27.12.2026'da kullanıcı talebiyle `main`'e merge edildi — merge commit `4eeb2ba`, `origin/main`'e push edildi)  
 **Durum özeti:** 25 hedef slotun **11'i** uyumlu albedo kaynaklarıyla dolduruldu ve `app/src/main/assets/avlu_textures/` altına kayıpsız WebP olarak eklendi. Kalan **14 slot** için kaynak sette karakter/uyum açısından uygun doku yok; bu malzemeler mevcut prosedürel shader fallback'ini kullanmaya devam eder. **Lisanslar doğrulanmadı** (bkz. §6).
 
 İlgili belgeler: [AVLU_ASSETS.md](../AVLU_ASSETS.md) · [AVLU_PROGRESS.md](../AVLU_PROGRESS.md) · [AVLU-G1-TEXTURES.md](AVLU-G1-TEXTURES.md)
@@ -101,7 +101,7 @@ Bu 14 slotun dosyası **bilinçli olarak eklenmedi**: uyumsuz bir doku eklemek (
 - **Sonuç:** **BUILD SUCCESSFUL** — `:app:assembleDebug` başarılı (`app/build/outputs/apk/debug/app-debug.apk`, 41,62 MB); `:app:testDebugUnitTest` **146/146 test geçti** (19 suite, 0 hata, 0 atlanan). Atlas testleri: `Farm3DTextureAtlasTest` 1/1, `Farm3DTextureAtlasLayoutTest` 5/5.
 - **İlk deneme ve düzeltme:** (1) Windows'ta Robolectric varsayılan olarak legacy bitmap shadow kullandı; WebP için boş `100×100` bitmap döndürdüğü için test `Tile 3 must stay fully opaque expected:<255> but was:<0>` ile başarısız oldu. Teste `@GraphicsMode(NATIVE)` eklendi; Robolectric'in Windows native DLL'i libwebp içeriyor ve `wood.webp`'yi `256×256 ARGB_8888`, `mime=image/webp`, `hasAlpha=false` olarak çözdü; örnek pikseller (`FFE2E2E2`, `FFE1E1E1`, …) 256 px PNG referansıyla birebir aynı çıktı. (2) İlk Gradle çağrısında Türkçe yerel ayar nedeniyle `conscrypt_openjdk_jni-wındows-x86_64` bulunamadı (`UnsatisfiedLinkError`); `JAVA_TOOL_OPTIONS` ile İngilizce yerel ayar verilerek aşıldı. Her ikisi de yalnızca yerel Windows ortamına özgüdür; Linux CI'da `@GraphicsMode(NATIVE)` zaten varsayılandır.
 - **APK içerik kontrolü:** `jar tf app-debug.apk` → `assets/avlu_textures/` altında 11 `.webp` (wood, grass, soil, stone, plaster, roof, brick, tile, flagstone, wicker_straw, bark) paketlenmiş; `wood.png` yok.
-- **CI (GitHub Actions):** Tetiklenmedi (bu oturumda push/PR yapılmadı; `main`'e merge sonrası push ile çalışacak).
+- **CI (GitHub Actions):** `main`'e push ile `Android CI` workflow'u tetiklenir; bu oturumda CI sonucu beklenmedi, yerel çalıştırma yukarıdaki gibidir.
 
 ### 5.3 Cihaz / emülatör kontrolleri (yapılmadı — kullanıcı/streaming ortam gerekli)
 
@@ -121,4 +121,4 @@ Bu 14 slotun dosyası **bilinçli olarak eklenmedi**: uyumsuz bir doku eklemek (
 2. **Eksik 14 yüzey** için CC0 kaynak seçimi (öncelik: `fabric`, `metal`, `painted_wood`, `ceramic`, `concrete`, `leather`, `marble`; ardından `wood_cathedral`, `wood_pine`, `metal_matte`, `metal_polished`, `plastic`, `velvet`, `wallpaper`). Her yeni doku 256×256 nötr gri + dikişsiz olarak aynı hattan geçirilmeli; 16 dokuya kadar atlas `1024×1024`, 17+ dokuda `2048×1024` olur.
 3. **Cihaz doğrulaması:** Emülatör/cihazda görsel kontrol, renk özelleştirmeleri, gece/kar, EGL yeniden yükleme, FPS/bellek.
 4. **UV ölçeği (isteğe bağlı):** Büyük duvar/zeminlerde 1 m tekrar sık geliyorsa LUT B kanalıyla malzeme bazlı UV ölçeği (0.5×–2×) eklenebilir; bu kod değişikliği bu dalda yapılmadı.
-5. Dal incelemesi sonrası kullanıcı onayıyla `main`'e merge ve CI (`assembleDebug`, `testDebugUnitTest`) doğrulaması.
+5. `main`'e merge edildi (`4eeb2ba`); CI (`assembleDebug`, `testDebugUnitTest`) GitHub Actions'ta doğrulanacak.
