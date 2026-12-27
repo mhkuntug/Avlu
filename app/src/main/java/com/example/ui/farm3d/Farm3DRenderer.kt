@@ -215,8 +215,29 @@ class Farm3DRenderer(
     // GL handles
     private var litProgram = 0
     private var materialAtlasTexture = 0
+    private var materialLutTexture = 0
+    private var materialAtlasCols = 1f
+    private var materialAtlasRows = 1f
     private var uMaterialAtlas = -1
+    private var uMaterialLut = -1
+    private var uAtlasGrid = -1
+    @Volatile private var preparedAtlasFuture: java.util.concurrent.FutureTask<Farm3DTextureAtlas.PreparedAtlas?>? = null
     private var unlitProgram = 0
+
+    init {
+        startAtlasPreloadIfNeeded()
+    }
+
+    private fun startAtlasPreloadIfNeeded() {
+        val assets = textureAssets ?: return
+        if (preparedAtlasFuture != null) return
+        val task = java.util.concurrent.FutureTask { Farm3DTextureAtlas.prepare(assets) }
+        preparedAtlasFuture = task
+        Thread(task, "avlu-texture-preload").apply {
+            isDaemon = true
+            start()
+        }
+    }
     private var uMVP = 0; private var uModel = 0
     private var aPos = 0; private var aNormal = 0; private var aColor = 0; private var aSnowMask = 0; private var aGloss = -1; private var aMatId = -1
     private var uSunDir = 0; private var uSunColor = 0
@@ -392,7 +413,10 @@ class Farm3DRenderer(
         unlitProgram = 0
         // Old texture names belong to the previous EGL context.
         materialAtlasTexture = 0
+        materialLutTexture = 0
         uMaterialAtlas = -1
+        uMaterialLut = -1
+        uAtlasGrid = -1
         worldCacheKey = null
         propsCacheKey = null
         staticWorldBatch.invalidateVbo()
@@ -403,29 +427,43 @@ class Farm3DRenderer(
         dynamicWaterBatch.invalidateVbo()
         blobShadowBatch.invalidateVbo()
         initStage = 0
+        startAtlasPreloadIfNeeded()
         lastFrameNs = System.nanoTime()
     }
 
     private fun initPrograms() {
-        materialAtlasTexture = textureAssets?.let { Farm3DTextureAtlas.load(it) } ?: 0
-        if (materialAtlasTexture != 0) {
+        val prepared = runCatching { preparedAtlasFuture?.get() }.getOrNull()
+        preparedAtlasFuture = null
+        val uploaded = prepared?.let { Farm3DTextureAtlas.upload(it) }
+        if (uploaded != null) {
+            materialAtlasTexture = uploaded.atlasTextureId
+            materialLutTexture = uploaded.lutTextureId
+            materialAtlasCols = uploaded.columns.toFloat()
+            materialAtlasRows = uploaded.rows.toFloat()
             litProgram = Farm3DShaders.compileProgram(
                 Farm3DShaders.LIT_VERTEX_SHADER,
                 "#define AVLU_MATERIAL_ATLAS\n" + Farm3DShaders.LIT_FRAGMENT_SHADER
             )
             if (litProgram == 0) {
                 // Even a driver-specific shader failure must not prevent drawing the original world.
-                GLES20.glDeleteTextures(1, intArrayOf(materialAtlasTexture), 0)
+                GLES20.glDeleteTextures(2, intArrayOf(materialAtlasTexture, materialLutTexture), 0)
                 materialAtlasTexture = 0
+                materialLutTexture = 0
             }
         }
         if (litProgram == 0) {
             litProgram = Farm3DShaders.compileProgram(Farm3DShaders.LIT_VERTEX_SHADER, Farm3DShaders.LIT_FRAGMENT_SHADER)
         }
         unlitProgram = Farm3DShaders.compileProgram(Farm3DShaders.UNLIT_VERTEX_SHADER, Farm3DShaders.UNLIT_FRAGMENT_SHADER)
-        uMaterialAtlas = if (materialAtlasTexture != 0 && litProgram != 0) {
-            GLES20.glGetUniformLocation(litProgram, "uMaterialAtlas")
-        } else -1
+        if (materialAtlasTexture != 0 && materialLutTexture != 0 && litProgram != 0) {
+            uMaterialAtlas = GLES20.glGetUniformLocation(litProgram, "uMaterialAtlas")
+            uMaterialLut = GLES20.glGetUniformLocation(litProgram, "uMaterialLut")
+            uAtlasGrid = GLES20.glGetUniformLocation(litProgram, "uAtlasGrid")
+        } else {
+            uMaterialAtlas = -1
+            uMaterialLut = -1
+            uAtlasGrid = -1
+        }
 
         uMVP = GLES20.glGetUniformLocation(litProgram, "uMVP")
         uModel = GLES20.glGetUniformLocation(litProgram, "uModel")
@@ -2881,10 +2919,15 @@ class Farm3DRenderer(
 
         // --- Render Lit World Pass ---
         GLES20.glUseProgram(litProgram)
-        if (uMaterialAtlas >= 0) {
+        if (uMaterialAtlas >= 0 && uMaterialLut >= 0) {
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, materialAtlasTexture)
             GLES20.glUniform1i(uMaterialAtlas, 0)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, materialLutTexture)
+            GLES20.glUniform1i(uMaterialLut, 1)
+            if (uAtlasGrid >= 0) GLES20.glUniform2f(uAtlasGrid, materialAtlasCols, materialAtlasRows)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         }
         GLES20.glUniformMatrix4fv(uMVP, 1, false, vpMatrix, 0)
         GLES20.glUniformMatrix4fv(uModel, 1, false, identityModel, 0)

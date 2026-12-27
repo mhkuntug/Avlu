@@ -102,6 +102,11 @@ object Farm3DShaders {
 
     const val LIT_FRAGMENT_SHADER = """
         precision mediump float;
+        #ifdef GL_FRAGMENT_PRECISION_HIGH
+        #define AVLU_HIGHP highp
+        #else
+        #define AVLU_HIGHP mediump
+        #endif
         uniform vec3 uSunDir;
         uniform vec3 uSunColor;
         uniform vec3 uAmbientSky;
@@ -126,9 +131,11 @@ object Farm3DShaders {
         uniform float uFastShader;
         #ifdef AVLU_MATERIAL_ATLAS
         uniform sampler2D uMaterialAtlas;
+        uniform sampler2D uMaterialLut;
+        uniform vec2 uAtlasGrid;
         #endif
 
-        varying vec3 vWorldPos;
+        varying AVLU_HIGHP vec3 vWorldPos;
         varying vec3 vNormal;
         varying vec4 vColor;
         varying float vSnowMask;
@@ -162,7 +169,7 @@ object Farm3DShaders {
         }
 
         // Triplanar 2D coord selector so vertical walls, roofs & floors never stretch!
-        vec2 triUV(vec3 wp, vec3 n) {
+        AVLU_HIGHP vec2 triUV(AVLU_HIGHP vec3 wp, vec3 n) {
             vec3 an = abs(n);
             if (an.y >= an.x && an.y >= an.z) return wp.xz;
             if (an.x >= an.z) return wp.zy;
@@ -177,15 +184,32 @@ object Farm3DShaders {
             vec3 n = normalize(vNormal);
             vec3 sunD = normalize(uSunDir);
             vec3 viewD = normalize(uCameraPos - vWorldPos);
-            vec2 uv = mod(triUV(vWorldPos, n), 128.0);
+            AVLU_HIGHP vec2 uv = mod(triUV(vWorldPos, n), 128.0);
             float mat = floor(vMatId + 0.5);
 
             vec3 baseColor = vColor.rgb;
             float effGloss = vGloss;
             float bumpShade = 1.0;
             float outAlpha = vColor.a;
+            bool atlasApplied = false;
 
-            if (uFastShader < 0.5) {
+            #ifdef AVLU_MATERIAL_ATLAS
+            // Look up tile availability in the tiny 32x1 LUT first so untextured materials
+            // skip sampling the atlas and textured materials skip expensive procedural noise.
+            if (mat >= 1.0 && mat <= 31.0) {
+                vec4 lut = texture2D(uMaterialLut, vec2((mat + 0.5) / 32.0, 0.5));
+                if (lut.a > 0.5) {
+                    vec2 cell = floor(lut.rg * 255.0 + 0.5);
+                    AVLU_HIGHP vec2 tileUv = fract(uv);
+                    AVLU_HIGHP vec2 atlasUV = (cell + (vec2(4.0) + tileUv * 248.0) / 256.0) / uAtlasGrid;
+                    vec4 surface = texture2D(uMaterialAtlas, atlasUV);
+                    baseColor = vColor.rgb * surface.rgb;
+                    atlasApplied = true;
+                }
+            }
+            #endif
+
+            if (!atlasApplied && uFastShader < 0.5) {
             // --- Rich Procedural Surface Textures ---
             if (mat == 1.0) {
                 // GRASS: organic meadow turf patches, blade tufts & tiny clover speckles
@@ -448,7 +472,36 @@ object Farm3DShaders {
                 baseColor = mix(baseColor, min(baseColor * 1.28 + vec3(0.10), vec3(1.0)), mFres * 0.40);
                 effGloss = max(effGloss, 0.80);
             }
-            } else {
+            } else if (atlasApplied && uFastShader < 0.5) {
+                // Keep material specular & grazing-sheen response without paying procedural noise cost.
+                if (mat == 5.0) {
+                    effGloss = max(effGloss, 0.52);
+                } else if (mat == 11.0) {
+                    effGloss = max(effGloss, 0.78);
+                } else if (mat == 17.0) {
+                    effGloss = max(effGloss, 0.28);
+                } else if (mat == 18.0) {
+                    effGloss = max(effGloss, 0.74);
+                } else if (mat == 19.0) {
+                    effGloss = max(effGloss, 0.22);
+                } else if (mat == 26.0) {
+                    float pNdv = clamp(dot(n, viewD), 0.0, 1.0);
+                    float pFres = pow(1.0 - pNdv, 3.0);
+                    baseColor = mix(baseColor, vec3(0.96, 0.97, 0.98), pFres * (0.08 + effGloss * 0.14));
+                } else if (mat == 27.0) {
+                    float vNdv = clamp(dot(n, viewD), 0.0, 1.0);
+                    float sheen = pow(1.0 - vNdv, 2.1);
+                    baseColor = mix(baseColor, min(baseColor * 1.48 + vec3(0.08), vec3(1.0)), sheen * 0.52);
+                    effGloss = min(effGloss, 0.24);
+                } else if (mat == 30.0) {
+                    effGloss = clamp(effGloss, 0.20, 0.44);
+                } else if (mat == 31.0) {
+                    float mNdv = clamp(dot(n, viewD), 0.0, 1.0);
+                    float mFres = pow(1.0 - mNdv, 2.5);
+                    baseColor = mix(baseColor, min(baseColor * 1.28 + vec3(0.10), vec3(1.0)), mFres * 0.40);
+                    effGloss = max(effGloss, 0.80);
+                }
+            } else if (!atlasApplied) {
                 if (mat == 10.0) {
                     effGloss = 0.65;
                     outAlpha = clamp(vColor.a, 0.44, 0.90);
@@ -460,21 +513,6 @@ object Farm3DShaders {
                     outAlpha = clamp(vColor.a, 0.42, 0.78);
                 }
             }
-
-            #ifdef AVLU_MATERIAL_ATLAS
-            // Material IDs address independent tiles; alpha is an availability mask,
-            // never a replacement for the model's opacity. World units repeat without stretching.
-            // Four wrapped pixels on each side keep bilinear filtering inside the tile.
-            if (mat >= 1.0 && mat <= 31.0) {
-                vec2 cell = vec2(mod(mat, 8.0), floor(mat / 8.0));
-                vec2 atlasUV = (cell + (vec2(4.0) + fract(uv) * 248.0) / 256.0) / vec2(8.0, 4.0);
-                vec4 surface = texture2D(uMaterialAtlas, atlasUV);
-                if (surface.a > 0.99) {
-                    baseColor = vColor.rgb * surface.rgb;
-                    bumpShade = 1.0;
-                }
-            }
-            #endif
 
             // Soft natural Lambert + slight wrap for realistic grounded 3D form (not flat Minecraft!)
             float ndl = max(dot(n, sunD), 0.0);

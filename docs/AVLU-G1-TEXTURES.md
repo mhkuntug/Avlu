@@ -1,32 +1,28 @@
 # G1 — İsteğe bağlı bitmap yüzey dokuları
 
-Mevcut OpenGL ES 2.0 renderer, vertex malzeme kimlikleri ve MaterialFinishCatalog korunur. Bu ek yol yalnızca geçerli bitmap bulunursa kullanılır; normal dünya, skin/saç/cam/su ve yüklenmemiş malzemeler mevcut shader görünümünü sürdürür.
+Mevcut OpenGL ES 2.0 renderer, vertex malzeme kimlikleri ve `MaterialFinishCatalog` korunur. Bu ek yol yalnızca geçerli bitmap bulunursa kullanılır; normal dünya, foliage/su/cam/skin/saç ve yüklenmemiş malzemeler mevcut prosedürel shader görünümünü sürdürür.
 
 ## Dosya yerleşimi
 
 - Üretim/oyun varlıkları: `app/src/main/assets/avlu_textures/`
-- Debug örnek: `app/src/debug/assets/avlu_textures/wood.png` — özgün, nötr gri teknik test deseni; seçilmiş nihai hand-painted doku değildir. Release APK'ya dahil edilmez. G2'de gerçek wood dokusu eklendiğinde debug örneğini kaldırın veya debug önceliğini bilinçli yönetin.
-- Kare, dikişsiz, opak PNG/WebP. Aynı adın her iki uzantısı varsa WebP tercih edilir. Albedo, mevcut vertex rengiyle çarpılır. Renkli desen ve ayrı UV ölçekleri ileride gerektiği gibi genişletilebilir.
-- Filtreleme ve boyut sınırlarını göz önüne alarak yükleyici resmi önce en fazla yaklaşık 512 px olacak şekilde örnekler; atlas iç bölgesi 248 px. Eksik/bozuk/uyumsuz varlık eski prosedürel görünümü korur.
+- Debug örnek: `app/src/debug/assets/avlu_textures/wood.png` — özgün, nötr gri (`64 × 64`, ort. parlaklık `229/255`) teknik test deseni; seçilmiş nihai hand-painted doku değildir. Release APK'ya dahil edilmez. G2'de gerçek `wood` dokusu eklendiğinde debug örneğini kaldırın veya debug önceliğini bilinçli yönetin.
+- Kare, dikişsiz, opak PNG/WebP. Aynı adın her iki uzantısı varsa WebP tercih edilir. Albedo, mevcut vertex rengiyle çarpılır (`vColor.rgb * surface.rgb`); bu nedenle renk paleti seçilen malzemelerde (ahşap, kumaş, sıva, plastik, seramik vb.) parlak nötr albedo kullanılmalıdır.
+- Yükleyici varlık akışını tek seferde okur, en fazla ~512 px olacak şekilde örnekler; her tile `248 × 248` iç alan + `4 px` karşı kenardan sarılmış dikişsiz dolgu ile `256 × 256` RGBA'ya hazırlanır. Eksik/bozuk/yarı saydam varlık eski prosedürel görünümü korur.
 
-Geçerli dosya adları (uzantı hariç): grass, soil, wood, stone, tile, roof, fabric, plaster, metal, brick, wallpaper, flagstone, leather, ceramic, painted_wood, wicker_straw, bark, concrete, wood_cathedral, wood_pine, plastic, velvet, marble, metal_matte, metal_polished.
+Geçerli dosya adları (uzantı hariç): `wood`, `grass`, `soil`, `stone`, `plaster`, `roof`, `brick`, `tile`, `fabric`, `metal`, `painted_wood`, `ceramic`, `flagstone`, `wicker_straw`, `concrete`, `wood_cathedral`, `wood_pine`, `wallpaper`, `leather`, `plastic`, `velvet`, `marble`, `bark`, `metal_matte`, `metal_polished`.
 
-## Teknik yaklaşım ve sınırlar
+## Teknik yaklaşım ve sınırlar (G1 denetimi sonrası)
 
-- Tek 2048 × 1024 RGBA atlas (8 MiB GPU ham piksel boyutu), 32 sabit 256 px slot; her slotta 248 px içerik ve 4 px karşı kenardan sarılmış dolgu. Atlas yalnızca geçerli aday dosya bulunduğunda oluşturulur ve EGL context başına bir kez yüklenir.
-- Bir sampler, mevcut batch yapısı ve dominant düzlem/dünya bazlı UV. Doku yerinde tekrar eder; dünya koordinatlı olduğu için taşınan/döndürülen objede desenin dünyaya bağlı kalması bu ilk yaklaşımın bilinen sınırıdır.
-- Alfa kanalı atlas slotu bulunup bulunmadığını belirtir; model alfası/gloss/ışık/kar ve diğer işlemler korunur. Mevcut malzeme tanımları değiştirilmez.
-- Bilerek mipmap yok (atlas tile'ları arasında uzak LOD taşmasını önlemek için). G2'de uzak mesafe aliasing, maksimum atlas çözünürlüğü, mip-safe atlas veya başka GPU çözümü gerçek cihazda değerlendirilmelidir.
-- Shader'ın dokulu varyantı derlenemezse orijinal prosedürel shader yeniden denenir. Doku bulunmayan release'de özgün shader yolu kullanılır.
-- G1 yalnızca albedo prototipidir; normal/roughness, özel doku yoğunluğu, model-local UV ve gerçek PBR malzeme desteği bu adımda tamamlanmış sayılmaz.
+- **Arka plan ön-çözümleme + sıkı güç-2 (POT) atlas + 32×1 LUT:** PNG/WebP decode ve `256 × 256` gutter sarma işlemi `avlu-texture-preload` arka plan iş parçacığında `GLSurfaceView` açılışını bloklamadan yapılır. GL thread'inde yalnızca yüklü dokular kadar en küçük POT ızgara ayrılır (ör. 1 doku için `256 × 256` = 256 KiB VRAM; 8 doku için `1024 × 512` = 2 MiB; 16 doku için `1024 × 1024` = 4 MiB; tam 25 doku için `2048 × 1024` = 8 MiB) ve tek yeniden kullanılabilir `256 KiB` direct `ByteBuffer` ile `glTexSubImage2D` üzerinden yüklenir. `32 × 1` `GL_NEAREST` LUT (`uMaterialLut`) hangi `matId` değerinin hangi hücrede olduğunu tutar.
+- **Shader erken-çıkış ve `highp` UV:** Fragment shader önce `uMaterialLut` ile aktif tile olup olmadığını kontrol eder. Aktifse prosedürel `fbm`/`vnoise` dalı tamamen atlanır ve yalnızca malzemenin hafif parlaklık/Fresnel tepkisi (`TILE`, `METAL*`, `CERAMIC`, `VELVET`, `PAINTED_WOOD`, `LEATHER`, `PLASTIC`) korunur. `vWorldPos`, `uv` ve `atlasUV` destekleyen GPU'larda `highp` (`AVLU_HIGHP`) olarak hesaplanır; bu sayede Adreno/Mali GPU'larda `mediump` fp16 texel kayması önlenir.
+- **Bilinen G1 sınırları:** Triplanar dünya koordinatları (`fract(uv)` = 1 m tekrar) kullanılır; taşınan/döndürülen objelerde desenin dünya koordinatına bağlı kalması, normal/roughness PBR haritaları, malzeme bazlı UV ölçeği ve mipmap/anizotropik mesafe yumuşatması G2/G3 kapsamında değerlendirilir.
+- **Fallback:** Shader'ın dokulu varyantı derlenemezse atlas ve LUT dokuları silinir ve özgün prosedürel shader yeniden derlenir. Doku bulunmayan release'de özgün shader yolu kullanılır.
 
 ## Test
 
-1. CI'da Kotlin derlemesi ve Farm3DTextureAtlasLayoutTest.
+1. JVM + Robolectric testleri: `Farm3DTextureAtlasLayoutTest` (5 test) ve `Farm3DTextureAtlasTest` (1 test).
 2. Debug APK'da normal bahçe/test bahçesinde ahşap test desenini gör. Ahşap rengi değiştiğinde desen kalmalı; taş/çim gibi örneksiz alanlarda mevcut görünüm sürmeli.
 3. Büyük duvar ve mobilya boyutlandırmada, kamera çevirmede ve gece/kar görünümünde regresyon olup olmadığını kontrol et.
 4. Arka plana alıp geri dönerek EGL context yeniden yaratıldığında doğru yükleme olup olmadığını dene.
 5. Düşük ve yüksek grafik ayarlarında ve gerçek cihazda FPS/frame time, görüntü kalitesi ve bellek ölç.
 6. Release APK'da test deseninin paketlenmediğini ve doku yokken önceki görünümün korunduğunu doğrula.
-
-Uygulama hazır paket seçimini G2'ye bırakır. Bu rehber teknik seçenekleri tanımlar; sonraki ajanlar gerekçeli alternatifler önerebilir.
