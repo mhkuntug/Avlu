@@ -1,8 +1,8 @@
 # Avlu — Varlık, Lisans ve Entegrasyon Kaydı
 
 **Başlangıç:** 26 Aralık 2026  
-**Güncelleme:** 27 Aralık 2026 (G1 denetimi & G2 somut doku ihtiyaç listesi)  
-**Referanslar:** [Görsel gelişim rehberi](AVLU_GORSEL_GELISTIRME_README.md) · [İlerleme ve devir kaydı](AVLU_PROGRESS.md)
+**Güncelleme:** 27 Aralık 2026 (G2: 11 üretim dokusu entegre edildi; lisans doğrulaması ve eksik 14 yüzey açık)  
+**Referanslar:** [Görsel gelişim rehberi](AVLU_GORSEL_GELISTIRME_README.md) · [İlerleme ve devir kaydı](AVLU_PROGRESS.md) · [G2 teknik kaydı](docs/AVLU-G2-TEXTURES.md)
 
 Bu dosya AI Studio, Antigravity ve GPT/Codex'in aynı varlıkları yanlışlıkla yeniden indirmesini veya farklı lisans/formatlarla tekrar eklemesini önlemek için ortak envanterdir. Proje içindeki gerçek dosyalar, güncel katalog ve lisans metinleri esas alınır.
 
@@ -12,14 +12,14 @@ Bu dosya AI Studio, Antigravity ve GPT/Codex'in aynı varlıkları yanlışlıkl
 - Doğal sıcak Anadolu/Akdeniz ve masalsı öğeler (`AVLU_GORSEL_GELISTIRME_README.md` §3), orta detay, mobil performans.
 - Ücretsiz, ticari kullanıma ve oyun içinde dağıtıma izin veren lisans (**CC0 tercih edilir**; gerekirse atıf yapılabilir).
 - Mevcut `vColor.rgb * surface.rgb` tint modeli nedeniyle `MaterialFinishCatalog` renkleriyle kullanılan dokuların **yüksek parlaklıklı nötr gri / açık nötr albedo** olması kritik gereksinimdir (koyu kahve/koyu renkli doku koyu boyayla çarpılınca aşırı kararır).
-- Teknik format: Kare (`512x512` önerilen kaynak; yükleyici `248x248` + 4 px dikişsiz gutter olarak paketler), **tam opak (alpha=255)**, **seamless (dikişsiz)**, **WebP (kayıpsız/yüksek kalite) veya PNG**.
+- Teknik format: Kare, **tam opak (alpha=255)**, **seamless (dikişsiz)**, **WebP (kayıpsız/yüksek kalite) veya PNG**. Yükleyici kaynağı `248x248` iç + 4 px dikişsiz gutter olarak `256x256` atlas tile'ına hazırlar; bu nedenle `256x256` dosya boyutu tam çözünürlük kabul edilir (daha büyük kaynak APK/decode maliyeti dışında kazanç sağlamaz).
 
 ## 2. Paket adayları
 
 | ID | Tür | Aday / kaynak | Lisans veya kapsam notu | Durum |
 |---|---|---|---|---|
-| TEX-01 | Texture Pack | [StylizedTextures](https://stylizedtextures.com/browse) | [Koşullar](https://stylizedtextures.com/terms): ücretsiz dokular aksi belirtilmedikçe CC0; Patreon kaynak dosyaları ayrı koşullarda olabilir. Yalnızca temel albedo (`BaseColor`/`Diffuse`) haritaları yeterlidir. | Aday |
-| TEX-02 | Texture Pack (alternatif/ek) | [Poly Haven](https://polyhaven.com/textures) / [AmbientCG](https://ambientcg.com/) | Tamamı **CC0**, yüksek kaliteli dikişsiz dokular. Soft-stylized/hand-painted uyumu için renk/kontrast yumuşatılarak Avlu'ya uyarlanabilir. | Aday |
+| TEX-01 | Texture Pack | [StylizedTextures](https://stylizedtextures.com/browse) | [Koşullar](https://stylizedtextures.com/terms): ücretsiz dokular aksi belirtilmedikçe CC0; Patreon kaynak dosyaları ayrı koşullarda olabilir. Yalnızca temel albedo (`BaseColor`/`Diffuse`) haritaları yeterlidir. | **Kısmen kullanıldı (11/25 doku)** — kaynak dosyalarda lisans dosyası/metadata yok ve indirme kaynağı/koşulu kullanıcı tarafından teyit edilmedi → bkz. §4.1 |
+| TEX-02 | Texture Pack (alternatif/ek) | [Poly Haven](https://polyhaven.com/textures) / [AmbientCG](https://ambientcg.com/) | Tamamı **CC0**, yüksek kaliteli dikişsiz dokular. Soft-stylized/hand-painted uyumu için renk/kontrast yumuşatılarak Avlu'ya uyarlanabilir. | Aday — eksik 14 yüzey (kumaş, metal, seramik, beton, duvar kağıdı, deri, plastik, kadife, mermer vb.) için önerilir |
 | ENV-01 | Çevresel 3D modeller | Henüz seçilmedi | Ağaç/bitki/kaya/hayvan; ücretsiz ticari kullanım, görsel ve teknik uyum. | Araştırılacak |
 | CHAR-01 | Character Pack | [Quaternius Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) | CC0 olarak sunulan aday; ücretsiz sürüm kapsamını, rig, yüz/vücut değişimi ve kıyafet olanaklarını doğrula. | Aday |
 | ANIM-01 | Animation Pack | [Quaternius Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) | Ücretsiz sürüm, lisans ve seçilen rig ile gerçek uyumu kontrol et. | Aday |
@@ -32,63 +32,118 @@ Bu dosya AI Studio, Antigravity ve GPT/Codex'in aynı varlıkları yanlışlıkl
 Hedef klasör: `app/src/main/assets/avlu_textures/`  
 Dosya adı kuralı: Aşağıdaki **tam dosya adı** + `.webp` (tercih edilen) veya `.png`.
 
-> **Not:** `PLAIN`, `FOLIAGE`, `WATER`, `SKIN`, `HAIR`, `GLASS`, `FROSTED_GLASS` malzemeleri şeffaflık, animasyon ve Fresnel nedeniyle G2 atlasında doku gerektirmez; shader-tabanlı kalır.
+> **Not:** `PLAIN`, `FOLIAGE`, `WATER`, `SKIN`, `HAIR`, `GLASS`, `FROSTED_GLASS` malzemeleri şeffaflık, animasyon ve Fresnel nedeniyle G2 atlasında doku gerektirmez; shader-tabanlı kalır.  
+> **G2 sonucu (27.12.2026):** 25 slotun **11'i** kaynak setteki uyumlu albedo dokularıyla dolduruldu; kalan 14 slot için uyumlu kaynak bulunmadığından **prosedürel shader fallback'i korunuyor** (bkz. §4.3). Eşleme, dönüştürme ve doğrulama ayrıntıları: [docs/AVLU-G2-TEXTURES.md](docs/AVLU-G2-TEXTURES.md).
 
 ### Öncelik 1 (Tier 1 — Sahne ve Yapı Omurgası: 8 doku -> `1024x512` atlas, 2 MiB VRAM)
-Oyunda en sık görülen ve dünyayı hemen dönüştürecek 8 temel yüzey:
 
-| Dosya adı (`.webp`/`.png`) | Kod içi kullanım | Renk / Albedo kuralı | İstenen görsel karakter |
-|---|---|---|---|
-| `wood` | 130+ yer (mobilya, kapı, çit, kiriş) | **Nötr açık gri (ort. %82–90 parlaklık)** — tüm `MaterialFinishCatalog` ahşap renkleriyle çarpılır | Yumuşak hand-painted doğal ahşap damarı |
-| `grass` | Tüm bahçe/orman zemini | Açık nötr gri veya G2'de vertex yeşili nötrlenirse zeytin/adaçayı hand-painted | Çimen öbekleri, yumuşak çayır dokusu |
-| `soil` | Tarla parselleri, dikim yatakları | Açık-orta nötr (veya kahve albedo + nötr vertex) | Hafif kesekli, sıcak verimli bahçe toprağı |
-| `stone` | Duvarlar, bahçe yolları, temel | **Nötr açık gri** (`MaterialFinishCatalog` taş tonlarıyla uyumlu) | Anadolu/Akdeniz yontma/kırma taş örgü |
-| `plaster` | Ev dış ve iç duvarları (Anadolu/Akdeniz sıva) | **Nötr beyaz/açık gri** (duvar boyası renklerini bozmaz) | Sıcak el sıvası, hafif mala dokusu |
-| `roof` | Ev ve ahır kiremit çatıları | Açık nötr veya sıcak kiremit (vertex rengi ile uyumlu) | Akdeniz oluklu / balık sırtı kiremit |
-| `brick` | Şömine, bahçe duvarı, fırın, çatı/cephe | Açık nötr veya sıcak pişmiş tuğla | Derzli sıcak kil tuğla örgü |
-| `tile` | Banyo, mutfak, veranda zemini | **Nötr açık gri** (seramik/zemin renk seçimleri için) | Hafif derzli kare seramik/karo |
+Oyunda en sık görülen ve dünyayı hemen dönüştürecek 8 temel yüzey (tamamı eklendi):
+
+| Dosya adı (`.webp`/`.png`) | Kod içi kullanım | Renk / Albedo kuralı | İstenen görsel karakter | G2 durumu (27.12.2026) |
+|---|---|---|---|---|
+| `wood` | 130+ yer (mobilya, kapı, çit, kiriş) | **Nötr açık gri (ort. %82–90 parlaklık)** — tüm `MaterialFinishCatalog` ahşap renkleriyle çarpılır | Yumuşak hand-painted doğal ahşap damarı | **Eklendi** — `Stylized_Wood_Planks_002` (ort. %87) |
+| `grass` | Tüm bahçe/orman zemini | Açık nötr gri veya G2'de vertex yeşili nötrlenirse zeytin/adaçayı hand-painted | Çimen öbekleri, yumuşak çayır dokusu | **Eklendi** — `Stylized_Grass_002` (ort. %86) |
+| `soil` | Tarla parselleri, dikim yatakları | Açık-orta nötr (veya kahve albedo + nötr vertex) | Hafif kesekli, sıcak verimli bahçe toprağı | **Eklendi** — `Stylized_Dry_Mud_001` (ort. %85) |
+| `stone` | Duvarlar, bahçe yolları, temel | **Nötr açık gri** (`MaterialFinishCatalog` taş tonlarıyla uyumlu) | Anadolu/Akdeniz yontma/kırma taş örgü | **Eklendi** — `Stylized_Stone_Wall_001` (ort. %86) |
+| `plaster` | Ev dış ve iç duvarları (Anadolu/Akdeniz sıva) | **Nötr beyaz/açık gri** (duvar boyası renklerini bozmaz) | Sıcak el sıvası, hafif mala dokusu | **Eklendi** — `Stylized_Bricks_002` (ort. %92) |
+| `roof` | Ev ve ahır kiremit çatıları | Açık nötr veya sıcak kiremit (vertex rengi ile uyumlu) | Akdeniz oluklu / balık sırtı kiremit | **Eklendi** — `Stylized_Roof_Tiles_001` (ort. %86) |
+| `brick` | Şömine, bahçe duvarı, fırın, çatı/cephe | Açık nötr veya sıcak pişmiş tuğla | Derzli sıcak kil tuğla örgü | **Eklendi** — `Stylized_Bricks_001` (ort. %86) |
+| `tile` | Banyo, mutfak, veranda zemini | **Nötr açık gri** (seramik/zemin renk seçimleri için) | Hafif derzli kare seramik/karo | **Eklendi** — `Stylized_Tiles_001` (ort. %88) |
 
 ### Öncelik 2 (Tier 2 — İç Mekân ve Mobilya Zenginliği: +8 doku -> toplam 16, `1024x1024`, 4 MiB VRAM)
 
-| Dosya adı (`.webp`/`.png`) | Kod içi kullanım | Renk / Albedo kuralı | İstenen görsel karakter |
-|---|---|---|---|
-| `fabric` | Koltuk, yatak, perde, halı, kıyafet (50+ yer) | **Nötr açık gri** | Yumuşak dokuma keten / pamuk kumaş |
-| `painted_wood` | Dolaplar, pencere çerçeveleri, boyalı mobilya (26 yer) | **Nötr çok açık gri (%88–95)** | İnce fırça izli saten boyalı ahşap |
-| `metal` | Menteşe, kulp, lamba, fener, boru (126 yer) | **Nötr açık gri** | İnce fırçalanmış metal yüzeyi |
-| `ceramic` | Küvet, lavabo, saksı, kupa (34 yer) | **Nötr çok açık gri (%90–96)** | Pürüzsüz sırlı seramik mikrodoku |
-| `flagstone` | Bahçe yürüyüş taşları | Açık nötr gri | Yosunlu/doğal kayrak bahçe taşı |
-| `wicker_straw` | Sepet, veranda mobilyası, saman balyası | Açık sıcak nötr | Örgü hasır / saman lifi |
-| `concrete` | İç mekân temel döşemesi | Nötr açık gri | Pürüzsüz malalanmış beton |
-| `wallpaper` | Oda duvar kağıdı | **Nötr açık gri** | İnce dokulu çizgili / keten duvar kağıdı |
+| Dosya adı (`.webp`/`.png`) | Kod içi kullanım | Renk / Albedo kuralı | İstenen görsel karakter | G2 durumu (27.12.2026) |
+|---|---|---|---|---|
+| `fabric` | Koltuk, yatak, perde, halı, kıyafet (50+ yer) | **Nötr açık gri** | Yumuşak dokuma keten / pamuk kumaş | **Eksik** — kaynak sette kumaş dokusu yok |
+| `painted_wood` | Dolaplar, pencere çerçeveleri, boyalı mobilya (26 yer) | **Nötr çok açık gri (%88–95)** | İnce fırça izli saten boyalı ahşap | **Eksik / uyumsuz** — adaylar panel/kalıt desenli (§4.3) |
+| `metal` | Menteşe, kulp, lamba, fener, boru (126 yer) | **Nötr açık gri** | İnce fırçalanmış metal yüzeyi | **Eksik** — kaynak sette metal dokusu yok |
+| `ceramic` | Küvet, lavabo, saksı, kupa (34 yer) | **Nötr çok açık gri (%90–96)** | Pürüzsüz sırlı seramik mikrodoku | **Eksik** — kaynak sette seramik yok |
+| `flagstone` | Bahçe yürüyüş taşları | Açık nötr gri | Yosunlu/doğal kayrak bahçe taşı | **Eklendi** — `Stylized_Stone_Floor_005` (ort. %86) |
+| `wicker_straw` | Sepet, veranda mobilyası, saman balyası | Açık sıcak nötr | Örgü hasır / saman lifi | **Eklendi** — `Stylized_Thatched_Roof_003` (ort. %87; saz dokusu) |
+| `concrete` | İç mekân temel döşemesi | Nötr açık gri | Pürüzsüz malalanmış beton | **Eksik / uyumsuz** — kaynakta düz beton yok (§4.3) |
+| `wallpaper` | Oda duvar kağıdı | **Nötr açık gri** | İnce dokulu çizgili / keten duvar kağıdı | **Eksik** — kaynak sette duvar kağıdı yok |
 
 ### Öncelik 3 (Tier 3 — Özelleştirme Kataloğu İnce Detayları: +9 doku -> toplam 25, `2048x1024`, 8 MiB VRAM)
-`MaterialFinishCatalog` alt türlerini birbirinden iyice ayırmak için:
 
-- `wood_cathedral` (Ceviz/Maun/Bal meşe için kavisli hareli ahşap damarı — nötr açık gri)
-- `wood_pine` (Huş/Çam/Dişbudak için düz İskandinav damar + hafif budak — nötr açık gri)
-- `leather` (Eyer, bot, kemer için pütürlü deri — nötr açık gri)
-- `plastic` (Mat/saten kalıp plastik için ultra ince mikro-pütür — nötr çok açık gri)
-- `velvet` (Zümrüt/bordo kadife için yumuşak hav dokusu — nötr açık gri)
-- `marble` (Beyaz mermer, traverten, granit için akışkan damar — nötr açık gri)
-- `bark` (Ağaç gövdeleri için dikey yarıklı kabuk)
-- `metal_matte` (Dövme/toz boya demir için kumlanmış pütür — nötr açık gri)
-- `metal_polished` (Krom/pirinç/bakır için ince parlak çizgi — nötr çok açık gri)
+`MaterialFinishCatalog` alt türlerini birbirinden iyice ayırmak için (yalnızca 1'i eklendi):
+
+| Dosya adı (`.webp`/`.png`) | Renk / Albedo kuralı | İstenen görsel karakter | G2 durumu (27.12.2026) |
+|---|---|---|---|
+| `wood_cathedral` | Nötr açık gri | Ceviz/Maun/Bal meşe için kavisli hareli ahşap damarı | **Eksik / uyumsuz** — kaynak ahşaplar kalas/panel desenli (§4.3) |
+| `wood_pine` | Nötr açık gri | Huş/Çam/Dişbudak için düz İskandinav damar + hafif budak | **Eksik / uyumsuz** — kaynak ahşaplar kalas/panel desenli (§4.3) |
+| `leather` | Nötr açık gri | Eyer, bot, kemer için pütürlü deri | **Eksik** — kaynak sette deri yok |
+| `plastic` | Nötr çok açık gri | Mat/saten kalıp plastik için ultra ince mikro-pütür | **Eksik** — kaynak sette plastik yok |
+| `velvet` | Nötr açık gri | Zümrüt/bordo kadife için yumuşak hav dokusu | **Eksik** — kaynak sette kadife yok |
+| `marble` | Nötr açık gri | Beyaz mermer, traverten, granit için akışkan damar | **Eksik** — kaynak sette mermer yok |
+| `bark` | Nötr açık gri | Ağaç gövdeleri için dikey yarıklı kabuk | **Eklendi** — `Stylized_Bark_001` (ort. %85) |
+| `metal_matte` | Nötr açık gri | Dövme/toz boya demir için kumlanmış pütür | **Eksik** — kaynak sette metal yok |
+| `metal_polished` | Nötr çok açık gri | Krom/pirinç/bakır için ince parlak çizgi | **Eksik** — kaynak sette metal yok |
 
 ## 4. Gerçek varlık envanteri
 
-G1 dalında yalnızca özgün, debug-only teknik örnek eklendi; henüz seçilmiş üçüncü taraf üretim dokusu entegre edilmedi.
+### 4.1 G2 üretim dokuları — `app/src/main/assets/avlu_textures/` (11 dosya, 517.756 bayt = 505,6 KiB)
 
-| Kimlik | Varlık / paket | Projedeki dosya yolu | Lisans / kaynak | Ölçü / format | Kullanım | Durum |
+Tüm dosyalar **256×256, 8-bit nötr gri, tam opak (alpha=255), kayıpsız WebP (VP8L)**, dikişsiz (kenar farkı = 0). Orijinal 4096×4096 kaynaklar `C:\Users\MHKun\Downloads\texture_sources\` altında **değiştirilmeden** korunur; projeye yalnızca türetilmiş 256 px kopyalar girer.
+
+| Proje dosyası | Materyal (ID) | Kaynak dosya (orijinal 4096×4096 PNG) | Kaynak ort./ss parlaklık | Son ort./ss parlaklık (0–255 min–maks) | Lisans / kaynak | Durum |
 |---|---|---|---|---|---|---|
-| G1-DEMO-WOOD | Özgün gri test deseni | `app/src/debug/assets/avlu_textures/wood.png` | Proje için üretilmiş teknik örnek; dış kaynak yok | 64 × 64 PNG, 8-bit RGB opak (ort. 229/255) | Yalnızca debug, `WOOD` (ID 3); çalışma anında `256x256` POT atlasa sarılır | Denetlendi & Robolectric ile test edildi; canlı emülatör/cihaz görsel testi bekliyor |
+| `wood.webp` (47.714 B) | `WOOD` (3) | `Stylized_Wood_Planks_002_basecolor.png` | 0,317 / 0,079 | **0,870** / 0,058 (152–252) | Doğrulanmadı* | Entegre; Robolectric testi güncellendi |
+| `grass.webp` (49.836 B) | `GRASS` (1) | `Stylized_Grass_002_color.png` | 0,358 / 0,038 | **0,860** / 0,062 (154–252) | Doğrulanmadı* | Entegre; Robolectric testi güncellendi |
+| `soil.webp` (49.690 B) | `SOIL` (2) | `Stylized_Dry_Mud_001_color.png` | 0,276 / 0,031 | **0,850** / 0,060 (138–253) | Doğrulanmadı* | Entegre; Robolectric testi güncellendi |
+| `stone.webp` (48.828 B) | `STONE` (4) | `Stylized_Stone_Wall_001_basecolor.png` | 0,287 / 0,026 | **0,860** / 0,060 (135–250) | Doğrulanmadı* | Entegre; Robolectric testi güncellendi |
+| `plaster.webp` (39.274 B) | `PLASTER` (8) | `Stylized_Bricks_002_color.png` | 0,416 / 0,020 | **0,920** / 0,030 (171–252) | Doğrulanmadı* | Entegre; Robolectric testi güncellendi |
+| `roof.webp` (40.074 B) | `ROOF` (6) | `Stylized_Roof_Tiles_001_basecolor.png` | 0,343 / 0,084 | **0,860** / 0,060 (152–251) | Doğrulanmadı* | Entegre; Robolectric testi güncellendi |
+| `brick.webp` (48.510 B) | `BRICK` (14) | `Stylized_Bricks_001_color.png` | 0,396 / 0,058 | **0,860** / 0,060 (141–252) | Doğrulanmadı* | Entegre; Robolectric testi güncellendi |
+| `tile.webp` (46.358 B) | `TILE` (5) | `Stylized_Tiles_001_basecolor.png` | 0,316 / 0,032 | **0,880** / 0,052 (151–252) | Doğrulanmadı* | Entegre; Robolectric testi güncellendi |
+| `flagstone.webp` (49.588 B) | `FLAGSTONE` (16) | `Stylized_Stone_Floor_005_basecolor.png` | 0,279 / 0,030 | **0,860** / 0,060 (146–253) | Doğrulanmadı* | Entegre; Robolectric testi güncellendi |
+| `wicker_straw.webp` (48.068 B) | `WICKER_STRAW` (20) | `Stylized_Thatched_Roof_003_basecolor.png` | 0,467 / 0,083 | **0,870** / 0,055 (150–252) | Doğrulanmadı* | Entegre; Robolectric testi güncellendi |
+| `bark.webp` (49.816 B) | `BARK` (21) | `Stylized_Bark_001_basecolor.png` | 0,387 / 0,113 | **0,850** / 0,062 (146–252) | Doğrulanmadı* | Entegre; Robolectric testi güncellendi |
+
+\* **Lisans doğrulanmadı:** Kaynak klasörde/arşivde lisans dosyası veya PNG metadata'sı yoktur. Dosya adları (`Stylized_*`) StylizedTextures adlandırmasıyla eşleşir ve `stylizedtextures.com/terms` ücretsiz dokuları aksi belirtilmedikçe CC0 olarak açıklar; ancak **dosyaların indirildiği kaynak/oturum (ücretsiz katalog mu, Patreon/özel paket mi) ve ilgili koşullar kullanıcı tarafından teyit edilmediği için** bu varlıklar "lisans doğrulandı" sayılmaz. Dağıtım (özellikle ticari yayın veya kaynak paketin GitHub'a eklenmesi) öncesinde indirme sayfası/fatura/atıf bilgisiyle lisans teyidi gerekir; teyit edilemezse aynı 11 yüzey TEX-02 (Poly Haven / AmbientCG, CC0) ile değiştirilmelidir.
+
+**Atlas / bellek etkisi:** Yükleyici 11 tile'ı en küçük POT ızgaraya paketler → `4×4` slot = `1024×1024` RGBA atlas = **4 MiB VRAM** (+ 128 B LUT). 25 slot dolu olsaydı `2048×1024` = 8 MiB olacaktı. APK varlık maliyeti **505,6 KiB**'dir (aynı içeriğin 32-bit PNG karşılığı 732,6 KiB; kayıpsız WebP ~%31 daha küçük).
+
+**G2'de kaldırılan varlık:** G1'in debug-only teknik örneği `app/src/debug/assets/avlu_textures/wood.png` (G1-DEMO-WOOD) kaldırıldı; `docs/AVLU-G1-TEXTURES.md`'deki G2 planına uygun olarak üretim `wood.webp` dosyası onun yerini aldı.
 
 **Durumlar:** Aday · İndirildi · Lisans doğrulandı · Optimize edildi · Entegre · Test edildi · Kullanılmayacak.
 
+### 4.2 G2 dönüştürme hattı (özet)
+
+1. **Okuma:** 4096×4096 (1 kaynak 2048×2048) orijinal PNG'ler yalnızca okunur, değiştirilmez.
+2. **Ölçekleme:** 4 kademeli 2×2 box (average) indirme → `256×256` (periyodik sınırları korur; 4096→256 birebir 16× oran).
+3. **Nötrleştirme:** BT.709 luminance → saf gri (R=G=B). Böylece `vColor.rgb * surface.rgb` çarpımında `MaterialFinishCatalog` tonları, mevsim/kar/gece tintleri ve mevcut vertex renkleri (örn. `ROOF_TERRA=0xB8593E`, wicker `0xDFBD68`) korunur.
+4. **Dikiş onarımı:** Her dokuda kozinüs ağırlıklı periyodik gradyan düzeltmesi (satır/sütun) uygulanır; son 256 px haritada sol-sağ ve üst-alt kenar farkı **0**'dır. Kaynağında belirgin dikiş olanlar (`Tiles_001` 3,59/2,36; `Bricks_002` 0,67/3,54; `Stone_Wall_001` 0,80/2,32; `Roof_Tiles_001` 0,33/2,12; `Wood_Planks_002` 0,87/1,72) bu adımla giderilmiştir.
+5. **Parlaklık/kontrast normalizasyonu:** Hedef ort./ss değerine ortalama-koruyan ölçekleme + yumuşak doygunluk (soft-knee; 0,30–0,992 aralığı, sert kırpma yok). Son ortalamalar %85–92, ss 0,030–0,062.
+6. **Kodlama:** Headless Chrome canvas → **kayıpsız WebP (VP8L)**, 256×256. Chrome'da geri çözme doğrulaması: tüm dosyalarda maksimum piksel hatası 0, sapma yok.
+7. **Görsel kontrol:** 2×2 döşeme önizlemeleri, kontrastı güçlendirilmiş dikiş önizlemeleri ve örnek vertex renkleriyle tint simülasyonu yapıldı (bkz. `docs/AVLU-G2-TEXTURES.md`).
+
+### 4.3 Eksik veya uyumsuz slotlar (14/25 — fallback prosedürel shader)
+
+| Slot | Tier | Durum | Gerekçe / kaynaktaki durum | Öneri |
+|---|---|---|---|---|
+| `fabric` | 2 | Eksik | 50 kaynak içinde kumaş/dokuma dokusu yok | TEX-02 CC0 keten/pamuk |
+| `painted_wood` | 2 | Uyumsuz | Adaylar: `Wood_Wall_001` (dolap kapağı panel ızgarası), `Wood_Planks_003` (belirgin kalas ekleri) — saten boyalı yüzey karakteri vermiyor | TEX-02 ince fırça izli boyalı ahşap |
+| `metal` | 2 | Eksik | Kaynakta metal yok | TEX-02 fırçalanmış metal |
+| `ceramic` | 2 | Eksik | Kaynakta sırlı seramik yok (`Tiles_003` mavi havuz karosu yalnızca karo deseni) | TEX-02 sırlı seramik |
+| `concrete` | 2 | Uyumsuz | `Stone_Floor_001b` (pembe poligonal taş) / `Ground_001` (çakıl) düz malalanmış beton değil | TEX-02 beton |
+| `wallpaper` | 2 | Eksik | Kaynakta duvar kağıdı/ince çizgili dokuma yok | TEX-02 duvar kağıdı |
+| `wood_cathedral` | 3 | Uyumsuz | Ahşap kaynakların tümü kalas/parke/panel düzenli; kavisli hareli damar yok | TEX-02 ceviz/mahogany damar |
+| `wood_pine` | 3 | Uyumsuz | Düz İskandinav damar + budak veren temiz yüzey yok (kalas ekleri/rivets baskın) | TEX-02 çam/huş damar |
+| `leather` | 3 | Eksik | Kaynakta deri yok | TEX-02 pütürlü deri |
+| `plastic` | 3 | Eksik | Kaynakta plastik/mikro-pütür yok | TEX-02 plastik |
+| `velvet` | 3 | Eksik | Kaynakta kadife/hav yok | TEX-02 kadife |
+| `marble` | 3 | Eksik | Kaynakta mermer/traverten/granit yok | TEX-02 mermer |
+| `metal_matte` | 3 | Eksik | Kaynakta metal yok | TEX-02 mat metal |
+| `metal_polished` | 3 | Eksik | Kaynakta metal yok | TEX-02 parlak metal |
+
+**Kaynakta bulunup kullanılmayan diğer adaylar:** `Bricks_004` (yosunlu taş, dikiş oranı 1,89/8,65 → uyumsuz), `Stone_Wall_002_height` (height map, albedo değil), `Roof_Tiles_002` / `Stone_Column_001` / `Tiles_003` / `Wood_Tiles_001` / `Wood_Shingles_002` (mavi/yeşil tonlu, stil olarak daha uzak; nötr griye çevrilse bile `roof`/`tile` için seçilen adaylardan zayıf), `Crate_001` / `Wood_Fence_001` (sahne propu/çit paneli, tekrarlanamaz düzen), `Bricks_005` / `Substance_graph_basecolor` (alternatif tuğla; `Bricks_001` tercih edildi), `Grass_001/003`, `Ground_002`, `Stone_Floor_001–011` (çoğu `flagstone`/`stone` alternatifi olarak incelendi; `flagstone` için `Stone_Floor_005`, `stone` için `Stone_Wall_001` seçildi).
+
 ## 5. Varlık hazırlama notları
 
-- İndirilecek paketlerden yalnızca **BaseColor / Albedo / Diffuse** görsellerini almak yeterlidir (Normal/Roughness/Height/AO haritaları G1/G2 renderer'da kullanılmadığı için APK'ya eklenmemelidir).
-- İlk aşamada **Öncelik 1 (8 doku)** indirilip `256x256` veya `512x512` WebP/PNG formatında `app/src/main/assets/avlu_textures/` altına konduğunda tüm oyun tek bir `1024x512` (`2 MiB` VRAM) atlasla dramatik biçimde yenilenir; Öncelik 2–3 aşamalı eklenebilir.
-- Lisans metni ve kaynak URL her varlık eklendiğinde yukarıdaki envantere işlenmelidir.
+- İndirilecek paketlerden yalnızca **BaseColor / Albedo / Diffuse** görselleri alınır (Normal/Roughness/Height/AO haritaları G1/G2 renderer'da kullanılmadığı için APK'ya eklenmemelidir).
+- Yeni doku eklenecekse **256×256 kare, tam opak, nötr açık gri (ort. ~%85–92, ss ~0,03–0,06), dikişsiz, kayıpsız WebP** hedeflenmeli; `AVLU_ASSETS.md` §3'teki renk kuralı ve `MaterialFinishCatalog` tint modeli korunmalıdır.
+- Lisans metni ve kaynak URL her varlık eklendiğinde yukarıdaki envantere işlenmelidir. Doğrulanmamış lisansla yeni doku eklenmemelidir.
+- Eksik Tier 2/3 yüzeyleri eklenirken yükleyici sırası (`Farm3DTextureAtlas.names`) slotları otomatik kompakt ızgaraya yerleştirir; 12–16 doku `1024×1024`, 17–32 doku `2048×1024` atlas kullanır.
 
 ## 6. Güncelleme ve devir
 
@@ -96,3 +151,4 @@ G1 dalında yalnızca özgün, debug-only teknik örnek eklendi; henüz seçilmi
 |---|---|---|---|
 | 26.12.2026 | Planlama | Paket adayları ve doku ihtiyaçları | İlk envanter oluşturuldu. |
 | 27.12.2026 | G1 Denetimi & G2 Listesi | `G1-DEMO-WOOD` doğrulandı; Tier 1–3 G2 listesi eklendi | `wood.png` pixel/alfa/sarma analizi yapıldı; G2 için albedo parlaklık/tint kuralı netleştirildi. |
+| 27.12.2026 | **G2 Entegrasyonu (kısmi)** | 50 orijinal PNG incelendi; 11 doku `app/src/main/assets/avlu_textures/*.webp` olarak eklendi; `G1-DEMO-WOOD` kaldırıldı | 8/8 Tier 1 + 2/8 Tier 2 (`flagstone`, `wicker_straw`) + 1/9 Tier 3 (`bark`). 14 slot eksik/uyumsuz → prosedürel fallback. Lisanslar **doğrulanmadı**. Toplam 505,6 KiB, atlas `1024×1024` (4 MiB VRAM). Ayrıntı: `docs/AVLU-G2-TEXTURES.md`. |

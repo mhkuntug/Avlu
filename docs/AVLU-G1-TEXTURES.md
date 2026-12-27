@@ -5,9 +5,10 @@ Mevcut OpenGL ES 2.0 renderer, vertex malzeme kimlikleri ve `MaterialFinishCatal
 ## Dosya yerleşimi
 
 - Üretim/oyun varlıkları: `app/src/main/assets/avlu_textures/`
-- Debug örnek: `app/src/debug/assets/avlu_textures/wood.png` — özgün, nötr gri (`64 × 64`, ort. parlaklık `229/255`) teknik test deseni; seçilmiş nihai hand-painted doku değildir. Release APK'ya dahil edilmez. G2'de gerçek `wood` dokusu eklendiğinde debug örneğini kaldırın veya debug önceliğini bilinçli yönetin.
+- ~~Debug örnek: `app/src/debug/assets/avlu_textures/wood.png`~~ — G1'in özgün, nötr gri (`64 × 64`, ort. parlaklık `229/255`) teknik test deseniydi. **G2'de (27.12.2026) kaldırıldı:** üretim `app/src/main/assets/avlu_textures/wood.webp` dosyası eklendiğinden debug örneği işlevsiz ve yanıltıcıydı.
 - Kare, dikişsiz, opak PNG/WebP. Aynı adın her iki uzantısı varsa WebP tercih edilir. Albedo, mevcut vertex rengiyle çarpılır (`vColor.rgb * surface.rgb`); bu nedenle renk paleti seçilen malzemelerde (ahşap, kumaş, sıva, plastik, seramik vb.) parlak nötr albedo kullanılmalıdır.
 - Yükleyici varlık akışını tek seferde okur, en fazla ~512 px olacak şekilde örnekler; her tile `248 × 248` iç alan + `4 px` karşı kenardan sarılmış dikişsiz dolgu ile `256 × 256` RGBA'ya hazırlanır. Eksik/bozuk/yarı saydam varlık eski prosedürel görünümü korur.
+- **G2 üretim seti (27.12.2026):** `256 × 256`, nötr gri, opak, kayıpsız WebP (VP8L) 11 dosya: `wood`, `grass`, `soil`, `stone`, `plaster`, `roof`, `brick`, `tile`, `flagstone`, `wicker_straw`, `bark` (toplam 505,6 KiB; yükleyicide `4 × 4` = `1024 × 1024` / 4 MiB VRAM atlas). Kalan 14 slot (`fabric`, `metal`, `painted_wood`, `ceramic`, `concrete`, `wallpaper`, `wood_cathedral`, `wood_pine`, `leather`, `plastic`, `velvet`, `marble`, `metal_matte`, `metal_polished`) kaynak sette uyumlu doku bulunmadığından **bilinçli olarak boş** bırakıldı ve prosedürel shader'ı kullanır. Ayrıntılar: [AVLU-G2-TEXTURES.md](AVLU-G2-TEXTURES.md) ve [AVLU_ASSETS.md](../AVLU_ASSETS.md).
 
 Geçerli dosya adları (uzantı hariç): `wood`, `grass`, `soil`, `stone`, `plaster`, `roof`, `brick`, `tile`, `fabric`, `metal`, `painted_wood`, `ceramic`, `flagstone`, `wicker_straw`, `concrete`, `wood_cathedral`, `wood_pine`, `wallpaper`, `leather`, `plastic`, `velvet`, `marble`, `bark`, `metal_matte`, `metal_polished`.
 
@@ -20,9 +21,9 @@ Geçerli dosya adları (uzantı hariç): `wood`, `grass`, `soil`, `stone`, `plas
 
 ## Test
 
-1. JVM + Robolectric testleri: `Farm3DTextureAtlasLayoutTest` (5 test) ve `Farm3DTextureAtlasTest` (1 test).
-2. Debug APK'da normal bahçe/test bahçesinde ahşap test desenini gör. Ahşap rengi değiştiğinde desen kalmalı; taş/çim gibi örneksiz alanlarda mevcut görünüm sürmeli.
+1. JVM + Robolectric testleri: `Farm3DTextureAtlasLayoutTest` (5 test) ve `Farm3DTextureAtlasTest` (1 test; G2'de 11 üretim tile'ı, opaklık, nötr gri ve `4 × 4` kompakt atlas beklentisiyle güncellendi).
+2. Cihaz/emülatörde (henüz yapılmadı): `wood.webp` ve diğer 10 üretim dokusunun görünümünü, ahşap rengi değiştiğinde desenin tint ile korunduğunu, doku bulunmayan 14 malzemede (kumaş, metal, seramik vb.) prosedürel görünümün sürdüğünü doğrula.
 3. Büyük duvar ve mobilya boyutlandırmada, kamera çevirmede ve gece/kar görünümünde regresyon olup olmadığını kontrol et.
 4. Arka plana alıp geri dönerek EGL context yeniden yaratıldığında doğru yükleme olup olmadığını dene.
-5. Düşük ve yüksek grafik ayarlarında ve gerçek cihazda FPS/frame time, görüntü kalitesi ve bellek ölç.
-6. Release APK'da test deseninin paketlenmediğini ve doku yokken önceki görünümün korunduğunu doğrula.
+5. Düşük ve yüksek grafik ayarlarında ve gerçek cihazda FPS/frame time, görüntü kalitesi ve belleği ölç.
+6. Release APK'da atlasın `avlu_textures/*.webp` (11 dosya, ~506 KiB) olarak paketlendiğini, artık debug test deseni bulunmadığını ve lisans teyidi tamamlanana kadar dış dağıtım yapılmaması gerektiğini doğrula.
