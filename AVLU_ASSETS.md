@@ -192,16 +192,16 @@ Harici glTF 2.0 / GLB 2.0 modellerin konumu `app/src/main/assets/avlu_models/` k
 OpenCode'ın kotası dolmadan önce tamamladığı dönüşümler denetlendi, normalleştirildi ve teslim edildi. Oyun kodu/render/mekanik değişikliği yapılmadı; entegrasyon AI Studio'ya bırakıldı.
 
 - **Kapsam:** `Stylized Nature MegaKit[Standard]` (Quaternius, CC0) ve `Ultimate Crops` (Quaternius, CC0) paketlerinden 170 optimize GLB (102 ekin/ağaç modeli + 68 doğa modeli), toplam 20042364 bayt.
-- **Depo konumu:** hazır modeller `model_sources/prepared_g4/` (APK'ya girmez; AI Studio seçtiklerini `app/src/main/assets/avlu_models/` altına katalog/test entegrasyonuyla alır); ham kaynaklar `model_sources/Stylized_Nature_MegaKit/` ve `model_sources/Ultimate_Crops/`; betik zinciri `tools/g4/`.
+- **Depo konumu:** hazır modeller `model_sources/prepared_g4/` (APK'ya girmez; AI Studio seçtiklerini `app/src/main/assets/avlu_models/` altına katalog/test entegrasyonuyla alır). Ham kaynak yığını son depo temizliğiyle main'den çıkarıldı; paket klasörlerinde yalnızca `License.txt` dosyaları korunur. Dönüşüm betik zinciri main'de değildir; `codex/avlu-g4-part2-megakit-crops` dalındaki `tools/g4/` klasöründe ve katılıcının diskindeki `%TEMP%\opencode\g4prep` çalışma klasöründe durur.
 - **Manifest ve kanıt:** `model_sources/prepared_g4/manifest.json` (kaynak model, kategori, üçgen/sürü sayısı, sınırlar, gömülü dokular, decimation oranı) ve `model_sources/prepared_g4/VERIFY_REPORT.txt` (bütçe/struct/doğrulama raporu).
 - **Optimizasyon özeti:** normal map'ler çıkarıldı; yalnız baseColor dokuları kategori bütçesine küçültülerek gömüldü (512 px ağaç/kaya/prop, 256 px yaprak/çiçek/yer örtüsü); 7 MegaKit modeli üçgen bütçesine decimate edildi; ekinler düz renkli `OPAQUE`, yaprak/çiçek `MASK` + `alphaCutoff=0.2` (kaynak değeri); tüm prepared GLB'lere `COLOR_0` garantili tek-node/tek-mesh normalizasyonu uygulandı.
 - **Kategori dağılımı:** ağaçlar `TREE`, yer örtüsü/çiçek/çalı `FOLIAGE`, kaya/çakıl `ROCK`, ekin ve mantar/kaya-yolu aksesuarları `PROP`. Katalog kimlikleri, çarpışma kutuları, prosedürel fallback'ler, tester tohumu ve testler AI Studio tarafından `manifest.json` verisiyle eşleştirilecek.
 - **Ekin modeli notu:** büyüme (`1–4/crop`) ve `harvested` aşamaları ayrı GLB'ler olarak hazırlandı; dikilebilir ekin döngüsüne bağlanıp bağlanmayacağı AI Studio kararıdır (dekor olarak da kullanılabilir).
-- **Kaynak ve lisans:** MegaKit ZIP'i ve Ultimate Crops FBX/Blend arşivleri masaüstündeki `Avlu ham/model` klasöründe korunur; depoya yalnızca glTF/FBX kaynak alt kümeleri, lisans ve önizleme alındı. `.blend`, `OBJ/`, `Textures-*/` ve normal map'ler Git dışında tutuldu.
+- **Kaynak ve lisans:** ham ZIP/FBX/Blend arşivleri katılıcının masaüstündeki `Avlu ham/model` klasöründe korunur; main'de yalnızca doğrulanmış prepared GLB'ler, `manifest.json`, doğrulama raporu ve paket başına tek `License.txt` tutulur. Lisans metinlerinde CC0 doğrulaması yapılmıştır.
 
 ### 7.1 Paket adaylığı güncellemesi
 
 | ID | Tür | Kaynak | Lisans | Durum |
 |---|---|---|---|---|
-| ENV-02 | Çevresel 3D modeller (part 2) | `model_sources/Stylized_Nature_MegaKit/` | CC0 1.0 (`License.txt`) | **Hazır (prepared)** — 68 model doğrulandı; entegrasyon bekliyor |
-| ENV-03 | Ekin/ağaç modelleri | `model_sources/Ultimate_Crops/` | CC0 1.0 (`License.txt`) | **Hazır (prepared)** — 102 model doğrulandı; entegrasyon bekliyor |
+| ENV-02 | Çevresel 3D modeller (part 2) | `model_sources/prepared_g4/` (kaynak paket: Stylized Nature MegaKit) | CC0 1.0 (`Stylized_Nature_MegaKit/License.txt`) | **Hazır (prepared)** — 68 model doğrulandı; entegrasyon bekliyor |
+| ENV-03 | Ekin/ağaç modelleri | `model_sources/prepared_g4/` (kaynak paket: Ultimate Crops) | CC0 1.0 (`Ultimate_Crops/License.txt`) | **Hazır (prepared)** — 102 model doğrulandı; entegrasyon bekliyor |
