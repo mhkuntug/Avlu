@@ -11,13 +11,14 @@ Bu dosya AI Studio, Antigravity, GPT/Codex ve diğer geliştiriciler arasında b
 
 - **Son doğrulanan karar:** Kotlin/OpenGL motoru korunacak; Unity/Godot geçişi yapılmayacak.
 - **Öncelikli sıradaki iş:**
-  1. G3 GLTF/GLB model yükleme + `anadolu_amphora` (test bahçesinde küp yanında) görsel görünümünü, seçim/özelleştirmesini ve G2 dokularını streaming emülatörde doğrulamak.
+  1. G4 doğa modellerini (`maple_tree`, `birch_tree`, `dead_tree`, `flowering_bush`, `leafy_bush`, `wildflower_clump`, `grass_tuft`) ve G3 `anadolu_amphora` + G2 dokularını streaming emülatörde görsel olarak doğrulamak (`docs/AVLU-G4-NATURE.md` §5 kontrol listesi).
   2. G2 kaynak dokularının lisansını teyit etmek ve eksik 14 Tier 2/3 yüzeyini CC0 kaynaklardan tamamlamak.
-  3. Onay sonrası **G4 (Çevresel 3D Asset Pack)** veya **G5 (İskelet/Animasyon)** aşamasına geçmek.
+  3. G4'ün kalan parçaları (kaya, palmiye/çam ağaçları, dikilebilir ağaçların GLB'ye geçişi) veya **G5 (İskelet/Animasyon)** aşamasına geçmek.
 - **G2 durumu (27.12.2026):** `codex/avlu-g2-texture-pack` dalında 50 orijinal PNG incelendi; **11/25 doku** (`wood, grass, soil, stone, plaster, roof, brick, tile, flagstone, wicker_straw, bark`) nötr gri, opak, dikişsiz `256×256` kayıpsız WebP olarak `app/src/main/assets/avlu_textures/` altına eklendi (toplam 505,6 KiB; yükleyicide `4×4` = `1024×1024` atlas, 4 MiB VRAM). Kalan 14 slot için uyumlu kaynak yok; prosedürel shader fallback'i korunuyor. G1 debug örneği `wood.png` kaldırıldı. **Lisanslar doğrulanmadı.** 27.12.2026'da `main`'e merge edildi (merge commit `4eeb2ba`) ve `origin/main`'e push edildi.
 - **G3 durumu (27.12.2026):** Sıfır dış bağımlılıkla saf Kotlin GLB 2.0 / glTF 2.0 yükleyici, arka plan ön-yükleme + 16 MiB CPU LRU + OpenGL ES 2.0 VBO/doku önbelleği (`AVLU_MODEL_UV_TEX` shader varyantı, `FarmPickMesh` dünya seçimi, EGL context/dispose yönetimi ve prosedürel fallback izolasyonu) ve CC0 örnek `anadolu_amphora.glb` (`TesterGardenSeed` + katalog + özelleştirme) entegre edildi (§10).
-- **En son derleme / test kanıtı:** **G3 + İleri Hazırlık Paketi (27.12.2026, AI Studio):** `compile_applet` başarılı + `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` -> **172/172 test geçti (22 suite, 0 hata, 0 atlanan)**; `Farm3DNextStagePrepTest` (6/6), `Farm3DGltfLoaderTest` (10/10), `Farm3DTextureAtlasLayoutTest` (5/5), `Farm3DTextureAtlasTest` (1/1) ve `WallAndFloor2RegressionTest` (10/10) dahil (§10.4).
-- **Bilinen engeller:** G2 kaynak dokularının lisansı doğrulanmadı (dosyalarda lisans/metadata yok, indirme kaynağı teyit edilmedi); 14 Tier 2/3 doku kaynak sette yok/uyumsuz; ajan ortamında ADB/emülatör yok — canlı görsel/FPS kontrolü kullanıcıya/streaming emülatöre bırakıldı.
+- **G4 durumu (28.12.2026):** CC0 Quaternius **Ultimate Stylized Nature** paketinden 7 doğa modeli (`maple_tree`, `birch_tree`, `dead_tree`, `flowering_bush`, `leafy_bush`, `wildflower_clump`, `grass_tuft`; toplam 754 KiB GLB) normal map'ler çıkarılıp doku bütçelerine küçültülerek ve `MASK` alfa kesmeyle `app/src/main/assets/avlu_models/` altına eklendi; dekor katalogları, özelleştirme, çarpışma, fallback ve `Farm3DG4NaturePackTest` (8 test) entegre edildi (§11).
+- **En son derleme / test kanıtı:** **G4 Doğa Paketi (28.12.2026, OpenCode):** `./gradlew --no-daemon --no-configuration-cache :app:assembleDebug :app:testDebugUnitTest` -> **BUILD SUCCESSFUL**, **180/180 test geçti (23 suite, 0 hata, 0 atlanan)**; yeni `Farm3DG4NaturePackTest` 8/8, `app-debug.apk` 44.505.669 B (§11.4).
+- **Bilinen engeller:** G2 kaynak dokularının lisansı doğrulanmadı (dosyalarda lisans/metadata yok, indirme kaynağı teyit edilmedi); 14 Tier 2/3 doku kaynak sette yok/uyumsuz; G4 doğa paketinin görsel/performans doğrulaması (yaprak alfa kesimi, ölçek/pivot, kar/gece) yapılmadı; ajan ortamında ADB/emülatör yok — canlı görsel/FPS kontrolü kullanıcıya/streaming emülatöre bırakıldı.
 
 ### Durum işaretleri
 
@@ -38,7 +39,7 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 | G1 | Doku, shader, ortak malzeme altyapısı | AI Studio / Antigravity | Test bekliyor (görsel) | Bağımsız denetim + bellek/shader/UV optimizasyonları uygulandı; CI/JVM/Robolectric geçti. Canlı emülatör ve gerçek cihaz görsel/FPS testi bekleniyor. |
 | G2 | Texture Pack entegrasyonu | AI Studio / Antigravity | Devam ediyor (kısmi: 11/25 doku; `main`'e merge edildi) | 11 doku entegre edildi (8/8 Tier 1, 2/8 Tier 2, 1/9 Tier 3), test güncellendi, yerel `assembleDebug` + 146/146 birim testi geçti (§8); `main`'e merge `4eeb2ba`. Kalan: lisans teyidi, eksik 14 yüzey, cihazda görsel doğrulama. |
 | G3 | GLTF/GLB yükleme ve önbellek | AI Studio / Antigravity | Test bekliyor (görsel) | GLB 2.0 / glTF 2.0 ayrıştırıcı, 16 MiB CPU LRU + GPU VBO/doku önbelleği, `AVLU_MODEL_UV_TEX` shader (`uAlphaCutoff` + `depthMask`), `FarmPickMesh` seçimi, EGL lifecycle/thread shutdown, hata/NaN/mirror sertleştirmesi, G4/G5 hazırlığı, CC0 `anadolu_amphora.glb` ve 10/10 birim testi geçti; canlı emülatör görsel doğrulaması bekleniyor (§10). |
-| G4 | Çevresel 3D Asset Pack | Antigravity / AI Studio | Hazırlık yapıldı | `Farm3DFoliagePrep` (deterministik seyrek ot/doğa dağıtımı + rüzgâr/karakter eğilme matematiği) ve `Farm3DGltfManifest` bütçe denetimi hazır; `.glb` modelleri bekleniyor (§10.4). |
+| G4 | Çevresel 3D Asset Pack | Antigravity / AI Studio | Test bekliyor (görsel) | Quaternius CC0 paketinden 7 optimize GLB (2 ağaç, 1 kuru ağaç, 2 çalı, çiçek öbeği, çim tutamı) katalog/özelleştirme/çarpışma/fallback/test entegrasyonu tamam; yerel derleme + 180/180 test geçti (§11). Kaya glTF'i kaynakta yok; emülatör görsel doğrulaması bekleniyor. |
 | G5 | İskelet, skinning, animasyon, IK | Antigravity / GPT | Hazırlık yapıldı | `Farm3DSkeleton` (SLERP, klip/crossfade, topolojik `world * inverseBind`, boy/en ölçekli soket, 2 kemik IK) hazır ve birim testli; rigged `.glb` bekleniyor (§10.4). |
 | G6 | Character Pack ve özelleştirme | Antigravity / AI Studio | İncelenecek | Onaylı stil, modüler kıyafetler, yüz ve vücut özellikleri. |
 | G7 | Animation Pack ve fiziksel etkileşim | AI Studio / Antigravity | İncelenecek | Çalışma, hareket, oturma, yatma ve eşya tutma. |
@@ -60,14 +61,14 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 
 | Alan | Son bilgi |
 |---|---|
-| Tarih ve çalışan ortam | 27.12.2026 / AI Studio (G3 — GLTF/GLB yükleme, önbellek ve örnek model) |
-| Aşama ve alt görev | G3 — GLTF/GLB yükleme, önbellek, yaşam döngüsü ve ilk örnek varlık |
-| Uygulanan işler | (1) `Farm3DGltfModels`, `Farm3DModelCatalog`, `Farm3DGltfParser`, `Farm3DGltfCache`, `Farm3DGltfGpuStore` ve `Farm3DShaders` (`AVLU_MODEL_UV_TEX`) eklendi; (2) `Farm3DRenderer` + `Farm3DView` içine arka plan ön-yükleme, çoklu örnek VBO paylaşımı, `FarmPickMesh` dünya seçimi, EGL bağlam kaybı/serbest bırakma ve prosedürel fallback geçişi bağlandı; (3) CC0 `anadolu_amphora.glb` + `Farm3DPropModels.buildAnadoluAmphora` yedeği + katalog/özelleştirme/çarpışma/test bahçesi (`test_anadolu_amphora`) eklendi; (4) `Farm3DGltfLoaderTest` (6 test) yazıldı ve `AVLU_ASSETS.md`, `AVLU_PROGRESS.md`, `docs/AVLU-G3-GLTF.md` güncellendi. |
-| Kalan işler | Canlı emülatör/gerçek cihazda `anadolu_amphora.glb` görünüm/tint/seçim doğrulaması; ayrıca G2 lisans teyidi ve eksik 14 Tier 2/3 doku. |
-| Derleme ve birim testleri | **G3 + İleri Hazırlık Paketi (27.12.2026, AI Studio):** `compile_applet` başarılı + `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` -> **172/172 geçti** (22 suite, 0 hata, 0 atlanan; `Farm3DNextStagePrepTest` 6/6, `Farm3DGltfLoaderTest` 10/10 dahil). |
-| Emülatör / gerçek cihaz kontrolü | ADB/emülatör erişimi olmadığı için konteynerde yapılamadı; kullanıcı streaming emülatörde doğrulayacak. |
-| Bilinen hata veya engel | G3 için bilinen kod hatası yok. G2'deki 11 dokunun lisansı ve eksik 14 yüzey açık kalem olarak devam ediyor. |
-| Sonraki somut adım | Streaming emülatörde G3 Anadolu Testisi ve G2 dokularını kontrol edip G4 (Çevresel 3D varlıklar) aşamasına geç. |
+| Tarih ve çalışan ortam | 28.12.2026 / OpenCode (G4 — Çevresel 3D Asset Pack: doğa modelleri) |
+| Aşama ve alt görev | G4 — Quaternius Ultimate Stylized Nature (CC0) 7 modelin GLB optimizasyonu, katalog ve oynanış entegrasyonu |
+| Uygulanan işler | (1) 7 kaynak glTF (`MapleTree_1`, `BirchTree_1`, `DeadTree_5`, `Bush_Flowers`, `Bush_Large`, `Flower_1_Clump`, `Grass_Large`) normal map'ler ve kullanılmayan dokular çıkarılıp doku bütçelerine küçültülerek ve yaprak/çiçek materyalleri `MASK` + `alphaCutoff=0.5` yapılarak `app/src/main/assets/avlu_models/*.glb` olarak paketlendi (toplam 771.628 B); (2) `Farm3DModelCatalog` 7 `ExternalModelSpec`, `GardenCatalog.accessories`, `FarmLifeCatalog.placeableProps` (`isTree=false`), `ModelCustomizationCatalog.capabilityForDecor`, `FarmSpriteManager` (`spriteCol<0` atlama), `Farm3DMath.decorCollisionBox`, `Farm3DRenderer.decorTopHeightEstimate`, `TesterGardenSeed.createDecor` güncellendi; (3) `Farm3DPropModels` 7 yeni dekor + 5 yeni prosedürel fallback (`buildDeadTreeFallback`, `buildFloweringBushFallback`, `buildLeafyBushFallback`, `buildWildflowerClumpFallback`, `buildGrassTuftFallback`); (4) `Farm3DG4NaturePackTest` (8 test) eklendi, `docs/AVLU-G4-NATURE.md`, `AVLU_ASSETS.md`, `AVLU_PROGRESS.md` güncellendi. |
+| Kalan işler | Streaming emülatörde 7 doğa modelinin görsel/performans doğrulaması (`docs/AVLU-G4-NATURE.md` §5); G4'ün kalan parçaları (kaya glTF'i kaynakta yok; palmiye/çam ve dikilebilir ağaç geçişi); G2 lisans teyidi ve eksik 14 Tier 2/3 doku. |
+| Derleme ve birim testleri | **G4 Doğa Paketi (28.12.2026, OpenCode):** `./gradlew --no-daemon --no-configuration-cache :app:assembleDebug :app:testDebugUnitTest` -> **BUILD SUCCESSFUL**, **180/180 test geçti** (23 suite, 0 hata, 0 atlanan; `Farm3DG4NaturePackTest` 8/8 dahil). |
+| Emülatör / gerçek cihaz kontrolü | ADB/emülatör erişimi olmadığı için yapılamadı; kullanıcı streaming emülatörde doğrulayacak. |
+| Bilinen hata veya engel | G4 için bilinen kod/derleme hatası yok. Görsel doğrulama (yaprak `MASK` kesimi, ölçek/pivot, seçim halkası, gece/kar, performans) bekliyor. G2'deki 11 dokunun lisansı ve eksik 14 yüzey açık kalem. Kaynak pakette kaya glTF'i yok. |
+| Sonraki somut adım | Streaming emülatörde G4 doğa modellerini, G3 Anadolu Testisi'ni ve G2 dokularını kontrol et; ardından G4 kaya/palet tamamlama veya G5'e geçiş kararı ver. |
 
 ## 5. Kısa değişiklik geçmişi
 
@@ -81,6 +82,7 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 | 27.12.2026 | G3 | AI Studio | Sıfır ek bağımlılıkla GLB 2.0 / glTF 2.0 yükleyici, CPU LRU (16 MiB) + GPU VBO/doku önbelleği, `AVLU_MODEL_UV_TEX` shader, `FarmPickMesh` dünya seçimi, prosedürel fallback ve CC0 `anadolu_amphora.glb` örneği eklendi (`docs/AVLU-G3-GLTF.md`). | `compile_applet` OK, `testDebugUnitTest` 162/162 geçti (§10) |
 | 27.12.2026 | G3 Denetim & G4/G5 Hazırlık | AI Studio | Thread sızıntısı (`shutdown`), `floorLevel` cache hash eksikliği, kare başı LRU/cacheHit kirliliği ve `activeModelIds` tahsisi, `uAlphaCutoff`/`depthMask` (G4 yaprak/cam), göreli yol/traversal/NaN/indeks/ayna-düğüm sertleştirmeleri, `symmetricFootprint`, `validate()` ve G5 `JOINTS_0`/`WEIGHTS_0`/çoklu-skin meta verisi eklendi. | `compile_applet` OK, `testDebugUnitTest` 166/166 geçti (§10.3) |
 | 27.12.2026 | G4/G5/G8/G13 İleri Hazırlık | AI Studio | `ModelCategory` + `Farm3DQualityProfile` (`Farm3DRenderer` FPS/fastShader/sis/GPU bütçesi bağlantısı), `Farm3DFoliagePrep`, `Farm3DSkeleton` (birim testin yakaladığı `localMat` ezilme hatası düzeltildi) ve `Farm3DGltfManifest` ön-uçuş varlık denetçisi eklendi. | `compile_applet` OK, `testDebugUnitTest` 172/172 geçti (§10.4) |
+| 28.12.2026 | G4 (doğa paketi) | OpenCode | Quaternius Ultimate Stylized Nature (CC0) kaynağından 7 optimize GLB (`maple_tree`, `birch_tree`, `dead_tree`, `flowering_bush`, `leafy_bush`, `wildflower_clump`, `grass_tuft`) eklendi; dekor katalogları, özelleştirme, çarpışma, fallback'ler, `Farm3DG4NaturePackTest` (8 test) ve `docs/AVLU-G4-NATURE.md` yazıldı. | Yerel `assembleDebug` + 180/180 test geçti (§11) |
 
 ## 6. Açık kararlar ve engeller
 
@@ -180,4 +182,37 @@ Ayrıntılı teknik belge: [docs/AVLU-G3-GLTF.md](docs/AVLU-G3-GLTF.md), varlık
 - **G5/G6/G7 İskelet ve IK Çekirdeği (`Farm3DSkeleton.kt`):** Android native stub bağımlılığı olmadan saf Kotlin en kısa yol `slerp`, klip örnekleme/döngüleme/crossfade, topolojik `world * inverseBind` matris paleti, boy/en ölçekli etkileşim soket çözümü (`resolveScaledSocket`) ve analitik 2 kemik IK (`solveTwoBoneIk`) eklendi. Birim test (`Farm3DNextStagePrepTest`) sırasında `computeSkinMatrices` içindeki ortak `localMat` ezilme hatası yakalanıp üst kemik önce çözülecek şekilde düzeltildi.
 - **G3/G4/G8 Ön-Uçuş Varlık Denetçisi (`Farm3DGltfManifest.kt` + `ModelCategory`):** Kategori bazlı üçgen/doku/CPU bellek bütçeleri, `BOTTOM_CENTER` zemin pivot kontrolü, bozuk sınır/UV ve eksik `JOINTS_0`/`WEIGHTS_0` uyarıları ile eksik dosya listeleme (`findMissingAssets`) eklendi. Mevcut `anadolu_amphora.glb` denetimden sıfır uyarıyla geçti.
 - **Doğrulama:** `compile_applet` başarılı + `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` -> **172/172 geçti (22 suite, 0 hata, 0 atlanan; `Farm3DNextStagePrepTest` 6/6 dahil)**.
+
+## 11. G4 — Çevresel 3D Asset Pack: Quaternius Ultimate Stylized Nature (28.12.2026)
+
+Teknik ayrıntı ve doğrulama listesi: [docs/AVLU-G4-NATURE.md](docs/AVLU-G4-NATURE.md).
+
+### 11.1 Kaynak ve paketleme
+- **Kaynak:** `model_sources/Ultimate_Stylized_Nature/` (ham kaynak, APK dışı; `License.txt` → **CC0 1.0 Universal**; metinde "Ultimate Platformer Pack by @Quaternius" geçiyor). glTF dosyaları `glTF-20261228T115723Z-1-001/glTF/` altından seçildi.
+- **Optimizasyon:** Normal map'ler (`normalTexture` / `Normal` attribute) ve kullanılmayan texture/image girdileri GLB'den çıkarıldı; dokular kategori bütçelerine küçültüldü (`TREE` ≤ 512 px, `FOLIAGE` ≤ 256 px); yaprak/çiçek/çalı materyalleri `BLEND` → `MASK` (`alphaCutoff = 0.5`, `doubleSided = true`), çim `OPAQUE`; normal map'ler ve 4K master'lar depoya eklenmedi.
+- **Kaya yok:** Kaynak pakette `Rocks.jpg` var, kaya glTF'i yok — kaya modeli eklenmedi.
+
+### 11.2 Eklenen modeller (7 GLB, toplam 771.628 B ≈ 754 KiB)
+| Model ID | Kaynak | Boyut | Üçgen | Kategori / Pivot | Hedef yükseklik | İz (G×D) |
+|---|---|---|---:|---|---|---|
+| `maple_tree` | `MapleTree_1` | 237.644 B | 3.848 | `TREE` / `ORIGIN` | 3,80 m | 3,56 × 2,80 m |
+| `birch_tree` | `BirchTree_1` | 253.900 B | 4.596 | `TREE` / `ORIGIN` | 3,80 m | 1,89 × 1,35 m |
+| `dead_tree` | `DeadTree_5` | 61.884 B | 1.360 | `TREE` / `ORIGIN` | 2,30 m | 1,27 × 1,35 m |
+| `flowering_bush` | `Bush_Flowers` | 98.156 B | 478 | `FOLIAGE` / `BOTTOM_CENTER` | 0,95 m | 1,36 × 1,39 m |
+| `leafy_bush` | `Bush_Large` | 36.296 B | 276 | `FOLIAGE` / `BOTTOM_CENTER` | 1,05 m | 1,63 × 0,62 m |
+| `wildflower_clump` | `Flower_1_Clump` | 73.564 B | 620 | `FOLIAGE` / `ORIGIN` | 0,55 m | 0,39 × 0,36 m |
+| `grass_tuft` | `Grass_Large` | 10.184 B | 108 | `FOLIAGE` / `ORIGIN` | 0,45 m | 0,67 × 0,47 m |
+
+### 11.3 Entegrasyon özeti
+- **Katalog/özelleştirme:** 7 `ExternalModelSpec` (`allowMaterialTint = false`, `allowProceduralFallback = true`, `snowMask` 0,32–0,68) ve `ModelCustomizationCatalog.capabilityForDecor` (gerçek GLB ölçüleri, `centerYOffset = height/2`, `UNIFORM_ONLY`, ağaçlarda `WOOD`, bitkilerde `SURFACE`).
+- **Dekor katalogları:** 7 `GardenAccessory` (`spriteCol = -1`, `spriteRow = -1`; `FarmSpriteManager` 2D dilimlemeyi atlar) ve 7 `IsometricPropDef` (`category = "garden"`, **`isTree = false`** — dikim/büyüme/hasat döngüsüne girmez).
+- **Çarpışma:** gövde koruması `maple_tree`/`birch_tree` 0,34×0,34 m, `dead_tree` 0,30×0,30 m; `flowering_bush` 0,64×0,64 m; `leafy_bush` 0,80×0,34 m; `wildflower_clump`/`grass_tuft` `null` (geçilebilir yer örtüsü). `decorTopHeightEstimate`: ağaçlar 2,10 m / 1,30 m.
+- **Fallback:** `Farm3DPropModels.buildDecorProp` GLB yüklenemezse yeni prosedürel karşılıkları çizer (`maple_tree`→meşe, `birch_tree`→limon, diğer 5 için yeni `buildDeadTreeFallback`, `buildFloweringBushFallback`, `buildLeafyBushFallback`, `buildWildflowerClumpFallback`, `buildGrassTuftFallback`).
+- **Test bahçesi:** `TesterGardenSeed.createDecor` 7 örnek ekler (`test_maple_tree` 0,935/0,720; `test_birch_tree` 0,045/0,700; `test_dead_tree` 0,720/0,900; `test_flowering_bush` 0,335/0,545; `test_leafy_bush` 0,700/0,550; `test_wildflower_clump` 0,270/0,610; `test_grass_tuft` 0,440/0,600).
+
+### 11.4 Doğrulama kanıtı
+- **Yerel derleme + test (28.12.2026, OpenCode):** `./gradlew --no-daemon --no-configuration-cache :app:assembleDebug :app:testDebugUnitTest` → **BUILD SUCCESSFUL**; **180/180 test geçti** (23 suite, 0 hata, 0 atlanan); `app-debug.apk` 44.505.669 B.
+- **`Farm3DG4NaturePackTest` (8/8):** katalog `validate()` + eksik asset kontrolü; tüm katalog `parseFromAssets` + `inspectPreparedAsset().isClean` + bütçe/pivot kontrolü; 7 modelin üçgen/doku/`MASK`/`normalTexture` yokluğu/alka doku içeriği/capability ölçüleri; katalog-capability-seed-zone bağlantıları; çarpışma kutuları + 90° dönüş; tüm mevsimlerde ve seçimli fallback geometrisi; tüm kataloğun CPU LRU'da `LOADED` olması ve doğa paketinin ≤ 8 MiB CPU kullanımı; seed konumlarının dünya içinde ve ev dışında olması.
+- **Mevcut testler:** `Farm3DGltfLoaderTest` 10/10, `Farm3DNextStagePrepTest` 6/6, `Farm3DMathTest` 13/13 ve diğer tüm suite'ler geçti.
+- **Canlı emülatör / ADB:** Yapılmadı (ortamda emülatör yok). Kullanıcı streaming emülatörde yaprak `MASK` kesimini, iki yüzlü yaprakları, ölçek/pivot ve seçim halkasını, gece/kar görünümünü ve 7 modelin performansını doğrulamalı (`docs/AVLU-G4-NATURE.md` §5).
 

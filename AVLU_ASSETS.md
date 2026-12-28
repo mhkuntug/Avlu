@@ -1,8 +1,8 @@
 # Avlu — Varlık, Lisans ve Entegrasyon Kaydı
 
 **Başlangıç:** 26 Aralık 2026  
-**Güncelleme:** 27 Aralık 2026 (G3: glTF 2.0 / GLB 2.0 altyapısı ve CC0 `anadolu_amphora.glb` örnek modeli entegre edildi)  
-**Referanslar:** [Görsel gelişim rehberi](AVLU_GORSEL_GELISTIRME_README.md) · [İlerleme ve devir kaydı](AVLU_PROGRESS.md) · [G2 teknik kaydı](docs/AVLU-G2-TEXTURES.md) · [G3 teknik kaydı](docs/AVLU-G3-GLTF.md)
+**Güncelleme:** 28 Aralık 2026 (G4: Quaternius Ultimate Stylized Nature CC0 paketinden 7 optimize doğa modeli eklendi)  
+**Referanslar:** [Görsel gelişim rehberi](AVLU_GORSEL_GELISTIRME_README.md) · [İlerleme ve devir kaydı](AVLU_PROGRESS.md) · [G2 teknik kaydı](docs/AVLU-G2-TEXTURES.md) · [G3 teknik kaydı](docs/AVLU-G3-GLTF.md) · [G4 teknik kaydı](docs/AVLU-G4-NATURE.md)
 
 Bu dosya AI Studio, Antigravity ve GPT/Codex'in aynı varlıkları yanlışlıkla yeniden indirmesini veya farklı lisans/formatlarla tekrar eklemesini önlemek için ortak envanterdir. Proje içindeki gerçek dosyalar, güncel katalog ve lisans metinleri esas alınır.
 
@@ -20,7 +20,7 @@ Bu dosya AI Studio, Antigravity ve GPT/Codex'in aynı varlıkları yanlışlıkl
 |---|---|---|---|---|
 | TEX-01 | Texture Pack | [StylizedTextures](https://stylizedtextures.com/browse) | [Koşullar](https://stylizedtextures.com/terms): ücretsiz dokular aksi belirtilmedikçe CC0; Patreon kaynak dosyaları ayrı koşullarda olabilir. Yalnızca temel albedo (`BaseColor`/`Diffuse`) haritaları yeterlidir. | **Kısmen kullanıldı (11/25 doku)** — kaynak dosyalarda lisans dosyası/metadata yok ve indirme kaynağı/koşulu kullanıcı tarafından teyit edilmedi → bkz. §4.1 |
 | TEX-02 | Texture Pack (alternatif/ek) | [Poly Haven](https://polyhaven.com/textures) / [AmbientCG](https://ambientcg.com/) | Tamamı **CC0**, yüksek kaliteli dikişsiz dokular. Soft-stylized/hand-painted uyumu için renk/kontrast yumuşatılarak Avlu'ya uyarlanabilir. | Aday — eksik 14 yüzey (kumaş, metal, seramik, beton, duvar kağıdı, deri, plastik, kadife, mermer vb.) için önerilir |
-| ENV-01 | Çevresel 3D modeller | Henüz seçilmedi | Ağaç/bitki/kaya/hayvan; ücretsiz ticari kullanım, görsel ve teknik uyum. | Araştırılacak |
+| ENV-01 | Çevresel 3D modeller | [Quaternius Ultimate Stylized Nature](https://quaternius.com/packs/ultimatestylizednature.html) (ham kaynak: `model_sources/Ultimate_Stylized_Nature/`) | `License.txt`: **CC0 1.0 Universal** (metinde "Ultimate Platformer Pack by @Quaternius" yazıyor; Quaternius paketleri CC0). Ağaç/çalı/çiçek/çim glTF'leri (`glTF-20261228T115723Z-1-001/glTF/`); kayada yalnızca `Rocks.jpg` var, kaya glTF'i yok. | **Kısmen kullanıldı (G4: 7 model)** — `maple_tree`, `birch_tree`, `dead_tree`, `flowering_bush`, `leafy_bush`, `wildflower_clump`, `grass_tuft` (`docs/AVLU-G4-NATURE.md`); kaya/hayvan/palet henüz yok |
 | CHAR-01 | Character Pack | [Quaternius Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) | CC0 olarak sunulan aday; ücretsiz sürüm kapsamını, rig, yüz/vücut değişimi ve kıyafet olanaklarını doğrula. | Aday |
 | ANIM-01 | Animation Pack | [Quaternius Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) | Ücretsiz sürüm, lisans ve seçilen rig ile gerçek uyumu kontrol et. | Aday |
 | PROP-01 | Mobilya / dekor | Henüz seçilmedi | Dinamik boyutlandırmaya uygun mevcut, modüler veya hazır modeller. | Araştırılacak |
@@ -138,15 +138,26 @@ Tüm dosyalar **256×256, 8-bit nötr gri, tam opak (alpha=255), kayıpsız WebP
 
 **Kaynakta bulunup kullanılmayan diğer adaylar:** `Bricks_004` (yosunlu taş, dikiş oranı 1,89/8,65 → uyumsuz), `Stone_Wall_002_height` (height map, albedo değil), `Roof_Tiles_002` / `Stone_Column_001` / `Tiles_003` / `Wood_Tiles_001` / `Wood_Shingles_002` (mavi/yeşil tonlu, stil olarak daha uzak; nötr griye çevrilse bile `roof`/`tile` için seçilen adaylardan zayıf), `Crate_001` / `Wood_Fence_001` (sahne propu/çit paneli, tekrarlanamaz düzen), `Bricks_005` / `Substance_graph_basecolor` (alternatif tuğla; `Bricks_001` tercih edildi), `Grass_001/003`, `Ground_002`, `Stone_Floor_001–011` (çoğu `flagstone`/`stone` alternatifi olarak incelendi; `flagstone` için `Stone_Floor_005`, `stone` için `Stone_Wall_001` seçildi).
 
-### 4.4 G3 harici 3D modelleri — `app/src/main/assets/avlu_models/` (1 dosya, 24.652 B)
+### 4.4 Harici 3D modeller (G3 + G4) — `app/src/main/assets/avlu_models/` (8 dosya, 796.280 B)
 
-Harici glTF 2.0 / GLB 2.0 modellerin konumu `app/src/main/assets/avlu_models/` klasörüdür (`Farm3DModelCatalog` üzerinden yönetilir).
+Harici glTF 2.0 / GLB 2.0 modellerin konumu `app/src/main/assets/avlu_models/` klasörüdür (`Farm3DModelCatalog` üzerinden yönetilir). Ham kaynaklar `model_sources/` altında tutulur ve APK'ya girmez.
 
 | Dosya / Model ID | Türkçe Ad | Boyut / Geometri | Gömülü Doku | Ölçek / Pivot | Lisans / Kaynak | Durum |
 |---|---|---|---|---|---|---|
 | `anadolu_amphora.glb` (`anadolu_amphora`) | Anadolu Testisi | 24.652 B · 880 üçgen (513 köşe indeksi) | 1 × `64×64` RGBA PNG (sıcak pişmiş toprak şeritleri) | `BOTTOM_CENTER` · `targetHeightMeters = 0.84f` · `CERAMIC` | **CC0-1.0** (Avlu G3 için sıfırdan prosedürel olarak üretildi, üçüncü parti harici bağımlılık yok) | **Lisans doğrulandı · Entegre · Test edildi** |
+| `maple_tree.glb` (`maple_tree`) | Kızıl Akçaağaç | 237.644 B · 3.848 üçgen | Kabuk `256²` JPEG + Yaprak `512²` PNG (`MASK` α=0,5) | `ORIGIN` · `TREE` · 3,80 m · iz 3,56×2,80 m | **CC0-1.0** · Quaternius Ultimate Stylized Nature · `MapleTree_1` | **Lisans doğrulandı · Entegre · Test edildi** |
+| `birch_tree.glb` (`birch_tree`) | Huş Ağacı | 253.900 B · 4.596 üçgen | Kabuk `256²` JPEG + Yaprak `512²` PNG (`MASK` α=0,5) | `ORIGIN` · `TREE` · 3,80 m · iz 1,89×1,35 m | **CC0-1.0** · Quaternius Ultimate Stylized Nature · `BirchTree_1` | **Lisans doğrulandı · Entegre · Test edildi** |
+| `dead_tree.glb` (`dead_tree`) | Kuru Ağaç | 61.884 B · 1.360 üçgen | Kabuk `512²` JPEG (opak) | `ORIGIN` · `TREE` · 2,30 m · iz 1,27×1,35 m | **CC0-1.0** · Quaternius Ultimate Stylized Nature · `DeadTree_5` | **Lisans doğrulandı · Entegre · Test edildi** |
+| `flowering_bush.glb` (`flowering_bush`) | Renkli Çiçekli Çalı | 98.156 B · 478 üçgen | Yaprak `256²` PNG + Çiçek `256²` PNG (2× `MASK` α=0,5) | `BOTTOM_CENTER` · `FOLIAGE` · 0,95 m · iz 1,36×1,39 m | **CC0-1.0** · Quaternius Ultimate Stylized Nature · `Bush_Flowers` | **Lisans doğrulandı · Entegre · Test edildi** |
+| `leafy_bush.glb` (`leafy_bush`) | Yapraklı Çalı | 36.296 B · 276 üçgen | Yaprak `256²` PNG (`MASK` α=0,5) | `BOTTOM_CENTER` · `FOLIAGE` · 1,05 m · iz 1,63×0,62 m | **CC0-1.0** · Quaternius Ultimate Stylized Nature · `Bush_Large` | **Lisans doğrulandı · Entegre · Test edildi** |
+| `wildflower_clump.glb` (`wildflower_clump`) | Kır Çiçeği Öbeği | 73.564 B · 620 üçgen | Çiçek `256²` PNG (`MASK` α=0,5) | `ORIGIN` · `FOLIAGE` · 0,55 m · iz 0,39×0,36 m | **CC0-1.0** · Quaternius Ultimate Stylized Nature · `Flower_1_Clump` | **Lisans doğrulandı · Entegre · Test edildi** |
+| `grass_tuft.glb` (`grass_tuft`) | Çim Öbeği | 10.184 B · 108 üçgen | Çim `256²` JPEG (opak) | `ORIGIN` · `FOLIAGE` · 0,45 m · iz 0,67×0,47 m | **CC0-1.0** · Quaternius Ultimate Stylized Nature · `Grass_Large` | **Lisans doğrulandı · Entegre · Test edildi** |
 
 **G3 teknik notu:** `anadolu_amphora` `TesterGardenSeed` test bahçesinde başlangıç örneği (`test_anadolu_amphora`) olarak yerleştirildi; `Farm3DPropModels.buildAnadoluAmphora` prosedürel yedeği (fallback) her zaman hazırdır ve `ModelCustomizationCatalog` üzerinden seramik bitiş/renk özelleştirmesini destekler.
+
+**G4 teknik notu:** 7 doğa modeli dekor olarak eklenmiştir (`isTree = false`, dikim/büyüme/hasat döngüsüne girmez). Normal map'ler ve kullanılmayan doku girdileri GLB'den çıkarıldı; yaprak/çiçek materyalleri `MASK` + `alphaCutoff = 0.5` + `doubleSided`; `allowMaterialTint = false` (doğal renkler korunur). Toplam 754 KiB yeni model; `Farm3DModelCatalog`, `GardenCatalog`, `FarmLifeCatalog`, `ModelCustomizationCatalog`, `Farm3DMath.decorCollisionBox`, `TesterGardenSeed` ve prosedürel fallback'ler güncellendi. Ayrıntı ve test kanıtı: [docs/AVLU-G4-NATURE.md](docs/AVLU-G4-NATURE.md).
+
+**Kaynak pakette kullanılmayanlar (G4 sonrası adaylar):** `PalmTree_*`, `PineTree_*`, `NormalTree_Leaves`, `Leaves_BW`; `Rocks.jpg` tek başına var, kaya glTF'i pakette yok. 4K master dokular ve normal map'ler depoya eklenmedi.
 
 ## 5. Varlık hazırlama notları
 
@@ -163,3 +174,4 @@ Harici glTF 2.0 / GLB 2.0 modellerin konumu `app/src/main/assets/avlu_models/` k
 | 27.12.2026 | G1 Denetimi & G2 Listesi | `G1-DEMO-WOOD` doğrulandı; Tier 1–3 G2 listesi eklendi | `wood.png` pixel/alfa/sarma analizi yapıldı; G2 için albedo parlaklık/tint kuralı netleştirildi. |
 | 27.12.2026 | **G2 Entegrasyonu (kısmi)** | 50 orijinal PNG incelendi; 11 doku `app/src/main/assets/avlu_textures/*.webp` olarak eklendi; `G1-DEMO-WOOD` kaldırıldı | 8/8 Tier 1 + 2/8 Tier 2 (`flagstone`, `wicker_straw`) + 1/9 Tier 3 (`bark`). 14 slot eksik/uyumsuz → prosedürel fallback. Lisanslar **doğrulanmadı**. Toplam 505,6 KiB, atlas `1024×1024` (4 MiB VRAM). Ayrıntı: `docs/AVLU-G2-TEXTURES.md`. |
 | 27.12.2026 | **G3 GLTF/GLB Altyapısı + İlk Örnek Model** | `app/src/main/assets/avlu_models/anadolu_amphora.glb` | Sıfır dış kütüphaneyle saf Kotlin GLB 2.0 / glTF 2.0 yükleyici, CPU LRU + GPU VBO önbelleği ve CC0 örnek Anadolu Testisi (24,1 KiB, 880 üçgen, `64×64` doku) eklendi. Ayrıntı: `docs/AVLU-G3-GLTF.md`. |
+| 28.12.2026 | **G4 Çevresel 3D Asset Pack** | `model_sources/Ultimate_Stylized_Nature/` (CC0 1.0) → `app/src/main/assets/avlu_models/*.glb` (7 dosya) | Quaternius Ultimate Stylized Nature paketinden 7 model (`maple_tree`, `birch_tree`, `dead_tree`, `flowering_bush`, `leafy_bush`, `wildflower_clump`, `grass_tuft`; toplam 754 KiB) normal map'ler çıkarılıp doku bütçelerine küçültülüp `MASK` alfa kesmeyle paketlendi; dekor katalogları, özelleştirme, çarpışma, fallback ve testler eklendi. Kaya glTF'i pakette yok. Ayrıntı: `docs/AVLU-G4-NATURE.md`. |
