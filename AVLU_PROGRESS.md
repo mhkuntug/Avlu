@@ -258,3 +258,16 @@ Teknik ayrıntı ve doğrulama listesi: [docs/AVLU-G4-NATURE.md](docs/AVLU-G4-NA
 | Emülatör / gerçek cihaz | Yapılmadı. Part 2a görsel liste + Part 2b ekim/hasat döngüsü ve eski bahçe uyumu kullanıcı testine bırakıldı. |
 | Bilinen engel | AI Studio ZIP dışa aktarımı ekin GLB'lerini içermedi; bu akışta ZIP birincil kaynak sayılmamalı. |
 | Sonraki somut adım | main CI sonucunu teyit; ardından cihaz kabulü ve gerekirse kalan MegaKit/Crops modellerinin ilerideki partilerde (kalan 98 prepared GLB) seçimi. |
+
+---
+
+## 14. G9 / G10 — Sıcak Atmosfer, Yağmur Islaklığı, Su Birikintisi, Hava Bağlı Rüzgâr ve Mevsimsel Yaprak/Taçyaprağı (28.12.2026, AI Studio)
+
+| Alan | Son bilgi |
+|---|---|
+| Tarih ve ortam | 28.12.2026 / AI Studio |
+| Aşama | G9 (ışık/atmosfer) + G10 (mevsim, doğa hareketi, ıslaklık/su birikintisi, sis) — harici asset gerektirmeyen ilk uygulama paketi |
+| Uygulanan işler | (1) `Farm3DEnvironment.kt`: yağmur ıslaklık hedefi (`rain`=0,65, `heavy_rain`=0,90, `storm`=1,0) ve asimetrik ıslanma/kuruma geçişi (`stepWetness`), hava/rüzgâr hızına bağlı 3D salınım çarpanı (`windSwayMultiplier`), yumuşak şafak/gün batımı altın saat + mevsimsel gökyüzü/güneş geçişi ve sis sıkılaştırma (`resolveAtmosphereColors`), `fairy_lights` dâhil dış lamba seçici (`pickExteriorLamp` / `lampEmitterHeight`); (2) `Farm3DShaders.kt`: `uWetness` uniformu (sıfır maliyetli kapalı durum; yalnızca dış mekân `vSnowMask > 0.01`, kar altında bastırılmış koyulaşma + ıslak parlaklık + `uFastShader < 0.5` ve `n.y > 0.90` düz zeminlerde yansımalı yağmur su birikintisi parıltısı); (3) `Farm3DParticles.kt`: yağışsız günlerde sonbaharda süzülen sıcak tonlu yapraklar ve ilkbaharda pembe/krem çiçek taçyaprakları; (4) `Farm3DRenderer.kt`: `uWetness`/`mUWetness` bağlantısı, context-lost/dispose temizliği, dinamik sis/gökyüzü/güneş, `weatherWindScale` (tüm 72 GLB ağaç/çalı/ekin üzerinde canlı rüzgâr) ve mevsim parametreli parçacık güncellemesi; (5) `Farm3DEnvironmentTest.kt` (4 JVM testi) eklendi. |
+| Derleme ve testler | `compile_applet` -> **Build succeeded**; `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` -> **BUILD SUCCESSFUL**, **199/199 test geçti (27 suite, 0 hata, 0 atlanan)** (`Farm3DEnvironmentTest` 4/4 dahil). |
+| Emülatör / gerçek cihaz | ADB/emülatör erişimi olmadığı için yapılmadı; streaming emülatörde yağmurda ıslak zemin/su birikintisi, gün batımı sıcaklığı, `fairy_lights` gece ışığı, fırtınada rüzgâr salınımı ve ilkbahar/sonbahar yaprak-taçyaprağı efektleri görsel olarak kontrol edilmelidir. |
+| Not | G5/G6/G7 (rigged karakter & animasyon) aşamaları hâlen harici iskeletli `.glb` varlıklarını bekliyor. |

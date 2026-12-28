@@ -1,0 +1,162 @@
+package com.example.ui.farm3d
+
+import com.example.data.model.FarmSeason
+import com.example.data.model.GardenDecor
+import kotlin.math.abs
+
+/**
+ * Pure-Kotlin G9/G10 atmosphere, lighting, rain-wetness, and wind calculations
+ * shared by [Farm3DRenderer] and JVM unit tests (no Android/EGL dependency).
+ */
+object Farm3DEnvironment {
+
+    data class LightRgb(val r: Float, val g: Float, val b: Float)
+
+    data class AtmosphereColors(
+        val sky: LightRgb,
+        val sun: LightRgb,
+        val fogStartScale: Float,
+        val fogEndScale: Float
+    )
+
+    private val RAIN_WEATHER_IDS = setOf("rain", "heavy_rain", "storm")
+    private val EXTERIOR_LAMP_PRIORITY = listOf(
+        "lamp_post",
+        "fairy_lights",
+        "lantern",
+        "fence_lamp",
+        "gazebo"
+    )
+
+    fun isRainWeather(weatherId: String): Boolean = weatherId in RAIN_WEATHER_IDS
+
+    fun targetWetness(weatherId: String, season: FarmSeason): Float = when (weatherId) {
+        "storm" -> 1.0f
+        "heavy_rain" -> 0.90f
+        "rain" -> 0.65f
+        "snow" -> 0.0f
+        else -> if (season == FarmSeason.AUTUMN && weatherId == "cloudy") 0.14f else 0.0f
+    }
+
+    /**
+     * Smooth exponential transition: surfaces soak faster during rain than they dry afterward.
+     */
+    fun stepWetness(current: Float, target: Float, dt: Float): Float {
+        val safeDt = dt.coerceIn(0f, 0.25f)
+        val rate = if (target > current) 0.14f else 0.045f
+        val alpha = (safeDt * rate * 6f).coerceIn(0f, 1f)
+        return (current + (target - current) * alpha).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Scales external GLB vertex wind sway so trees, bushes, grass, and crops
+     * sway gently on calm days and visibly rustle during windy or stormy weather.
+     */
+    fun windSwayMultiplier(weatherId: String, windSpeedKmh: Float): Float {
+        val speedFactor = (windSpeedKmh / 14f).coerceIn(0.65f, 2.25f)
+        val weatherBoost = when (weatherId) {
+            "storm" -> 1.45f
+            "heavy_rain" -> 1.25f
+            "windy" -> 1.35f
+            "rain", "snow" -> 1.12f
+            else -> 1.0f
+        }
+        return (speedFactor * weatherBoost).coerceIn(0.75f, 2.45f)
+    }
+
+    /**
+     * Computes sky, sun, and fog-distance multipliers with smooth dawn/dusk golden-hour
+     * warmth and subtle seasonal tinting while preserving existing day/night phases.
+     */
+    fun resolveAtmosphereColors(
+        progress: Float,
+        isNight: Boolean,
+        weatherId: String,
+        season: FarmSeason
+    ): AtmosphereColors {
+        val p = progress.coerceIn(0f, 1f)
+        val sky = when {
+            isNight -> LightRgb(0.09f, 0.13f, 0.24f)
+            weatherId == "storm" -> LightRgb(0.29f, 0.35f, 0.44f)
+            weatherId == "heavy_rain" -> LightRgb(0.40f, 0.48f, 0.57f)
+            weatherId == "rain" -> LightRgb(0.51f, 0.60f, 0.69f)
+            weatherId == "windy" -> LightRgb(0.64f, 0.75f, 0.84f)
+            weatherId == "snow" -> LightRgb(0.82f, 0.88f, 0.94f)
+            weatherId == "cloudy" -> LightRgb(0.72f, 0.79f, 0.85f)
+            p in 0.48f..0.63f -> {
+                val t = smoothPeak((p - 0.48f) / 0.15f)
+                lerpRgb(LightRgb(0.80f, 0.80f, 0.86f), LightRgb(0.96f, 0.70f, 0.50f), t)
+            }
+            p < 0.14f -> {
+                val t = 1f - (p / 0.14f)
+                lerpRgb(LightRgb(0.68f, 0.87f, 0.97f), LightRgb(0.93f, 0.75f, 0.63f), t * 0.85f)
+            }
+            else -> when (season) {
+                FarmSeason.AUTUMN -> LightRgb(0.74f, 0.83f, 0.90f)
+                FarmSeason.WINTER -> LightRgb(0.75f, 0.86f, 0.95f)
+                else -> LightRgb(0.68f, 0.87f, 0.97f)
+            }
+        }
+
+        val sun = when {
+            isNight -> LightRgb(0.48f, 0.58f, 0.82f)
+            weatherId in RAIN_WEATHER_IDS -> LightRgb(0.64f, 0.70f, 0.78f)
+            p in 0.48f..0.63f -> {
+                val t = smoothPeak((p - 0.48f) / 0.15f)
+                lerpRgb(LightRgb(1.0f, 0.94f, 0.84f), LightRgb(1.0f, 0.74f, 0.48f), t)
+            }
+            p < 0.14f -> {
+                val t = 1f - (p / 0.14f)
+                lerpRgb(LightRgb(1.0f, 0.96f, 0.88f), LightRgb(1.0f, 0.84f, 0.66f), t * 0.75f)
+            }
+            else -> when (season) {
+                FarmSeason.AUTUMN -> LightRgb(1.0f, 0.92f, 0.80f)
+                FarmSeason.WINTER -> LightRgb(0.94f, 0.96f, 1.0f)
+                else -> LightRgb(1.0f, 0.96f, 0.88f)
+            }
+        }
+
+        val (fogStartScale, fogEndScale) = when (weatherId) {
+            "storm" -> 0.70f to 0.76f
+            "heavy_rain" -> 0.78f to 0.82f
+            "rain", "snow" -> 0.86f to 0.88f
+            "cloudy" -> 0.93f to 0.95f
+            else -> 1.0f to 1.0f
+        }
+        return AtmosphereColors(sky = sky, sun = sun, fogStartScale = fogStartScale, fogEndScale = fogEndScale)
+    }
+
+    /**
+     * Picks the primary exterior light-emitting decor item, now including `fairy_lights`.
+     */
+    fun pickExteriorLamp(decorItems: List<GardenDecor>): GardenDecor? {
+        for (id in EXTERIOR_LAMP_PRIORITY) {
+            val match = decorItems.firstOrNull { it.accessoryId == id }
+            if (match != null) return match
+        }
+        return null
+    }
+
+    fun lampEmitterHeight(accessoryId: String?): Float = when (accessoryId) {
+        "lamp_post" -> 2.35f
+        "fairy_lights" -> 1.95f
+        "gazebo" -> 2.10f
+        "fence_lamp" -> 1.15f
+        "lantern" -> 0.72f
+        else -> 1.80f
+    }
+
+    private fun smoothPeak(x: Float): Float {
+        val t = (1f - abs(x.coerceIn(0f, 1f) * 2f - 1f)).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
+    }
+
+    private fun lerpRgb(a: LightRgb, b: LightRgb, t: Float): LightRgb {
+        val c = t.coerceIn(0f, 1f)
+        return LightRgb(
+            r = a.r + (b.r - a.r) * c,
+            g = a.g + (b.g - a.g) * c,
+            b = a.b + (b.b - a.b) * c
+        )
+    }
+}

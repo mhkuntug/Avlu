@@ -142,6 +142,7 @@ object Farm3DShaders {
         uniform float uFogStart;
         uniform float uFogEnd;
         uniform float uSnowCover;
+        uniform float uWetness;
         uniform vec3 uPointLight1Pos;
         uniform vec3 uPointLight1Color;
         uniform float uPointLight1Strength;
@@ -640,12 +641,28 @@ object Farm3DShaders {
             }
 
             // Gradual outdoor snow accumulation ONLY on top-facing outdoor surfaces
+            float snowFactor = 0.0;
             if (uSnowCover > 0.01 && vSnowMask > 0.01) {
                 float snowNoise = (uFastShader > 0.5) ? 0.96 : vnoise(vWorldPos.xz * 3.5);
-                float snowFactor = smoothstep(0.36, 0.78, n.y) * vSnowMask * uSnowCover * mix(0.85, 1.08, snowNoise);
+                snowFactor = clamp(smoothstep(0.36, 0.78, n.y) * vSnowMask * uSnowCover * mix(0.85, 1.08, snowNoise), 0.0, 0.94);
                 vec3 snowRgb = vec3(0.94, 0.96, 1.0);
-                baseColor = mix(baseColor, snowRgb, clamp(snowFactor, 0.0, 0.94));
+                baseColor = mix(baseColor, snowRgb, snowFactor);
                 effGloss = mix(effGloss, 0.25, clamp(snowFactor, 0.0, 0.8));
+            }
+
+            // G10 outdoor rain wetness & subtle flat-ground puddle sheen (suppressed indoors & beneath snow)
+            if (uWetness > 0.01 && vSnowMask > 0.01 && snowFactor < 0.85) {
+                float expose = clamp(smoothstep(0.18, 0.85, n.y) * 0.85 + 0.15, 0.0, 1.0);
+                float wetAmt = uWetness * vSnowMask * (1.0 - snowFactor) * expose;
+                baseColor *= mix(1.0, 0.74, wetAmt);
+                effGloss = mix(effGloss, max(effGloss, 0.62), wetAmt * 0.85);
+                if (uFastShader < 0.5 && n.y > 0.90) {
+                    float puddleMask = smoothstep(0.56, 0.76, vnoise(vWorldPos.xz * 0.55 + vec2(3.1, 7.4))) *
+                        clamp((uWetness - 0.18) / 0.82, 0.0, 1.0) * vSnowMask * (1.0 - snowFactor);
+                    vec3 puddleTint = mix(uAmbientSky, uFogColor, 0.45) * 0.92;
+                    baseColor = mix(baseColor, mix(baseColor * 0.78, puddleTint, 0.46), puddleMask);
+                    effGloss = mix(effGloss, 0.90, puddleMask);
+                }
             }
 
             vec3 rimColor = vec3(0.0);

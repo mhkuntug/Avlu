@@ -1,6 +1,7 @@
 package com.example.ui.farm3d
 
 import android.opengl.GLES20
+import com.example.data.model.FarmSeason
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -40,6 +41,7 @@ class Farm3DParticles {
     private val fx = ArrayList<FxParticle>(MAX_FX)
     private var smokeTimer = 0f
     private var sprinklerTimer = 0f
+    private var seasonalTimer = 0f
     private var thunderCooldown = 7.5f
     var thunderFlash: Float = 0f
         private set
@@ -160,7 +162,8 @@ class Farm3DParticles {
         weatherId: String,
         chimneyTop: Vec3?,
         sprinklerPositions: List<Vec3>,
-        windSpeedKmh: Float = 8f
+        windSpeedKmh: Float = 8f,
+        season: FarmSeason = FarmSeason.SPRING
     ) {
         val windMul = (windSpeedKmh / 14f).coerceIn(0.4f, 3.8f)
         lastWindDriftX = 1.6f * windMul
@@ -218,6 +221,41 @@ class Farm3DParticles {
                     0.82f, 0.80f, 0.72f, 0.34f, 6f + rng.nextFloat() * 4f, 0f, 2.2f
                 )
             )
+        }
+        // G10 seasonal drifting leaves (Autumn) & blossom petals (Spring)
+        if (!isRainy && weatherId != "snow" && (season == FarmSeason.AUTUMN || season == FarmSeason.SPRING)) {
+            seasonalTimer += dt
+            val interval = if (season == FarmSeason.AUTUMN) 0.36f else 0.52f
+            if (seasonalTimer >= interval && fx.size < MAX_FX - 12) {
+                seasonalTimer = 0f
+                val drift = -0.45f * windMul
+                val spawnX = (rng.nextFloat() - 0.5f) * 24f + if (windMul > 1.2f) 4f else 0f
+                val spawnZ = (rng.nextFloat() - 0.5f) * 20f
+                val spawnY = 4.2f + rng.nextFloat() * 4.8f
+                if (season == FarmSeason.AUTUMN) {
+                    val tone = rng.nextInt(3)
+                    val r = if (tone == 0) 0.88f else if (tone == 1) 0.78f else 0.92f
+                    val g = if (tone == 0) 0.44f else if (tone == 1) 0.30f else 0.68f
+                    val b = if (tone == 0) 0.18f else if (tone == 1) 0.14f else 0.22f
+                    fx.add(
+                        FxParticle(
+                            spawnX, spawnY, spawnZ,
+                            drift - 0.25f, -(0.65f + rng.nextFloat() * 0.35f), (rng.nextFloat() - 0.5f) * 0.35f,
+                            r, g, b, 0.88f, 9f + rng.nextFloat() * 3.5f, 0f, 6.2f
+                        )
+                    )
+                } else {
+                    val isPink = rng.nextFloat() > 0.32f
+                    fx.add(
+                        FxParticle(
+                            spawnX, spawnY, spawnZ,
+                            drift * 0.8f, -(0.42f + rng.nextFloat() * 0.25f), (rng.nextFloat() - 0.5f) * 0.3f,
+                            if (isPink) 0.98f else 1.0f, if (isPink) 0.78f else 0.96f, if (isPink) 0.86f else 0.94f,
+                            0.84f, 6.5f + rng.nextFloat() * 2.5f, 0f, 6.8f
+                        )
+                    )
+                }
+            }
         }
 
         // Continuous chimney smoke puffs following the live movable fireplace!

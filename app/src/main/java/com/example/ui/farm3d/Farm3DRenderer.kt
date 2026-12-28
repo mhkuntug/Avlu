@@ -251,7 +251,7 @@ class Farm3DRenderer(
     private var mUWindSway = -1; private var mUWindTime = -1
     private var mUMaterialAtlas = -1; private var mUMaterialLut = -1; private var mUAtlasGrid = -1
     private var mUSunDir = 0; private var mUSunColor = 0; private var mUAmbientSky = 0; private var mUAmbientGround = 0
-    private var mUFogColor = 0; private var mUFogStart = 0; private var mUFogEnd = 0; private var mUSnowCover = 0
+    private var mUFogColor = 0; private var mUFogStart = 0; private var mUFogEnd = 0; private var mUSnowCover = 0; private var mUWetness = -1
     private var mUTime = -1; private var mUThunderFlash = -1; private var mUFastShader = -1; private var mUIsShadowPass = 0; private var mUCameraPos = 0
     private var mUPointLight1Pos = 0; private var mUPointLight1Color = 0; private var mUPointLight1Strength = 0
     private var mUPointLight2Pos = 0; private var mUPointLight2Color = 0; private var mUPointLight2Strength = 0
@@ -310,7 +310,7 @@ class Farm3DRenderer(
     private var uSunDir = 0; private var uSunColor = 0
     private var uAmbientSky = 0; private var uAmbientGround = 0
     private var uFogColor = 0; private var uFogStart = 0; private var uFogEnd = 0
-    private var uSnowCover = 0; private var uTime = -1; private var uThunderFlash = -1; private var uFastShader = -1
+    private var uSnowCover = 0; private var uWetness = -1; private var uTime = -1; private var uThunderFlash = -1; private var uFastShader = -1
     private var uPointLight1Pos = 0; private var uPointLight1Color = 0; private var uPointLight1Strength = 0
     private var uPointLight2Pos = 0; private var uPointLight2Color = 0; private var uPointLight2Strength = 0
     private var uPointLight3Pos = 0; private var uPointLight3Color = 0; private var uPointLight3Strength = 0
@@ -421,8 +421,9 @@ class Farm3DRenderer(
         ): Int = Farm3DQualityProfile.forQuality(quality).targetFps(isActive)
     }
 
-    // Gradual realistic outdoor snow cover (0..1)
+    // Gradual realistic outdoor snow cover & rain wetness (0..1)
     private var snowCover = 0f
+    private var wetness = 0f
     private var audioPrevX = Float.NaN
     private var audioPrevZ = Float.NaN
     private var audioStride = 0f
@@ -485,6 +486,8 @@ class Farm3DRenderer(
         mUMaterialLut = -1
         mUAtlasGrid = -1
         mUAlphaCutoff = -1
+        uWetness = -1
+        mUWetness = -1
         mUWindSway = -1
         mUWindTime = -1
         worldCacheKey = null
@@ -522,6 +525,8 @@ class Farm3DRenderer(
         mUMaterialLut = -1
         mUAtlasGrid = -1
         mUAlphaCutoff = -1
+        uWetness = -1
+        mUWetness = -1
         mUWindSway = -1
         mUWindTime = -1
         if (litProgram != 0) {
@@ -604,6 +609,7 @@ class Farm3DRenderer(
         uFogStart = GLES20.glGetUniformLocation(litProgram, "uFogStart")
         uFogEnd = GLES20.glGetUniformLocation(litProgram, "uFogEnd")
         uSnowCover = GLES20.glGetUniformLocation(litProgram, "uSnowCover")
+        uWetness = GLES20.glGetUniformLocation(litProgram, "uWetness")
         uTime = GLES20.glGetUniformLocation(litProgram, "uTime")
         uThunderFlash = GLES20.glGetUniformLocation(litProgram, "uThunderFlash")
         uFastShader = GLES20.glGetUniformLocation(litProgram, "uFastShader")
@@ -662,6 +668,7 @@ class Farm3DRenderer(
             mUFogStart = GLES20.glGetUniformLocation(modelLitProgram, "uFogStart")
             mUFogEnd = GLES20.glGetUniformLocation(modelLitProgram, "uFogEnd")
             mUSnowCover = GLES20.glGetUniformLocation(modelLitProgram, "uSnowCover")
+            mUWetness = GLES20.glGetUniformLocation(modelLitProgram, "uWetness")
             mUTime = GLES20.glGetUniformLocation(modelLitProgram, "uTime")
             mUThunderFlash = GLES20.glGetUniformLocation(modelLitProgram, "uThunderFlash")
             mUFastShader = GLES20.glGetUniformLocation(modelLitProgram, "uFastShader")
@@ -1766,6 +1773,11 @@ class Farm3DRenderer(
         }
         val snowRate = if (targetSnow > snowCover) 0.05f else 0.08f
         snowCover += (targetSnow - snowCover) * (dt * snowRate * 6f).coerceAtMost(1f)
+        wetness = Farm3DEnvironment.stepWetness(
+            current = wetness,
+            target = Farm3DEnvironment.targetWetness(snap.weatherId, snap.season),
+            dt = dt
+        )
 
         // Keep cached dynamic wall, decor prop, and living forest tree collision boxes synchronized
         val cwHash = snap.customWalls.hashCode() * 31 + snap.openWindowKeys.hashCode()
@@ -2238,24 +2250,9 @@ class Farm3DRenderer(
         val sunY = (sin(sunAngle) * 0.80f).coerceAtLeast(0.40f)
         val sunZ = 0.60f
 
-        val skyColor = when {
-            isNight -> Rgba(0.09f, 0.13f, 0.24f)
-            snap.weatherId == "storm" -> Rgba(0.30f, 0.36f, 0.45f)
-            snap.weatherId == "heavy_rain" -> Rgba(0.41f, 0.49f, 0.58f)
-            snap.weatherId == "rain" -> Rgba(0.52f, 0.61f, 0.70f)
-            snap.weatherId == "windy" -> Rgba(0.64f, 0.75f, 0.84f)
-            snap.weatherId == "snow" -> Rgba(0.82f, 0.88f, 0.94f)
-            snap.weatherId == "cloudy" -> Rgba(0.72f, 0.79f, 0.85f)
-            progress in 0.48f..0.63f -> Rgba(0.95f, 0.73f, 0.56f) // warm peachy sunset
-            progress < 0.14f -> Rgba(0.91f, 0.75f, 0.66f) // soft morning dawn
-            else -> Rgba(0.68f, 0.87f, 0.97f) // crisp cozy pastel blue sky
-        }
-        val sunColor = when {
-            isNight -> Rgba(0.48f, 0.58f, 0.82f)
-            snap.weatherId in setOf("rain", "heavy_rain", "storm") -> Rgba(0.64f, 0.70f, 0.78f)
-            progress in 0.48f..0.63f -> Rgba(1.0f, 0.78f, 0.54f)
-            else -> Rgba(1.0f, 0.96f, 0.88f)
-        }
+        val atmo = Farm3DEnvironment.resolveAtmosphereColors(progress, isNight, snap.weatherId, snap.season)
+        val skyColor = Rgba(atmo.sky.r, atmo.sky.g, atmo.sky.b)
+        val sunColor = Rgba(atmo.sun.r, atmo.sun.g, atmo.sun.b)
 
         GLES20.glClearColor(skyColor.r, skyColor.g, skyColor.b, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
@@ -3377,9 +3374,12 @@ class Farm3DRenderer(
         GLES20.glUniform3f(uAmbientSky, skyColor.r * ambScale + 0.22f, skyColor.g * ambScale + 0.22f, skyColor.b * ambScale + 0.24f)
         GLES20.glUniform3f(uAmbientGround, 0.32f, 0.29f, 0.26f)
         GLES20.glUniform3f(uFogColor, skyColor.r, skyColor.g, skyColor.b)
-        GLES20.glUniform1f(uFogStart, qualityProfile.fogStart)
-        GLES20.glUniform1f(uFogEnd, qualityProfile.fogEnd)
+        val effFogStart = qualityProfile.fogStart * atmo.fogStartScale
+        val effFogEnd = qualityProfile.fogEnd * atmo.fogEndScale
+        GLES20.glUniform1f(uFogStart, effFogStart)
+        GLES20.glUniform1f(uFogEnd, effFogEnd)
         GLES20.glUniform1f(uSnowCover, snowCover)
+        if (uWetness >= 0) GLES20.glUniform1f(uWetness, wetness)
         if (uTime >= 0) GLES20.glUniform1f(uTime, animTime)
         if (uThunderFlash >= 0) GLES20.glUniform1f(uThunderFlash, particles.thunderFlash)
         if (uFastShader >= 0) GLES20.glUniform1f(uFastShader, if (useFastShader) 1f else 0f)
@@ -3418,20 +3418,13 @@ class Farm3DRenderer(
             GLES20.glUniform1f(uPointLight1Strength, 0f)
         }
 
-        // Night outdoor lamp glow (Point Light 2)
-        val lampDecor = snap.decorItems.firstOrNull {
-            it.accessoryId in listOf("lamp_post", "fence_lamp", "gazebo", "lantern")
-        }
+        // Night outdoor lamp glow (Point Light 2 — now includes fairy_lights)
+        val lampDecor = Farm3DEnvironment.pickExteriorLamp(snap.decorItems)
         val lampX = lampDecor?.let { Farm3DWorld.normToWorldX(it.posX) } ?: -1.8f
         val lampZ = lampDecor?.let { Farm3DWorld.normToWorldZ(it.posY) } ?: -0.5f
         val lampBaseY = lampDecor?.let { Farm3DWorld.decorFloorY(it, snap.houseOffsetX, snap.houseOffsetZ) }
             ?: Farm3DWorld.floorYAt(lampX, lampZ)
-        val lampY = lampBaseY + when (lampDecor?.accessoryId) {
-            "lamp_post" -> 2.35f
-            "gazebo" -> 2.10f
-            "fence_lamp" -> 1.15f
-            else -> 1.80f
-        }
+        val lampY = lampBaseY + Farm3DEnvironment.lampEmitterHeight(lampDecor?.accessoryId)
         GLES20.glUniform3f(uPointLight2Pos, lampX, lampY, lampZ)
         GLES20.glUniform3f(uPointLight2Color, 1.0f, 0.84f, 0.48f)
         GLES20.glUniform1f(uPointLight2Strength, if (isNight) (if (lampDecor != null) 2.15f else 1.55f) else 0.0f)
@@ -3478,9 +3471,10 @@ class Farm3DRenderer(
             GLES20.glUniform3f(mUAmbientSky, skyColor.r * ambScale + 0.22f, skyColor.g * ambScale + 0.22f, skyColor.b * ambScale + 0.24f)
             GLES20.glUniform3f(mUAmbientGround, 0.32f, 0.29f, 0.26f)
             GLES20.glUniform3f(mUFogColor, skyColor.r, skyColor.g, skyColor.b)
-            GLES20.glUniform1f(mUFogStart, qualityProfile.fogStart)
-            GLES20.glUniform1f(mUFogEnd, qualityProfile.fogEnd)
+            GLES20.glUniform1f(mUFogStart, effFogStart)
+            GLES20.glUniform1f(mUFogEnd, effFogEnd)
             GLES20.glUniform1f(mUSnowCover, snowCover)
+            if (mUWetness >= 0) GLES20.glUniform1f(mUWetness, wetness)
             if (mUTime >= 0) GLES20.glUniform1f(mUTime, animTime)
             if (mUWindTime >= 0) GLES20.glUniform1f(mUWindTime, animTime % 628.3185f)
             if (mUThunderFlash >= 0) GLES20.glUniform1f(mUThunderFlash, particles.thunderFlash)
@@ -3503,6 +3497,7 @@ class Farm3DRenderer(
             GLES20.glUniform1f(mUPointLight3Strength, if (snap.houseLightsOn) (if (isNight) 2.45f else 0.92f) else 0.0f)
             GLES20.glUniform1f(mUIsShadowPass, 0f)
 
+            val weatherWindScale = Farm3DEnvironment.windSwayMultiplier(snap.weatherId, snap.windSpeedKmh)
             for (pass in 0..1) {
                 val passList = if (pass == 0) gltfList else cropGltfList
                 for (inst in passList) {
@@ -3543,7 +3538,7 @@ class Farm3DRenderer(
                         uModelTint = mUModelTint,
                         uAlphaCutoff = mUAlphaCutoff,
                         uWindSway = mUWindSway,
-                        windSwayStrength = if (qualityProfile.enableWindSway) inst.windSwayStrength else 0f
+                        windSwayStrength = if (qualityProfile.enableWindSway) inst.windSwayStrength * weatherWindScale else 0f
                     )
                 }
             }
@@ -3589,7 +3584,8 @@ class Farm3DRenderer(
             weatherId = snap.weatherId,
             chimneyTop = chimneyTopPos,
             sprinklerPositions = sprinklers,
-            windSpeedKmh = snap.windSpeedKmh
+            windSpeedKmh = snap.windSpeedKmh,
+            season = snap.season
         )
         if (particles.thunderFlash > 0.35f && lastThunderFlash <= 0.1f) {
             onThunderStrike(snap.weatherId)
