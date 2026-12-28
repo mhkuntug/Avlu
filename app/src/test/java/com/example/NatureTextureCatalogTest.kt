@@ -58,4 +58,53 @@ class NatureTextureCatalogTest {
         assertEquals(FarmSoundSurface.LEAVES, soundSurface("maple_bark_mulch", false, false, 0f, false))
         assertEquals(FarmSoundSurface.LEAVES, soundSurface("straw_mulch", false, false, 0f, false))
     }
+
+    @Test
+    fun editModeCategoriesCoverEveryPropCleanlyWithNoOrphansOrDuplicates() {
+        val cats = FarmLifeCatalog.decorCategories(includeNatureTextures = true, includeOutfits = true)
+        assertEquals(listOf("nature", "nature_textures", "garden", "house", "barn", "outfit"), cats.map { it.id })
+
+        val propCats = listOf("nature", "garden", "house", "barn")
+        val collectedIds = propCats.flatMap { catId ->
+            FarmLifeCatalog.propsForDecorCategory(catId, "all").map { it.id }
+        }
+        assertEquals(
+            "All placeableProps must appear in organized categories without duplicates",
+            FarmLifeCatalog.placeableProps.map { it.id }.toSet(),
+            collectedIds.toSet()
+        )
+        assertEquals(FarmLifeCatalog.placeableProps.size, collectedIds.size)
+
+        // Sub-categories within nature, garden, house must partition their parent category cleanly
+        for (cat in cats.filter { it.subCategories.isNotEmpty() }) {
+            val allInCat = FarmLifeCatalog.propsForDecorCategory(cat.id, "all").map { it.id }
+            val subIds = cat.subCategories.filter { it.id != "all" }.flatMap { sub ->
+                FarmLifeCatalog.propsForDecorCategory(cat.id, sub.id).map { it.id }
+            }
+            assertEquals("Sub-categories of ${cat.id} must have no overlaps", subIds.size, subIds.toSet().size)
+            assertEquals("Sub-categories of ${cat.id} must cover entire category", allInCat.toSet(), subIds.toSet())
+        }
+
+        // All 9 trees (plantable + G4 3D ornamental) live together under nature -> trees
+        val treeIds = FarmLifeCatalog.propsForDecorCategory("nature", "trees").map { it.id }.toSet()
+        assertEquals(
+            setOf(
+                "tree_apple", "tree_cherry", "tree_lemon", "tree_peach",
+                "oak_tree", "cypress_tree", "maple_tree", "birch_tree", "dead_tree"
+            ),
+            treeIds
+        )
+
+        val plantIds = FarmLifeCatalog.propsForDecorCategory("nature", "plants").map { it.id }.toSet()
+        assertEquals(
+            setOf("blossom_bush", "flowering_bush", "leafy_bush", "wildflower_clump", "grass_tuft"),
+            plantIds
+        )
+
+        val stairsAndWalls = FarmLifeCatalog.propsForDecorCategory("house", "structure").map { it.id }.toSet()
+        assertTrue(setOf("straight_stairs", "u_turn_stairs", "climb_ladder", "curtain").all { it in stairsAndWalls })
+
+        val bareCats = FarmLifeCatalog.decorCategories(includeNatureTextures = false, includeOutfits = false).map { it.id }
+        assertEquals(listOf("nature", "garden", "house", "barn"), bareCats)
+    }
 }

@@ -58,8 +58,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -481,33 +483,43 @@ fun IsometricDecorCatalogStrip(
     selectedNatureTextureId: String? = null,
     onSelectNatureTexture: ((String?) -> Unit)? = null
 ) {
-    var activeCat by remember { mutableStateOf("tree") }
-    var lastNatureId by remember { mutableStateOf(FarmLifeCatalog.natureTextureStyles.first().id) }
-    val cats = buildList {
-        add("tree" to "Ağaçlar")
-        add("garden" to "Bahçe/Fıskiye")
-        if (onSelectNatureTexture != null) add("nature_textures" to "Doğa Dokuları")
-        add("house" to "Ev İçi")
-        add("barn" to "Ahır")
-        if (onUnlockOutfitFromShop != null) add("outfit" to "Kıyafetler")
+    val cats = remember(onSelectNatureTexture != null, onUnlockOutfitFromShop != null) {
+        FarmLifeCatalog.decorCategories(
+            includeNatureTextures = onSelectNatureTexture != null,
+            includeOutfits = onUnlockOutfitFromShop != null
+        )
     }
-    val filtered = remember(activeCat) { FarmLifeCatalog.placeableProps.filter { it.category == activeCat } }
+    var activeCat by remember { mutableStateOf("nature") }
+    val subCatByCat = remember { mutableStateMapOf<String, String>() }
+    var lastNatureId by remember { mutableStateOf(FarmLifeCatalog.natureTextureStyles.first().id) }
+
+    val activeCategoryDef = cats.firstOrNull { it.id == activeCat } ?: cats.first()
+    val activeSubCat = if (activeCategoryDef.subCategories.isEmpty()) {
+        "all"
+    } else {
+        subCatByCat[activeCategoryDef.id]?.takeIf { sid ->
+            activeCategoryDef.subCategories.any { it.id == sid }
+        } ?: "all"
+    }
+    val filtered = remember(activeCategoryDef.id, activeSubCat) {
+        FarmLifeCatalog.propsForDecorCategory(activeCategoryDef.id, activeSubCat)
+    }
 
     Column {
         LazyRow(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            items(cats) { (id, label) ->
+            items(cats, key = { it.id }) { cat ->
                 CompactOptionPill(
-                    label = label,
-                    selected = activeCat == id,
+                    label = cat.label,
+                    selected = activeCategoryDef.id == cat.id,
                     fontSize = 13.sp,
-                    testTag = "decor_cat_$id",
+                    testTag = "decor_cat_${cat.id}",
                     modifier = Modifier.sizeIn(minHeight = 48.dp),
                     onClick = {
-                        activeCat = id
-                        if (id == "nature_textures") {
+                        activeCat = cat.id
+                        if (cat.id == "nature_textures") {
                             val nextId = selectedNatureTextureId ?: lastNatureId
                             lastNatureId = nextId
                             onSelectNatureTexture?.invoke(nextId)
@@ -518,7 +530,43 @@ fun IsometricDecorCatalogStrip(
                 )
             }
         }
-        if (activeCat == "nature_textures" && onSelectNatureTexture != null) {
+
+        if (activeCategoryDef.subCategories.isNotEmpty()) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items(activeCategoryDef.subCategories, key = { "${activeCategoryDef.id}_${it.id}" }) { sub ->
+                    val isSubSelected = activeSubCat == sub.id
+                    Surface(
+                        color = if (isSubSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(10.dp))
+                            .border(
+                                width = if (isSubSelected) 1.2.dp else 0.dp,
+                                color = if (isSubSelected) MaterialTheme.colorScheme.secondary else Color.Transparent,
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            .clickable { subCatByCat[activeCategoryDef.id] = sub.id }
+                            .testTag("decor_subcat_${activeCategoryDef.id}_${sub.id}")
+                    ) {
+                        Text(
+                            text = sub.label,
+                            fontSize = 12.sp,
+                            fontWeight = if (isSubSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSubSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (activeCategoryDef.id == "nature_textures" && onSelectNatureTexture != null) {
             val activeTexId = selectedNatureTextureId ?: lastNatureId
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
@@ -580,7 +628,7 @@ fun IsometricDecorCatalogStrip(
                     }
                 }
             }
-        } else if (activeCat == "outfit" && onUnlockOutfitFromShop != null) {
+        } else if (activeCategoryDef.id == "outfit" && onUnlockOutfitFromShop != null) {
             val shopItems = remember { com.example.data.model.WardrobeCatalog.items.filter { it.cost > 0 } }
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
@@ -593,6 +641,7 @@ fun IsometricDecorCatalogStrip(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .width(88.dp)
+                            .sizeIn(minHeight = 48.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .clickable {
                                 if (owned) onOpenWardrobe?.invoke() else onUnlockOutfitFromShop(item.id)
@@ -624,63 +673,65 @@ fun IsometricDecorCatalogStrip(
                 }
             }
         } else {
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            items(filtered, key = { it.id }) { prop ->
-                val locked = farmLevel < prop.unlockLevel
-                val selected = selectedPropId == prop.id
-                val bmp = atlas?.resolveProp(prop.id)
-                Surface(
-                    color = when {
-                        selected -> MaterialTheme.colorScheme.primaryContainer
-                        locked -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
-                        else -> MaterialTheme.colorScheme.surfaceContainerLow
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .width(82.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .border(
-                            width = if (selected) 1.6.dp else 0.dp,
-                            color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        .clickable { onSelect(prop.id) }
-                ) {
-                    Column(
-                        modifier = Modifier.padding(5.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                items(filtered, key = { it.id }) { prop ->
+                    val locked = farmLevel < prop.unlockLevel
+                    val selected = selectedPropId == prop.id
+                    val bmp = atlas?.resolveProp(prop.id)
+                    Surface(
+                        color = when {
+                            selected -> MaterialTheme.colorScheme.primaryContainer
+                            locked -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
+                            else -> MaterialTheme.colorScheme.surfaceContainerLow
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .width(82.dp)
+                            .sizeIn(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(
+                                width = if (selected) 1.6.dp else 0.dp,
+                                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .clickable { onSelect(prop.id) }
+                            .testTag("decor_prop_${prop.id}")
                     ) {
-                        Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                            if (bmp != null) {
-                                Image(bitmap = bmp, contentDescription = prop.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-                            }
-                            if (locked) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xCC241F1A))
-                                        .align(Alignment.TopEnd),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Rounded.Lock, contentDescription = "Kilitli", tint = Color.White, modifier = Modifier.size(10.dp))
+                        Column(
+                            modifier = Modifier.padding(5.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                                if (bmp != null) {
+                                    Image(bitmap = bmp, contentDescription = prop.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                                }
+                                if (locked) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xCC241F1A))
+                                            .align(Alignment.TopEnd),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Rounded.Lock, contentDescription = "Kilitli", tint = Color.White, modifier = Modifier.size(10.dp))
+                                    }
                                 }
                             }
+                            Text(prop.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = if (locked) "Sv. ${prop.unlockLevel}" else if (prop.cost == 0) "Ücretsiz" else "${prop.cost} parıltı",
+                                fontSize = 11.sp,
+                                lineHeight = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        Text(prop.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            text = if (locked) "Sv. ${prop.unlockLevel}" else if (prop.cost == 0) "Ücretsiz" else "${prop.cost} parıltı",
-                            fontSize = 11.sp,
-                            lineHeight = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
             }
-        }
         }
     }
 }

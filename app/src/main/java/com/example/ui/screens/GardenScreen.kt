@@ -5776,7 +5776,9 @@ private fun GardenDecorCatalogBarHost(
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
         shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
         tonalElevation = 5.dp,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
     ) {
         Column {
             Row(

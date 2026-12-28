@@ -223,6 +223,17 @@ data class IsometricPropDef(
     val upgradeable: Boolean = false
 )
 
+data class DecorSubCategoryDef(
+    val id: String,
+    val label: String
+)
+
+data class DecorCategoryDef(
+    val id: String,
+    val label: String,
+    val subCategories: List<DecorSubCategoryDef> = emptyList()
+)
+
 object FarmLifeCatalog {
     val rooms: List<RoomFocusDef> = listOf(
         RoomFocusDef("garden", "Bahçe", 0.0f, 4.2f, 1.0f),
@@ -599,6 +610,149 @@ object FarmLifeCatalog {
         1L -> 35
         2L -> 65
         else -> 999
+    }
+
+    private val natureTreePropIds = setOf(
+        "tree_apple", "tree_cherry", "tree_lemon", "tree_peach", "oak_tree", "cypress_tree",
+        "maple_tree", "birch_tree", "dead_tree"
+    )
+    private val naturePlantPropIds = setOf(
+        "blossom_bush", "flowering_bush", "leafy_bush", "wildflower_clump", "grass_tuft"
+    )
+    private val gardenFurniturePropIds = setOf(
+        "bench", "gazebo", "lounge_set", "patio_sofa_set", "fence"
+    )
+    private val gardenPotsPropIds = setOf(
+        "garden_planter", "ceramic_pot", "anadolu_amphora", "birdbath"
+    )
+    private val gardenLightingPropIds = setOf(
+        "lantern", "fairy_lights", "lamp_post", "fence_lamp"
+    )
+    private val gardenUtilityPropIds = setOf(
+        "sprinkler", "wishing_well", "wheelbarrow", "garden_water_barrel", "woodshed"
+    )
+    private val houseLivingPropIds = setOf(
+        "cozy_sofa", "fireplace", "tv_stand", "coffee_table", "bookshelf", "rug_living"
+    )
+    private val houseKitchenPropIds = setOf(
+        "kitchen_counter", "retro_fridge", "upper_cabinet", "range_hood",
+        "dining_table", "kitchen_bar", "kitchen_chair", "kitchen_water_barrel"
+    )
+    private val houseBedroomPropIds = setOf(
+        "double_bed", "wardrobe", "nightstand", "rug_bedroom"
+    )
+    private val houseBathroomPropIds = setOf(
+        "bathtub", "bathroom_sink", "toilet", "shower_head",
+        "bathroom_mirror", "towel_shelf", "rug_bathroom"
+    )
+    private val houseStructurePropIds = setOf(
+        "straight_stairs", "u_turn_stairs", "climb_ladder",
+        "curtain", "wall_art_botanical", "wall_art_landscape", "light_switch"
+    )
+
+    private val subCategorySortOrder = mapOf(
+        "trees" to 0,
+        "plants" to 1,
+        "furniture" to 0,
+        "pots" to 1,
+        "lighting" to 2,
+        "utility" to 3,
+        "living" to 0,
+        "kitchen" to 1,
+        "bedroom" to 2,
+        "bathroom" to 3,
+        "structure" to 4
+    )
+
+    fun decorCategories(
+        includeNatureTextures: Boolean,
+        includeOutfits: Boolean
+    ): List<DecorCategoryDef> = buildList {
+        add(
+            DecorCategoryDef(
+                id = "nature",
+                label = "Ağaç & Doğa",
+                subCategories = listOf(
+                    DecorSubCategoryDef("all", "Tümü"),
+                    DecorSubCategoryDef("trees", "Ağaçlar"),
+                    DecorSubCategoryDef("plants", "Çalı & Çiçek")
+                )
+            )
+        )
+        if (includeNatureTextures) {
+            add(DecorCategoryDef(id = "nature_textures", label = "Doğa Dokuları"))
+        }
+        add(
+            DecorCategoryDef(
+                id = "garden",
+                label = "Bahçe",
+                subCategories = listOf(
+                    DecorSubCategoryDef("all", "Tümü"),
+                    DecorSubCategoryDef("furniture", "Oturma & Yapı"),
+                    DecorSubCategoryDef("pots", "Saksı & Dekor"),
+                    DecorSubCategoryDef("lighting", "Aydınlatma"),
+                    DecorSubCategoryDef("utility", "Tarım & Su")
+                )
+            )
+        )
+        add(
+            DecorCategoryDef(
+                id = "house",
+                label = "Ev İçi",
+                subCategories = listOf(
+                    DecorSubCategoryDef("all", "Tümü"),
+                    DecorSubCategoryDef("living", "Salon"),
+                    DecorSubCategoryDef("kitchen", "Mutfak"),
+                    DecorSubCategoryDef("bedroom", "Yatak Odası"),
+                    DecorSubCategoryDef("bathroom", "Banyo"),
+                    DecorSubCategoryDef("structure", "Merdiven & Duvar")
+                )
+            )
+        )
+        add(DecorCategoryDef(id = "barn", label = "Ahır"))
+        if (includeOutfits) {
+            add(DecorCategoryDef(id = "outfit", label = "Kıyafetler"))
+        }
+    }
+
+    fun decorCategoryForProp(propId: String): String = when {
+        propId in natureTreePropIds || propId in naturePlantPropIds -> "nature"
+        propId in gardenFurniturePropIds || propId in gardenPotsPropIds ||
+            propId in gardenLightingPropIds || propId in gardenUtilityPropIds -> "garden"
+        propId in houseLivingPropIds || propId in houseKitchenPropIds ||
+            propId in houseBedroomPropIds || propId in houseBathroomPropIds ||
+            propId in houseStructurePropIds -> "house"
+        else -> when (propById(propId).category) {
+            "tree" -> "nature"
+            "barn" -> "barn"
+            "house" -> "house"
+            else -> "garden"
+        }
+    }
+
+    fun decorSubCategoryForProp(propId: String): String = when (propId) {
+        in natureTreePropIds -> "trees"
+        in naturePlantPropIds -> "plants"
+        in gardenFurniturePropIds -> "furniture"
+        in gardenPotsPropIds -> "pots"
+        in gardenLightingPropIds -> "lighting"
+        in gardenUtilityPropIds -> "utility"
+        in houseLivingPropIds -> "living"
+        in houseKitchenPropIds -> "kitchen"
+        in houseBedroomPropIds -> "bedroom"
+        in houseBathroomPropIds -> "bathroom"
+        in houseStructurePropIds -> "structure"
+        else -> "all"
+    }
+
+    fun propsForDecorCategory(categoryId: String, subCategoryId: String = "all"): List<IsometricPropDef> {
+        val catProps = placeableProps.filter { decorCategoryForProp(it.id) == categoryId }
+        val filtered = if (subCategoryId == "all") {
+            catProps
+        } else {
+            catProps.filter { decorSubCategoryForProp(it.id) == subCategoryId }
+        }
+        return filtered.sortedBy { subCategorySortOrder[decorSubCategoryForProp(it.id)] ?: 99 }
     }
 
     fun propById(id: String): IsometricPropDef {
