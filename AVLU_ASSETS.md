@@ -223,3 +223,15 @@ Bu bölüm, Kiro'nun Part 2 hazırlık teslimi ile AI Studio'nun Part 2a/2b ente
 - **Varlık bütünlüğü düzeltmesi (Kiro, birleştirme sırasında):** AI Studio ZIP'i 42 ekin/ürün-ağacı GLB'sini içermiyordu; bu dosyalar main'deki doğrulanmış `prepared_g4` kaynağından birebir kimlik adlarıyla `avlu_models/` altına tamamlandı. Birleşme sonrası APK içi model sayısı: 72 (8 G3/Part1 + 22 Part2a + 42 Part2b).
 - **Doğrulama:** AI Studio yerel ortamında `compile_applet` ve 195/195 birim testi geçti (kanıt AI Studio oturumunda). Birleşik main'de Android CI'nin aynı testleri ve APK üretimini teyit etmesi gerekir. `alphaCutoff` yeniden paketlenmedi; ayrıştırıcı materyal başına 0.5/0.2 değerlerini okur.
 - **Cihaz kabulü:** Bekliyor — Part 2a kontrol listesi (yaprak MASK kesimleri, kaya gölgeleri, seçim halkası, rüzgâr salınımı) ve Part 2b ekim→büyüme→hasat→tekrar ekim döngüsü, eski kayıtlı bahçe uyumu ve mutfak akışı gerçek/emülatör cihazda doğrulanmalı.
+
+
+---
+
+## 9. Doku paketi part 2 — ham kaynak teslimi (29.12.2026)
+
+- **Kapsam:** `texture_sources/` altında 36 ham baseColor doku + `manifest.json` + `README.md`; aileler: `fabrics` 12, `metals` 6, `marble` 3, `wood` 3, `walls` 4, `tiles` 2, `ground` 1, `snow` 3, `leaves` 2. Bu klasör APK'ya girmez; AI Studio mevcut G2 kurallarıyla işleyip `avlu_textures/` altına alacaktır.
+- **Tier 3 eksikleri için birincil adaylar:** `velvet` ← `fabrics/velour_velvet_diff_1k.jpg`; `marble` ← `marble/Marble016_1K-JPG_Color.jpg` (alternatif `012/023`); `metal_matte` ← `metals/Metal009_1K-JPG_Color.jpg`; `metal_polished` ← `metals/Metal011_1K-JPG_Color.jpg`.
+- **Karar bekleyen gruplar:** kumaş/deri desen ailesi ve boyalı ahşap/bambu/beton/metal sac-pas varyantları yeni slot veya model bazlı materyal seçeneği olarak değerlendirilecek; `snow` ailesi G10 kış zemin katmanı adayıdır (atlas tint slotu değildir); `leaves` ailesi 4K kaynak olup foliage/yaprak atlası için hedef çözünürlüğe küçültülecektir.
+- **İşleme notları:** kare olmayan altı kaynak (`crepe_satin`, `curly_teddy_checkered`, `faux_fur`, `ribbed_corduroy`, `velour_velvet`, `waffle_pique`) merkez kırpımla karelenir; zengin desenli dokular nötr griye çevrilmez; yalnız tint atlasına girecek yüzeyler G2 normalize kurallarına tabidir.
+- **Lisans:** `licenseState: unverified` — kaynak paketin lisans belgesi henüz yüklenmedi; APK'ya doku alınmadan her aile için lisans teyidi zorunludur (ad kalıpları Quaternius CC0 paketleriyle uyumlu).
+- **Geçici ham yığın notu:** optimize oyun varlıkları (`avlu_textures/`) üretildikten sonra `texture_sources/` yığını önceki model kaynakları gibi main'den sadeleştirilebilir; manifest ve lisans kayıtları korunmalıdır.

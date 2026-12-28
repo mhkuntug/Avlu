@@ -271,3 +271,17 @@ Teknik ayrıntı ve doğrulama listesi: [docs/AVLU-G4-NATURE.md](docs/AVLU-G4-NA
 | Derleme ve testler | `compile_applet` -> **Build succeeded**; `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` -> **BUILD SUCCESSFUL**, **199/199 test geçti (27 suite, 0 hata, 0 atlanan)** (`Farm3DEnvironmentTest` 4/4 dahil). |
 | Emülatör / gerçek cihaz | ADB/emülatör erişimi olmadığı için yapılmadı; streaming emülatörde yağmurda ıslak zemin/su birikintisi, gün batımı sıcaklığı, `fairy_lights` gece ışığı, fırtınada rüzgâr salınımı ve ilkbahar/sonbahar yaprak-taçyaprağı efektleri görsel olarak kontrol edilmelidir. |
 | Not | G5/G6/G7 (rigged karakter & animasyon) aşamaları hâlen harici iskeletli `.glb` varlıklarını bekliyor. |
+
+
+---
+
+## 14. Doku paketi part 2 devir notu (29.12.2026, Kiro)
+
+| Alan | Son bilgi |
+|---|---|
+| Aşama | G2/G10 destek teslimi: ham doku kaynakları depoya alındı |
+| Dal / commit | `codex/g4-textures-part2` üzerinden main'e hızlı ileri birleştirme |
+| Uygulanan işler | `Avlu ham\doku` içindeki 36 baseColor doku aile klasörlerine ayrılarak `texture_sources/` altına taşındı; her dosya için yol/ölçü/SHA-256/önerilen kullanım içeren `manifest.json` ve Türkçe `README.md` üretildi; Tier 3 eksik slot adayları (velvet/marble/metal_matte/metal_polished) ve karar bekleyen gruplar belgelendi. |
+| Kalan işler | AI Studio: seçim + G2 işleme kurallarıyla `avlu_textures/` üretimi, kareleme/küçültme, yeni slot kararları, lisans belgesi temini ve envanter durum güncellemesi; ardından ham yığın için sadeleştirme değerlendirmesi. |
+| Doğrulama | Kaynak bütünlüğü SHA-256 ile manifestte kayıtlı; oyun kodu/asset değişmedi; derleme etkisi yok. |
+| Bilinen engel | Lisans metni yok → APK entegrasyonu öncesi zorunlu teyit. |
