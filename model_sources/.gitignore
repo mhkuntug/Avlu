@@ -6,3 +6,9 @@
 # textures, License.txt and Preview.jpg are tracked.
 */Textures-*/
 **/*_Normal.png
+
+# g4-part2: keep redundant raw copies and archives out of Git history.
+Stylized_Nature_MegaKit/OBJ/
+Stylized_Nature_MegaKit/FBX*/
+Ultimate_Crops/Blends/
+*.zip

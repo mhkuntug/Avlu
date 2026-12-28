@@ -1,0 +1,8 @@
+GLBs: 170 bytes: 20042364
+  crops    102 models   5717888 B  maxTris= 2896  maxCpu=  625536
+  foliage   22 models   2167852 B  maxTris= 1450  maxCpu=  837488
+  props     12 models   2167240 B  maxTris= 3500  maxCpu= 1804576
+  rocks     14 models    721488 B  maxTris=  522  maxCpu= 1161328
+  trees     20 models   9267896 B  maxTris= 6350  maxCpu= 3468752
+alphaModes: Counter({(('OPAQUE', 1),): 78, (('OPAQUE', 2),): 45, (('MASK', 1), ('OPAQUE', 1)): 15, (('MASK', 1),): 13, (('OPAQUE', 3),): 12, (('MASK', 2),): 5, (('OPAQUE', 4),): 2})
+ERRORS: 0
