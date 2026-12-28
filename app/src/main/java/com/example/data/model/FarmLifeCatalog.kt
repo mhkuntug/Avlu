@@ -518,6 +518,14 @@ object FarmLifeCatalog {
         IsometricPropDef("anadolu_amphora", "Anadolu Testisi", "decor", 2, 1, "garden", 18, 1, baseSizeDp = 62f, description = "Zikzak motifli el yapımı Anadolu terracotta amforası"),
         IsometricPropDef("fence", "Ahşap Çit", "decor", 3, 1, "garden", 8, 1, baseSizeDp = 66f, description = "Serbest konumlanabilen çit"),
         IsometricPropDef("blossom_bush", "Çiçekli Çalı", "nature", 3, 0, "garden", 12, 1, baseSizeDp = 74f, description = "Beyaz çiçekli dolgun çalı"),
+        // G4 Nature Pack (CC0 Quaternius 3D models; sheet coords reuse matching nature sprites for 2D preview/tray)
+        IsometricPropDef("maple_tree", "Kızıl Akçaağaç", "nature", 0, 0, "garden", 32, 1, baseSizeDp = 132f, description = "Kızıl yapraklarıyla avluya sıcaklık katan 3D akçaağaç"),
+        IsometricPropDef("birch_tree", "Huş Ağacı", "nature", 1, 0, "garden", 28, 1, baseSizeDp = 124f, description = "Altın sarısı yapraklı ince gövdeli 3D huş ağacı"),
+        IsometricPropDef("dead_tree", "Kuru Ağaç", "nature", 0, 0, "garden", 14, 1, baseSizeDp = 94f, description = "Budanmış dallarıyla rustik 3D kuru ağaç"),
+        IsometricPropDef("flowering_bush", "Renkli Çiçekli Çalı", "nature", 3, 0, "garden", 16, 1, baseSizeDp = 76f, description = "Pembe, mavi, mor ve sarı çiçekler açan 3D dolgun çalı"),
+        IsometricPropDef("leafy_bush", "Yapraklı Çalı", "nature", 3, 0, "garden", 12, 1, baseSizeDp = 74f, description = "Bahçe sınırları için sık yeşil yapraklı 3D çalı"),
+        IsometricPropDef("wildflower_clump", "Kır Çiçeği Öbeği", "nature", 2, 1, "garden", 6, 1, baseSizeDp = 48f, description = "Kır bahçelerine renk katan karışık 3D çiçek öbeği"),
+        IsometricPropDef("grass_tuft", "Çim Öbeği", "nature", 2, 1, "garden", 4, 1, baseSizeDp = 46f, description = "Doğal çayır dokusu için uzun 3D çim tutamı"),
         IsometricPropDef("wishing_well", "Taş Kuyu", "nature", 2, 1, "garden", 45, 3, baseSizeDp = 98f, description = "Avluya nostalji katan çatılı kuyu"),
         IsometricPropDef("wheelbarrow", "El Arabası", "nature", 3, 1, "garden", 20, 2, baseSizeDp = 78f, description = "Bitki saksılarıyla dolu ahşap el arabası"),
         // New balanced shop bundle (Kamelya, lambalar, oturma setleri, çiçeklik)

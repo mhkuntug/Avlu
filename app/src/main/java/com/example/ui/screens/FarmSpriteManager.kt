@@ -153,6 +153,7 @@ object FarmSpriteCache {
                 val sheet = decodeSheetSampled(context, R.drawable.img_farm_decor_sheet, 1) ?: return base
                 val decor = base.decor.toMutableMap()
                 GardenCatalog.accessories.forEach { acc ->
+                    if (acc.spriteCol < 0 || acc.spriteRow < 0) return@forEach
                     val cell = sliceGridCell(sheet, cols = 4, rows = 2, col = acc.spriteCol, row = acc.spriteRow, padFrac = 0.02f)
                     decor[acc.id] = stripExteriorWhiteAndTrim(cell, maxDim = 240).asImageBitmap()
                 }

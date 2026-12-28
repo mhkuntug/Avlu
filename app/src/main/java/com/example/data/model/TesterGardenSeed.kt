@@ -207,7 +207,15 @@ object TesterGardenSeed {
             GardenDecor(id = "test_fence", memberUids = listOf(TESTER_UID), accessoryId = "fence", posX = 0.085, posY = 0.842, placedBy = TESTER_DISPLAY_NAME, zone = "garden", level = 1L, createdAt = now, updatedAt = now),
             GardenDecor(id = "test_blossom_bush", memberUids = listOf(TESTER_UID), accessoryId = "blossom_bush", posX = 0.869, posY = 0.592, placedBy = TESTER_DISPLAY_NAME, zone = "garden", level = 1L, createdAt = now, updatedAt = now),
             GardenDecor(id = "test_wishing_well", memberUids = listOf(TESTER_UID), accessoryId = "wishing_well", posX = 0.090, posY = 0.875, placedBy = TESTER_DISPLAY_NAME, zone = "garden", level = 1L, createdAt = now, updatedAt = now),
-            GardenDecor(id = "test_wheelbarrow", memberUids = listOf(TESTER_UID), accessoryId = "wheelbarrow", posX = 0.192, posY = 0.817, placedBy = TESTER_DISPLAY_NAME, zone = "garden", level = 1L, createdAt = now, updatedAt = now)
+            GardenDecor(id = "test_wheelbarrow", memberUids = listOf(TESTER_UID), accessoryId = "wheelbarrow", posX = 0.192, posY = 0.817, placedBy = TESTER_DISPLAY_NAME, zone = "garden", level = 1L, createdAt = now, updatedAt = now),
+            // G4 Nature Pack (CC0 3D models) — one of each along the garden edges and open lawn
+            GardenDecor(id = "test_maple_tree", memberUids = listOf(TESTER_UID), accessoryId = "maple_tree", posX = 0.935, posY = 0.720, placedBy = TESTER_DISPLAY_NAME, zone = "garden", level = 1L, createdAt = now, updatedAt = now),
+            GardenDecor(id = "test_birch_tree", memberUids = listOf(TESTER_UID), accessoryId = "birch_tree", posX = 0.045, posY = 0.700, placedBy = TESTER_DISPLAY_NAME, zone = "garden", level = 1L, createdAt = now, updatedAt = now),
+            GardenDecor(id = "test_dead_tree", memberUids = listOf(TESTER_UID), accessoryId = "dead_tree", posX = 0.720, posY = 0.900, placedBy = TESTER_DISPLAY_NAME, zone = "garden", level = 1L, createdAt = now, updatedAt = now),
+            GardenDecor(id = "test_flowering_bush", memberUids = listOf(TESTER_UID), accessoryId = "flowering_bush", posX = 0.335, posY = 0.545, placedBy = TESTER_DISPLAY_NAME, zone = "garden", level = 1L, createdAt = now, updatedAt = now),
+            GardenDecor(id = "test_leafy_bush", memberUids = listOf(TESTER_UID), accessoryId = "leafy_bush", posX = 0.700, posY = 0.550, placedBy = TESTER_DISPLAY_NAME, zone = "garden", level = 1L, createdAt = now, updatedAt = now),
+            GardenDecor(id = "test_wildflower_clump", memberUids = listOf(TESTER_UID), accessoryId = "wildflower_clump", posX = 0.270, posY = 0.610, placedBy = TESTER_DISPLAY_NAME, zone = "garden", level = 1L, createdAt = now, updatedAt = now),
+            GardenDecor(id = "test_grass_tuft", memberUids = listOf(TESTER_UID), accessoryId = "grass_tuft", posX = 0.440, posY = 0.600, placedBy = TESTER_DISPLAY_NAME, zone = "garden", level = 1L, createdAt = now, updatedAt = now)
         ).map { HouseStarterLayout.applyToSeed(it) }
     }
 

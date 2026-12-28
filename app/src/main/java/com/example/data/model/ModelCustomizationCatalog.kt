@@ -400,6 +400,15 @@ object ModelCustomizationCatalog {
         "birdbath" -> ModelCapability(accessoryId, "Kuş Banyosu", false, 0.92f, 1.18f, 0.92f, 0.60f, uniformOnly, listOf(MaterialRegion.STONE))
         "hay_bale" -> ModelCapability(accessoryId, "Saman Balyası", false, 1.35f, 0.76f, 0.92f, 0.38f, uniformOnly, listOf(MaterialRegion.SURFACE))
         "fence" -> ModelCapability(accessoryId, "Ahşap Çit", false, 1.6f, 1.05f, 0.25f, 0.52f, setOf(CustomizeAxis.WIDTH, CustomizeAxis.HEIGHT), listOf(MaterialRegion.WOOD))
+
+        // G4 nature pack (CC0 3D models) — uniform-only scale, natural textures preserved
+        "maple_tree" -> ModelCapability(accessoryId, "Kızıl Akçaağaç", false, 3.56f, 3.8f, 2.80f, 1.9f, uniformOnly, listOf(MaterialRegion.WOOD))
+        "birch_tree" -> ModelCapability(accessoryId, "Huş Ağacı", false, 1.89f, 3.8f, 1.35f, 1.9f, uniformOnly, listOf(MaterialRegion.WOOD))
+        "dead_tree" -> ModelCapability(accessoryId, "Kuru Ağaç", false, 1.27f, 2.3f, 1.35f, 1.15f, uniformOnly, listOf(MaterialRegion.WOOD))
+        "flowering_bush" -> ModelCapability(accessoryId, "Renkli Çiçekli Çalı", false, 1.36f, 0.95f, 1.39f, 0.475f, uniformOnly, listOf(MaterialRegion.SURFACE))
+        "leafy_bush" -> ModelCapability(accessoryId, "Yapraklı Çalı", false, 1.63f, 1.05f, 0.62f, 0.525f, uniformOnly, listOf(MaterialRegion.SURFACE))
+        "wildflower_clump" -> ModelCapability(accessoryId, "Kır Çiçeği Öbeği", false, 0.39f, 0.55f, 0.36f, 0.275f, uniformOnly, listOf(MaterialRegion.SURFACE))
+        "grass_tuft" -> ModelCapability(accessoryId, "Çim Öbeği", false, 0.67f, 0.45f, 0.47f, 0.225f, uniformOnly, listOf(MaterialRegion.SURFACE))
         else -> {
             val isTree = accessoryId.startsWith("tree_") || accessoryId in setOf("oak_tree", "apple_tree", "cypress_tree")
             ModelCapability(

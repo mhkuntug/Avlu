@@ -267,7 +267,15 @@ object GardenCatalog {
         GardenAccessory("fairy_lights", "Peri Işıkları", "✨", Color(0xFFF3D56E), 25, 1, 1, emitsLightAtNight = true, description = "Sıcak parıltılı ışık direği"),
         GardenAccessory("ceramic_pot", "Seramik Saksı", "🏺", Color(0xFFC4714F), 10, 2, 1, description = "El yapımı terracotta sardunya saksısı"),
         GardenAccessory("anadolu_amphora", "Anadolu Testisi", "🏺", Color(0xFFC96E4B), 18, 2, 1, description = "Zikzak motifli el yapımı Anadolu terracotta amforası"),
-        GardenAccessory("fence", "Ahşap Çit", "🪵", Color(0xFF9C7E63), 10, 3, 1, description = "Parselleri çevreleyen ahşap sınır")
+        GardenAccessory("fence", "Ahşap Çit", "🪵", Color(0xFF9C7E63), 10, 3, 1, description = "Parselleri çevreleyen ahşap sınır"),
+        // G4 Nature Pack (CC0 3D models) — emoji icons in the decor tray, sheet sprites in the 2D preview
+        GardenAccessory("maple_tree", "Kızıl Akçaağaç", "🍁", Color(0xFFC64A32), 32, -1, -1, description = "Kızıl yapraklarıyla avluya sıcaklık katan akçaağaç"),
+        GardenAccessory("birch_tree", "Huş Ağacı", "🌳", Color(0xFFD9B93C), 28, -1, -1, description = "Altın sarısı yapraklı ince gövdeli huş ağacı"),
+        GardenAccessory("dead_tree", "Kuru Ağaç", "🪵", Color(0xFF8A6F5A), 14, -1, -1, description = "Budanmış dallarıyla rustik kuru ağaç"),
+        GardenAccessory("flowering_bush", "Renkli Çiçekli Çalı", "🌺", Color(0xFFD66C88), 16, -1, -1, description = "Pembe, mavi, mor ve sarı çiçekler açan dolgun çalı"),
+        GardenAccessory("leafy_bush", "Yapraklı Çalı", "🌿", Color(0xFF5E9A57), 12, -1, -1, description = "Bahçe sınırları için sık yeşil yapraklı çalı"),
+        GardenAccessory("wildflower_clump", "Kır Çiçeği Öbeği", "🌼", Color(0xFFE9C65A), 6, -1, -1, description = "Kır bahçelerine renk katan karışık çiçek öbeği"),
+        GardenAccessory("grass_tuft", "Çim Öbeği", "🌾", Color(0xFF7FA65A), 4, -1, -1, description = "Doğal çayır dokusu için uzun çim tutamı")
     )
 
     val avatars: List<AvatarPreset> = listOf(

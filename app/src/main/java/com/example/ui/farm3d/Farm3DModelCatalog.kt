@@ -24,6 +24,108 @@ object Farm3DModelCatalog {
             symmetricFootprint = true,
             allowMaterialTint = true,
             allowProceduralFallback = true
+        ),
+        // --- G4 Nature Pack (Quaternius Ultimate Stylized Nature, CC0) ---
+        // Authored pivots keep the trunk at local origin; ORIGIN lets rotation and collision
+        // stay centered on the trunk instead of the asymmetric canopy bounds.
+        ExternalModelSpec(
+            modelId = "maple_tree",
+            assetPath = "avlu_models/maple_tree.glb",
+            category = ModelCategory.TREE,
+            pivotMode = ModelPivotMode.ORIGIN,
+            targetHeightMeters = 3.8f,
+            snowMask = 0.62f,
+            defaultMatId = Farm3DMaterial.WOOD,
+            footprintWidth = 3.56f,
+            footprintDepth = 2.80f,
+            symmetricFootprint = false,
+            allowMaterialTint = false,
+            allowProceduralFallback = true
+        ),
+        ExternalModelSpec(
+            modelId = "birch_tree",
+            assetPath = "avlu_models/birch_tree.glb",
+            category = ModelCategory.TREE,
+            pivotMode = ModelPivotMode.ORIGIN,
+            targetHeightMeters = 3.8f,
+            snowMask = 0.62f,
+            defaultMatId = Farm3DMaterial.WOOD,
+            footprintWidth = 1.89f,
+            footprintDepth = 1.35f,
+            symmetricFootprint = false,
+            allowMaterialTint = false,
+            allowProceduralFallback = true
+        ),
+        ExternalModelSpec(
+            modelId = "dead_tree",
+            assetPath = "avlu_models/dead_tree.glb",
+            category = ModelCategory.TREE,
+            pivotMode = ModelPivotMode.ORIGIN,
+            targetHeightMeters = 2.3f,
+            snowMask = 0.55f,
+            defaultMatId = Farm3DMaterial.WOOD,
+            footprintWidth = 1.27f,
+            footprintDepth = 1.35f,
+            symmetricFootprint = false,
+            allowMaterialTint = false,
+            allowProceduralFallback = true
+        ),
+        ExternalModelSpec(
+            modelId = "flowering_bush",
+            assetPath = "avlu_models/flowering_bush.glb",
+            category = ModelCategory.FOLIAGE,
+            // Foliage hangs slightly below the authored root; BOTTOM_CENTER seats it on the ground.
+            pivotMode = ModelPivotMode.BOTTOM_CENTER,
+            targetHeightMeters = 0.95f,
+            snowMask = 0.68f,
+            defaultMatId = Farm3DMaterial.FOLIAGE,
+            footprintWidth = 1.36f,
+            footprintDepth = 1.39f,
+            symmetricFootprint = true,
+            allowMaterialTint = false,
+            allowProceduralFallback = true
+        ),
+        ExternalModelSpec(
+            modelId = "leafy_bush",
+            assetPath = "avlu_models/leafy_bush.glb",
+            category = ModelCategory.FOLIAGE,
+            pivotMode = ModelPivotMode.BOTTOM_CENTER,
+            targetHeightMeters = 1.05f,
+            snowMask = 0.68f,
+            defaultMatId = Farm3DMaterial.FOLIAGE,
+            footprintWidth = 1.63f,
+            footprintDepth = 0.62f,
+            symmetricFootprint = false,
+            allowMaterialTint = false,
+            allowProceduralFallback = true
+        ),
+        ExternalModelSpec(
+            modelId = "wildflower_clump",
+            assetPath = "avlu_models/wildflower_clump.glb",
+            category = ModelCategory.FOLIAGE,
+            pivotMode = ModelPivotMode.ORIGIN,
+            targetHeightMeters = 0.55f,
+            snowMask = 0.32f,
+            defaultMatId = Farm3DMaterial.FOLIAGE,
+            footprintWidth = 0.39f,
+            footprintDepth = 0.36f,
+            symmetricFootprint = true,
+            allowMaterialTint = false,
+            allowProceduralFallback = true
+        ),
+        ExternalModelSpec(
+            modelId = "grass_tuft",
+            assetPath = "avlu_models/grass_tuft.glb",
+            category = ModelCategory.FOLIAGE,
+            pivotMode = ModelPivotMode.ORIGIN,
+            targetHeightMeters = 0.45f,
+            snowMask = 0.40f,
+            defaultMatId = Farm3DMaterial.FOLIAGE,
+            footprintWidth = 0.67f,
+            footprintDepth = 0.47f,
+            symmetricFootprint = false,
+            allowMaterialTint = false,
+            allowProceduralFallback = true
         )
     ).associateBy { it.modelId }
 

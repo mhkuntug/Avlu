@@ -1338,7 +1338,9 @@ object Farm3DWorld {
                 "fairy_lights", "rug_living", "rug_bedroom", "rug_bathroom",
                 "wall_art_botanical", "wall_art_landscape", "bathroom_mirror",
                 "shower_head", "towel_shelf", "upper_cabinet", "range_hood", "light_switch", "curtain",
-                "straight_stairs", "u_turn_stairs", "climb_ladder"
+                "straight_stairs", "u_turn_stairs", "climb_ladder",
+                // G4 nature ground cover: walkable, no solid collision box
+                "wildflower_clump", "grass_tuft"
             )
         ) return null
         val lvl = decor.level.toInt().coerceIn(1, 3)
@@ -1384,6 +1386,10 @@ object Farm3DWorld {
                     "blossom_bush", "garden_planter" -> 0.56f to 0.42f
                     "tree_apple", "tree_cherry", "tree_lemon", "tree_peach",
                     "oak_tree", "apple_tree", "cypress_tree" -> 0.34f to 0.34f
+                    "maple_tree", "birch_tree" -> 0.34f to 0.34f
+                    "dead_tree" -> 0.30f to 0.30f
+                    "flowering_bush" -> 0.64f to 0.64f
+                    "leafy_bush" -> 0.80f to 0.34f
                     else -> 0.44f to 0.44f
                 }
                 (baseHW * s * ws) to (baseHD * s * ds)

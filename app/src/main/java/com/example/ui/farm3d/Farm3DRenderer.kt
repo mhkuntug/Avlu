@@ -1010,7 +1010,9 @@ class Farm3DRenderer(
         val id = decor.accessoryId
         val baseH = when (id) {
             "wardrobe", "retro_fridge", "bookshelf", "fireplace", "gazebo",
-            "oak_tree", "pine_tree", "apple_tree", "flower_arch" -> 2.10f
+            "oak_tree", "pine_tree", "apple_tree", "flower_arch",
+            "maple_tree", "birch_tree" -> 2.10f
+            "dead_tree" -> 1.30f
             "kitchen_counter", "dining_table", "kitchen_bar", "stove", "tv_stand" -> 0.90f
             else -> 0.68f
         }
