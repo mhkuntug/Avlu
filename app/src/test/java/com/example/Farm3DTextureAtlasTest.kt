@@ -22,8 +22,8 @@ import kotlin.math.sqrt
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class Farm3DTextureAtlasTest {
 
-    // G2 production pack: 11 materials that have a matching source texture in the
-    // StylizedTextures set. The remaining loader slots stay on the procedural shader.
+    // G2 production pack (11 materials) + G4 CC0 nature surface pack (5 materials) = 16 tiles,
+    // fitting cleanly in a 4x4 grid (1024x1024 = 4 MiB VRAM).
     private val expectedMaterialIds = listOf(
         Farm3DMaterial.WOOD,
         Farm3DMaterial.GRASS,
@@ -35,7 +35,12 @@ class Farm3DTextureAtlasTest {
         Farm3DMaterial.TILE,
         Farm3DMaterial.FLAGSTONE,
         Farm3DMaterial.WICKER_STRAW,
-        Farm3DMaterial.BARK
+        Farm3DMaterial.BARK,
+        Farm3DMaterial.ROCK,
+        Farm3DMaterial.BIRCH_BARK,
+        Farm3DMaterial.PINE_BARK,
+        Farm3DMaterial.PALM_BARK,
+        Farm3DMaterial.MAPLE_BARK
     ).map { it.toInt() }.toSet()
 
     @Test

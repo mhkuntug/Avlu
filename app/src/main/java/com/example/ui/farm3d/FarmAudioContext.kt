@@ -22,7 +22,10 @@ internal fun soundSurface(
 ): FarmSoundSurface = when {
     rug -> FarmSoundSurface.CARPET
     floor in setOf("oak", "walnut_floor", "terrace") -> FarmSoundSurface.WOOD
-    floor in setOf("concrete", "stone", "bath_tile", "brick") -> FarmSoundSurface.STONE
+    floor in setOf("concrete", "stone", "bath_tile", "brick", "rock_ground", "flagstone_path") -> FarmSoundSurface.STONE
+    floor in setOf("birch_bark_mulch", "pine_bark_mulch", "maple_bark_mulch", "palm_trunk_fiber", "straw_mulch") -> FarmSoundSurface.LEAVES
+    floor == "meadow_grass" -> if (snow >= 0.30f) FarmSoundSurface.SNOW else FarmSoundSurface.GRASS
+    floor == "garden_soil" -> if (wet) FarmSoundSurface.WET else FarmSoundSurface.DIRT
     snow >= 0.30f && !stonePath || snow >= 0.75f -> FarmSoundSurface.SNOW
     stonePath -> FarmSoundSurface.STONE
     wet -> FarmSoundSurface.WET

@@ -247,6 +247,7 @@ class Farm3DRenderer(
     private var mUMVP = 0; private var mUModel = 0; private var mUNormalMat = -1
     private var mAPos = 0; private var mANormal = 0; private var mAColor = 0; private var mASnowMask = 0; private var mAGloss = -1; private var mAMatId = -1; private var mATexCoord = -1
     private var mUModelTex = -1; private var mUHasModelTex = -1; private var mUModelTint = -1; private var mUAlphaCutoff = -1
+    private var mUWindSway = -1; private var mUWindTime = -1
     private var mUMaterialAtlas = -1; private var mUMaterialLut = -1; private var mUAtlasGrid = -1
     private var mUSunDir = 0; private var mUSunColor = 0; private var mUAmbientSky = 0; private var mUAmbientGround = 0
     private var mUFogColor = 0; private var mUFogStart = 0; private var mUFogEnd = 0; private var mUSnowCover = 0
@@ -270,7 +271,10 @@ class Farm3DRenderer(
         val scaleY: Float,
         val scaleZ: Float,
         val flipX: Boolean,
-        val tint: Rgba
+        val tint: Rgba,
+        val heightMeters: Float,
+        val windSwayStrength: Float,
+        val cullDistanceMeters: Float
     )
 
     @Volatile private var activeGltfInstances: List<ExternalGltfInstance> = emptyList()
@@ -477,6 +481,8 @@ class Farm3DRenderer(
         mUMaterialLut = -1
         mUAtlasGrid = -1
         mUAlphaCutoff = -1
+        mUWindSway = -1
+        mUWindTime = -1
         worldCacheKey = null
         propsCacheKey = null
         staticWorldBatch.invalidateVbo()
@@ -512,6 +518,8 @@ class Farm3DRenderer(
         mUMaterialLut = -1
         mUAtlasGrid = -1
         mUAlphaCutoff = -1
+        mUWindSway = -1
+        mUWindTime = -1
         if (litProgram != 0) {
             GLES20.glDeleteProgram(litProgram)
             litProgram = 0
@@ -633,6 +641,8 @@ class Farm3DRenderer(
             mUHasModelTex = GLES20.glGetUniformLocation(modelLitProgram, "uHasModelTex")
             mUModelTint = GLES20.glGetUniformLocation(modelLitProgram, "uModelTint")
             mUAlphaCutoff = GLES20.glGetUniformLocation(modelLitProgram, "uAlphaCutoff")
+            mUWindSway = GLES20.glGetUniformLocation(modelLitProgram, "uWindSway")
+            mUWindTime = GLES20.glGetUniformLocation(modelLitProgram, "uWindTime")
             if (materialAtlasTexture != 0 && materialLutTexture != 0) {
                 mUMaterialAtlas = GLES20.glGetUniformLocation(modelLitProgram, "uMaterialAtlas")
                 mUMaterialLut = GLES20.glGetUniformLocation(modelLitProgram, "uMaterialLut")
@@ -2709,7 +2719,10 @@ class Farm3DRenderer(
                             scaleY = sy,
                             scaleZ = sz,
                             flipX = decor.flipX,
-                            tint = tint
+                            tint = tint,
+                            heightMeters = (gltfAsset.normalizedBounds.height * sy).coerceAtLeast(0.4f),
+                            windSwayStrength = gltfSpec.windSwayStrength,
+                            cullDistanceMeters = gltfSpec.cullDistanceMeters
                         )
                     )
                     gltfGpuStore.buildWorldPickMesh(
@@ -3004,6 +3017,8 @@ class Farm3DRenderer(
             }
             if (decor.accessoryId == "fairy_lights" ||
                 decor.accessoryId.startsWith("rug_") ||
+                decor.accessoryId == "wildflower_clump" ||
+                decor.accessoryId == "grass_tuft" ||
                 isWallMountedDecor(decor.accessoryId)
             ) continue
             val ds = decor.scale.toFloat().coerceIn(0.45f, 2.0f)
@@ -3013,6 +3028,11 @@ class Farm3DRenderer(
                     val r = if (decor.accessoryId == "cypress_tree") 0.85f else 1.28f
                     Triple(r * ds, r * ds, 0.25f)
                 }
+                decor.accessoryId == "maple_tree" -> Triple(1.55f * ds, 1.35f * ds, 0.24f)
+                decor.accessoryId == "birch_tree" -> Triple(1.05f * ds, 0.95f * ds, 0.22f)
+                decor.accessoryId == "dead_tree" -> Triple(0.72f * ds, 0.72f * ds, 0.18f)
+                decor.accessoryId == "flowering_bush" -> Triple(0.68f * ds, 0.68f * ds, 0.20f)
+                decor.accessoryId == "leafy_bush" -> Triple(0.80f * ds, 0.36f * ds, 0.20f)
                 decor.accessoryId in listOf("double_bed", "cozy_sofa", "bathtub", "kitchen_counter", "fireplace", "lounge_set", "patio_sofa_set", "dining_table", "kitchen_bar") ->
                     Triple((dDims.width * 0.54f).coerceAtLeast(0.45f), (dDims.depth * 0.56f).coerceAtLeast(0.38f), 0.19f)
                 decor.accessoryId == "gazebo" ->
@@ -3353,6 +3373,7 @@ class Farm3DRenderer(
             GLES20.glUniform1f(mUFogEnd, qualityProfile.fogEnd)
             GLES20.glUniform1f(mUSnowCover, snowCover)
             if (mUTime >= 0) GLES20.glUniform1f(mUTime, animTime)
+            if (mUWindTime >= 0) GLES20.glUniform1f(mUWindTime, animTime % 628.3185f)
             if (mUThunderFlash >= 0) GLES20.glUniform1f(mUThunderFlash, particles.thunderFlash)
             if (mUFastShader >= 0) GLES20.glUniform1f(mUFastShader, if (useFastShader) 1f else 0f)
             GLES20.glUniform3f(mUCameraPos, eyeX, eyeY, eyeZ)
@@ -3374,7 +3395,16 @@ class Farm3DRenderer(
             GLES20.glUniform1f(mUIsShadowPass, 0f)
 
             for (inst in gltfList) {
-                if (!isWorldPointNearView(inst.wx, inst.fy + 0.5f, inst.wz)) continue
+                val dx = inst.wx - eyeX
+                val dz = inst.wz - eyeZ
+                val maxDist = minOf(inst.cullDistanceMeters, qualityProfile.maxDrawDistanceMeters)
+                if (dx * dx + dz * dz > maxDist * maxDist) continue
+                val nearView = isWorldPointNearView(inst.wx, inst.fy + 0.35f, inst.wz) ||
+                    (inst.heightMeters > 1.0f && (
+                        isWorldPointNearView(inst.wx, inst.fy + inst.heightMeters * 0.5f, inst.wz) ||
+                            isWorldPointNearView(inst.wx, inst.fy + inst.heightMeters, inst.wz)
+                        ))
+                if (!nearView) continue
                 gltfGpuStore.drawInstance(
                     modelId = inst.asset.modelId,
                     vpMatrix = vpMatrix,
@@ -3400,7 +3430,9 @@ class Farm3DRenderer(
                     uModelTex = mUModelTex,
                     uHasModelTex = mUHasModelTex,
                     uModelTint = mUModelTint,
-                    uAlphaCutoff = mUAlphaCutoff
+                    uAlphaCutoff = mUAlphaCutoff,
+                    uWindSway = mUWindSway,
+                    windSwayStrength = if (qualityProfile.enableWindSway) inst.windSwayStrength else 0f
                 )
             }
             if (mATexCoord >= 0) GLES20.glDisableVertexAttribArray(mATexCoord)

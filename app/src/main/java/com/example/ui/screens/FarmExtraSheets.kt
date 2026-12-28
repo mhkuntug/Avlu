@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -65,6 +66,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -83,6 +86,8 @@ import com.example.data.model.GardenCatalog
 import com.example.data.model.GardenDecor
 import com.example.data.model.GardenPet
 import com.example.data.model.KitchenRecipe
+import com.example.data.model.REMOVED_FLOOR_STYLE
+import com.example.data.model.RoomFloorOption
 import com.example.data.model.SocialActivity
 
 /**
@@ -472,12 +477,16 @@ fun IsometricDecorCatalogStrip(
     onSelect: (String) -> Unit,
     unlockedOutfits: Set<String> = emptySet(),
     onOpenWardrobe: (() -> Unit)? = null,
-    onUnlockOutfitFromShop: ((String) -> Unit)? = null
+    onUnlockOutfitFromShop: ((String) -> Unit)? = null,
+    selectedNatureTextureId: String? = null,
+    onSelectNatureTexture: ((String?) -> Unit)? = null
 ) {
     var activeCat by remember { mutableStateOf("tree") }
+    var lastNatureId by remember { mutableStateOf(FarmLifeCatalog.natureTextureStyles.first().id) }
     val cats = buildList {
         add("tree" to "Ağaçlar")
         add("garden" to "Bahçe/Fıskiye")
+        if (onSelectNatureTexture != null) add("nature_textures" to "Doğa Dokuları")
         add("house" to "Ev İçi")
         add("barn" to "Ahır")
         if (onUnlockOutfitFromShop != null) add("outfit" to "Kıyafetler")
@@ -494,11 +503,84 @@ fun IsometricDecorCatalogStrip(
                     label = label,
                     selected = activeCat == id,
                     fontSize = 13.sp,
-                    onClick = { activeCat = id }
+                    testTag = "decor_cat_$id",
+                    modifier = Modifier.sizeIn(minHeight = 48.dp),
+                    onClick = {
+                        activeCat = id
+                        if (id == "nature_textures") {
+                            val nextId = selectedNatureTextureId ?: lastNatureId
+                            lastNatureId = nextId
+                            onSelectNatureTexture?.invoke(nextId)
+                        } else {
+                            onSelectNatureTexture?.invoke(null)
+                        }
+                    }
                 )
             }
         }
-        if (activeCat == "outfit" && onUnlockOutfitFromShop != null) {
+        if (activeCat == "nature_textures" && onSelectNatureTexture != null) {
+            val activeTexId = selectedNatureTextureId ?: lastNatureId
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(FarmLifeCatalog.natureTextureStyles, key = { it.id }) { style ->
+                    val selected = activeTexId == style.id
+                    NatureTextureCatalogCard(
+                        style = style,
+                        selected = selected,
+                        onClick = {
+                            lastNatureId = style.id
+                            onSelectNatureTexture(style.id)
+                        }
+                    )
+                }
+                item(key = REMOVED_FLOOR_STYLE) {
+                    val selected = activeTexId == REMOVED_FLOOR_STYLE
+                    Surface(
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .width(84.dp)
+                            .sizeIn(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(
+                                width = if (selected) 1.6.dp else 0.dp,
+                                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .clickable {
+                                lastNatureId = REMOVED_FLOOR_STYLE
+                                onSelectNatureTexture(REMOVED_FLOOR_STYLE)
+                            }
+                            .testTag("nature_tex_clear")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Boyalı dokuyu temizle",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text("Temizle", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Doğal Çim", fontSize = 11.sp, lineHeight = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        } else if (activeCat == "outfit" && onUnlockOutfitFromShop != null) {
             val shopItems = remember { com.example.data.model.WardrobeCatalog.items.filter { it.cost > 0 } }
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
@@ -599,6 +681,71 @@ fun IsometricDecorCatalogStrip(
                 }
             }
         }
+        }
+    }
+}
+
+@Composable
+private fun NatureTextureCatalogCard(
+    style: RoomFloorOption,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier
+            .width(92.dp)
+            .sizeIn(minHeight = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .border(
+                width = if (selected) 1.6.dp else 0.dp,
+                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                shape = RoundedCornerShape(12.dp)
+            )
+            .clickable(onClick = onClick)
+            .testTag("nature_tex_${style.id}")
+    ) {
+        Column(
+            modifier = Modifier.padding(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(8.dp))
+            ) {
+                drawRect(color = style.baseColor)
+                when (style.id) {
+                    "birch_bark_mulch" -> {
+                        drawRect(color = style.altColor, topLeft = Offset(size.width * 0.12f, size.height * 0.25f), size = Size(size.width * 0.42f, 3.dp.toPx()))
+                        drawRect(color = style.altColor.copy(alpha = 0.85f), topLeft = Offset(size.width * 0.45f, size.height * 0.65f), size = Size(size.width * 0.38f, 3.dp.toPx()))
+                    }
+                    "pine_bark_mulch", "maple_bark_mulch" -> {
+                        for (i in 0..3) {
+                            val x = size.width * (0.14f + i * 0.22f)
+                            drawRect(color = style.altColor, topLeft = Offset(x, 0f), size = Size(3.dp.toPx(), size.height))
+                        }
+                    }
+                    "palm_trunk_fiber" -> {
+                        for (i in 0..3) {
+                            val y = size.height * (0.14f + i * 0.22f)
+                            drawRect(color = style.altColor, topLeft = Offset(0f, y), size = Size(size.width, 3.dp.toPx()))
+                        }
+                    }
+                    "rock_ground", "flagstone_path", "stone" -> {
+                        drawRoundRect(color = style.altColor, topLeft = Offset(4f, 4f), size = Size(size.width * 0.42f, size.height * 0.40f))
+                        drawRoundRect(color = style.altColor, topLeft = Offset(size.width * 0.48f, size.height * 0.46f), size = Size(size.width * 0.42f, size.height * 0.42f))
+                    }
+                    else -> {
+                        drawCircle(color = style.altColor, radius = size.minDimension * 0.22f, center = Offset(size.width * 0.34f, size.height * 0.36f))
+                        drawCircle(color = style.altColor, radius = size.minDimension * 0.16f, center = Offset(size.width * 0.70f, size.height * 0.68f))
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(style.label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Ücretsiz", fontSize = 11.sp, lineHeight = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

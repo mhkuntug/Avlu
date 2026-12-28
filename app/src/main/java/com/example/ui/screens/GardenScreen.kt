@@ -632,6 +632,7 @@ fun GardenScreen(
     var isEditMode by remember { mutableStateOf(false) }
     var showBuildAddBar by remember { mutableStateOf(false) }
     var showEditAddCatalog by remember { mutableStateOf(false) }
+    var activeNatureTextureId by remember { mutableStateOf<String?>(null) }
 
     var selectedTool by remember { mutableStateOf(FarmTool.HAND) }
     var selectedPropId by remember { mutableStateOf("tree_apple") }
@@ -2969,6 +2970,7 @@ fun GardenScreen(
         draftWallStyles.clear()
         selectedTool = FarmTool.HAND
         showEditAddCatalog = false
+        activeNatureTextureId = null
         isEditMenuOpen = !close
         isBuildMode = !close && build == true
         isEditMode = !close && build == false
@@ -2986,7 +2988,7 @@ fun GardenScreen(
             buildToolMode == BuildToolMode.PAINT_WALL -> viewModel.showHint("Kaplamayı kaydet veya iptal et.")
             hasStructureSelection -> clearStructureSelections()
             selectedDecorId != null -> selectedDecorId = null
-            showEditAddCatalog -> { showEditAddCatalog = false; selectedTool = FarmTool.HAND }
+            showEditAddCatalog -> { showEditAddCatalog = false; activeNatureTextureId = null; selectedTool = FarmTool.HAND }
             else -> setEditingWorkspace(close = true)
         }
     }
@@ -3257,6 +3259,20 @@ fun GardenScreen(
                 // Tapping empty space always dismisses floating bubble!
                 activeBubble = null
                 selectedOpeningWallId = null
+                if (isEditMode && showEditAddCatalog && activeNatureTextureId != null) {
+                    val natureId = activeNatureTextureId!!
+                    if (natureId == com.example.data.model.REMOVED_FLOOR_STYLE) {
+                        audioManager.playRecorded("hammer", 0.50f)
+                        viewModel.removeFloorTile(activeChat, hit.worldX, hit.worldZ, floor = selectedFloor)
+                    } else {
+                        viewModel.paintFloorTile(
+                            activeChat, hit.worldX, hit.worldZ, natureId,
+                            floor = selectedFloor,
+                            onNewTilePlaced = { audioManager.playRecorded("hammer", 0.58f) }
+                        )
+                    }
+                    return
+                }
                 if (selectedTool == FarmTool.DECOR) {
                     if (!handsFree()) return
                     val prop = FarmLifeCatalog.propById(selectedPropId)
@@ -3625,6 +3641,7 @@ fun GardenScreen(
                     selectedOpeningWallId = selectedOpeningWallId,
                     buildToolMode = buildToolMode,
                     isWallAddEnabled = isWallAddEnabled,
+                    isNatureTexturePaint = isEditMode && showEditAddCatalog && activeNatureTextureId != null,
                     onWallHandleExtend = { wid, end, delta ->
                         val activeChat = chat ?: return@Farm3DWorldView
                         viewModel.resizeCustomWallEndpoint(activeChat, wid, end, delta, mergedDecorItems, plots)
@@ -3663,11 +3680,25 @@ fun GardenScreen(
                     },
                     onFloorPaintTap = { cellX, cellZ ->
                         val activeChat = chat ?: return@Farm3DWorldView
-                        viewModel.paintFloorTile(
-                            activeChat, cellX, cellZ, selectedFloorStyleId,
-                            floor = selectedFloor,
-                            onNewTilePlaced = { audioManager.playRecorded("hammer", 0.58f) }
-                        )
+                        val natureId = activeNatureTextureId
+                        if (isEditMode && showEditAddCatalog && natureId != null) {
+                            if (natureId == com.example.data.model.REMOVED_FLOOR_STYLE) {
+                                audioManager.playRecorded("hammer", 0.50f)
+                                viewModel.removeFloorTile(activeChat, cellX, cellZ, floor = selectedFloor)
+                            } else {
+                                viewModel.paintFloorTile(
+                                    activeChat, cellX, cellZ, natureId,
+                                    floor = selectedFloor,
+                                    onNewTilePlaced = { audioManager.playRecorded("hammer", 0.58f) }
+                                )
+                            }
+                        } else {
+                            viewModel.paintFloorTile(
+                                activeChat, cellX, cellZ, selectedFloorStyleId,
+                                floor = selectedFloor,
+                                onNewTilePlaced = { audioManager.playRecorded("hammer", 0.58f) }
+                            )
+                        }
                     },
                     onSecondFloorTap = { wx, wz ->
                         val activeChat = chat ?: return@Farm3DWorldView
@@ -4298,6 +4329,7 @@ fun GardenScreen(
                         onDecor = { if (!isEditMode) setEditingWorkspace(build = false) },
                         onCatalog = {
                             showEditAddCatalog = !showEditAddCatalog
+                            if (!showEditAddCatalog) activeNatureTextureId = null
                             selectedTool = if (showEditAddCatalog) FarmTool.DECOR else FarmTool.HAND
                             selectedDecorId = null
                         },
@@ -4590,13 +4622,19 @@ fun GardenScreen(
                         farmLevel = farmLevel,
                         selectedPropId = selectedPropId,
                         unlockedOutfits = effectiveSelfAvatar.unlockedOutfits.toSet(),
-                        onSelectProp = { selectedPropId = it },
+                        onSelectProp = {
+                            activeNatureTextureId = null
+                            selectedPropId = it
+                        },
                         onOpenWardrobe = { showWardrobeSheet = true },
                         onUnlockOutfit = { itemId ->
                             chat?.let { c -> viewModel.unlockWardrobeItem(c, effectiveSelfAvatar, itemId, currentUserName) }
                         },
+                        selectedNatureTextureId = if (isEditMode) activeNatureTextureId else null,
+                        onSelectNatureTexture = if (isEditMode) ({ activeNatureTextureId = it }) else null,
                         onClose = {
                             showEditAddCatalog = false
+                            activeNatureTextureId = null
                             selectedTool = FarmTool.HAND
                         }
                     )
@@ -5730,6 +5768,8 @@ private fun GardenDecorCatalogBarHost(
     onSelectProp: (String) -> Unit,
     onOpenWardrobe: () -> Unit,
     onUnlockOutfit: (String) -> Unit,
+    selectedNatureTextureId: String? = null,
+    onSelectNatureTexture: ((String?) -> Unit)? = null,
     onClose: () -> Unit
 ) {
     Surface(
@@ -5747,7 +5787,7 @@ private fun GardenDecorCatalogBarHost(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    "Eşya & Dekor Ekle",
+                    if (selectedNatureTextureId != null) "Doğa Dokuları" else "Eşya & Dekor Ekle",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -5758,6 +5798,20 @@ private fun GardenDecorCatalogBarHost(
                     Icon(Icons.Rounded.Close, contentDescription = "Kapat")
                 }
             }
+            if (selectedNatureTextureId != null) {
+                val hintText = if (selectedNatureTextureId == com.example.data.model.REMOVED_FLOOR_STYLE) {
+                    "Doğal çime döndürmek istediğin zemin karesine dokun."
+                } else {
+                    val label = FarmLifeCatalog.floorStyleById(selectedNatureTextureId).label
+                    "$label seçili · Uygulamak için bahçe veya avlu zeminine dokun."
+                }
+                Text(
+                    text = hintText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
+                )
+            }
             IsometricDecorCatalogStrip(
                 atlas = atlas,
                 farmLevel = farmLevel,
@@ -5765,7 +5819,9 @@ private fun GardenDecorCatalogBarHost(
                 onSelect = onSelectProp,
                 unlockedOutfits = unlockedOutfits,
                 onOpenWardrobe = onOpenWardrobe,
-                onUnlockOutfitFromShop = onUnlockOutfit
+                onUnlockOutfitFromShop = onUnlockOutfit,
+                selectedNatureTextureId = selectedNatureTextureId,
+                onSelectNatureTexture = onSelectNatureTexture
             )
         }
     }

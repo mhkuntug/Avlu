@@ -1857,7 +1857,8 @@ object Farm3DPropModels {
         b.scale(g)
 
         val trunkH = 1.72f
-        b.setMaterial(Farm3DMaterial.BARK)
+        val trunkMat = if (kind == "oak") Farm3DMaterial.MAPLE_BARK else Farm3DMaterial.BARK
+        b.setMaterial(trunkMat)
         // Tapered grounded trunk with 4 flared root buttresses & natural slight crook
         for (i in 0 until 4) {
             b.push()
@@ -1984,7 +1985,7 @@ object Farm3DPropModels {
         }
         b.push()
         b.scale(g)
-        b.addCylinder(0f, 0f, 0f, 0.18f, 0.11f, 0.90f, WOOD_DARK, 8, matId = Farm3DMaterial.BARK)
+        b.addCylinder(0f, 0f, 0f, 0.18f, 0.11f, 0.90f, WOOD_DARK, 8, matId = Farm3DMaterial.PINE_BARK)
         b.setMaterial(Farm3DMaterial.FOLIAGE)
         val cDark = Rgba.fromHex(0x376F3C)
         val cMid = Rgba.fromHex(0x4A8C4E)

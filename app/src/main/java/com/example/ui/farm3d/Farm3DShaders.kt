@@ -41,6 +41,11 @@ object Farm3DMaterial {
     const val FROSTED_GLASS = 29f
     const val METAL_MATTE = 30f
     const val METAL_POLISHED = 31f
+    const val ROCK = 32f
+    const val BIRCH_BARK = 33f
+    const val PINE_BARK = 34f
+    const val PALM_BARK = 35f
+    const val MAPLE_BARK = 36f
 
     fun fromSurfaceKind(kind: com.example.data.model.MaterialSurfaceKind): Float = when (kind) {
         com.example.data.model.MaterialSurfaceKind.WOOD_NATURAL -> WOOD
@@ -78,6 +83,8 @@ object Farm3DShaders {
         uniform mat4 uModel;
         #ifdef AVLU_MODEL_UV_TEX
         uniform mat3 uNormalMat;
+        uniform float uWindSway;
+        uniform float uWindTime;
         attribute vec2 aTexCoord;
         varying vec2 vTexCoord;
         #endif
@@ -94,7 +101,17 @@ object Farm3DShaders {
         varying float vGloss;
         varying float vMatId;
         void main() {
-            vec4 worldPos = uModel * vec4(aPos, 1.0);
+            vec3 animPos = aPos;
+            #ifdef AVLU_MODEL_UV_TEX
+            if (uWindSway > 0.001 && aPos.y > 0.02) {
+                float hMask = clamp(aPos.y * 0.45, 0.0, 1.35);
+                float phase = uWindTime * 1.45 + uModel[3].x * 0.65 + uModel[3].z * 0.45 + aPos.y * 0.35;
+                float gust = 0.72 + 0.28 * sin(uWindTime * 0.55 + uModel[3].x * 0.25);
+                animPos.x += sin(phase) * uWindSway * hMask * gust;
+                animPos.z += cos(phase * 0.83) * uWindSway * 0.55 * hMask * gust;
+            }
+            #endif
+            vec4 worldPos = uModel * vec4(animPos, 1.0);
             vWorldPos = worldPos.xyz;
             #ifdef AVLU_MODEL_UV_TEX
             vNormal = normalize(uNormalMat * aNormal);
@@ -106,7 +123,7 @@ object Farm3DShaders {
             vSnowMask = aSnowMask;
             vGloss = aGloss;
             vMatId = aMatId;
-            gl_Position = uMVP * vec4(aPos, 1.0);
+            gl_Position = uMVP * vec4(animPos, 1.0);
         }
     """
 
@@ -215,7 +232,11 @@ object Farm3DShaders {
             outAlpha *= uModelTint.a;
             if (uHasModelTex > 0.5) {
                 vec4 modelTexel = texture2D(uModelTex, vTexCoord);
-                if (uAlphaCutoff >= 0.0 && modelTexel.a < uAlphaCutoff) discard;
+                if (uAlphaCutoff >= 0.0) {
+                    if (modelTexel.a < uAlphaCutoff) discard;
+                    // Double-sided foliage cards need inverted normals on their back face so leaves stay sunlit.
+                    if (!gl_FrontFacing) n = -n;
+                }
                 baseColor *= modelTexel.rgb;
                 outAlpha *= modelTexel.a;
                 atlasApplied = true;
@@ -223,10 +244,10 @@ object Farm3DShaders {
             #endif
 
             #ifdef AVLU_MATERIAL_ATLAS
-            // Look up tile availability in the tiny 32x1 LUT first so untextured materials
+            // Look up tile availability in the tiny 64x1 LUT first so untextured materials
             // skip sampling the atlas and textured materials skip expensive procedural noise.
-            if (!atlasApplied && mat >= 1.0 && mat <= 31.0) {
-                vec4 lut = texture2D(uMaterialLut, vec2((mat + 0.5) / 32.0, 0.5));
+            if (!atlasApplied && mat >= 1.0 && mat <= 63.0) {
+                vec4 lut = texture2D(uMaterialLut, vec2((mat + 0.5) / 64.0, 0.5));
                 if (lut.a > 0.5) {
                     vec2 cell = floor(lut.rg * 255.0 + 0.5);
                     AVLU_HIGHP vec2 tileUv = fract(uv);
@@ -500,6 +521,36 @@ object Farm3DShaders {
                 baseColor *= mix(0.94, 1.09, microBrush);
                 baseColor = mix(baseColor, min(baseColor * 1.28 + vec3(0.10), vec3(1.0)), mFres * 0.40);
                 effGloss = max(effGloss, 0.80);
+            } else if (mat == 32.0) {
+                // ROCK: faceted natural boulder & gravel grain
+                float facet = fbm(uv * 3.4);
+                float grit = vnoise(uv * 18.0);
+                baseColor *= mix(0.76, 1.15, facet * 0.65 + grit * 0.35);
+                bumpShade = mix(0.82, 1.14, facet);
+            } else if (mat == 33.0) {
+                // BIRCH_BARK: pale horizontal lenticels & dark knot bands
+                float band = smoothstep(0.72, 0.92, vnoise(vec2(uv.x * 1.8, uv.y * 12.0)));
+                float speck = vnoise(uv * 16.0);
+                baseColor *= mix(0.92, 1.08, speck);
+                baseColor = mix(baseColor, baseColor * 0.56, band * 0.65);
+                bumpShade = mix(0.94, 1.06, speck);
+            } else if (mat == 34.0) {
+                // PINE_BARK: scaly plated conifer bark
+                float plate = fbm(vec2(uv.x * 5.0, uv.y * 7.5));
+                float crack = smoothstep(0.22, 0.46, plate);
+                baseColor *= mix(0.68, 1.12, crack);
+                bumpShade = mix(0.76, 1.14, crack);
+            } else if (mat == 35.0) {
+                // PALM_BARK: ringed fibrous trunk texture
+                float ring = sin(uv.y * 18.0 + vnoise(uv * 5.0) * 1.6) * 0.5 + 0.5;
+                float fiber = vnoise(vec2(uv.x * 18.0, uv.y * 4.0));
+                baseColor *= mix(0.76, 1.12, ring * 0.6 + fiber * 0.4);
+                bumpShade = mix(0.84, 1.12, ring);
+            } else if (mat == 36.0) {
+                // MAPLE_BARK: vertical hardwood ridges
+                float furrow = sin((uv.x + uv.y * 0.12) * 20.0 + vnoise(uv * 4.5) * 2.8) * 0.5 + 0.5;
+                baseColor *= mix(0.72, 1.10, furrow);
+                bumpShade = mix(0.80, 1.12, furrow);
             }
             } else if (atlasApplied && uFastShader < 0.5) {
                 // Keep material specular & grazing-sheen response without paying procedural noise cost.

@@ -122,3 +122,11 @@ Bu 14 slotun dosyası **bilinçli olarak eklenmedi**: uyumsuz bir doku eklemek (
 3. **Cihaz doğrulaması:** Emülatör/cihazda görsel kontrol, renk özelleştirmeleri, gece/kar, EGL yeniden yükleme, FPS/bellek.
 4. **UV ölçeği (isteğe bağlı):** Büyük duvar/zeminlerde 1 m tekrar sık geliyorsa LUT B kanalıyla malzeme bazlı UV ölçeği (0.5×–2×) eklenebilir; bu kod değişikliği bu dalda yapılmadı.
 5. `main`'e merge edildi (`4eeb2ba`); CI (`assembleDebug`, `testDebugUnitTest`) GitHub Actions'ta doğrulanacak.
+
+## 8. Ek (28.12.2026) — G4 CC0 Doğa Yüzeyleri + `Doğa Dokuları` Kategorisi
+
+- Çalışma alanındaki `model_sources/Ultimate_Stylized_Nature/glTF-20261228T115723Z-1-001/glTF/` (CC0) içinde bulunan kullanılabilir 5 opak yüzey dokusu (`Rocks.jpg`, `BirchTree_Bark.jpg`, `PineTree_Bark.jpg`, `PalmTree_Trunk.jpg`, `MapleTree_Bark.jpg`) aynı 256×256 nötr-gri, tam opak, dikişsiz (`seam=0`) kayıpsız WebP hattından geçirilerek `app/src/main/assets/avlu_textures/{rock,birch_bark,pine_bark,palm_bark,maple_bark}.webp` (+125,4 KiB → toplam **16 dosya, 631,0 KiB**) olarak eklendi.
+- 16 tile hâlâ `4×4` = `1024×1024` (4 MiB VRAM) kompakt ızgaraya sığdığı için GPU doku belleği artmadı; `LUT_WIDTH` 32→64 çıkarılarak `ROCK(32)..MAPLE_BARK(36)` slotları bağlandı.
+- Bilerek hariç tutulanlar: `*_Leaves.png`/`Flowers.png` (alfa kesimli yaprak/çiçek kartları), `Grass.png` (dikey ot gradyanı — düz çim için `grass.webp` kullanılıyor) ve `NormalTree_Bark.jpg` (`maple_bark` ile benzer + 17. tile VRAM'i 8 MiB'e çıkaracağı için 16 slotta tutuldu). Yerel masaüstü `texture_sources/` dosyaları bu konteynerde bulunmadığından dokunulamadı.
+- **UI:** **Düzenle → Ekle** çubuğuna **Doğa Dokuları** (`nature_textures`) kategorisi eklendi (10 dış zemin/kabuk malç/kaya/çayır/toprak yüzeyi + **Temizle**); seçildiğinde bahçe/avlu zeminine dokunularak dış mekan zeminleri düz kotla boyanabiliyor veya doğal çime döndürülebiliyor (`183/183` birim testi geçti).
+

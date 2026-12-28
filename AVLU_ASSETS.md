@@ -1,7 +1,7 @@
 # Avlu — Varlık, Lisans ve Entegrasyon Kaydı
 
 **Başlangıç:** 26 Aralık 2026  
-**Güncelleme:** 28 Aralık 2026 (G4: Quaternius Ultimate Stylized Nature CC0 paketinden 7 optimize doğa modeli eklendi)  
+**Güncelleme:** 28 Aralık 2026 (G2+G4 doğa dokuları: `Ultimate_Stylized_Nature` CC0 paketinden 5 doku eklendi -> toplam 16 WebP, `Doğa Dokuları` düzenleme kategorisi)  
 **Referanslar:** [Görsel gelişim rehberi](AVLU_GORSEL_GELISTIRME_README.md) · [İlerleme ve devir kaydı](AVLU_PROGRESS.md) · [G2 teknik kaydı](docs/AVLU-G2-TEXTURES.md) · [G3 teknik kaydı](docs/AVLU-G3-GLTF.md) · [G4 teknik kaydı](docs/AVLU-G4-NATURE.md)
 
 Bu dosya AI Studio, Antigravity ve GPT/Codex'in aynı varlıkları yanlışlıkla yeniden indirmesini veya farklı lisans/formatlarla tekrar eklemesini önlemek için ortak envanterdir. Proje içindeki gerçek dosyalar, güncel katalog ve lisans metinleri esas alınır.
@@ -81,11 +81,11 @@ Oyunda en sık görülen ve dünyayı hemen dönüştürecek 8 temel yüzey (tam
 
 ## 4. Gerçek varlık envanteri
 
-### 4.1 G2 üretim dokuları — `app/src/main/assets/avlu_textures/` (11 dosya, 517.756 bayt = 505,6 KiB)
+### 4.1 G2 üretim + CC0 doğa dokuları — `app/src/main/assets/avlu_textures/` (16 dosya, 646.182 bayt = 631,0 KiB)
 
-Tüm dosyalar **256×256, 8-bit nötr gri, tam opak (alpha=255), kayıpsız WebP (VP8L)**, dikişsiz (kenar farkı = 0). Orijinal 4096×4096 kaynaklar `C:\Users\MHKun\Downloads\texture_sources\` altında **değiştirilmeden** korunur; projeye yalnızca türetilmiş 256 px kopyalar girer.
+Tüm dosyalar **256×256, 8-bit nötr gri, tam opak (alpha=255), kayıpsız WebP (VP8L)**, dikişsiz (kenar farkı = 0). İlk 11 G2 dokusunun orijinal 4096×4096 kaynakları yerel `C:\Users\MHKun\Downloads\texture_sources\` klasöründe kaldığı için bu çalışma alanına yüklenmemiştir; eklenen 5 doğa yüzeyi ise çalışma alanındaki `model_sources/Ultimate_Stylized_Nature/glTF-20261228T115723Z-1-001/glTF/` (CC0) kaynaklarından türetilmiştir.
 
-| Proje dosyası | Materyal (ID) | Kaynak dosya (orijinal 4096×4096 PNG) | Kaynak ort./ss parlaklık | Son ort./ss parlaklık (0–255 min–maks) | Lisans / kaynak | Durum |
+| Proje dosyası | Materyal (ID) | Kaynak dosya | Kaynak ort./ss parlaklık | Son ort./ss parlaklık (0–255 min–maks) | Lisans / kaynak | Durum |
 |---|---|---|---|---|---|---|
 | `wood.webp` (47.714 B) | `WOOD` (3) | `Stylized_Wood_Planks_002_basecolor.png` | 0,317 / 0,079 | **0,870** / 0,058 (152–252) | Doğrulanmadı* | Entegre; Robolectric testi güncellendi |
 | `grass.webp` (49.836 B) | `GRASS` (1) | `Stylized_Grass_002_color.png` | 0,358 / 0,038 | **0,860** / 0,062 (154–252) | Doğrulanmadı* | Entegre; Robolectric testi güncellendi |
@@ -98,10 +98,17 @@ Tüm dosyalar **256×256, 8-bit nötr gri, tam opak (alpha=255), kayıpsız WebP
 | `flagstone.webp` (49.588 B) | `FLAGSTONE` (16) | `Stylized_Stone_Floor_005_basecolor.png` | 0,279 / 0,030 | **0,860** / 0,060 (146–253) | Doğrulanmadı* | Entegre; Robolectric testi güncellendi |
 | `wicker_straw.webp` (48.068 B) | `WICKER_STRAW` (20) | `Stylized_Thatched_Roof_003_basecolor.png` | 0,467 / 0,083 | **0,870** / 0,055 (150–252) | Doğrulanmadı* | Entegre; Robolectric testi güncellendi |
 | `bark.webp` (49.816 B) | `BARK` (21) | `Stylized_Bark_001_basecolor.png` | 0,387 / 0,113 | **0,850** / 0,062 (146–252) | Doğrulanmadı* | Entegre; Robolectric testi güncellendi |
+| `rock.webp` (28.206 B) | `ROCK` (32) | `Ultimate_Stylized_Nature/.../Rocks.jpg` | Dikiş onarıldı (37/43→0) | **0,865** / 0,058 (172–252) | **CC0-1.0** (`License.txt`) | Entegre; `Doğa Dokuları` + çakıl + testler |
+| `birch_bark.webp` (21.080 B) | `BIRCH_BARK` (33) | `Ultimate_Stylized_Nature/.../BirchTree_Bark.jpg` | Opak kabuk | **0,875** / 0,058 | **CC0-1.0** (`License.txt`) | Entegre; `Doğa Dokuları` + testler |
+| `pine_bark.webp` (25.496 B) | `PINE_BARK` (34) | `Ultimate_Stylized_Nature/.../PineTree_Bark.jpg` | Opak kabuk | **0,855** / 0,056 | **CC0-1.0** (`License.txt`) | Entegre; `Doğa Dokuları` + selvi gövde + testler |
+| `palm_bark.webp` (25.210 B) | `PALM_BARK` (35) | `Ultimate_Stylized_Nature/.../PalmTree_Trunk.jpg` | Opak gövde | **0,865** / 0,058 | **CC0-1.0** (`License.txt`) | Entegre; `Doğa Dokuları` + testler |
+| `maple_bark.webp` (28.434 B) | `MAPLE_BARK` (36) | `Ultimate_Stylized_Nature/.../MapleTree_Bark.jpg` | Opak kabuk | **0,860** / 0,058 | **CC0-1.0** (`License.txt`) | Entegre; `Doğa Dokuları` + meşe gövde + testler |
 
-\* **Lisans doğrulanmadı:** Kaynak klasörde/arşivde lisans dosyası veya PNG metadata'sı yoktur. Dosya adları (`Stylized_*`) StylizedTextures adlandırmasıyla eşleşir ve `stylizedtextures.com/terms` ücretsiz dokuları aksi belirtilmedikçe CC0 olarak açıklar; ancak **dosyaların indirildiği kaynak/oturum (ücretsiz katalog mu, Patreon/özel paket mi) ve ilgili koşullar kullanıcı tarafından teyit edilmediği için** bu varlıklar "lisans doğrulandı" sayılmaz. Dağıtım (özellikle ticari yayın veya kaynak paketin GitHub'a eklenmesi) öncesinde indirme sayfası/fatura/atıf bilgisiyle lisans teyidi gerekir; teyit edilemezse aynı 11 yüzey TEX-02 (Poly Haven / AmbientCG, CC0) ile değiştirilmelidir.
+\* **Lisans doğrulanmadı:** İlk 11 `Stylized_*` kaynağı için klasörde lisans dosyası/metadata yoktur (`C:\Users\MHKun\Downloads\texture_sources\` bu konteynerde bulunmaz). Sonradan eklenen 5 doğa yüzeyi ise paketteki `License.txt` uyarınca **CC0-1.0**'dır.
 
-**Atlas / bellek etkisi:** Yükleyici 11 tile'ı en küçük POT ızgaraya paketler → `4×4` slot = `1024×1024` RGBA atlas = **4 MiB VRAM** (+ 128 B LUT). 25 slot dolu olsaydı `2048×1024` = 8 MiB olacaktı. APK varlık maliyeti **505,6 KiB**'dir (aynı içeriğin 32-bit PNG karşılığı 732,6 KiB; kayıpsız WebP ~%31 daha küçük).
+**Atlas / bellek etkisi:** 16 tile hâlâ aynı `4×4` = `1024×1024` RGBA atlas içine tam sığar → **4 MiB VRAM** (ek VRAM artışı **0 bayt**; LUT `32→64` texel = +128 B). APK varlık toplamı **631,0 KiB** (+125,4 KiB).
+
+**Çalışma alanında bulunup bilerek eklenmeyenler:** `Ultimate_Stylized_Nature` içindeki 9 şeffaf yaprak/çiçek sprite kartı (`*_Leaves.png`, `Flowers.png`, `Bush_Leaves.png` alpha-cutout GLB dokularıdır), `Grass.png` (dikey ot bıçağı gradyanı, düz zemin döşemesi için `grass.webp` kullanılıyor) ve `NormalTree_Bark.jpg` (`maple_bark.webp` ile benzer ve 17. tile `2048×1024` = 8 MiB VRAM sınırını aşacağı için 16 slotta bırakıldı).
 
 **G2'de kaldırılan varlık:** G1'in debug-only teknik örneği `app/src/debug/assets/avlu_textures/wood.png` (G1-DEMO-WOOD) kaldırıldı; `docs/AVLU-G1-TEXTURES.md`'deki G2 planına uygun olarak üretim `wood.webp` dosyası onun yerini aldı.
 
@@ -175,3 +182,4 @@ Harici glTF 2.0 / GLB 2.0 modellerin konumu `app/src/main/assets/avlu_models/` k
 | 27.12.2026 | **G2 Entegrasyonu (kısmi)** | 50 orijinal PNG incelendi; 11 doku `app/src/main/assets/avlu_textures/*.webp` olarak eklendi; `G1-DEMO-WOOD` kaldırıldı | 8/8 Tier 1 + 2/8 Tier 2 (`flagstone`, `wicker_straw`) + 1/9 Tier 3 (`bark`). 14 slot eksik/uyumsuz → prosedürel fallback. Lisanslar **doğrulanmadı**. Toplam 505,6 KiB, atlas `1024×1024` (4 MiB VRAM). Ayrıntı: `docs/AVLU-G2-TEXTURES.md`. |
 | 27.12.2026 | **G3 GLTF/GLB Altyapısı + İlk Örnek Model** | `app/src/main/assets/avlu_models/anadolu_amphora.glb` | Sıfır dış kütüphaneyle saf Kotlin GLB 2.0 / glTF 2.0 yükleyici, CPU LRU + GPU VBO önbelleği ve CC0 örnek Anadolu Testisi (24,1 KiB, 880 üçgen, `64×64` doku) eklendi. Ayrıntı: `docs/AVLU-G3-GLTF.md`. |
 | 28.12.2026 | **G4 Çevresel 3D Asset Pack** | `model_sources/Ultimate_Stylized_Nature/` (CC0 1.0) → `app/src/main/assets/avlu_models/*.glb` (7 dosya) | Quaternius Ultimate Stylized Nature paketinden 7 model (`maple_tree`, `birch_tree`, `dead_tree`, `flowering_bush`, `leafy_bush`, `wildflower_clump`, `grass_tuft`; toplam 754 KiB) normal map'ler çıkarılıp doku bütçelerine küçültülüp `MASK` alfa kesmeyle paketlendi; dekor katalogları, özelleştirme, çarpışma, fallback ve testler eklendi. Kaya glTF'i pakette yok. Ayrıntı: `docs/AVLU-G4-NATURE.md`. |
+| 28.12.2026 | **CC0 Doğa Dokuları + Düzenle Kategorisi** | `model_sources/Ultimate_Stylized_Nature/.../*.jpg` (CC0 1.0) → `app/src/main/assets/avlu_textures/{rock,birch_bark,pine_bark,palm_bark,maple_bark}.webp` | 5 dikişsiz nötr-gri WebP (toplam 125,4 KiB) 4×4 (4 MiB VRAM) atlas içine sığacak şekilde eklendi; LUT 32→64; `Düzenle -> Ekle -> Doğa Dokuları` (10 yüzey + `Temizle`) eklendi. Yerel masaüstü `texture_sources/` klasörü konteynerde olmadığı için eklenmedi. |

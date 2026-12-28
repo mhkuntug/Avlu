@@ -222,7 +222,9 @@ class Farm3DGltfGpuStore {
         uModelTex: Int,
         uHasModelTex: Int,
         uModelTint: Int,
-        uAlphaCutoff: Int = -1
+        uAlphaCutoff: Int = -1,
+        uWindSway: Int = -1,
+        windSwayStrength: Float = 0f
     ): Boolean {
         val gpu = uploaded[modelId] ?: return false
         Matrix.setIdentityM(tmpModel, 0)
@@ -238,6 +240,7 @@ class Farm3DGltfGpuStore {
         GLES20.glUniformMatrix4fv(uModel, 1, false, tmpModel, 0)
         if (uNormalMat >= 0) GLES20.glUniformMatrix3fv(uNormalMat, 1, false, tmpNormalMat, 0)
         if (uModelTint >= 0) GLES20.glUniform4f(uModelTint, tint.r, tint.g, tint.b, tint.a)
+        if (uWindSway >= 0) GLES20.glUniform1f(uWindSway, windSwayStrength)
 
         val stride = PreparedGltfPrimitive.BYTES_PER_VERTEX
         try {

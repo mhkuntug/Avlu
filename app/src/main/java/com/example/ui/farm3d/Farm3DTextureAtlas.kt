@@ -10,7 +10,7 @@ import java.nio.ByteBuffer
 /**
  * Optional albedo textures, addressed by existing Farm3DMaterial IDs.
  * Asset decoding runs off the GL thread via [prepare], while [upload] packs only loaded
- * tiles into a minimal power-of-two GLES2 texture + 32x1 lookup table on the GL thread.
+ * tiles into a minimal power-of-two GLES2 texture + 64x1 lookup table on the GL thread.
  */
 internal object Farm3DTextureAtlas {
     private const val TAG = "Farm3DTextureAtlas"
@@ -43,6 +43,11 @@ internal object Farm3DTextureAtlas {
         Farm3DMaterial.VELVET to "velvet",
         Farm3DMaterial.MARBLE to "marble",
         Farm3DMaterial.BARK to "bark",
+        Farm3DMaterial.ROCK to "rock",
+        Farm3DMaterial.BIRCH_BARK to "birch_bark",
+        Farm3DMaterial.PINE_BARK to "pine_bark",
+        Farm3DMaterial.PALM_BARK to "palm_bark",
+        Farm3DMaterial.MAPLE_BARK to "maple_bark",
         Farm3DMaterial.METAL_MATTE to "metal_matte",
         Farm3DMaterial.METAL_POLISHED to "metal_polished"
     )
@@ -171,7 +176,7 @@ internal object Farm3DTextureAtlas {
                 materialToSlot[tile.materialId] = slot
             }
 
-            // 2. Upload 32x1 RGBA8888 material LUT (128 bytes total).
+            // 2. Upload 64x1 RGBA8888 material LUT (256 bytes total).
             val lutBytes = Farm3DTextureAtlasLayout.buildLutRgba(materialToSlot, grid.columns)
             val lutBuffer = Farm3DTextureAtlasLayout.copyIntoDirectBuffer(lutBytes)
             GLES20.glActiveTexture(GLES20.GL_TEXTURE1)

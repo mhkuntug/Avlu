@@ -102,7 +102,8 @@ fun Farm3DWorldView(
     isWallAddEnabled: Boolean = true,
     onWallHandleExtend: (wallId: String, end: String, deltaAlongAxis: Float) -> Unit = { _, _, _ -> },
     onWallHandleHeight: (wallId: String, deltaY: Float) -> Unit = { _, _ -> },
-    onSelectRoomTap: (wallId: String) -> Unit = {}
+    onSelectRoomTap: (wallId: String) -> Unit = {},
+    isNatureTexturePaint: Boolean = false
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -154,6 +155,7 @@ fun Farm3DWorldView(
     val currentOnWallHandleExtend by rememberUpdatedState(onWallHandleExtend)
     val currentOnWallHandleHeight by rememberUpdatedState(onWallHandleHeight)
     val currentOnSelectRoomTap by rememberUpdatedState(onSelectRoomTap)
+    val currentIsNatureTexturePaint by rememberUpdatedState(isNatureTexturePaint)
     val gestureRotating = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
@@ -387,7 +389,7 @@ fun Farm3DWorldView(
                         if (currentIsCustomizeMode) return true
                         renderer.boostFps(2.2f)
                         val tool = currentBuildToolMode
-                        if (tool == BuildToolMode.FLOOR) {
+                        if (tool == BuildToolMode.FLOOR || currentIsNatureTexturePaint) {
                             val gHit = renderer.rayCastGroundOnly(e.x, e.y)
                             if (gHit != null) {
                                 post { currentOnFloorPaintTap(gHit.worldX, gHit.worldZ) }

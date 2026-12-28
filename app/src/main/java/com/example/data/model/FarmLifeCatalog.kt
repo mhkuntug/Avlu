@@ -254,11 +254,29 @@ object FarmLifeCatalog {
         RoomFloorOption("terrace", "Teras Ahşabı", Color(0xFFA87E56), Color(0xFF966E49))
     )
 
+    val natureTextureStyles: List<RoomFloorOption> = listOf(
+        RoomFloorOption("rock_ground", "Doğal Kaya", Color(0xFF9B958C), Color(0xFF8A847B)),
+        RoomFloorOption("flagstone_path", "Kayrak Taşı", Color(0xFFC2B7A4), Color(0xFFAEA38F)),
+        RoomFloorOption("meadow_grass", "Çayır Çimi", Color(0xFF75AD58), Color(0xFF679D4D)),
+        RoomFloorOption("garden_soil", "Doğal Toprak", Color(0xFF7C583E), Color(0xFF6B4A34)),
+        RoomFloorOption("birch_bark_mulch", "Huş Kabuğu", Color(0xFFDDD8CE), Color(0xFFCCC5B9)),
+        RoomFloorOption("pine_bark_mulch", "Çam Kabuğu", Color(0xFF75523B), Color(0xFF63432F)),
+        RoomFloorOption("maple_bark_mulch", "Akçaağaç Kabuk", Color(0xFF876146), Color(0xFF73523B)),
+        RoomFloorOption("palm_trunk_fiber", "Palmiye Lifi", Color(0xFFA67D56), Color(0xFF936D4A)),
+        RoomFloorOption("straw_mulch", "Doğal Saman", Color(0xFFD4B36A), Color(0xFFC2A058)),
+        RoomFloorOption("stone", "Kırma Taş", Color(0xFFCABFA8), Color(0xFFB5A891))
+    )
+
+    fun isNatureTextureStyle(id: String?): Boolean =
+        id != null && natureTextureStyles.any { it.id == id }
+
     fun wallColorById(id: String?): Color =
         wallColors.firstOrNull { it.id == id }?.color ?: wallColors.first().color
 
     fun floorStyleById(id: String?): RoomFloorOption =
-        floorStyles.firstOrNull { it.id == id } ?: floorStyles.first()
+        floorStyles.firstOrNull { it.id == id }
+            ?: natureTextureStyles.firstOrNull { it.id == id }
+            ?: floorStyles.first()
 
     val defaultRoomWalls = mapOf(
         "living" to "cream",

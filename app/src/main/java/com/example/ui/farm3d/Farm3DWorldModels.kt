@@ -227,7 +227,7 @@ object Farm3DWorldModels {
             }
         }
 
-        b.setMaterial(Farm3DMaterial.FLAGSTONE)
+        b.setMaterial(Farm3DMaterial.ROCK)
         val rockTones = listOf(Rgba.fromHex(0x8D8880), Rgba.fromHex(0xA69E92), Rgba.fromHex(0x76726D), Rgba.fromHex(0xBBB2A4))
         val pebbleCount = if (lodReduced) 10 else 26
         for (i in 0 until pebbleCount) {
@@ -235,7 +235,7 @@ object Farm3DWorldModels {
             val wz = -11.4f + hashDet(i, 223) * 22.8f
             if (!isClearMeadowSpot(wx, wz, porchSteps, occupiedSlots, hox, hoz, box, boz)) continue
             val r = 0.09f + hashDet(i, 233) * 0.11f
-            b.addStylizedCluster(wx, r * 0.30f, wz, r * 1.25f, r * 0.50f, r * 0.96f, rockTones[i % rockTones.size], segments = 6, snowMask = 0.55f, matId = Farm3DMaterial.FLAGSTONE)
+            b.addStylizedCluster(wx, r * 0.30f, wz, r * 1.25f, r * 0.50f, r * 0.96f, rockTones[i % rockTones.size], segments = 6, snowMask = 0.55f, matId = Farm3DMaterial.ROCK)
         }
 
         if (season != FarmSeason.WINTER) {
@@ -419,8 +419,7 @@ object Farm3DWorldModels {
                     b.addBoxFromBase((x0+x1)/2f, 0f, (z0+z1)/2f, x1-x0, fy, z1-z0,
                         slabColor, snowMask = 0f, matId = Farm3DMaterial.STONE)
                     val style = FarmLifeCatalog.floorStyleById(styleId)
-                    val mat = if (styleId in listOf("oak","walnut_floor","terrace")) Farm3DMaterial.WOOD
-                        else if (styleId == "concrete") Farm3DMaterial.CONCRETE else Farm3DMaterial.TILE
+                    val mat = floorMaterialForStyle(style.id)
                     val color = Rgba.fromCompose(if ((gx+gz)%2 == 0) style.baseColor else style.altColor)
                     b.addBoxFromBase((x0+x1)/2f, fy-0.02f, (z0+z1)/2f, x1-x0, 0.04f, z1-z0,
                         color, snowMask = 0f, matId = mat)
@@ -608,6 +607,35 @@ object Farm3DWorldModels {
         }
     }
 
+    fun floorMaterialForStyle(styleId: String): Float = when (styleId) {
+        "concrete" -> Farm3DMaterial.CONCRETE
+        "oak", "walnut_floor", "oak_plank", "terrace" -> Farm3DMaterial.WOOD
+        "stone" -> Farm3DMaterial.STONE
+        "brick" -> Farm3DMaterial.BRICK
+        "rock_ground" -> Farm3DMaterial.ROCK
+        "flagstone_path" -> Farm3DMaterial.FLAGSTONE
+        "meadow_grass" -> Farm3DMaterial.GRASS
+        "garden_soil" -> Farm3DMaterial.SOIL
+        "birch_bark_mulch" -> Farm3DMaterial.BIRCH_BARK
+        "pine_bark_mulch" -> Farm3DMaterial.PINE_BARK
+        "maple_bark_mulch" -> Farm3DMaterial.MAPLE_BARK
+        "palm_trunk_fiber" -> Farm3DMaterial.PALM_BARK
+        "straw_mulch" -> Farm3DMaterial.WICKER_STRAW
+        else -> Farm3DMaterial.TILE
+    }
+
+    private fun isFlushNatureSurface(styleId: String): Boolean = styleId in setOf(
+        "rock_ground",
+        "flagstone_path",
+        "meadow_grass",
+        "garden_soil",
+        "birch_bark_mulch",
+        "pine_bark_mulch",
+        "maple_bark_mulch",
+        "palm_trunk_fiber",
+        "straw_mulch"
+    )
+
     private fun buildRoomFloor(
         b: Farm3DMeshBuilder,
         x0: Float, x1: Float, z0: Float, z1: Float,
@@ -619,16 +647,13 @@ object Farm3DWorldModels {
         val c2 = Rgba.fromCompose(style.altColor)
         val isConcrete = styleId == "concrete"
         val isWood = styleId.contains("wood") || styleId.contains("oak") || styleId.contains("plank") ||
-            styleId.contains("walnut") || styleId.contains("parquet") || styleId.contains("pine")
-        val floorMat = when {
-            isConcrete -> Farm3DMaterial.CONCRETE
-            isWood -> Farm3DMaterial.WOOD
-            else -> Farm3DMaterial.TILE
-        }
+            styleId.contains("walnut") || styleId.contains("parquet") || styleId.contains("pine") || styleId == "terrace"
+        val floorMat = floorMaterialForStyle(styleId)
         val floorGloss = when {
             isConcrete -> 0.05f
             isWood -> 0.16f
-            else -> 0.38f
+            floorMat == Farm3DMaterial.TILE -> 0.38f
+            else -> 0.08f
         }
         val cols = if (isWood) 6 else 5
         val rows = if (isWood) 5 else 4
@@ -1580,11 +1605,7 @@ object Farm3DWorldModels {
                 val td = (tz1 - tz0) + 0.015f
                 val style = FarmLifeCatalog.floorStyleById(ov?.styleId ?: "concrete")
                 val c1 = Rgba.fromCompose(if ((gx + gz) % 2 == 0) style.baseColor else style.altColor)
-                val mat = when (style.id) {
-                    "concrete" -> Farm3DMaterial.CONCRETE
-                    "oak", "walnut_floor", "oak_plank" -> Farm3DMaterial.WOOD
-                    else -> Farm3DMaterial.TILE
-                }
+                val mat = floorMaterialForStyle(style.id)
                 if (style.id == "concrete") {
                     b.addBoxFromBase(wx, 0f, wz, tw, fy, td, c1, snowMask = 0f, matId = mat)
                 } else {
@@ -1599,13 +1620,25 @@ object Farm3DWorldModels {
                 val wx = ov.gx + 0.5f
                 val wz = ov.gz + 0.5f
                 val style = FarmLifeCatalog.floorStyleById(ov.styleId)
-                val mat = when (style.id) {
-                    "concrete" -> Farm3DMaterial.CONCRETE
-                    "oak", "walnut_floor", "oak_plank" -> Farm3DMaterial.WOOD
-                    else -> Farm3DMaterial.TILE
+                val mat = floorMaterialForStyle(style.id)
+                val inHouse = Farm3DWorld.isInsideHouse(wx, wz, hox, hoz)
+                val isNature = isFlushNatureSurface(style.id)
+                val tileColor = Rgba.fromCompose(
+                    if (isNature) {
+                        val blend = hashDet(ov.gx * 73856093 xor ov.gz * 19349663, 17)
+                        if (blend < 0.5f) style.baseColor else style.altColor
+                    } else {
+                        if ((ov.gx + ov.gz) % 2 == 0) style.baseColor else style.altColor
+                    }
+                )
+                val snow = if (!inHouse && isNature) 0.65f else if (!inHouse) 0.15f else 0f
+                if (inHouse) {
+                    b.addBoxFromBase(wx, fy + 0.004f - 0.04f, wz, 1.0f, 0.04f, 1.0f, tileColor, snowMask = 0f, matId = mat)
+                } else if (isNature) {
+                    b.addBox(wx, 0.013f, wz, 1.01f, 0.026f, 1.01f, tileColor, snowMask = snow, shadeSides = false, matId = mat)
+                } else {
+                    b.addBoxFromBase(wx, 0.02f, wz, 1.0f, 0.04f, 1.0f, tileColor, snowMask = snow, matId = mat)
                 }
-                val baseH = if (Farm3DWorld.isInsideHouse(wx, wz, hox, hoz)) fy + 0.004f else 0.06f
-                b.addBoxFromBase(wx, baseH - 0.04f, wz, 1.0f, 0.04f, 1.0f, Rgba.fromCompose(style.baseColor), snowMask = 0f, matId = mat)
             }
         } else {
             // 2nd floor structural slab with stairwell cutouts so stairs/ladders open cleanly upward.
@@ -1651,11 +1684,7 @@ object Farm3DWorldModels {
                 val topY = Farm3DWorld.floorBaseY(2, isHouseElev)
                 val slabBaseY = topY - slabT
                 val style = FarmLifeCatalog.floorStyleById(ov.styleId)
-                val mat = when (style.id) {
-                    "concrete" -> Farm3DMaterial.CONCRETE
-                    "oak", "walnut_floor", "oak_plank", "terrace" -> Farm3DMaterial.WOOD
-                    else -> Farm3DMaterial.TILE
-                }
+                val mat = floorMaterialForStyle(style.id)
                 val topColor = Rgba.fromCompose(if ((ov.gx + ov.gz) % 2 == 0) style.baseColor else style.altColor)
                 // Structural underside beam slab
                 b.addBoxFromBase(wx, slabBaseY, wz, tw, slabT - 0.04f, td, WOOD_DARK.shade(1.08f), snowMask = 0f, matId = Farm3DMaterial.WOOD)

@@ -96,7 +96,8 @@ class Farm3DTextureAtlasLayoutTest {
         val lut = l.buildLutRgba(
             materialToSlot = mapOf(
                 Farm3DMaterial.WOOD.toInt() to 0,
-                Farm3DMaterial.BRICK.toInt() to 5
+                Farm3DMaterial.BRICK.toInt() to 5,
+                Farm3DMaterial.MAPLE_BARK.toInt() to 15
             ),
             columns = 4
         )
@@ -118,6 +119,13 @@ class Farm3DTextureAtlasLayoutTest {
         assertEquals(1.toByte(), lut[brickBase + 1])
         assertEquals(0xFF.toByte(), lut[brickBase + 2])
         assertEquals(0xFF.toByte(), lut[brickBase + 3])
+
+        // Material 36 (MAPLE_BARK) -> slot 15 in 4 cols = (3, 3), active
+        val mapleBase = Farm3DMaterial.MAPLE_BARK.toInt() * 4
+        assertEquals(3.toByte(), lut[mapleBase])
+        assertEquals(3.toByte(), lut[mapleBase + 1])
+        assertEquals(0xFF.toByte(), lut[mapleBase + 2])
+        assertEquals(0xFF.toByte(), lut[mapleBase + 3])
     }
 
     @Test

@@ -3,7 +3,7 @@ package com.example.ui.farm3d
 import java.nio.ByteBuffer
 
 /**
- * Compact power-of-two GLES2 atlas layout and 32x1 material lookup encoding shared by
+ * Compact power-of-two GLES2 atlas layout and 64x1 material lookup encoding shared by
  * the asset loader and fragment shader.
  */
 internal object Farm3DTextureAtlasLayout {
@@ -15,7 +15,7 @@ internal object Farm3DTextureAtlasLayout {
     const val INNER = TILE - GUTTER * 2
     const val WIDTH = COLUMNS * TILE
     const val HEIGHT = ROWS * TILE
-    const val LUT_WIDTH = 32
+    const val LUT_WIDTH = 64
 
     data class GridSpec(
         val columns: Int,

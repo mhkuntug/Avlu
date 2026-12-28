@@ -1783,6 +1783,10 @@ fun GardenViewModel.paintFloorTile(
     floor: Int = 1,
     onNewTilePlaced: () -> Unit = {}
 ) {
+    if (styleId == com.example.data.model.REMOVED_FLOOR_STYLE) {
+        removeFloorTile(chat, cellX, cellZ, floor)
+        return
+    }
     val safeFloor = floor.coerceIn(1, 2)
     val gx = kotlin.math.floor(cellX).toInt()
     val gz = kotlin.math.floor(cellZ).toInt()
@@ -1791,7 +1795,11 @@ fun GardenViewModel.paintFloorTile(
     val isNewPlacement = previousStyle == null || previousStyle == com.example.data.model.REMOVED_FLOOR_STYLE
     val nextFloors = chat.houseFloorsData.toMutableMap().apply { this[key] = styleId }
     val label = FarmLifeCatalog.floorStyleById(styleId).label
-    val floorMsg = if (safeFloor >= 2) "2. kat zemini $label olarak döşendi." else "Zemin $label olarak döşendi."
+    val floorMsg = when {
+        safeFloor >= 2 -> "2. kat zemini $label olarak döşendi."
+        FarmLifeCatalog.isNatureTextureStyle(styleId) -> "Doğa dokusu uygulandı: $label"
+        else -> "Zemin $label olarak döşendi."
+    }
     if (isTesterMode) {
         mutateTrackedStructure { it.copy(houseFloorsData = nextFloors) }
         _gardenMessage.value = floorMsg
@@ -1839,10 +1847,18 @@ fun GardenViewModel.removeFloorTile(chat: ChatRoom, cellX: Float, cellZ: Float, 
     val gx = kotlin.math.floor(cellX).toInt()
     val gz = kotlin.math.floor(cellZ).toInt()
     val key = com.example.data.model.floorTileKey(gx, gz, safeFloor)
+    val isDefaultHouseCell = safeFloor == 1 && Farm3DWorld.defaultFloorStyle(
+        gx, gz, chat.houseOffsetX.toFloat(), chat.houseOffsetZ.toFloat(), chat.roomFloorStyles
+    ) != null
     val nextFloors = chat.houseFloorsData.toMutableMap().apply {
-        if (safeFloor >= 2) remove(key) else this[key] = com.example.data.model.REMOVED_FLOOR_STYLE
+        if (safeFloor >= 2 || !isDefaultHouseCell) remove(key)
+        else this[key] = com.example.data.model.REMOVED_FLOOR_STYLE
     }
-    val msg = if (safeFloor >= 2) "2. kat zemin karosu kaldırıldı." else "Zemin karosu kaldırıldı."
+    val msg = when {
+        safeFloor >= 2 -> "2. kat zemin karosu kaldırıldı."
+        !isDefaultHouseCell -> "Alan doğal çim dokusuna döndürüldü."
+        else -> "Zemin karosu kaldırıldı."
+    }
     if (isTesterMode) {
         mutateTrackedStructure { it.copy(houseFloorsData = nextFloors) }
         _gardenMessage.value = msg

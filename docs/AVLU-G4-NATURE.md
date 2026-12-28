@@ -84,3 +84,10 @@ Her kaynak glTF, `glb` olarak yeniden paketlendi (üretim script'i bu oturumda g
 
 - Pakette kullanılmayan `PalmTree_*`, `PineTree_*`, `NormalTree_Leaves`, `Leaves_BW` ve `Rocks.jpg`; kaya glTF'i pakette olmadığı için kaya modeli G4'ün sonraki partisine (veya `Stylized_Nature_MegaKit` kaynağına) bırakıldı.
 - Gerçek `oak_tree` / `cypress_tree` gibi dikilebilir ağaçların mevcut prosedürel büyüme aşamalarıyla değiştirilmesi bu partide yapılmadı; GLB büyüme aşamaları ölçeklenerek uygulanabilir (G10).
+
+## 7. AI Studio Denetim Düzeltmeleri (28.12.2026)
+
+- **Arka yüz yaprak/çiçek aydınlatması (`Farm3DShaders.kt`):** `MASK`/`BLEND` dokulu yüzeylerde `!gl_FrontFacing` ise normal ters çevrilerek çift yüzlü yaprakların arkadan kararması önlendi.
+- **Vertex rüzgâr salınımı (`Farm3DShaders.kt`, `Farm3DModelCatalog.kt`, `Farm3DGltfGpuStore.kt`, `Farm3DRenderer.kt`):** `uWindSway`/`uWindTime` eklendi (`maple_tree` 0,055; `birch_tree` 0,060; `flowering_bush` 0,040; `leafy_bush` 0,035; `wildflower_clump` 0,070; `grass_tuft` 0,085; `dead_tree` 0). `Farm3DQualityProfile.enableWindSway` kapalıyken (`LOW`/yazılım GL) devre dışı kalır.
+- **Görünüm elemesi & gölge ayarı (`Farm3DRenderer.kt`):** Uzun ağaçların kenarda kaybolmasını önlemek için taban/orta/tepe + `maxDrawDistanceMeters` kontrolü eklendi; yer örtüsündeki (`wildflower_clump`, `grass_tuft`) koyu yuvarlak gölge kaldırıldı ve ağaç/çalı gölgeleri orantılandı.
+- **Doğrulama:** `compile_applet` başarılı + `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` → **180/180 geçti (23 suite, 0 hata, 0 atlanan)**. Canlı görsel/FPS doğrulaması streaming emülatörde bekleniyor.

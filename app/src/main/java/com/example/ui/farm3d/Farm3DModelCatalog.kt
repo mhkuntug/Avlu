@@ -39,6 +39,7 @@ object Farm3DModelCatalog {
             footprintWidth = 3.56f,
             footprintDepth = 2.80f,
             symmetricFootprint = false,
+            windSwayStrength = 0.055f,
             allowMaterialTint = false,
             allowProceduralFallback = true
         ),
@@ -53,6 +54,7 @@ object Farm3DModelCatalog {
             footprintWidth = 1.89f,
             footprintDepth = 1.35f,
             symmetricFootprint = false,
+            windSwayStrength = 0.060f,
             allowMaterialTint = false,
             allowProceduralFallback = true
         ),
@@ -67,6 +69,7 @@ object Farm3DModelCatalog {
             footprintWidth = 1.27f,
             footprintDepth = 1.35f,
             symmetricFootprint = false,
+            windSwayStrength = 0f,
             allowMaterialTint = false,
             allowProceduralFallback = true
         ),
@@ -82,6 +85,7 @@ object Farm3DModelCatalog {
             footprintWidth = 1.36f,
             footprintDepth = 1.39f,
             symmetricFootprint = true,
+            windSwayStrength = 0.040f,
             allowMaterialTint = false,
             allowProceduralFallback = true
         ),
@@ -96,6 +100,7 @@ object Farm3DModelCatalog {
             footprintWidth = 1.63f,
             footprintDepth = 0.62f,
             symmetricFootprint = false,
+            windSwayStrength = 0.035f,
             allowMaterialTint = false,
             allowProceduralFallback = true
         ),
@@ -110,6 +115,7 @@ object Farm3DModelCatalog {
             footprintWidth = 0.39f,
             footprintDepth = 0.36f,
             symmetricFootprint = true,
+            windSwayStrength = 0.070f,
             allowMaterialTint = false,
             allowProceduralFallback = true
         ),
@@ -124,6 +130,7 @@ object Farm3DModelCatalog {
             footprintWidth = 0.67f,
             footprintDepth = 0.47f,
             symmetricFootprint = false,
+            windSwayStrength = 0.085f,
             allowMaterialTint = false,
             allowProceduralFallback = true
         )
