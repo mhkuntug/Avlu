@@ -380,6 +380,7 @@ object ModelCustomizationCatalog {
 
         // Planters & pots (explicitly requested parametric resizing)
         "ceramic_pot" -> ModelCapability(accessoryId, "Seramik Saksı", false, 0.66f, 0.76f, 0.66f, 0.38f, planarWH, listOf(MaterialRegion.CERAMIC))
+        "anadolu_amphora" -> ModelCapability(accessoryId, "Anadolu Testisi", false, 0.56f, 0.84f, 0.56f, 0.42f, planarWH, listOf(MaterialRegion.CERAMIC))
         "garden_planter" -> ModelCapability(accessoryId, "Bahçe Saksısı", false, 1.46f, 0.68f, 0.72f, 0.34f, cabinetWHD, listOf(MaterialRegion.WOOD, MaterialRegion.METAL))
 
         // Vertical-only props (lamps / well)
@@ -433,7 +434,7 @@ object ModelCustomizationCatalog {
         val cap = capabilityForDecor(decor.accessoryId)
         val uniform = decor.scale.toFloat().coerceIn(0.45f, 2.0f)
         val spec = ModelCustomSpec.decode(decor.customSpec).clampedTo(cap)
-        val depthScaleEff = if (cap.id == "ceramic_pot") spec.widthScale else spec.depthScale
+        val depthScaleEff = if (cap.id == "ceramic_pot" || cap.id == "anadolu_amphora") spec.widthScale else spec.depthScale
         val legFrac = if (CustomizeAxis.LEG_HEIGHT in cap.allowedAxes) legHeightFraction(cap.id) else 0f
         val extraLegH = cap.refHeight * uniform * legFrac * (spec.legHeightScale - 1f)
         val baseHeight = cap.refHeight * uniform * spec.heightScale
@@ -459,7 +460,7 @@ object ModelCustomizationCatalog {
         val d = String.format(Locale.US, "%.2f", dims.depth)
         return when {
             cap.allowedAxes == uniformOnly -> "Ölçek %${(uniformScale * 100f).toInt()}"
-            cap.id == "ceramic_pot" -> "Çap $w m · Y $h m"
+            cap.id == "ceramic_pot" || cap.id == "anadolu_amphora" -> "Çap $w m · Y $h m"
             CustomizeAxis.LEG_HEIGHT in cap.allowedAxes ->
                 "G $w × D $d m · Bacak %${(spec.legHeightScale * 100f).toInt()}"
             cap.isPlanar && cap.id.startsWith("rug_") -> "G $w × D $d m"

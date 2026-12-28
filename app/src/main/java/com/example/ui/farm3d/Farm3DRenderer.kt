@@ -242,8 +242,42 @@ class Farm3DRenderer(
     @Volatile private var preparedAtlasFuture: java.util.concurrent.FutureTask<Farm3DTextureAtlas.PreparedAtlas?>? = null
     private var unlitProgram = 0
 
+    // G3 glTF/GLB model shader, CPU LRU cache & GPU VBO/texture store
+    private var modelLitProgram = 0
+    private var mUMVP = 0; private var mUModel = 0; private var mUNormalMat = -1
+    private var mAPos = 0; private var mANormal = 0; private var mAColor = 0; private var mASnowMask = 0; private var mAGloss = -1; private var mAMatId = -1; private var mATexCoord = -1
+    private var mUModelTex = -1; private var mUHasModelTex = -1; private var mUModelTint = -1; private var mUAlphaCutoff = -1
+    private var mUMaterialAtlas = -1; private var mUMaterialLut = -1; private var mUAtlasGrid = -1
+    private var mUSunDir = 0; private var mUSunColor = 0; private var mUAmbientSky = 0; private var mUAmbientGround = 0
+    private var mUFogColor = 0; private var mUFogStart = 0; private var mUFogEnd = 0; private var mUSnowCover = 0
+    private var mUTime = -1; private var mUThunderFlash = -1; private var mUFastShader = -1; private var mUIsShadowPass = 0; private var mUCameraPos = 0
+    private var mUPointLight1Pos = 0; private var mUPointLight1Color = 0; private var mUPointLight1Strength = 0
+    private var mUPointLight2Pos = 0; private var mUPointLight2Color = 0; private var mUPointLight2Strength = 0
+    private var mUPointLight3Pos = 0; private var mUPointLight3Color = 0; private var mUPointLight3Strength = 0
+
+    private val gltfCache = Farm3DGltfCache()
+    private val gltfGpuStore = Farm3DGltfGpuStore()
+    private val activeModelIdsScratch = HashSet<String>(16)
+
+    private data class ExternalGltfInstance(
+        val decorId: String,
+        val asset: PreparedGltfAsset,
+        val wx: Float,
+        val fy: Float,
+        val wz: Float,
+        val rotationDeg: Float,
+        val scaleX: Float,
+        val scaleY: Float,
+        val scaleZ: Float,
+        val flipX: Boolean,
+        val tint: Rgba
+    )
+
+    @Volatile private var activeGltfInstances: List<ExternalGltfInstance> = emptyList()
+
     init {
         startAtlasPreloadIfNeeded()
+        startGltfPreloadIfNeeded()
     }
 
     private fun startAtlasPreloadIfNeeded() {
@@ -254,6 +288,13 @@ class Farm3DRenderer(
         Thread(task, "avlu-texture-preload").apply {
             isDaemon = true
             start()
+        }
+    }
+
+    private fun startGltfPreloadIfNeeded() {
+        val assets = textureAssets ?: return
+        gltfCache.preloadAll(Farm3DModelCatalog.allSpecs(), assets) {
+            boostFps(0.8f)
         }
     }
     private var uMVP = 0; private var uModel = 0
@@ -369,12 +410,7 @@ class Farm3DRenderer(
         internal fun targetFpsFor(
             quality: com.example.data.model.GraphicsQuality,
             isActive: Boolean
-        ): Int = when (quality) {
-            com.example.data.model.GraphicsQuality.LOW -> if (isActive) 30 else 20
-            com.example.data.model.GraphicsQuality.BALANCED -> if (isActive) 60 else 30
-            com.example.data.model.GraphicsQuality.HIGH -> 60
-            com.example.data.model.GraphicsQuality.AUTO -> if (isActive) 60 else 30
-        }
+        ): Int = Farm3DQualityProfile.forQuality(quality).targetFps(isActive)
     }
 
     // Gradual realistic outdoor snow cover (0..1)
@@ -428,13 +464,19 @@ class Farm3DRenderer(
         GLES20.glDisable(GLES20.GL_CULL_FACE)
         Matrix.setIdentityM(identityModel, 0)
         litProgram = 0
+        modelLitProgram = 0
         unlitProgram = 0
-        // Old texture names belong to the previous EGL context.
+        // Old texture/VBO names belong to the previous EGL context.
+        gltfGpuStore.onContextLost()
         materialAtlasTexture = 0
         materialLutTexture = 0
         uMaterialAtlas = -1
         uMaterialLut = -1
         uAtlasGrid = -1
+        mUMaterialAtlas = -1
+        mUMaterialLut = -1
+        mUAtlasGrid = -1
+        mUAlphaCutoff = -1
         worldCacheKey = null
         propsCacheKey = null
         staticWorldBatch.invalidateVbo()
@@ -444,13 +486,64 @@ class Farm3DRenderer(
         dynamicActorsBatch.invalidateVbo()
         dynamicWaterBatch.invalidateVbo()
         blobShadowBatch.invalidateVbo()
+        customizeGizmoBatch.invalidateVbo()
         initStage = 0
         startAtlasPreloadIfNeeded()
+        startGltfPreloadIfNeeded()
         lastFrameNs = System.nanoTime()
     }
 
+    /**
+     * Releases all GL textures, shaders, and VBOs on the active GL thread (e.g. view disposal).
+     */
+    fun releaseGpuResources() {
+        preparedAtlasFuture?.cancel(false)
+        preparedAtlasFuture = null
+        gltfCache.shutdown()
+        gltfGpuStore.releaseAll()
+        val texToDelete = intArrayOf(materialAtlasTexture, materialLutTexture).filter { it != 0 }.toIntArray()
+        if (texToDelete.isNotEmpty()) GLES20.glDeleteTextures(texToDelete.size, texToDelete, 0)
+        materialAtlasTexture = 0
+        materialLutTexture = 0
+        uMaterialAtlas = -1
+        uMaterialLut = -1
+        uAtlasGrid = -1
+        mUMaterialAtlas = -1
+        mUMaterialLut = -1
+        mUAtlasGrid = -1
+        mUAlphaCutoff = -1
+        if (litProgram != 0) {
+            GLES20.glDeleteProgram(litProgram)
+            litProgram = 0
+        }
+        if (modelLitProgram != 0) {
+            GLES20.glDeleteProgram(modelLitProgram)
+            modelLitProgram = 0
+        }
+        if (unlitProgram != 0) {
+            GLES20.glDeleteProgram(unlitProgram)
+            unlitProgram = 0
+        }
+        staticWorldBatch.invalidateVbo()
+        barnWaterBatch.invalidateVbo()
+        staticPropsBatch.invalidateVbo()
+        staticWaterBatch.invalidateVbo()
+        dynamicActorsBatch.invalidateVbo()
+        dynamicWaterBatch.invalidateVbo()
+        blobShadowBatch.invalidateVbo()
+        customizeGizmoBatch.invalidateVbo()
+        worldCacheKey = null
+        propsCacheKey = null
+        initStage = 0
+    }
+
+    fun gltfDiagnostics(): List<GltfLoadDiagnostic> = gltfCache.allDiagnostics()
+    fun gltfDiagnosticsSummary(): String = gltfCache.diagnosticsSummary()
+
     private fun initPrograms() {
-        val prepared = runCatching { preparedAtlasFuture?.get() }.getOrNull()
+        val prepared = runCatching {
+            preparedAtlasFuture?.get(2000L, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }.getOrNull()
         preparedAtlasFuture = null
         val uploaded = prepared?.let { Farm3DTextureAtlas.upload(it) }
         if (uploaded != null) {
@@ -519,6 +612,57 @@ class Farm3DRenderer(
         pAPos = GLES20.glGetAttribLocation(unlitProgram, "aPos")
         pAColor = GLES20.glGetAttribLocation(unlitProgram, "aColor")
         pAPointSize = GLES20.glGetAttribLocation(unlitProgram, "aPointSize")
+
+        val atlasDefine = if (materialAtlasTexture != 0 && materialLutTexture != 0) "#define AVLU_MATERIAL_ATLAS\n" else ""
+        modelLitProgram = Farm3DShaders.compileProgram(
+            "#define AVLU_MODEL_UV_TEX\n" + Farm3DShaders.LIT_VERTEX_SHADER,
+            "#define AVLU_MODEL_UV_TEX\n" + atlasDefine + Farm3DShaders.LIT_FRAGMENT_SHADER
+        )
+        if (modelLitProgram != 0) {
+            mUMVP = GLES20.glGetUniformLocation(modelLitProgram, "uMVP")
+            mUModel = GLES20.glGetUniformLocation(modelLitProgram, "uModel")
+            mUNormalMat = GLES20.glGetUniformLocation(modelLitProgram, "uNormalMat")
+            mAPos = GLES20.glGetAttribLocation(modelLitProgram, "aPos")
+            mANormal = GLES20.glGetAttribLocation(modelLitProgram, "aNormal")
+            mAColor = GLES20.glGetAttribLocation(modelLitProgram, "aColor")
+            mASnowMask = GLES20.glGetAttribLocation(modelLitProgram, "aSnowMask")
+            mAGloss = GLES20.glGetAttribLocation(modelLitProgram, "aGloss")
+            mAMatId = GLES20.glGetAttribLocation(modelLitProgram, "aMatId")
+            mATexCoord = GLES20.glGetAttribLocation(modelLitProgram, "aTexCoord")
+            mUModelTex = GLES20.glGetUniformLocation(modelLitProgram, "uModelTex")
+            mUHasModelTex = GLES20.glGetUniformLocation(modelLitProgram, "uHasModelTex")
+            mUModelTint = GLES20.glGetUniformLocation(modelLitProgram, "uModelTint")
+            mUAlphaCutoff = GLES20.glGetUniformLocation(modelLitProgram, "uAlphaCutoff")
+            if (materialAtlasTexture != 0 && materialLutTexture != 0) {
+                mUMaterialAtlas = GLES20.glGetUniformLocation(modelLitProgram, "uMaterialAtlas")
+                mUMaterialLut = GLES20.glGetUniformLocation(modelLitProgram, "uMaterialLut")
+                mUAtlasGrid = GLES20.glGetUniformLocation(modelLitProgram, "uAtlasGrid")
+            } else {
+                mUMaterialAtlas = -1; mUMaterialLut = -1; mUAtlasGrid = -1
+            }
+            mUSunDir = GLES20.glGetUniformLocation(modelLitProgram, "uSunDir")
+            mUSunColor = GLES20.glGetUniformLocation(modelLitProgram, "uSunColor")
+            mUAmbientSky = GLES20.glGetUniformLocation(modelLitProgram, "uAmbientSky")
+            mUAmbientGround = GLES20.glGetUniformLocation(modelLitProgram, "uAmbientGround")
+            mUFogColor = GLES20.glGetUniformLocation(modelLitProgram, "uFogColor")
+            mUFogStart = GLES20.glGetUniformLocation(modelLitProgram, "uFogStart")
+            mUFogEnd = GLES20.glGetUniformLocation(modelLitProgram, "uFogEnd")
+            mUSnowCover = GLES20.glGetUniformLocation(modelLitProgram, "uSnowCover")
+            mUTime = GLES20.glGetUniformLocation(modelLitProgram, "uTime")
+            mUThunderFlash = GLES20.glGetUniformLocation(modelLitProgram, "uThunderFlash")
+            mUFastShader = GLES20.glGetUniformLocation(modelLitProgram, "uFastShader")
+            mUIsShadowPass = GLES20.glGetUniformLocation(modelLitProgram, "uIsShadowPass")
+            mUCameraPos = GLES20.glGetUniformLocation(modelLitProgram, "uCameraPos")
+            mUPointLight1Pos = GLES20.glGetUniformLocation(modelLitProgram, "uPointLight1Pos")
+            mUPointLight1Color = GLES20.glGetUniformLocation(modelLitProgram, "uPointLight1Color")
+            mUPointLight1Strength = GLES20.glGetUniformLocation(modelLitProgram, "uPointLight1Strength")
+            mUPointLight2Pos = GLES20.glGetUniformLocation(modelLitProgram, "uPointLight2Pos")
+            mUPointLight2Color = GLES20.glGetUniformLocation(modelLitProgram, "uPointLight2Color")
+            mUPointLight2Strength = GLES20.glGetUniformLocation(modelLitProgram, "uPointLight2Strength")
+            mUPointLight3Pos = GLES20.glGetUniformLocation(modelLitProgram, "uPointLight3Pos")
+            mUPointLight3Color = GLES20.glGetUniformLocation(modelLitProgram, "uPointLight3Color")
+            mUPointLight3Strength = GLES20.glGetUniformLocation(modelLitProgram, "uPointLight3Strength")
+        }
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -2122,7 +2266,8 @@ class Farm3DRenderer(
                 .joinToString(",") { "${it.key}=${it.value}" }
         }
         val forestLogsDigest = cachedForestLogsDigest
-        val useFastShader = snap.graphicsQuality == com.example.data.model.GraphicsQuality.LOW
+        val qualityProfile = Farm3DQualityProfile.forQuality(snap.graphicsQuality, isSoftwareGl)
+        val useFastShader = qualityProfile.useFastShader
         val lodReduced = useFastShader
         val activeCutSet = activeCutIds.toSet()
         for ((treeId, stampMs) in snap.localFallTriggers) {
@@ -2390,6 +2535,7 @@ class Farm3DRenderer(
             propsDigest = 31 * propsDigest + (decor.scale * 100.0).toInt()
             propsDigest = 31 * propsDigest + (if (decor.flipX) 1 else 0)
             propsDigest = 31 * propsDigest + decor.level.toInt()
+            propsDigest = 31 * propsDigest + decor.floorLevel
             propsDigest = 31 * propsDigest + decor.wallMount.hashCode()
             propsDigest = 31 * propsDigest + decor.customSpec.hashCode()
             propsDigest = 31 * propsDigest + treeStage
@@ -2468,6 +2614,7 @@ class Farm3DRenderer(
         ) {
             snap.nowMs / 60_000L
         } else 0L
+        val gltfLoadedDigest = gltfCache.loadedDigest(Farm3DModelCatalog.allSpecs())
         val nextPropsKey = arrayOf<Any?>(
             propsDigest,
             decorAnchorWalls,
@@ -2502,7 +2649,9 @@ class Farm3DRenderer(
             yardGrowthBucket,
             snap.houseLightsOn,
             snap.sprinklerOffIds,
-            snap.servedMeals
+            snap.servedMeals,
+            gltfLoadedDigest,
+            modelLitProgram != 0
         ).contentHashCode()
         if (nextPropsKey != propsCacheKey) {
             propsCacheKey = nextPropsKey
@@ -2510,6 +2659,7 @@ class Farm3DRenderer(
             staticWaterBatch.reset()
             cachedSprinklers.clear()
             val nextPickMeshes = mutableListOf<DecorPick>()
+            val nextGltfInstances = mutableListOf<ExternalGltfInstance>()
             for (rawDecor in snap.decorItems) {
                 if (rawDecor.floorLevel >= 2 && !showFloor2) continue
                 val decor = resolveWallDecor(rawDecor, decorAnchorWalls) ?: continue
@@ -2519,6 +2669,59 @@ class Farm3DRenderer(
                 val wz = Farm3DWorld.normToWorldZ(decor.posY)
                 if (decor.accessoryId == "sprinkler" && decor.id !in snap.sprinklerOffIds) {
                     cachedSprinklers.add(Vec3(wx, Farm3DWorld.floorYAt(wx, wz), wz))
+                }
+                val gltfSpec = if (modelLitProgram != 0) Farm3DModelCatalog.specFor(decor.accessoryId) else null
+                val gltfAsset = gltfSpec?.let { gltfCache.getOrRequestAsync(it, textureAssets) { boostFps(0.8f) } }
+                if (gltfSpec != null && gltfAsset != null) {
+                    if (decor.id == snap.selectedDecorId) {
+                        Farm3DPropModels.buildSelectionRingOnly(
+                            b = staticPropsBatch,
+                            decor = decor,
+                            isMoveMode = snap.isMoveMode,
+                            houseOffsetX = snap.houseOffsetX,
+                            houseOffsetZ = snap.houseOffsetZ
+                        )
+                    }
+                    val fy = Farm3DWorld.decorFloorY(decor, snap.houseOffsetX, snap.houseOffsetZ)
+                    val s = decor.scale.toFloat().coerceIn(0.45f, 2.0f)
+                    val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
+                    val cSpec = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).clampedTo(cap)
+                    val sx = s * cSpec.widthScale
+                    val sy = s * cSpec.heightScale
+                    val sz = s * (if (gltfSpec.symmetricFootprint || decor.accessoryId == "ceramic_pot") cSpec.widthScale else cSpec.depthScale)
+                    val tint = if (gltfSpec.allowMaterialTint) {
+                        val overrides = Farm3DMaterialOverrides.overridesForDecor(cap, cSpec)
+                        overrides[gltfSpec.defaultMatId]?.color ?: Rgba(1f, 1f, 1f, 1f)
+                    } else {
+                        Rgba(1f, 1f, 1f, 1f)
+                    }
+                    nextGltfInstances.add(
+                        ExternalGltfInstance(
+                            decorId = decor.id,
+                            asset = gltfAsset,
+                            wx = wx,
+                            fy = fy,
+                            wz = wz,
+                            rotationDeg = decor.rotationDeg.toFloat(),
+                            scaleX = sx,
+                            scaleY = sy,
+                            scaleZ = sz,
+                            flipX = decor.flipX,
+                            tint = tint
+                        )
+                    )
+                    gltfGpuStore.buildWorldPickMesh(
+                        prepared = gltfAsset,
+                        wx = wx,
+                        fy = fy,
+                        wz = wz,
+                        rotationDeg = decor.rotationDeg.toFloat(),
+                        scaleX = sx,
+                        scaleY = sy,
+                        scaleZ = sz,
+                        flipX = decor.flipX
+                    )?.let { nextPickMeshes.add(DecorPick(decor.id, it)) }
+                    continue
                 }
                 val treeGrowth = computeTreeGrowthVisual(
                     isStarter = decor.id.startsWith("std_"),
@@ -2576,6 +2779,7 @@ class Farm3DRenderer(
                 staticPropsBatch.pickMesh(pickStart)?.let { nextPickMeshes.add(DecorPick(decor.id, it)) }
             }
             decorPickMeshes = nextPickMeshes
+            activeGltfInstances = nextGltfInstances
         }
         val sprinklers = cachedSprinklers
 
@@ -3047,8 +3251,8 @@ class Farm3DRenderer(
         GLES20.glUniform3f(uAmbientSky, skyColor.r * ambScale + 0.22f, skyColor.g * ambScale + 0.22f, skyColor.b * ambScale + 0.24f)
         GLES20.glUniform3f(uAmbientGround, 0.32f, 0.29f, 0.26f)
         GLES20.glUniform3f(uFogColor, skyColor.r, skyColor.g, skyColor.b)
-        GLES20.glUniform1f(uFogStart, 29f)
-        GLES20.glUniform1f(uFogEnd, 64f)
+        GLES20.glUniform1f(uFogStart, qualityProfile.fogStart)
+        GLES20.glUniform1f(uFogEnd, qualityProfile.fogEnd)
         GLES20.glUniform1f(uSnowCover, snowCover)
         if (uTime >= 0) GLES20.glUniform1f(uTime, animTime)
         if (uThunderFlash >= 0) GLES20.glUniform1f(uThunderFlash, particles.thunderFlash)
@@ -3117,6 +3321,89 @@ class Farm3DRenderer(
         staticWorldBatch.uploadAndDraw(aPos, aNormal, aColor, aSnowMask, aGloss, aMatId)
         staticPropsBatch.uploadAndDraw(aPos, aNormal, aColor, aSnowMask, aGloss, aMatId)
         dynamicActorsBatch.uploadAndDraw(aPos, aNormal, aColor, aSnowMask, aGloss, aMatId)
+
+        // --- Render External glTF / GLB Prop Instances (G3) ---
+        val gltfList = activeGltfInstances
+        if (gltfList.isNotEmpty() && modelLitProgram != 0) {
+            activeModelIdsScratch.clear()
+            for (inst in gltfList) {
+                activeModelIdsScratch.add(inst.asset.modelId)
+                gltfGpuStore.ensureUploaded(inst.asset)
+            }
+            gltfGpuStore.trimUnused(activeModelIdsScratch, qualityProfile.gltfGpuBudgetBytes)
+
+            GLES20.glUseProgram(modelLitProgram)
+            if (mUMaterialAtlas >= 0 && mUMaterialLut >= 0 && materialAtlasTexture != 0 && materialLutTexture != 0) {
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, materialAtlasTexture)
+                GLES20.glUniform1i(mUMaterialAtlas, 0)
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, materialLutTexture)
+                GLES20.glUniform1i(mUMaterialLut, 1)
+                if (mUAtlasGrid >= 0) GLES20.glUniform2f(mUAtlasGrid, materialAtlasCols, materialAtlasRows)
+            }
+            GLES20.glUniform3f(mUSunDir, sunX, sunY, sunZ)
+            GLES20.glUniform3f(mUSunColor, sunColor.r, sunColor.g, sunColor.b)
+            GLES20.glUniform3f(mUAmbientSky, skyColor.r * ambScale + 0.22f, skyColor.g * ambScale + 0.22f, skyColor.b * ambScale + 0.24f)
+            GLES20.glUniform3f(mUAmbientGround, 0.32f, 0.29f, 0.26f)
+            GLES20.glUniform3f(mUFogColor, skyColor.r, skyColor.g, skyColor.b)
+            GLES20.glUniform1f(mUFogStart, qualityProfile.fogStart)
+            GLES20.glUniform1f(mUFogEnd, qualityProfile.fogEnd)
+            GLES20.glUniform1f(mUSnowCover, snowCover)
+            if (mUTime >= 0) GLES20.glUniform1f(mUTime, animTime)
+            if (mUThunderFlash >= 0) GLES20.glUniform1f(mUThunderFlash, particles.thunderFlash)
+            if (mUFastShader >= 0) GLES20.glUniform1f(mUFastShader, if (useFastShader) 1f else 0f)
+            GLES20.glUniform3f(mUCameraPos, eyeX, eyeY, eyeZ)
+            if (fireplaceLightPos != null) {
+                GLES20.glUniform3f(mUPointLight1Pos, fireplaceLightPos.x, fireplaceLightPos.y, fireplaceLightPos.z)
+                GLES20.glUniform3f(mUPointLight1Color, 1.0f, 0.62f, 0.28f)
+                GLES20.glUniform1f(mUPointLight1Strength, (if (isNight) 2.2f else 0.95f) * flicker)
+            } else {
+                GLES20.glUniform3f(mUPointLight1Pos, 0f, 0f, 0f)
+                GLES20.glUniform3f(mUPointLight1Color, 0f, 0f, 0f)
+                GLES20.glUniform1f(mUPointLight1Strength, 0f)
+            }
+            GLES20.glUniform3f(mUPointLight2Pos, lampX, lampY, lampZ)
+            GLES20.glUniform3f(mUPointLight2Color, 1.0f, 0.84f, 0.48f)
+            GLES20.glUniform1f(mUPointLight2Strength, if (isNight) (if (lampDecor != null) 2.15f else 1.55f) else 0.0f)
+            GLES20.glUniform3f(mUPointLight3Pos, houseLightX, 2.85f, houseLightZ)
+            GLES20.glUniform3f(mUPointLight3Color, 1.0f, 0.90f, 0.68f)
+            GLES20.glUniform1f(mUPointLight3Strength, if (snap.houseLightsOn) (if (isNight) 2.45f else 0.92f) else 0.0f)
+            GLES20.glUniform1f(mUIsShadowPass, 0f)
+
+            for (inst in gltfList) {
+                if (!isWorldPointNearView(inst.wx, inst.fy + 0.5f, inst.wz)) continue
+                gltfGpuStore.drawInstance(
+                    modelId = inst.asset.modelId,
+                    vpMatrix = vpMatrix,
+                    wx = inst.wx,
+                    fy = inst.fy,
+                    wz = inst.wz,
+                    rotationDeg = inst.rotationDeg,
+                    scaleX = inst.scaleX,
+                    scaleY = inst.scaleY,
+                    scaleZ = inst.scaleZ,
+                    flipX = inst.flipX,
+                    tint = inst.tint,
+                    aPos = mAPos,
+                    aNormal = mANormal,
+                    aColor = mAColor,
+                    aSnowMask = mASnowMask,
+                    aGloss = mAGloss,
+                    aMatId = mAMatId,
+                    aTexCoord = mATexCoord,
+                    uMVP = mUMVP,
+                    uModel = mUModel,
+                    uNormalMat = mUNormalMat,
+                    uModelTex = mUModelTex,
+                    uHasModelTex = mUHasModelTex,
+                    uModelTint = mUModelTint,
+                    uAlphaCutoff = mUAlphaCutoff
+                )
+            }
+            if (mATexCoord >= 0) GLES20.glDisableVertexAttribArray(mATexCoord)
+            GLES20.glUseProgram(litProgram)
+        }
 
         // --- Simplified Soft Ground Contact Blob Shadow Pass ---
         GLES20.glEnable(GLES20.GL_BLEND)

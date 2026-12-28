@@ -1,8 +1,8 @@
 # Avlu — Varlık, Lisans ve Entegrasyon Kaydı
 
 **Başlangıç:** 26 Aralık 2026  
-**Güncelleme:** 27 Aralık 2026 (G2: 11 üretim dokusu entegre edildi; lisans doğrulaması ve eksik 14 yüzey açık)  
-**Referanslar:** [Görsel gelişim rehberi](AVLU_GORSEL_GELISTIRME_README.md) · [İlerleme ve devir kaydı](AVLU_PROGRESS.md) · [G2 teknik kaydı](docs/AVLU-G2-TEXTURES.md)
+**Güncelleme:** 27 Aralık 2026 (G3: glTF 2.0 / GLB 2.0 altyapısı ve CC0 `anadolu_amphora.glb` örnek modeli entegre edildi)  
+**Referanslar:** [Görsel gelişim rehberi](AVLU_GORSEL_GELISTIRME_README.md) · [İlerleme ve devir kaydı](AVLU_PROGRESS.md) · [G2 teknik kaydı](docs/AVLU-G2-TEXTURES.md) · [G3 teknik kaydı](docs/AVLU-G3-GLTF.md)
 
 Bu dosya AI Studio, Antigravity ve GPT/Codex'in aynı varlıkları yanlışlıkla yeniden indirmesini veya farklı lisans/formatlarla tekrar eklemesini önlemek için ortak envanterdir. Proje içindeki gerçek dosyalar, güncel katalog ve lisans metinleri esas alınır.
 
@@ -138,6 +138,16 @@ Tüm dosyalar **256×256, 8-bit nötr gri, tam opak (alpha=255), kayıpsız WebP
 
 **Kaynakta bulunup kullanılmayan diğer adaylar:** `Bricks_004` (yosunlu taş, dikiş oranı 1,89/8,65 → uyumsuz), `Stone_Wall_002_height` (height map, albedo değil), `Roof_Tiles_002` / `Stone_Column_001` / `Tiles_003` / `Wood_Tiles_001` / `Wood_Shingles_002` (mavi/yeşil tonlu, stil olarak daha uzak; nötr griye çevrilse bile `roof`/`tile` için seçilen adaylardan zayıf), `Crate_001` / `Wood_Fence_001` (sahne propu/çit paneli, tekrarlanamaz düzen), `Bricks_005` / `Substance_graph_basecolor` (alternatif tuğla; `Bricks_001` tercih edildi), `Grass_001/003`, `Ground_002`, `Stone_Floor_001–011` (çoğu `flagstone`/`stone` alternatifi olarak incelendi; `flagstone` için `Stone_Floor_005`, `stone` için `Stone_Wall_001` seçildi).
 
+### 4.4 G3 harici 3D modelleri — `app/src/main/assets/avlu_models/` (1 dosya, 24.652 B)
+
+Harici glTF 2.0 / GLB 2.0 modellerin konumu `app/src/main/assets/avlu_models/` klasörüdür (`Farm3DModelCatalog` üzerinden yönetilir).
+
+| Dosya / Model ID | Türkçe Ad | Boyut / Geometri | Gömülü Doku | Ölçek / Pivot | Lisans / Kaynak | Durum |
+|---|---|---|---|---|---|---|
+| `anadolu_amphora.glb` (`anadolu_amphora`) | Anadolu Testisi | 24.652 B · 880 üçgen (513 köşe indeksi) | 1 × `64×64` RGBA PNG (sıcak pişmiş toprak şeritleri) | `BOTTOM_CENTER` · `targetHeightMeters = 0.84f` · `CERAMIC` | **CC0-1.0** (Avlu G3 için sıfırdan prosedürel olarak üretildi, üçüncü parti harici bağımlılık yok) | **Lisans doğrulandı · Entegre · Test edildi** |
+
+**G3 teknik notu:** `anadolu_amphora` `TesterGardenSeed` test bahçesinde başlangıç örneği (`test_anadolu_amphora`) olarak yerleştirildi; `Farm3DPropModels.buildAnadoluAmphora` prosedürel yedeği (fallback) her zaman hazırdır ve `ModelCustomizationCatalog` üzerinden seramik bitiş/renk özelleştirmesini destekler.
+
 ## 5. Varlık hazırlama notları
 
 - İndirilecek paketlerden yalnızca **BaseColor / Albedo / Diffuse** görselleri alınır (Normal/Roughness/Height/AO haritaları G1/G2 renderer'da kullanılmadığı için APK'ya eklenmemelidir).
@@ -152,3 +162,4 @@ Tüm dosyalar **256×256, 8-bit nötr gri, tam opak (alpha=255), kayıpsız WebP
 | 26.12.2026 | Planlama | Paket adayları ve doku ihtiyaçları | İlk envanter oluşturuldu. |
 | 27.12.2026 | G1 Denetimi & G2 Listesi | `G1-DEMO-WOOD` doğrulandı; Tier 1–3 G2 listesi eklendi | `wood.png` pixel/alfa/sarma analizi yapıldı; G2 için albedo parlaklık/tint kuralı netleştirildi. |
 | 27.12.2026 | **G2 Entegrasyonu (kısmi)** | 50 orijinal PNG incelendi; 11 doku `app/src/main/assets/avlu_textures/*.webp` olarak eklendi; `G1-DEMO-WOOD` kaldırıldı | 8/8 Tier 1 + 2/8 Tier 2 (`flagstone`, `wicker_straw`) + 1/9 Tier 3 (`bark`). 14 slot eksik/uyumsuz → prosedürel fallback. Lisanslar **doğrulanmadı**. Toplam 505,6 KiB, atlas `1024×1024` (4 MiB VRAM). Ayrıntı: `docs/AVLU-G2-TEXTURES.md`. |
+| 27.12.2026 | **G3 GLTF/GLB Altyapısı + İlk Örnek Model** | `app/src/main/assets/avlu_models/anadolu_amphora.glb` | Sıfır dış kütüphaneyle saf Kotlin GLB 2.0 / glTF 2.0 yükleyici, CPU LRU + GPU VBO önbelleği ve CC0 örnek Anadolu Testisi (24,1 KiB, 880 üçgen, `64×64` doku) eklendi. Ayrıntı: `docs/AVLU-G3-GLTF.md`. |

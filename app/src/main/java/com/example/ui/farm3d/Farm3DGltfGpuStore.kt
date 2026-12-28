@@ -1,0 +1,360 @@
+package com.example.ui.farm3d
+
+import android.opengl.GLES20
+import android.opengl.Matrix
+import android.util.Log
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * OpenGL ES 2.0 GPU buffer & texture cache for G3 glTF/GLB assets.
+ *
+ * Strictly owns GPU VBOs and `GL_TEXTURE_2D` handles on the GL thread:
+ * - Uploads immutable per-primitive 15-float VBOs (`pos, norm, color, snowMask, gloss, matId, uv`) once.
+ * - Uploads embedded `baseColorTexture`s once with sampler wrap/filter settings.
+ * - Draws placed instances with `uModel`, `uMVP`, `uNormalMat`, and `uModelTint`.
+ * - Tracks exact GPU memory bytes and cleanly frees VBOs/textures on trim, surface disposal, or context loss.
+ */
+class Farm3DGltfGpuStore {
+    companion object {
+        private const val TAG = "Farm3DGltfGpuStore"
+    }
+
+    private class GpuPrimitive(
+        val vboId: Int,
+        val vertexCount: Int,
+        val material: GltfPbrMaterial,
+        val vboBytes: Int
+    )
+
+    private class GpuAsset(
+        val source: PreparedGltfAsset,
+        val primitives: List<GpuPrimitive>,
+        val textureIds: IntArray,
+        val gpuBytes: Int
+    )
+
+    private val uploaded = HashMap<String, GpuAsset>()
+    private val tmpModel = FloatArray(16)
+    private val tmpMvp = FloatArray(16)
+    private val tmpNormalMat = FloatArray(9)
+
+    fun uploadedCount(): Int = uploaded.size
+    fun totalGpuBytes(): Int = uploaded.values.sumOf { it.gpuBytes }
+    fun hasUploaded(modelId: String): Boolean = modelId in uploaded
+
+    /**
+     * Drops all tracked GL IDs without calling `glDelete*` when the EGL context has already been lost.
+     */
+    fun onContextLost() {
+        uploaded.clear()
+    }
+
+    /**
+     * Releases all VBOs and textures on the active GL thread.
+     */
+    fun releaseAll() {
+        for (asset in uploaded.values) {
+            deleteAssetResources(asset)
+        }
+        uploaded.clear()
+    }
+
+    /**
+     * Trims GPU entries for models no longer present in [activeModelIds] when over soft GPU budget.
+     */
+    fun trimUnused(activeModelIds: Set<String>, maxGpuBytes: Int = 24 * 1024 * 1024) {
+        if (totalGpuBytes() <= maxGpuBytes) return
+        val it = uploaded.entries.iterator()
+        while (it.hasNext() && totalGpuBytes() > maxGpuBytes) {
+            val entry = it.next()
+            if (entry.key !in activeModelIds) {
+                deleteAssetResources(entry.value)
+                it.remove()
+            }
+        }
+    }
+
+    /**
+     * Uploads [prepared] on the GL thread if not already uploaded (or updates if source changed).
+     */
+    fun ensureUploaded(prepared: PreparedGltfAsset): Boolean {
+        val existing = uploaded[prepared.modelId]
+        if (existing != null && existing.source === prepared) return true
+        if (existing != null) {
+            deleteAssetResources(existing)
+            uploaded.remove(prepared.modelId)
+        }
+
+        val texIds = IntArray(prepared.textures.size)
+        var texBytes = 0
+        if (prepared.textures.isNotEmpty()) {
+            GLES20.glGenTextures(prepared.textures.size, texIds, 0)
+            for ((idx, tex) in prepared.textures.withIndex()) {
+                val id = texIds[idx]
+                if (id == 0) continue
+                val buf = ByteBuffer.allocateDirect(tex.rgbaBytes.size).order(ByteOrder.nativeOrder())
+                buf.put(tex.rgbaBytes)
+                buf.position(0)
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, id)
+                GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 4)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, validWrap(tex.sampler.wrapS))
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, validWrap(tex.sampler.wrapT))
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, validMagFilter(tex.sampler.magFilter))
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, validMinFilter(tex.sampler.minFilter))
+                GLES20.glTexImage2D(
+                    GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA,
+                    tex.width, tex.height, 0,
+                    GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf
+                )
+                texBytes += tex.rgbaBytes.size
+            }
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        }
+
+        val gpuPrimitives = ArrayList<GpuPrimitive>(prepared.primitives.size)
+        val vboIds = IntArray(prepared.primitives.size)
+        var vboBytesTotal = 0
+        if (prepared.primitives.isNotEmpty()) {
+            GLES20.glGenBuffers(prepared.primitives.size, vboIds, 0)
+            for ((idx, prim) in prepared.primitives.withIndex()) {
+                val vboId = vboIds[idx]
+                if (vboId == 0 || prim.vertexCount <= 0) continue
+                val byteCount = prim.vertices15.size * 4
+                val fBuf = ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder()).asFloatBuffer()
+                fBuf.put(prim.vertices15)
+                fBuf.position(0)
+                GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vboId)
+                GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, byteCount, fBuf, GLES20.GL_STATIC_DRAW)
+                vboBytesTotal += byteCount
+                gpuPrimitives.add(GpuPrimitive(vboId, prim.vertexCount, prim.material, byteCount))
+            }
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        }
+
+        if (gpuPrimitives.isEmpty()) {
+            if (texIds.isNotEmpty()) GLES20.glDeleteTextures(texIds.size, texIds, 0)
+            if (vboIds.isNotEmpty()) GLES20.glDeleteBuffers(vboIds.size, vboIds, 0)
+            Log.w(TAG, "Failed uploading GPU buffers for glTF '${prepared.modelId}'")
+            return false
+        }
+
+        uploaded[prepared.modelId] = GpuAsset(
+            source = prepared,
+            primitives = gpuPrimitives,
+            textureIds = texIds,
+            gpuBytes = texBytes + vboBytesTotal
+        )
+        return true
+    }
+
+    /**
+     * Builds a world-space [FarmPickMesh] for an instance placed at ([wx], [fy], [wz]) so tapping,
+     * long-press moving, and customizing external `.glb` models match procedural props pixel-for-pixel.
+     */
+    fun buildWorldPickMesh(
+        prepared: PreparedGltfAsset,
+        wx: Float,
+        fy: Float,
+        wz: Float,
+        rotationDeg: Float,
+        scaleX: Float,
+        scaleY: Float,
+        scaleZ: Float,
+        flipX: Boolean
+    ): FarmPickMesh? {
+        val totalPts = prepared.primitives.sumOf { it.pickPoints.size }
+        if (totalPts < 9) return null
+        val rad = rotationDeg * (PI.toFloat() / 180f)
+        val c = cos(rad)
+        val s = sin(rad)
+        val sx = if (flipX) -scaleX else scaleX
+
+        val worldPts = FloatArray(totalPts)
+        var dst = 0
+        for (prim in prepared.primitives) {
+            val pts = prim.pickPoints
+            var i = 0
+            while (i + 2 < pts.size) {
+                val lx = pts[i] * sx
+                val ly = pts[i + 1] * scaleY
+                val lz = pts[i + 2] * scaleZ
+                worldPts[dst++] = wx + (lx * c + lz * s)
+                worldPts[dst++] = fy + ly
+                worldPts[dst++] = wz + (-lx * s + lz * c)
+                i += 3
+            }
+        }
+        return FarmPickMesh(worldPts)
+    }
+
+    /**
+     * Draws all primitives of [modelId] using the `#define AVLU_MODEL_UV_TEX` shader handles.
+     */
+    fun drawInstance(
+        modelId: String,
+        vpMatrix: FloatArray,
+        wx: Float,
+        fy: Float,
+        wz: Float,
+        rotationDeg: Float,
+        scaleX: Float,
+        scaleY: Float,
+        scaleZ: Float,
+        flipX: Boolean,
+        tint: Rgba,
+        aPos: Int,
+        aNormal: Int,
+        aColor: Int,
+        aSnowMask: Int,
+        aGloss: Int,
+        aMatId: Int,
+        aTexCoord: Int,
+        uMVP: Int,
+        uModel: Int,
+        uNormalMat: Int,
+        uModelTex: Int,
+        uHasModelTex: Int,
+        uModelTint: Int,
+        uAlphaCutoff: Int = -1
+    ): Boolean {
+        val gpu = uploaded[modelId] ?: return false
+        Matrix.setIdentityM(tmpModel, 0)
+        Matrix.translateM(tmpModel, 0, wx, fy, wz)
+        if (rotationDeg != 0f) Matrix.rotateM(tmpModel, 0, rotationDeg, 0f, 1f, 0f)
+        val effSx = if (flipX) -scaleX else scaleX
+        Matrix.scaleM(tmpModel, 0, effSx, scaleY, scaleZ)
+        Matrix.multiplyMM(tmpMvp, 0, vpMatrix, 0, tmpModel, 0)
+
+        computeUpperInverseTranspose3x3(tmpModel, tmpNormalMat)
+
+        GLES20.glUniformMatrix4fv(uMVP, 1, false, tmpMvp, 0)
+        GLES20.glUniformMatrix4fv(uModel, 1, false, tmpModel, 0)
+        if (uNormalMat >= 0) GLES20.glUniformMatrix3fv(uNormalMat, 1, false, tmpNormalMat, 0)
+        if (uModelTint >= 0) GLES20.glUniform4f(uModelTint, tint.r, tint.g, tint.b, tint.a)
+
+        val stride = PreparedGltfPrimitive.BYTES_PER_VERTEX
+        try {
+            for (prim in gpu.primitives) {
+                val texId = if (prim.material.textureIndex in gpu.textureIds.indices) {
+                    gpu.textureIds[prim.material.textureIndex]
+                } else 0
+                if (texId != 0 && uModelTex >= 0 && uHasModelTex >= 0) {
+                    GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+                    GLES20.glUniform1i(uModelTex, 2)
+                    GLES20.glUniform1f(uHasModelTex, 1f)
+                } else if (uHasModelTex >= 0) {
+                    GLES20.glUniform1f(uHasModelTex, 0f)
+                }
+                if (uAlphaCutoff >= 0) {
+                    val cutoff = when (prim.material.alphaMode) {
+                        GltfAlphaMode.OPAQUE -> -1f
+                        GltfAlphaMode.MASK -> prim.material.alphaCutoff
+                        GltfAlphaMode.BLEND -> 0.01f
+                    }
+                    GLES20.glUniform1f(uAlphaCutoff, cutoff)
+                }
+
+                GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, prim.vboId)
+                GLES20.glVertexAttribPointer(aPos, 3, GLES20.GL_FLOAT, false, stride, 0)
+                GLES20.glEnableVertexAttribArray(aPos)
+                GLES20.glVertexAttribPointer(aNormal, 3, GLES20.GL_FLOAT, false, stride, 12)
+                GLES20.glEnableVertexAttribArray(aNormal)
+                GLES20.glVertexAttribPointer(aColor, 4, GLES20.GL_FLOAT, false, stride, 24)
+                GLES20.glEnableVertexAttribArray(aColor)
+                GLES20.glVertexAttribPointer(aSnowMask, 1, GLES20.GL_FLOAT, false, stride, 40)
+                GLES20.glEnableVertexAttribArray(aSnowMask)
+                if (aGloss >= 0) {
+                    GLES20.glVertexAttribPointer(aGloss, 1, GLES20.GL_FLOAT, false, stride, 44)
+                    GLES20.glEnableVertexAttribArray(aGloss)
+                }
+                if (aMatId >= 0) {
+                    GLES20.glVertexAttribPointer(aMatId, 1, GLES20.GL_FLOAT, false, stride, 48)
+                    GLES20.glEnableVertexAttribArray(aMatId)
+                }
+                if (aTexCoord >= 0) {
+                    GLES20.glVertexAttribPointer(aTexCoord, 2, GLES20.GL_FLOAT, false, stride, 52)
+                    GLES20.glEnableVertexAttribArray(aTexCoord)
+                }
+
+                val blend = prim.material.alphaMode == GltfAlphaMode.BLEND
+                if (blend) {
+                    GLES20.glEnable(GLES20.GL_BLEND)
+                    GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                    GLES20.glDepthMask(false)
+                }
+                try {
+                    GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, prim.vertexCount)
+                } finally {
+                    if (blend) {
+                        GLES20.glDepthMask(true)
+                        GLES20.glDisable(GLES20.GL_BLEND)
+                    }
+                }
+            }
+        } finally {
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        }
+        return true
+    }
+
+    private fun deleteAssetResources(asset: GpuAsset) {
+        val vboIds = asset.primitives.mapNotNull { it.vboId.takeIf { id -> id != 0 } }.toIntArray()
+        if (vboIds.isNotEmpty()) GLES20.glDeleteBuffers(vboIds.size, vboIds, 0)
+        val texIds = asset.textureIds.filter { it != 0 }.toIntArray()
+        if (texIds.isNotEmpty()) GLES20.glDeleteTextures(texIds.size, texIds, 0)
+    }
+
+    private fun computeUpperInverseTranspose3x3(m: FloatArray, out: FloatArray) {
+        val a00 = m[0]; val a01 = m[4]; val a02 = m[8]
+        val a10 = m[1]; val a11 = m[5]; val a12 = m[9]
+        val a20 = m[2]; val a21 = m[6]; val a22 = m[10]
+        val c00 = a11 * a22 - a12 * a21
+        val c01 = a12 * a20 - a10 * a22
+        val c02 = a10 * a21 - a11 * a20
+        val det = a00 * c00 + a01 * c01 + a02 * c02
+        if (abs(det) < 1e-8f) {
+            out[0] = 1f; out[1] = 0f; out[2] = 0f
+            out[3] = 0f; out[4] = 1f; out[5] = 0f
+            out[6] = 0f; out[7] = 0f; out[8] = 1f
+            return
+        }
+        val inv = 1f / det
+        out[0] = c00 * inv
+        out[1] = c01 * inv
+        out[2] = c02 * inv
+        out[3] = (a02 * a21 - a01 * a22) * inv
+        out[4] = (a00 * a22 - a02 * a20) * inv
+        out[5] = (a01 * a20 - a00 * a21) * inv
+        out[6] = (a01 * a12 - a02 * a11) * inv
+        out[7] = (a02 * a10 - a00 * a12) * inv
+        out[8] = (a00 * a11 - a01 * a10) * inv
+    }
+
+    private fun validWrap(w: Int): Int = when (w) {
+        GLES20.GL_CLAMP_TO_EDGE, GLES20.GL_MIRRORED_REPEAT, GLES20.GL_REPEAT -> w
+        else -> GLES20.GL_REPEAT
+    }
+
+    private fun validMagFilter(f: Int): Int = when (f) {
+        GLES20.GL_NEAREST, GLES20.GL_LINEAR -> f
+        else -> GLES20.GL_LINEAR
+    }
+
+    private fun validMinFilter(f: Int): Int = when (f) {
+        GLES20.GL_NEAREST, GLES20.GL_LINEAR -> f
+        // Without mipmap generation, downsample mipmap filters safely to GL_LINEAR / GL_NEAREST
+        GLES20.GL_NEAREST_MIPMAP_NEAREST, GLES20.GL_NEAREST_MIPMAP_LINEAR -> GLES20.GL_NEAREST
+        else -> GLES20.GL_LINEAR
+    }
+}

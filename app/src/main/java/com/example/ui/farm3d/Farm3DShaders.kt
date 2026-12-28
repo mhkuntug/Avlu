@@ -76,6 +76,11 @@ object Farm3DShaders {
     const val LIT_VERTEX_SHADER = """
         uniform mat4 uMVP;
         uniform mat4 uModel;
+        #ifdef AVLU_MODEL_UV_TEX
+        uniform mat3 uNormalMat;
+        attribute vec2 aTexCoord;
+        varying vec2 vTexCoord;
+        #endif
         attribute vec3 aPos;
         attribute vec3 aNormal;
         attribute vec4 aColor;
@@ -91,7 +96,12 @@ object Farm3DShaders {
         void main() {
             vec4 worldPos = uModel * vec4(aPos, 1.0);
             vWorldPos = worldPos.xyz;
+            #ifdef AVLU_MODEL_UV_TEX
+            vNormal = normalize(uNormalMat * aNormal);
+            vTexCoord = aTexCoord;
+            #else
             vNormal = normalize(mat3(uModel) * aNormal);
+            #endif
             vColor = aColor;
             vSnowMask = aSnowMask;
             vGloss = aGloss;
@@ -133,6 +143,13 @@ object Farm3DShaders {
         uniform sampler2D uMaterialAtlas;
         uniform sampler2D uMaterialLut;
         uniform vec2 uAtlasGrid;
+        #endif
+        #ifdef AVLU_MODEL_UV_TEX
+        uniform sampler2D uModelTex;
+        uniform float uHasModelTex;
+        uniform vec4 uModelTint;
+        uniform float uAlphaCutoff;
+        varying AVLU_HIGHP vec2 vTexCoord;
         #endif
 
         varying AVLU_HIGHP vec3 vWorldPos;
@@ -193,17 +210,29 @@ object Farm3DShaders {
             float outAlpha = vColor.a;
             bool atlasApplied = false;
 
+            #ifdef AVLU_MODEL_UV_TEX
+            baseColor *= uModelTint.rgb;
+            outAlpha *= uModelTint.a;
+            if (uHasModelTex > 0.5) {
+                vec4 modelTexel = texture2D(uModelTex, vTexCoord);
+                if (uAlphaCutoff >= 0.0 && modelTexel.a < uAlphaCutoff) discard;
+                baseColor *= modelTexel.rgb;
+                outAlpha *= modelTexel.a;
+                atlasApplied = true;
+            }
+            #endif
+
             #ifdef AVLU_MATERIAL_ATLAS
             // Look up tile availability in the tiny 32x1 LUT first so untextured materials
             // skip sampling the atlas and textured materials skip expensive procedural noise.
-            if (mat >= 1.0 && mat <= 31.0) {
+            if (!atlasApplied && mat >= 1.0 && mat <= 31.0) {
                 vec4 lut = texture2D(uMaterialLut, vec2((mat + 0.5) / 32.0, 0.5));
                 if (lut.a > 0.5) {
                     vec2 cell = floor(lut.rg * 255.0 + 0.5);
                     AVLU_HIGHP vec2 tileUv = fract(uv);
                     AVLU_HIGHP vec2 atlasUV = (cell + (vec2(4.0) + tileUv * 248.0) / 256.0) / uAtlasGrid;
                     vec4 surface = texture2D(uMaterialAtlas, atlasUV);
-                    baseColor = vColor.rgb * surface.rgb;
+                    baseColor = baseColor * surface.rgb;
                     atlasApplied = true;
                 }
             }

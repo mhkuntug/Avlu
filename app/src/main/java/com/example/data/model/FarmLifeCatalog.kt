@@ -515,6 +515,7 @@ object FarmLifeCatalog {
         IsometricPropDef("birdbath", "Kuş Banyosu", "decor", 2, 0, "garden", 20, 2, baseSizeDp = 68f, description = "Kuşlar için serin taş havuz"),
         IsometricPropDef("fairy_lights", "Peri Işıkları", "decor", 1, 1, "garden", 25, 2, emitsLightAtNight = true, baseSizeDp = 74f, description = "Işıltılı bahçe direği"),
         IsometricPropDef("ceramic_pot", "Terracotta Saksı", "decor", 2, 1, "garden", 10, 1, baseSizeDp = 58f, description = "El yapımı toprak saksı"),
+        IsometricPropDef("anadolu_amphora", "Anadolu Testisi", "decor", 2, 1, "garden", 18, 1, baseSizeDp = 62f, description = "Zikzak motifli el yapımı Anadolu terracotta amforası"),
         IsometricPropDef("fence", "Ahşap Çit", "decor", 3, 1, "garden", 8, 1, baseSizeDp = 66f, description = "Serbest konumlanabilen çit"),
         IsometricPropDef("blossom_bush", "Çiçekli Çalı", "nature", 3, 0, "garden", 12, 1, baseSizeDp = 74f, description = "Beyaz çiçekli dolgun çalı"),
         IsometricPropDef("wishing_well", "Taş Kuyu", "nature", 2, 1, "garden", 45, 3, baseSizeDp = 98f, description = "Avluya nostalji katan çatılı kuyu"),

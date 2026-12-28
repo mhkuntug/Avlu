@@ -94,17 +94,7 @@ object Farm3DPropModels {
 
         // Selection ring + directional gizmo markers when moving
         if (isSelected && !isWallMountedDecor(decor.accessoryId)) {
-            val dims = com.example.data.model.ModelCustomizationCatalog.resolvedDecorDimensions(decor)
-            val ringR = (maxOf(dims.width, dims.depth) * 0.56f / s).coerceAtLeast(0.75f)
-            val ringC = if (isMoveMode) Rgba.fromHex(0x32D178) else Rgba.fromHex(0x60C280)
-            b.addCylinder(0f, 0.02f, 0f, ringR, (ringR - 0.06f).coerceAtLeast(0.65f), 0.055f, ringC, segments = 16, gloss = 0.3f)
-            if (isMoveMode) {
-                val arrowC = Rgba.fromHex(0xEFFBF3)
-                val off = ringR + 0.16f
-                listOf(0f to off, 0f to -off, off to 0f, -off to 0f).forEach { (ax, az) ->
-                    b.addBoxFromBase(ax, 0.03f, az, 0.17f, 0.06f, 0.17f, arrowC)
-                }
-            }
+            appendSelectionRingLocal(b, decor, s, isMoveMode)
         }
 
         val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
@@ -139,6 +129,7 @@ object Farm3DPropModels {
             "birdbath" -> buildBirdbath(b, waterB ?: b)
             "fairy_lights" -> buildFairyLights(b, isNight)
             "ceramic_pot" -> buildCeramicPot(b, ws, hs)
+            "anadolu_amphora" -> buildAnadoluAmphora(b, ws, hs)
             "fence" -> buildDecorFence(b, ws, hs)
             "blossom_bush" -> buildBlossomBush(b, season)
             "wishing_well" -> buildWishingWell(b, waterB ?: b, includeDynamicBucket = includeDynamicFx, hs = hs)
@@ -1052,6 +1043,50 @@ object Farm3DPropModels {
         }
     }
 
+    /**
+     * Emits only the floor selection ring & move-direction arrows in [b] for props rendered
+     * externally (such as G3 `.glb` models) so selection feedback matches procedural props.
+     */
+    fun buildSelectionRingOnly(
+        b: Farm3DMeshBuilder,
+        decor: GardenDecor,
+        isMoveMode: Boolean,
+        houseOffsetX: Float = Farm3DWorld.activeHouseOffsetX,
+        houseOffsetZ: Float = Farm3DWorld.activeHouseOffsetZ
+    ) {
+        if (isWallMountedDecor(decor.accessoryId)) return
+        val wx = Farm3DWorld.normToWorldX(decor.posX)
+        val wz = Farm3DWorld.normToWorldZ(decor.posY)
+        val fy = Farm3DWorld.decorFloorY(decor, houseOffsetX, houseOffsetZ)
+        val s = decor.scale.toFloat().coerceIn(0.45f, 2.0f)
+        b.push()
+        b.translate(wx, fy, wz)
+        b.rotateY(decor.rotationDeg.toFloat())
+        b.scale(if (decor.flipX) -s else s, s, s)
+        b.setMaterial(Farm3DMaterial.PLAIN)
+        appendSelectionRingLocal(b, decor, s, isMoveMode)
+        b.pop()
+    }
+
+    private fun appendSelectionRingLocal(
+        b: Farm3DMeshBuilder,
+        decor: GardenDecor,
+        s: Float,
+        isMoveMode: Boolean
+    ) {
+        val dims = com.example.data.model.ModelCustomizationCatalog.resolvedDecorDimensions(decor)
+        val ringR = (maxOf(dims.width, dims.depth) * 0.56f / s).coerceAtLeast(0.75f)
+        val ringC = if (isMoveMode) Rgba.fromHex(0x32D178) else Rgba.fromHex(0x60C280)
+        b.addCylinder(0f, 0.02f, 0f, ringR, (ringR - 0.06f).coerceAtLeast(0.65f), 0.055f, ringC, segments = 16, gloss = 0.3f)
+        if (isMoveMode) {
+            val arrowC = Rgba.fromHex(0xEFFBF3)
+            val off = ringR + 0.16f
+            listOf(0f to off, 0f to -off, off to 0f, -off to 0f).forEach { (ax, az) ->
+                b.addBoxFromBase(ax, 0.03f, az, 0.17f, 0.06f, 0.17f, arrowC)
+            }
+        }
+    }
+
     private fun buildCeramicPot(b: Farm3DMeshBuilder, ws: Float = 1f, hs: Float = 1f) {
         val rBot = 0.22f * ws
         val rTop = 0.30f * ws
@@ -1064,6 +1099,22 @@ object Farm3DPropModels {
         b.addStylizedCluster(0f, bodyH + 0.14f, 0f, rTop, 0.22f * hs.coerceIn(0.8f, 1.35f), rTop, LEAF, segments = 7, snowMask = 0.4f, matId = Farm3DMaterial.FOLIAGE)
         b.addStylizedCluster(rTop * 0.33f, bodyH + 0.30f, rTop * 0.23f, 0.10f, 0.07f, 0.10f, Rgba.fromHex(0xF0787E), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
         b.addStylizedCluster(-rTop * 0.36f, bodyH + 0.26f, -rTop * 0.20f, 0.085f, 0.06f, 0.085f, Rgba.fromHex(0xFFD85E), segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+    }
+
+    /** Procedural fallback for G3 `anadolu_amphora` if the `.glb` asset is missing/unloaded. */
+    private fun buildAnadoluAmphora(b: Farm3DMeshBuilder, ws: Float = 1f, hs: Float = 1f) {
+        val band = Rgba.fromHex(0x6D8C72)
+        b.setMaterial(Farm3DMaterial.CERAMIC)
+        b.addCylinder(0f, 0f, 0f, 0.14f * ws, 0.11f * ws, 0.07f * hs, TERRA.shade(0.88f), 12, gloss = 0.45f)
+        b.addCylinder(0f, 0.07f * hs, 0f, 0.11f * ws, 0.24f * ws, 0.28f * hs, TERRA, 14, gloss = 0.50f)
+        b.addCylinder(0f, 0.35f * hs, 0f, 0.24f * ws, 0.23f * ws, 0.14f * hs, band, 14, gloss = 0.54f)
+        b.addCylinder(0f, 0.49f * hs, 0f, 0.23f * ws, 0.10f * ws, 0.15f * hs, TERRA, 14, gloss = 0.52f)
+        b.addCylinder(0f, 0.64f * hs, 0f, 0.10f * ws, 0.11f * ws, 0.14f * hs, TERRA.shade(1.06f), 12, gloss = 0.54f)
+        b.addHollowCylinder(0f, 0.77f * hs, 0f, 0.135f * ws, 0.145f * ws, 0.085f * ws, 0.07f * hs, CREAM, 12, gloss = 0.60f)
+        for (sign in listOf(-1f, 1f)) {
+            b.addRoundedBoxFromBase(sign * 0.20f * ws, 0.44f * hs, 0f, 0.045f * ws, 0.26f * hs, 0.045f, TERRA.shade(0.92f), bevel = 0.01f, gloss = 0.46f)
+            b.addRoundedBoxFromBase(sign * 0.15f * ws, 0.67f * hs, 0f, 0.12f * ws, 0.045f * hs, 0.045f, TERRA.shade(0.92f), bevel = 0.01f, gloss = 0.46f)
+        }
     }
 
     private fun buildDecorFence(b: Farm3DMeshBuilder, ws: Float = 1f, hs: Float = 1f) {

@@ -11,12 +11,12 @@ Bu dosya AI Studio, Antigravity, GPT/Codex ve diğer geliştiriciler arasında b
 
 - **Son doğrulanan karar:** Kotlin/OpenGL motoru korunacak; Unity/Godot geçişi yapılmayacak.
 - **Öncelikli sıradaki iş:**
-  1. G2 entegrasyonunu (27.12.2026'da `main`'e merge edildi: `4eeb2ba`) emülatör/gerçek cihazda görsel olarak doğrulamak ve CI sonucunu izlemek.
-  2. Kaynak dokuların lisansını teyit etmek (StylizedTextures indirme kaynağı/koşulu); teyit edilemezse 11 yüzeyi TEX-02 (Poly Haven / AmbientCG, CC0) ile değiştirmek.
-  3. Eksik 14 Tier 2/3 yüzeyini (kumaş, metal, seramik, beton, duvar kağıdı, deri, plastik, kadife, mermer, boyalı ahşap, ahşap damar türleri, metal varyantları) CC0 kaynaklardan tamamlamak.
+  1. G3 GLTF/GLB model yükleme + `anadolu_amphora` (test bahçesinde küp yanında) görsel görünümünü, seçim/özelleştirmesini ve G2 dokularını streaming emülatörde doğrulamak.
+  2. G2 kaynak dokularının lisansını teyit etmek ve eksik 14 Tier 2/3 yüzeyini CC0 kaynaklardan tamamlamak.
+  3. Onay sonrası **G4 (Çevresel 3D Asset Pack)** veya **G5 (İskelet/Animasyon)** aşamasına geçmek.
 - **G2 durumu (27.12.2026):** `codex/avlu-g2-texture-pack` dalında 50 orijinal PNG incelendi; **11/25 doku** (`wood, grass, soil, stone, plaster, roof, brick, tile, flagstone, wicker_straw, bark`) nötr gri, opak, dikişsiz `256×256` kayıpsız WebP olarak `app/src/main/assets/avlu_textures/` altına eklendi (toplam 505,6 KiB; yükleyicide `4×4` = `1024×1024` atlas, 4 MiB VRAM). Kalan 14 slot için uyumlu kaynak yok; prosedürel shader fallback'i korunuyor. G1 debug örneği `wood.png` kaldırıldı. **Lisanslar doğrulanmadı.** 27.12.2026'da `main`'e merge edildi (merge commit `4eeb2ba`) ve `origin/main`'e push edildi.
-- **Başlangıç ve denetim durumu:** GPT'nin `main` ile birleştirdiği G1 doku atlası altyapısı bağımsız olarak denetlendi; 4 teknik/performans iyileştirmesi uygulandı, Android derleme ve 146 JVM/Robolectric birim testi geçti. Canlı emülatör/cihaz üzerinde görsel piksel ve FPS kontrolü henüz kullanıcı/cihaz ortamında yapılmayı bekliyor.
-- **En son derleme / test kanıtı:** G1 (main @ `a612ecf`): `compile_applet` başarılı + `./gradlew :app:testDebugUnitTest` -> **146 test geçti**. **G2 + 2. Kat / Duvar / Bina / Ocak paketi (27.12.2026, AI Studio):** `compile_applet` başarılı + `./gradlew :app:testDebugUnitTest` -> **156/156 test geçti (20 suite, 0 hata, 0 atlanan)**; `Farm3DTextureAtlasLayoutTest` (5/5) + `Farm3DTextureAtlasTest` (1/1) + `WallAndFloor2RegressionTest` (10/10) dahil (§8–§9).
+- **G3 durumu (27.12.2026):** Sıfır dış bağımlılıkla saf Kotlin GLB 2.0 / glTF 2.0 yükleyici, arka plan ön-yükleme + 16 MiB CPU LRU + OpenGL ES 2.0 VBO/doku önbelleği (`AVLU_MODEL_UV_TEX` shader varyantı, `FarmPickMesh` dünya seçimi, EGL context/dispose yönetimi ve prosedürel fallback izolasyonu) ve CC0 örnek `anadolu_amphora.glb` (`TesterGardenSeed` + katalog + özelleştirme) entegre edildi (§10).
+- **En son derleme / test kanıtı:** **G3 + İleri Hazırlık Paketi (27.12.2026, AI Studio):** `compile_applet` başarılı + `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` -> **172/172 test geçti (22 suite, 0 hata, 0 atlanan)**; `Farm3DNextStagePrepTest` (6/6), `Farm3DGltfLoaderTest` (10/10), `Farm3DTextureAtlasLayoutTest` (5/5), `Farm3DTextureAtlasTest` (1/1) ve `WallAndFloor2RegressionTest` (10/10) dahil (§10.4).
 - **Bilinen engeller:** G2 kaynak dokularının lisansı doğrulanmadı (dosyalarda lisans/metadata yok, indirme kaynağı teyit edilmedi); 14 Tier 2/3 doku kaynak sette yok/uyumsuz; ajan ortamında ADB/emülatör yok — canlı görsel/FPS kontrolü kullanıcıya/streaming emülatöre bırakıldı.
 
 ### Durum işaretleri
@@ -37,9 +37,9 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 |---|---|---|---|---|
 | G1 | Doku, shader, ortak malzeme altyapısı | AI Studio / Antigravity | Test bekliyor (görsel) | Bağımsız denetim + bellek/shader/UV optimizasyonları uygulandı; CI/JVM/Robolectric geçti. Canlı emülatör ve gerçek cihaz görsel/FPS testi bekleniyor. |
 | G2 | Texture Pack entegrasyonu | AI Studio / Antigravity | Devam ediyor (kısmi: 11/25 doku; `main`'e merge edildi) | 11 doku entegre edildi (8/8 Tier 1, 2/8 Tier 2, 1/9 Tier 3), test güncellendi, yerel `assembleDebug` + 146/146 birim testi geçti (§8); `main`'e merge `4eeb2ba`. Kalan: lisans teyidi, eksik 14 yüzey, cihazda görsel doğrulama. |
-| G3 | GLTF/GLB yükleme ve önbellek | Antigravity / GPT | İncelenecek | Örnek model, materyal, ölçek/pivot, kaynak yaşam döngüsü. |
-| G4 | Çevresel 3D Asset Pack | Antigravity / AI Studio | İncelenecek | Doğa modelleri ve seyrek 3D çimen; işlevleri koru. |
-| G5 | İskelet, skinning, animasyon, IK | Antigravity / GPT | İncelenecek | Rig, animasyon ve etkileşim hizalama prototipi. |
+| G3 | GLTF/GLB yükleme ve önbellek | AI Studio / Antigravity | Test bekliyor (görsel) | GLB 2.0 / glTF 2.0 ayrıştırıcı, 16 MiB CPU LRU + GPU VBO/doku önbelleği, `AVLU_MODEL_UV_TEX` shader (`uAlphaCutoff` + `depthMask`), `FarmPickMesh` seçimi, EGL lifecycle/thread shutdown, hata/NaN/mirror sertleştirmesi, G4/G5 hazırlığı, CC0 `anadolu_amphora.glb` ve 10/10 birim testi geçti; canlı emülatör görsel doğrulaması bekleniyor (§10). |
+| G4 | Çevresel 3D Asset Pack | Antigravity / AI Studio | Hazırlık yapıldı | `Farm3DFoliagePrep` (deterministik seyrek ot/doğa dağıtımı + rüzgâr/karakter eğilme matematiği) ve `Farm3DGltfManifest` bütçe denetimi hazır; `.glb` modelleri bekleniyor (§10.4). |
+| G5 | İskelet, skinning, animasyon, IK | Antigravity / GPT | Hazırlık yapıldı | `Farm3DSkeleton` (SLERP, klip/crossfade, topolojik `world * inverseBind`, boy/en ölçekli soket, 2 kemik IK) hazır ve birim testli; rigged `.glb` bekleniyor (§10.4). |
 | G6 | Character Pack ve özelleştirme | Antigravity / AI Studio | İncelenecek | Onaylı stil, modüler kıyafetler, yüz ve vücut özellikleri. |
 | G7 | Animation Pack ve fiziksel etkileşim | AI Studio / Antigravity | İncelenecek | Çalışma, hareket, oturma, yatma ve eşya tutma. |
 | G8 | Mobilya ve dekor modellerinin iyileştirilmesi | AI Studio / Antigravity | İncelenecek | İyi modelleri koru; ölçü, modüler tekrar ve fiziksel işlevleri doğrula. |
@@ -47,7 +47,7 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 | G10 | Mevsim, doğa hareketi, hava efektleri | AI Studio / Antigravity | İncelenecek | Rüzgâr, bitki etkileşimi, kar, ıslaklık, sis; mevcut hava verisini koru. |
 | G11 | UI / GUI Pack | AI Studio | İncelenecek | Krem/yeşil cottagecore tema; sevilen mevcut menü biçimini koru. |
 | G12 | Icon Pack | AI Studio / Antigravity | İncelenecek | Renkli çizim simgeleri, katalog bütünlüğü. |
-| G13 | Grafik seçenekleri ve kapsamlı optimizasyon | Tüm ortamlar | İncelenecek | Kalite kademeleri, FPS seçenekleri, cihaz ve APK testleri. |
+| G13 | Grafik seçenekleri ve kapsamlı optimizasyon | Tüm ortamlar | Kısmi (altyapı hazır) | `Farm3DQualityProfile` oluşturuldu ve `Farm3DRenderer` içine bağlandı (FPS, fast shader, sis mesafesi, yazılım GL otomatik düşürme ve glTF GPU bellek bütçesi); cihaz ölçümleri bekleniyor (§10.4). |
 
 ## 3. Ajanlar arası çalışma ve devir
 
@@ -60,14 +60,14 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 
 | Alan | Son bilgi |
 |---|---|
-| Tarih ve çalışan ortam | 27.12.2026 / OpenCode (G2 Texture Pack entegrasyonu, `codex/avlu-g2-texture-pack`) |
-| Aşama ve alt görev | G2 — Texture Pack entegrasyonu (kısmi: 11/25 doku) |
-| Uygulanan işler | (1) `texture_sources/` içindeki 50 orijinal PNG envanterlendi ve kategorilendirildi; (2) 11 uyumlu doku 4096→256 wrap-safe box indirme + BT.709 nötr griye çevirme + periyodik gradyan dikiş onarımı + hedef parlaklık normalizasyonu ile `app/src/main/assets/avlu_textures/*.webp` (kayıpsız VP8L, 256×256, opak) olarak eklendi; (3) G1 debug `app/src/debug/assets/avlu_textures/wood.png` kaldırıldı; (4) `Farm3DTextureAtlasTest.kt` 11 üretim tile'ı ve `4×4`/`1024×1024` atlas beklentisiyle güncellendi; (5) `AVLU_ASSETS.md`, `AVLU_PROGRESS.md`, `docs/AVLU-G1-TEXTURES.md` güncellendi ve `docs/AVLU-G2-TEXTURES.md` eklendi. |
-| Kalan işler | Lisans teyidi; eksik/uyumsuz 14 Tier 2/3 yüzeyi için CC0 kaynak (Poly Haven / AmbientCG); emülatör/gerçek cihazda görsel + FPS + bellek doğrulaması. (`main`'e merge edildi: `4eeb2ba`) |
-| Derleme ve birim testleri | G1 (`main @ a612ecf`): 146/146 geçti. **G2 + 2. Kat/Duvar/Bina/Ocak paketi (27.12.2026, AI Studio):** `compile_applet` OK + `./gradlew :app:testDebugUnitTest` **156/156 geçti** (20 suite, 0 hata, 0 atlanan; `Farm3DTextureAtlas*` + `WallAndFloor2RegressionTest` 10/10 dahil). |
-| Emülatör / gerçek cihaz kontrolü | ADB/emülatör olmadığı için yapılamadı; kullanıcı streaming emülatörde doğrulayacak. G2'de statik görsel kontrol 2×2 tile önizlemeleriyle yapıldı. |
-| Bilinen hata veya engel | 11 kaynak dokunun lisansı **doğrulanmadı** (lisans dosyası/metadata yok, indirme kaynağı teyit edilmedi). 14 Tier 2/3 slot kaynak sette yok/uyumsuz. |
-| Sonraki somut adım | G2 dalını cihazda/emülatörde doğrula ve lisansı teyit et; ardından eksik 14 doku için CC0 kaynak seç. |
+| Tarih ve çalışan ortam | 27.12.2026 / AI Studio (G3 — GLTF/GLB yükleme, önbellek ve örnek model) |
+| Aşama ve alt görev | G3 — GLTF/GLB yükleme, önbellek, yaşam döngüsü ve ilk örnek varlık |
+| Uygulanan işler | (1) `Farm3DGltfModels`, `Farm3DModelCatalog`, `Farm3DGltfParser`, `Farm3DGltfCache`, `Farm3DGltfGpuStore` ve `Farm3DShaders` (`AVLU_MODEL_UV_TEX`) eklendi; (2) `Farm3DRenderer` + `Farm3DView` içine arka plan ön-yükleme, çoklu örnek VBO paylaşımı, `FarmPickMesh` dünya seçimi, EGL bağlam kaybı/serbest bırakma ve prosedürel fallback geçişi bağlandı; (3) CC0 `anadolu_amphora.glb` + `Farm3DPropModels.buildAnadoluAmphora` yedeği + katalog/özelleştirme/çarpışma/test bahçesi (`test_anadolu_amphora`) eklendi; (4) `Farm3DGltfLoaderTest` (6 test) yazıldı ve `AVLU_ASSETS.md`, `AVLU_PROGRESS.md`, `docs/AVLU-G3-GLTF.md` güncellendi. |
+| Kalan işler | Canlı emülatör/gerçek cihazda `anadolu_amphora.glb` görünüm/tint/seçim doğrulaması; ayrıca G2 lisans teyidi ve eksik 14 Tier 2/3 doku. |
+| Derleme ve birim testleri | **G3 + İleri Hazırlık Paketi (27.12.2026, AI Studio):** `compile_applet` başarılı + `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` -> **172/172 geçti** (22 suite, 0 hata, 0 atlanan; `Farm3DNextStagePrepTest` 6/6, `Farm3DGltfLoaderTest` 10/10 dahil). |
+| Emülatör / gerçek cihaz kontrolü | ADB/emülatör erişimi olmadığı için konteynerde yapılamadı; kullanıcı streaming emülatörde doğrulayacak. |
+| Bilinen hata veya engel | G3 için bilinen kod hatası yok. G2'deki 11 dokunun lisansı ve eksik 14 yüzey açık kalem olarak devam ediyor. |
+| Sonraki somut adım | Streaming emülatörde G3 Anadolu Testisi ve G2 dokularını kontrol edip G4 (Çevresel 3D varlıklar) aşamasına geç. |
 
 ## 5. Kısa değişiklik geçmişi
 
@@ -78,6 +78,9 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 | 27.12.2026 | G1 Denetim | AI Studio | Bağımsız denetimde shader boşta gürültü hesabı, 8 MiB bitmap israfı, GL-thread blokajı ve fp16 `mediump` UV hassasiyet riski giderildi; POT kompakt atlas + 32x1 LUT + arka plan decode + Robolectric testi eklendi. | `compile_applet` OK, `testDebugUnitTest` 146/146 geçti |
 | 27.12.2026 | G2 (kısmi) | OpenCode | 50 kaynak PNG incelendi; 11/25 doku (`wood, grass, soil, stone, plaster, roof, brick, tile, flagstone, wicker_straw, bark`) nötr gri, dikişsiz 256×256 kayıpsız WebP olarak eklendi; G1 debug `wood.png` kaldırıldı; `Farm3DTextureAtlasTest` üretim setine göre güncellendi; `AVLU_ASSETS.md`, `AVLU_PROGRESS.md`, `docs/AVLU-G1-TEXTURES.md` ve `docs/AVLU-G2-TEXTURES.md` güncellendi. | `codex/avlu-g2-texture-pack` (`f63f7bf`) → `main` merge `4eeb2ba`; yerel `assembleDebug` + 146/146 test geçti (§8) |
 | 27.12.2026 | G2 doğrulama + 2. Kat/Duvar/Bina/Ocak | AI Studio | G2 üretim WebP seti (`11/25`) ve debug `wood.png` temizliği konteynerde doğrulandı. Kat ekleme, 2. kat kesit/yürüme/etkileşim izolasyonu, pencere camı & özelleştirme yüksekliği, kapı seçimi, duvar ekle/seç/taşı/uzat/yükseklik/kenetlenme/birleştirme, `Bina` (Oda Seç / Bina Seç / kat duvar boyu), 2. kat merdiven yerleşimi, koltuk minderi/yatak tarafı oturma ve ocak hazır bildirimi eklendi. | `compile_applet` OK, `testDebugUnitTest` 156/156 geçti (§9) |
+| 27.12.2026 | G3 | AI Studio | Sıfır ek bağımlılıkla GLB 2.0 / glTF 2.0 yükleyici, CPU LRU (16 MiB) + GPU VBO/doku önbelleği, `AVLU_MODEL_UV_TEX` shader, `FarmPickMesh` dünya seçimi, prosedürel fallback ve CC0 `anadolu_amphora.glb` örneği eklendi (`docs/AVLU-G3-GLTF.md`). | `compile_applet` OK, `testDebugUnitTest` 162/162 geçti (§10) |
+| 27.12.2026 | G3 Denetim & G4/G5 Hazırlık | AI Studio | Thread sızıntısı (`shutdown`), `floorLevel` cache hash eksikliği, kare başı LRU/cacheHit kirliliği ve `activeModelIds` tahsisi, `uAlphaCutoff`/`depthMask` (G4 yaprak/cam), göreli yol/traversal/NaN/indeks/ayna-düğüm sertleştirmeleri, `symmetricFootprint`, `validate()` ve G5 `JOINTS_0`/`WEIGHTS_0`/çoklu-skin meta verisi eklendi. | `compile_applet` OK, `testDebugUnitTest` 166/166 geçti (§10.3) |
+| 27.12.2026 | G4/G5/G8/G13 İleri Hazırlık | AI Studio | `ModelCategory` + `Farm3DQualityProfile` (`Farm3DRenderer` FPS/fastShader/sis/GPU bütçesi bağlantısı), `Farm3DFoliagePrep`, `Farm3DSkeleton` (birim testin yakaladığı `localMat` ezilme hatası düzeltildi) ve `Farm3DGltfManifest` ön-uçuş varlık denetçisi eklendi. | `compile_applet` OK, `testDebugUnitTest` 172/172 geçti (§10.4) |
 
 ## 6. Açık kararlar ve engeller
 
@@ -149,3 +152,32 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 - **Derleme:** `compile_applet` başarılı.
 - **Birim testleri:** `./gradlew :app:testDebugUnitTest --no-daemon` -> **156/156 geçti** (20 suite, 0 hata, 0 atlanan; `WallAndFloor2RegressionTest` 10/10, `Farm3DTextureAtlas*` 6/6 dahil).
 - **Canlı emülatör / ADB:** Bu ortamda erişim yok; görsel ve etkileşim testleri streaming emülatörde kullanıcı tarafından doğrulanmalı.
+
+## 10. G3 — GLTF/GLB Yükleme ve Önbellek Altyapısı (27.12.2026)
+
+Ayrıntılı teknik belge: [docs/AVLU-G3-GLTF.md](docs/AVLU-G3-GLTF.md), varlık kaydı: [AVLU_ASSETS.md](AVLU_ASSETS.md) §4.4.
+
+### 10.1 Yapılanlar
+- **Saf Kotlin glTF 2.0 / GLB 2.0 hattı (sıfır yeni Gradle bağımlılığı):** `Farm3DGltfModels.kt`, `Farm3DModelCatalog.kt`, `Farm3DGltfParser.kt`, `Farm3DGltfCache.kt`, `Farm3DGltfGpuStore.kt` oluşturuldu. TRS/matris sahne düğümleri düzleştiriliyor, eksik normaller otomatik üretiliyor, `BASE_COLOR` dokular `512 px` sınırı ile arka planda çözülüyor ve `BOTTOM_CENTER` / `CENTER` / `ORIGIN` pivot + metre cinsinden yükseklik normalizasyonu uygulanıyor.
+- **Paylaşılan önbellek ve EGL yaşam döngüsü:** `16 MiB` CPU LRU önbelleği (`Farm3DGltfCache`) tekil arka plan thread'i ile yüklemeyi yinelenen isteklerden arındırıyor. `Farm3DGltfGpuStore` tek VBO/`GL_TEXTURE2` kümesini birden fazla nesne örneği arasında paylaşıyor, `onContextLost()` ve `Farm3DView` `onDispose` içinden `releaseGpuResources()` ile VRAM temizliği yapıyor.
+- **Shader, seçim ve prosedürel güvence:** `Farm3DShaders.kt` içindeki `#ifdef AVLU_MODEL_UV_TEX` varyantı G1/G2 aydınlatma, sis, kar, nokta ışık ve `MaterialFinishCatalog` renk özelleştirmesi (`uModelTint`) ile birebir uyumlu. `Farm3DGltfGpuStore.buildWorldPickMesh` tam üçgen ışın seçimini koruyor; eksik/bozuk dosyalarda çökme yerine `GltfLoadStatus` tanılaması kaydedilip otomatik prosedürel fallback (`Farm3DPropModels`) çiziliyor.
+- **CC0 ilk örnek varlık (`anadolu_amphora`):** `app/src/main/assets/avlu_models/anadolu_amphora.glb` (24.652 B, 880 üçgen, `64×64` PNG doku, CC0-1.0) eklendi; `GardenCatalog`, `FarmLifeCatalog`, `ModelCustomizationCatalog`, `Farm3DMath.decorCollisionBox` ve test bahçesine (`test_anadolu_amphora`) entegre edildi.
+
+### 10.2 Doğrulama kanıtı
+- **Derleme:** `compile_applet` başarılı.
+- **Birim / Robolectric testleri:** `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` -> **166/166 geçti** (21 suite, 0 hata, 0 atlanan). `Farm3DGltfLoaderTest` (**10/10**): gerçek `.glb` + `64×64` PNG doku/normalizasyon doğrulaması, dünya uzayı `FarmPickMesh` seçimi, `.gltf` `data:` URI + TRS hiyerarşi/normal üretimi, `encodeGlb` + indeksli `COLOR_0`/PBR/rig meta veri gidiş-dönüşü, CPU LRU isabet/bellek sınırı tahliyesi, bozuk/eksik asset fallback izolasyonu, katalog doğrulama, `./` normalleştirme + traversal/NaN/indeks reddi, aynalı düğüm sarım düzeltmesi + çoklu skin `JOINTS_0`/`WEIGHTS_0` tespiti ve `invalidate`/`shutdown` yeniden kullanımı.
+- **Canlı emülatör / ADB:** Konteyner ortamında erişim yok; görsel kalite, shader tint ve etkileşim streaming emülatörde kullanıcı tarafından doğrulanmalı.
+
+### 10.3 Geçmişe yönelik hata denetimi ve G4/G5 hazırlıkları (27.12.2026)
+- **Thread & GPU yaşam döngüsü düzeltmesi:** `Farm3DGltfCache` artık tembel (lazy) yeniden oluşturulabilen executor kullanıyor ve `releaseGpuResources()` sırasında `shutdown()` çağrılarak yüzey kapatıldığında OS thread sızıntısı önleniyor. `invalidate()`/`clear()` için nesil (generation) anahtarı eklendi; `releaseGpuResources()` ve `onSurfaceCreated()` tüm uniform handle'larını ve `initStage = 0` durumunu sıfırlıyor; `preparedAtlasFuture.get(2000ms)` ile açılışta olası ANR riski kapatıldı.
+- **Kat/Önbellek ve kare-başı performans düzeltmeleri:** `propsDigest` içine eksik olan `decor.floorLevel` eklendi (kat değişiminde eski mesh/pick önbelleğini önler). Kare başı gereksiz LRU/`cacheHits` güncellemesi `loadedDigest(...)` ile kaldırıldı ve `activeModelIdsScratch` ile `onDrawFrame` içi `HashSet` tahsisi sıfırlandı.
+- **glTF ayrıştırıcı sertleştirmeleri:** `resolveSafeRelativePath` (`./` normalleştirme, `..`/mutlak yol reddi), aralık dışı indeks reddi, `NaN`/`Infinity` köşe engeli, pozitif ölçek kontrolü, negatif determinantlı (aynalı) düğümlerde üçgen sarım yönü düzeltmesi ve çok satırlı Base64 (`getMimeDecoder`) yedeği eklendi.
+- **G4/G5/G8 hazırlıkları:** `uAlphaCutoff` uniformu (`OPAQUE`=-1, `MASK`=`alphaCutoff`, `BLEND`=0.01 + `glDepthMask(false)` + `try/finally` GL durum kurtarma), `ExternalModelSpec.symmetricFootprint` + `Farm3DModelCatalog.isSymmetric`/`validate()`, `Farm3DGltfGpuStore.hasUploaded()`, `Farm3DGltfCache.diagnosticsSummary()` ve G5 için çoklu-skin (`skinCount`, `totalJointCount`) + `JOINTS_0`/`WEIGHTS_0` algılaması eklendi.
+
+### 10.4 İleriye dönük hazırlık modülleri — G4 / G5 / G8 / G13 (27.12.2026)
+- **G13 Merkezi Kalite Profili (`Farm3DQualityProfile.kt`):** `LOW`, `BALANCED`, `HIGH` ve `AUTO` (yazılım GL için otomatik `LOW` bütçesine düşer) kademeleri tek kaynakta toplandı ve `Farm3DRenderer.kt` içine bağlandı (aktif/boşta FPS hedefleri, `useFastShader`, `uFogStart`/`uFogEnd` ve `gltfGpuStore.trimUnused` GPU bütçesi).
+- **G4/G10 Doğa ve Çimen Hazırlığı (`Farm3DFoliagePrep.kt`):** `Farm3DWorld.WallBox` engelleme kutularına ve yoğunluk çarpanına uyan deterministik seyrek foliage dağıtımı (`scatterSparseFoliage`) ile rüzgâr salınımı + karakter geçerken eğilme/yükseklik düşme matematiği (`computeGrassBendAndSway`) eklendi.
+- **G5/G6/G7 İskelet ve IK Çekirdeği (`Farm3DSkeleton.kt`):** Android native stub bağımlılığı olmadan saf Kotlin en kısa yol `slerp`, klip örnekleme/döngüleme/crossfade, topolojik `world * inverseBind` matris paleti, boy/en ölçekli etkileşim soket çözümü (`resolveScaledSocket`) ve analitik 2 kemik IK (`solveTwoBoneIk`) eklendi. Birim test (`Farm3DNextStagePrepTest`) sırasında `computeSkinMatrices` içindeki ortak `localMat` ezilme hatası yakalanıp üst kemik önce çözülecek şekilde düzeltildi.
+- **G3/G4/G8 Ön-Uçuş Varlık Denetçisi (`Farm3DGltfManifest.kt` + `ModelCategory`):** Kategori bazlı üçgen/doku/CPU bellek bütçeleri, `BOTTOM_CENTER` zemin pivot kontrolü, bozuk sınır/UV ve eksik `JOINTS_0`/`WEIGHTS_0` uyarıları ile eksik dosya listeleme (`findMissingAssets`) eklendi. Mevcut `anadolu_amphora.glb` denetimden sıfır uyarıyla geçti.
+- **Doğrulama:** `compile_applet` başarılı + `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` -> **172/172 geçti (22 suite, 0 hata, 0 atlanan; `Farm3DNextStagePrepTest` 6/6 dahil)**.
+

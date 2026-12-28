@@ -266,6 +266,7 @@ object GardenCatalog {
         GardenAccessory("sleep_mat", "Uyku Minderi", "🛏️", Color(0xFF8AA184), 20, 0, 1, description = "Köşede dinlenip uyuma minderi"),
         GardenAccessory("fairy_lights", "Peri Işıkları", "✨", Color(0xFFF3D56E), 25, 1, 1, emitsLightAtNight = true, description = "Sıcak parıltılı ışık direği"),
         GardenAccessory("ceramic_pot", "Seramik Saksı", "🏺", Color(0xFFC4714F), 10, 2, 1, description = "El yapımı terracotta sardunya saksısı"),
+        GardenAccessory("anadolu_amphora", "Anadolu Testisi", "🏺", Color(0xFFC96E4B), 18, 2, 1, description = "Zikzak motifli el yapımı Anadolu terracotta amforası"),
         GardenAccessory("fence", "Ahşap Çit", "🪵", Color(0xFF9C7E63), 10, 3, 1, description = "Parselleri çevreleyen ahşap sınır")
     )
 

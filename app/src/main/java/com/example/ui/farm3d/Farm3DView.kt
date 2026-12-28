@@ -948,6 +948,7 @@ fun Farm3DWorldView(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            glView.queueEvent { renderer.releaseGpuResources() }
             syncPause()
         }
     }

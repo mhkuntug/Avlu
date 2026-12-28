@@ -1346,7 +1346,7 @@ object Farm3DWorld {
         val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
         val spec = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).clampedTo(cap)
         val ws = spec.widthScale
-        val ds = if (decor.accessoryId == "ceramic_pot") spec.widthScale else spec.depthScale
+        val ds = if (decor.accessoryId == "ceramic_pot" || Farm3DModelCatalog.isSymmetric(decor.accessoryId)) spec.widthScale else spec.depthScale
         val (hw, hd) = when (decor.accessoryId) {
             "double_bed" -> ((2.08f + (lvl - 1) * 0.12f) * 0.5f * ws * s) to (1.17f * ds * s)
             "cozy_sofa" -> (cozySofaLayout(lvl, ws).totalWidth * 0.5f * s) to (0.46f * ds * s)
@@ -1379,7 +1379,7 @@ object Farm3DWorld {
                     "corner_feed_bowl", "corner_water_bowl" -> 0.34f to 0.34f
                     "birdbath" -> 0.40f to 0.40f
                     "sprinkler" -> 0.26f to 0.26f
-                    "lantern", "lamp_post", "fence_lamp", "ceramic_pot" -> 0.28f to 0.28f
+                    "lantern", "lamp_post", "fence_lamp", "ceramic_pot", "anadolu_amphora" -> 0.28f to 0.28f
                     "fence" -> 0.88f to 0.20f
                     "blossom_bush", "garden_planter" -> 0.56f to 0.42f
                     "tree_apple", "tree_cherry", "tree_lemon", "tree_peach",
@@ -1445,7 +1445,7 @@ object Farm3DWorld {
         val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
         val spec = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).clampedTo(cap)
         val sx = s * spec.widthScale
-        val sz = s * (if (decor.accessoryId == "ceramic_pot") spec.widthScale else spec.depthScale)
+        val sz = s * (if (decor.accessoryId == "ceramic_pot" || Farm3DModelCatalog.isSymmetric(decor.accessoryId)) spec.widthScale else spec.depthScale)
         val localOffsets: List<Pair<Float, Float>> = when (decor.accessoryId) {
             "double_bed" -> listOf(
                 -1.36f * sx to 0.0f, 1.36f * sx to 0.0f,
