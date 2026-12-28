@@ -81,9 +81,9 @@ Oyunda en sık görülen ve dünyayı hemen dönüştürecek 8 temel yüzey (tam
 
 ## 4. Gerçek varlık envanteri
 
-### 4.1 G2 üretim + CC0 doğa dokuları — `app/src/main/assets/avlu_textures/` (16 dosya, 646.182 bayt = 631,0 KiB)
+### 4.1 G2 üretim + CC0 doğa + G2 Part 2 dokuları — `app/src/main/assets/avlu_textures/` (27 dosya, 1.068.130 bayt = 1.043,1 KiB)
 
-Tüm dosyalar **256×256, 8-bit nötr gri, tam opak (alpha=255), kayıpsız WebP (VP8L)**, dikişsiz (kenar farkı = 0). İlk 11 G2 dokusunun orijinal 4096×4096 kaynakları yerel `C:\Users\MHKun\Downloads\texture_sources\` klasöründe kaldığı için bu çalışma alanına yüklenmemiştir; eklenen 5 doğa yüzeyi ise çalışma alanındaki `model_sources/Ultimate_Stylized_Nature/glTF-20261228T115723Z-1-001/glTF/` (CC0) kaynaklarından türetilmiştir.
+Tüm dosyalar **256×256, 8-bit nötr gri, tam opak (alpha=255), kayıpsız WebP (VP8L)**, dikişsiz (kenar farkı = 0). İlk 11 G2 dokusunun orijinal 4096×4096 kaynakları yerel `C:\Users\MHKun\Downloads\texture_sources\` klasöründe kaldığı için bu çalışma alanına yüklenmemiştir; 5 doğa yüzeyi `model_sources/Ultimate_Stylized_Nature/` (**CC0-1.0**) kaynaklarından, son 11 Tier 2/3 yüzeyi ise `texture_sources/` (`licenseState: unverified`) ham kaynaklarından türetilmiştir.
 
 | Proje dosyası | Materyal (ID) | Kaynak dosya | Kaynak ort./ss parlaklık | Son ort./ss parlaklık (0–255 min–maks) | Lisans / kaynak | Durum |
 |---|---|---|---|---|---|---|
@@ -103,10 +103,21 @@ Tüm dosyalar **256×256, 8-bit nötr gri, tam opak (alpha=255), kayıpsız WebP
 | `pine_bark.webp` (25.496 B) | `PINE_BARK` (34) | `Ultimate_Stylized_Nature/.../PineTree_Bark.jpg` | Opak kabuk | **0,855** / 0,056 | **CC0-1.0** (`License.txt`) | Entegre; `Doğa Dokuları` + selvi gövde + testler |
 | `palm_bark.webp` (25.210 B) | `PALM_BARK` (35) | `Ultimate_Stylized_Nature/.../PalmTree_Trunk.jpg` | Opak gövde | **0,865** / 0,058 | **CC0-1.0** (`License.txt`) | Entegre; `Doğa Dokuları` + testler |
 | `maple_bark.webp` (28.434 B) | `MAPLE_BARK` (36) | `Ultimate_Stylized_Nature/.../MapleTree_Bark.jpg` | Opak kabuk | **0,860** / 0,058 | **CC0-1.0** (`License.txt`) | Entegre; `Doğa Dokuları` + meşe gövde + testler |
+| `fabric.webp` (40.894 B) | `FABRIC` (7) | `texture_sources/fabrics/Fabric087_1K-JPG_Color.jpg` | 0,688 / 0,071 | **0,880** / 0,048 (141–245) | Doğrulanmadı* | Entegre; G2 Part 2 + testler |
+| `metal.webp` (36.480 B) | `METAL` (11) | `texture_sources/metals/metal_plate_diff_1k.jpg` | 0,199 / 0,044 | **0,880** / 0,046 (174–250) | Doğrulanmadı* | Entegre; G2 Part 2 + testler |
+| `painted_wood.webp` (38.218 B) | `PAINTED_WOOD` (19) | `texture_sources/wood/PaintedWood008A_1K-JPG_Color.jpg` | 0,523 / 0,019 | **0,900** / 0,038 (119–253) | Doğrulanmadı* | Entegre; G2 Part 2 + testler |
+| `ceramic.webp` (32.790 B) | `CERAMIC` (18) | `texture_sources/walls/rounded_square_tiled_wall_diff_1k.jpg` | 0,472 / 0,075 | **0,900** / 0,042 (192–250) | Doğrulanmadı* | Entegre; G2 Part 2 + testler |
+| `concrete.webp` (45.934 B) | `CONCRETE` (22) | `texture_sources/walls/granular_concrete_diff_1k.jpg` | 0,404 / 0,022 | **0,870** / 0,048 (134–252) | Doğrulanmadı* | Entegre; G2 Part 2 + testler |
+| `wallpaper.webp` (35.550 B) | `WALLPAPER` (15) | `texture_sources/fabrics/fabric_pattern_07_col_1_1k.jpg` | 0,403 / 0,182 | **0,910** / 0,036 (197–249) | Doğrulanmadı* | Entegre; G2 Part 2 + testler |
+| `leather.webp` (46.374 B) | `LEATHER` (17) | `texture_sources/fabrics/brown_leather_albedo_1k.jpg` | 0,199 / 0,017 | **0,865** / 0,048 (168–250) | Doğrulanmadı* | Entegre; G2 Part 2 + testler |
+| `velvet.webp` (43.450 B) | `VELVET` (27) | `texture_sources/fabrics/velour_velvet_diff_1k.jpg` | 0,292 / 0,010 | **0,870** / 0,038 (170–248) | Doğrulanmadı* | Entegre; G2 Part 2 + testler (`1024×985` merkez kırpımlı) |
+| `marble.webp` (45.102 B) | `MARBLE` (28) | `texture_sources/marble/Marble016_1K-JPG_Color.jpg` | 0,245 / 0,067 | **0,910** / 0,046 (171–253) | Doğrulanmadı* | Entegre; G2 Part 2 + testler |
+| `metal_matte.webp` (28.268 B) | `METAL_MATTE` (30) | `texture_sources/metals/Metal009_1K-JPG_Color.jpg` | 0,582 / 0,013 | **0,880** / 0,036 (181–247) | Doğrulanmadı* | Entegre; G2 Part 2 + testler |
+| `metal_polished.webp` (28.888 B) | `METAL_POLISHED` (31) | `texture_sources/metals/Metal011_1K-JPG_Color.jpg` | 0,627 / 0,018 | **0,920** / 0,032 (180–249) | Doğrulanmadı* | Entegre; G2 Part 2 + testler |
 
-\* **Lisans doğrulanmadı:** İlk 11 `Stylized_*` kaynağı için klasörde lisans dosyası/metadata yoktur (`C:\Users\MHKun\Downloads\texture_sources\` bu konteynerde bulunmaz). Sonradan eklenen 5 doğa yüzeyi ise paketteki `License.txt` uyarınca **CC0-1.0**'dır.
+\* **Lisans doğrulanmadı:** İlk 11 `Stylized_*` kaynağı (`C:\Users\MHKun\Downloads\texture_sources\`) ile G2 Part 2 kapsamında eklenen 11 `texture_sources/` kaynağı (`licenseState: unverified`) için lisans dosyası/teyit bulunmamaktadır; toplam **22 doku** dış dağıtım/ticari yayın öncesi teyit edilmelidir. Ortadaki 5 doğa yüzeyi ise paketteki `License.txt` uyarınca **CC0-1.0**'dır.
 
-**Atlas / bellek etkisi:** 16 tile hâlâ aynı `4×4` = `1024×1024` RGBA atlas içine tam sığar → **4 MiB VRAM** (ek VRAM artışı **0 bayt**; LUT `32→64` texel = +128 B). APK varlık toplamı **631,0 KiB** (+125,4 KiB).
+**Atlas / bellek etkisi:** 27 tile `8×4` = `2048×1024` RGBA atlas içine yerleşir → **8 MiB VRAM** (`MAX_SLOTS = 32`, 5 boş slot kaldı; LUT `64` texel). APK varlık toplamı **1.068.130 bayt (1.043,1 KiB ≈ 1,02 MiB)** (+421.948 B).
 
 **Çalışma alanında bulunup bilerek eklenmeyenler:** `Ultimate_Stylized_Nature` içindeki 9 şeffaf yaprak/çiçek sprite kartı (`*_Leaves.png`, `Flowers.png`, `Bush_Leaves.png` alpha-cutout GLB dokularıdır), `Grass.png` (dikey ot bıçağı gradyanı, düz zemin döşemesi için `grass.webp` kullanılıyor) ve `NormalTree_Bark.jpg` (`maple_bark.webp` ile benzer ve 17. tile `2048×1024` = 8 MiB VRAM sınırını aşacağı için 16 slotta bırakıldı).
 
@@ -124,24 +135,15 @@ Tüm dosyalar **256×256, 8-bit nötr gri, tam opak (alpha=255), kayıpsız WebP
 6. **Kodlama:** Headless Chrome canvas → **kayıpsız WebP (VP8L)**, 256×256. Chrome'da geri çözme doğrulaması: tüm dosyalarda maksimum piksel hatası 0, sapma yok.
 7. **Görsel kontrol:** 2×2 döşeme önizlemeleri, kontrastı güçlendirilmiş dikiş önizlemeleri ve örnek vertex renkleriyle tint simülasyonu yapıldı (bkz. `docs/AVLU-G2-TEXTURES.md`).
 
-### 4.3 Eksik veya uyumsuz slotlar (14/25 — fallback prosedürel shader)
+### 4.3 Kalan eksik slotlar (3/25 — fallback prosedürel shader)
 
 | Slot | Tier | Durum | Gerekçe / kaynaktaki durum | Öneri |
 |---|---|---|---|---|
-| `fabric` | 2 | Eksik | 50 kaynak içinde kumaş/dokuma dokusu yok | TEX-02 CC0 keten/pamuk |
-| `painted_wood` | 2 | Uyumsuz | Adaylar: `Wood_Wall_001` (dolap kapağı panel ızgarası), `Wood_Planks_003` (belirgin kalas ekleri) — saten boyalı yüzey karakteri vermiyor | TEX-02 ince fırça izli boyalı ahşap |
-| `metal` | 2 | Eksik | Kaynakta metal yok | TEX-02 fırçalanmış metal |
-| `ceramic` | 2 | Eksik | Kaynakta sırlı seramik yok (`Tiles_003` mavi havuz karosu yalnızca karo deseni) | TEX-02 sırlı seramik |
-| `concrete` | 2 | Uyumsuz | `Stone_Floor_001b` (pembe poligonal taş) / `Ground_001` (çakıl) düz malalanmış beton değil | TEX-02 beton |
-| `wallpaper` | 2 | Eksik | Kaynakta duvar kağıdı/ince çizgili dokuma yok | TEX-02 duvar kağıdı |
-| `wood_cathedral` | 3 | Uyumsuz | Ahşap kaynakların tümü kalas/parke/panel düzenli; kavisli hareli damar yok | TEX-02 ceviz/mahogany damar |
-| `wood_pine` | 3 | Uyumsuz | Düz İskandinav damar + budak veren temiz yüzey yok (kalas ekleri/rivets baskın) | TEX-02 çam/huş damar |
-| `leather` | 3 | Eksik | Kaynakta deri yok | TEX-02 pütürlü deri |
-| `plastic` | 3 | Eksik | Kaynakta plastik/mikro-pütür yok | TEX-02 plastik |
-| `velvet` | 3 | Eksik | Kaynakta kadife/hav yok | TEX-02 kadife |
-| `marble` | 3 | Eksik | Kaynakta mermer/traverten/granit yok | TEX-02 mermer |
-| `metal_matte` | 3 | Eksik | Kaynakta metal yok | TEX-02 mat metal |
-| `metal_polished` | 3 | Eksik | Kaynakta metal yok | TEX-02 parlak metal |
+| `wood_cathedral` | 3 | Eksik | `texture_sources/wood/` içindeki `Planks005` kalaslı döşeme, kavisli ceviz/maun hareli damar vermiyor | TEX-03 CC0 ceviz/mahogany damar |
+| `wood_pine` | 3 | Eksik | Düz İskandinav çam damarı veren temiz kaynak yok | TEX-03 CC0 çam/huş damar |
+| `plastic` | 3 | Eksik | `texture_sources/` içinde plastik/mikro-pütür kaynağı yok | TEX-03 CC0 plastik |
+
+G2 Part 2 ile doldurulan **11 eski eksik slot:** `fabric`, `painted_wood`, `metal`, `ceramic`, `concrete`, `wallpaper`, `leather`, `velvet`, `marble`, `metal_matte`, `metal_polished` (tümü `licenseState: unverified`).
 
 **Kaynakta bulunup kullanılmayan diğer adaylar:** `Bricks_004` (yosunlu taş, dikiş oranı 1,89/8,65 → uyumsuz), `Stone_Wall_002_height` (height map, albedo değil), `Roof_Tiles_002` / `Stone_Column_001` / `Tiles_003` / `Wood_Tiles_001` / `Wood_Shingles_002` (mavi/yeşil tonlu, stil olarak daha uzak; nötr griye çevrilse bile `roof`/`tile` için seçilen adaylardan zayıf), `Crate_001` / `Wood_Fence_001` (sahne propu/çit paneli, tekrarlanamaz düzen), `Bricks_005` / `Substance_graph_basecolor` (alternatif tuğla; `Bricks_001` tercih edildi), `Grass_001/003`, `Ground_002`, `Stone_Floor_001–011` (çoğu `flagstone`/`stone` alternatifi olarak incelendi; `flagstone` için `Stone_Floor_005`, `stone` için `Stone_Wall_001` seçildi).
 

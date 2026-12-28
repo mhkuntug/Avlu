@@ -32,3 +32,21 @@ Bu teslim **lisans doğrulaması olmadan** hazırlanmıştır: kaynak klasörde 
 ## Manifest
 
 `manifest.json` her dosya için şunları içerir: teslim içi yol, aile, önerilen kullanım, bayt, genişlik/yükseklik, karelik bayrağı, SHA-256 ve işleme notu; `licenseState: unverified` alanı lisans teyidi tamamlanana kadar korunur.
+
+## Entegrasyon durumu (28.12.2026 — AI Studio)
+
+Aşağıdaki **11 kaynak** G2 kurallarıyla (`256×256`, merkez kırpımlı kare, BT.709 nötr gri, dikişsiz `seam=0/0`, kayıpsız WebP, `maxAbsErr=0`) işlenip `app/src/main/assets/avlu_textures/` altına eklendi (`+421.948 B`; toplam **27 tile**, `8×4` = `2048×1024`, **8 MiB VRAM**; **`licenseState: unverified` korunuyor**):
+
+- `fabrics/Fabric087_1K-JPG_Color.jpg` → `fabric.webp`
+- `metals/metal_plate_diff_1k.jpg` → `metal.webp`
+- `wood/PaintedWood008A_1K-JPG_Color.jpg` → `painted_wood.webp`
+- `walls/rounded_square_tiled_wall_diff_1k.jpg` → `ceramic.webp`
+- `walls/granular_concrete_diff_1k.jpg` → `concrete.webp`
+- `fabrics/fabric_pattern_07_col_1_1k.jpg` → `wallpaper.webp`
+- `fabrics/brown_leather_albedo_1k.jpg` → `leather.webp`
+- `fabrics/velour_velvet_diff_1k.jpg` → `velvet.webp` *(1024×985 merkez kırpımlı)*
+- `marble/Marble016_1K-JPG_Color.jpg` → `marble.webp`
+- `metals/Metal009_1K-JPG_Color.jpg` → `metal_matte.webp`
+- `metals/Metal011_1K-JPG_Color.jpg` → `metal_polished.webp`
+
+Kalan **25 ham kaynak** (alternatif varyantlar, `snow/` kış katmanı adayları, 4K `leaves/` kaynakları, paslı/dekoratif metaller ve ek kumaş desenleri) şimdilik APK dışında arşivli bırakıldı. **Hiçbir dosyanın lisansı doğrulanmamıştır**; dış dağıtım/yayın öncesi `License.txt` veya indirme kaydı teyidi zorunludur.

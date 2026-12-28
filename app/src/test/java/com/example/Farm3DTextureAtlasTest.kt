@@ -22,8 +22,9 @@ import kotlin.math.sqrt
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class Farm3DTextureAtlasTest {
 
-    // G2 production pack (11 materials) + G4 CC0 nature surface pack (5 materials) = 16 tiles,
-    // fitting cleanly in a 4x4 grid (1024x1024 = 4 MiB VRAM).
+    // G2 production pack (11 materials) + G4 CC0 nature surface pack (5 materials)
+    // + G2 Part 2 pack (11 Tier 2/3 materials; licenseState=unverified) = 27 tiles,
+    // fitting cleanly in an 8x4 grid (2048x1024 = 8 MiB VRAM).
     private val expectedMaterialIds = listOf(
         Farm3DMaterial.WOOD,
         Farm3DMaterial.GRASS,
@@ -33,14 +34,25 @@ class Farm3DTextureAtlasTest {
         Farm3DMaterial.ROOF,
         Farm3DMaterial.BRICK,
         Farm3DMaterial.TILE,
+        Farm3DMaterial.FABRIC,
+        Farm3DMaterial.METAL,
+        Farm3DMaterial.PAINTED_WOOD,
+        Farm3DMaterial.CERAMIC,
         Farm3DMaterial.FLAGSTONE,
         Farm3DMaterial.WICKER_STRAW,
+        Farm3DMaterial.CONCRETE,
+        Farm3DMaterial.WALLPAPER,
+        Farm3DMaterial.LEATHER,
+        Farm3DMaterial.VELVET,
+        Farm3DMaterial.MARBLE,
         Farm3DMaterial.BARK,
         Farm3DMaterial.ROCK,
         Farm3DMaterial.BIRCH_BARK,
         Farm3DMaterial.PINE_BARK,
         Farm3DMaterial.PALM_BARK,
-        Farm3DMaterial.MAPLE_BARK
+        Farm3DMaterial.MAPLE_BARK,
+        Farm3DMaterial.METAL_MATTE,
+        Farm3DMaterial.METAL_POLISHED
     ).map { it.toInt() }.toSet()
 
     @Test
@@ -101,12 +113,11 @@ class Farm3DTextureAtlasTest {
             )
         }
 
-        // 11 tiles compact into a 4x4 grid of 256px slots -> 1024x1024 (4 MiB VRAM),
-        // instead of the full 2048x1024 (8 MiB) grid.
+        // 27 tiles compact into an 8x4 grid of 256px slots -> 2048x1024 (8 MiB VRAM).
         val grid = Farm3DTextureAtlasLayout.compactGridFor(tiles.size)
-        assertEquals(4, grid.columns)
+        assertEquals(8, grid.columns)
         assertEquals(4, grid.rows)
-        assertEquals(1024, grid.widthPx)
+        assertEquals(2048, grid.widthPx)
         assertEquals(1024, grid.heightPx)
     }
 }

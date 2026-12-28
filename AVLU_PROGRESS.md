@@ -13,14 +13,14 @@ Bu dosya AI Studio, Antigravity, GPT/Codex ve diğer geliştiriciler arasında b
 - **Öncelikli sıradaki iş:**
   1. G4 Part 1 + Part 2a + Part 2b 3D modellerini (toplam **72 GLB / 7.092.276 B**), yeni tarla ekin büyüme aşamalarını (`corn`, `tomato`, `pumpkin`, `wheat` vb.), elma/portakal ağaçlarını ve `Doğa -> Kaya & Taş` / `Doğa Dokuları` düzenlemesini streaming emülatörde görsel olarak doğrulamak (`docs/AVLU-G4-NATURE.md` §5, §8 ve §9).
   2. G2 kaynak dokularının lisansını teyit etmek, eksik 14 Tier 2/3 yüzeyini CC0 kaynaklardan tamamlamak veya **G5 (İskelet/Animasyon)** aşamasına geçmek.
-- **G2 + Doğa Dokuları durumu (28.12.2026):** İlk 11/25 G2 dokusuna ek olarak çalışma alanındaki `Ultimate_Stylized_Nature` (CC0) paketinden 5 kullanılabilir opak yüzey (`rock, birch_bark, pine_bark, palm_bark, maple_bark`) 256×256 nötr gri kayıpsız WebP olarak eklendi (toplam **16 dosya / 631,0 KiB**, hâlâ `4×4` = `1024×1024` / 4 MiB VRAM; LUT 32→64). `Düzenle -> Ekle` kataloğuna **Doğa Dokuları** (10 dış zemin/malç/kaya/çim dokusu + `Temizle`) eklendi.
+- **G2 + Doğa Dokuları + Part 2 durumu (28.12.2026):** İlk 11/25 G2 dokusu + 5 CC0 doğa yüzeyi + `texture_sources/` içinden **11 yeni Tier 2/3 dokusu** (`fabric`, `metal`, `painted_wood`, `ceramic`, `concrete`, `wallpaper`, `leather`, `velvet`, `marble`, `metal_matte`, `metal_polished`) 256×256 nötr gri dikişsiz kayıpsız WebP olarak eklendi (toplam **27 dosya / 1.043,1 KiB**, `8×4` = `2048×1024` / **8 MiB VRAM**; 3 eksik slot kaldı: `wood_cathedral`, `wood_pine`, `plastic`). **22 dokunun lisansı doğrulanmadı (`unverified`).**
 - **G3 durumu (27.12.2026):** Sıfır dış bağımlılıkla saf Kotlin GLB 2.0 / glTF 2.0 yükleyici, arka plan ön-yükleme + CPU LRU (`48 MiB`) + OpenGL ES 2.0 VBO/doku önbelleği (`AVLU_MODEL_UV_TEX` shader varyantı, `FarmPickMesh` dünya seçimi, EGL context/dispose yönetimi ve prosedürel fallback izolasyonu) entegre edildi (§10).
 - **G4 durumu (29.12.2026):**
   - **Part 1 (7 model, 754 KiB):** `maple_tree`, `birch_tree`, `dead_tree`, `flowering_bush`, `leafy_bush`, `wildflower_clump`, `grass_tuft`.
   - **Part 2a (22 MegaKit modeli, 3.616.668 B = 3,45 MiB):** `Stylized_Nature_MegaKit` (CC0) paketinden 4 ağaç, 8 çalı/yer örtüsü, 5 kaya/çakıl, 3 kaya yolu ve 2 mantar.
   - **Part 2b (42 Ultimate_Crops modeli, 2.679.328 B = 2,56 MiB):** 8 tarla ekini × 4 büyüme aşaması (`corn`, `wheat`, `rice`, `tomato`, `pumpkin`, `lettuce`, `watermelon`, `bush_berries`) + 2 meyve ağacı × 5 durum (`apple`, `orange` `_1.._4`, `_harvested`) gerçek parsel ve ağaç yaşam döngüsüne bağlandı (toplam **72 GLB / 7.092.276 B**; `prepared_g4/` APK dışında).
-- **En son derleme / test kanıtı:** **G4 Part 2b (29.12.2026, AI Studio):** `compile_applet` -> **Build succeeded**, `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` -> **BUILD SUCCESSFUL**, **195/195 test geçti (26 suite, 0 hata, 0 atlanan)**; `Farm3DG4Part2CropsTest` (4/4), `Farm3DG4Part2NatureTest` (7/7), `NatureTextureCatalogTest` ve `Farm3DG4NaturePackTest` (8/8) dahil.
-- **Bilinen engeller:** İlk 11 G2 kaynak dokusunun lisansı doğrulanmadı (yerel masaüstü `texture_sources/` dosyaları konteynerde yok); 14 Tier 2/3 iç yüzey eksik/uyumsuz; Part 1 + Part 2a + Part 2b 3D modelleri ve `Doğa Dokuları` boyamasının görsel/FPS doğrulaması ADB/emülatör erişimi olmadığı için streaming emülatörde kullanıcıya bırakıldı.
+- **En son derleme / test kanıtı:** **G2 Part 2 (28.12.2026, AI Studio):** `compile_applet` -> **Build succeeded**, `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` -> **BUILD SUCCESSFUL**, **199/199 test geçti (27 suite, 0 hata, 0 atlanan)**; `Farm3DTextureAtlasTest` (27 tile, `8×4`) ve `Farm3DEnvironmentTest` (4/4) dahil.
+- **Bilinen engeller:** İlk 11 G2 dokusu ile son eklenen 11 `texture_sources/` dokusunun (toplam 22 WebP + 25 arşivli ham doku) lisansı doğrulanmadı (dış dağıtım öncesi teyit zorunlu); 3 Tier 3 yüzey (`wood_cathedral`, `wood_pine`, `plastic`) eksik; G2/G4/G9/G10 görsel/FPS doğrulaması ADB/emülatör erişimi olmadığı için streaming emülatörde kullanıcıya bırakıldı.
 
 ### Durum işaretleri
 
@@ -39,15 +39,15 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 | ID | Hedef | Önerilen ortam | Durum | Devralınacak iş / doğrulama |
 |---|---|---|---|---|
 | G1 | Doku, shader, ortak malzeme altyapısı | AI Studio / Antigravity | Test bekliyor (görsel) | Bağımsız denetim + bellek/shader/UV optimizasyonları uygulandı; CI/JVM/Robolectric geçti. Canlı emülatör ve gerçek cihaz görsel/FPS testi bekleniyor. |
-| G2 | Texture Pack entegrasyonu | AI Studio / Antigravity | Devam ediyor (kısmi: 11/25 doku; `main`'e merge edildi) | 11 doku entegre edildi (8/8 Tier 1, 2/8 Tier 2, 1/9 Tier 3), test güncellendi, yerel `assembleDebug` + 146/146 birim testi geçti (§8); `main`'e merge `4eeb2ba`. Kalan: lisans teyidi, eksik 14 yüzey, cihazda görsel doğrulama. |
+| G2 | Texture Pack entegrasyonu | AI Studio / Antigravity | Devam ediyor (27/30 tile; lisans teyidi bekliyor) | İlk 11 G2 + 5 CC0 doğa + 11 G2 Part 2 dokusu entegre edildi (**27 dosya, `8×4` = 8 MiB VRAM**, 199/199 test geçti; §16). Kalan: **22 dokunun lisans teyidi**, 3 eksik slot (`wood_cathedral`, `wood_pine`, `plastic`) ve emülatör görsel kontrolü. |
 | G3 | GLTF/GLB yükleme ve önbellek | AI Studio / Antigravity | Test bekliyor (görsel) | GLB 2.0 / glTF 2.0 ayrıştırıcı, 48 MiB CPU LRU + GPU VBO/doku önbelleği, `AVLU_MODEL_UV_TEX` shader (`uAlphaCutoff` + `depthMask`), `FarmPickMesh` seçimi, EGL lifecycle/thread shutdown, hata/NaN/mirror sertleştirmesi, G4/G5 hazırlığı, CC0 `anadolu_amphora.glb` ve birim testleri geçti; canlı emülatör görsel doğrulaması bekleniyor (§10). |
 | G4 | Çevresel 3D Asset Pack | AI Studio / Antigravity | Test bekliyor (görsel) | **Part 1 (7 GLB)** + **Part 2a (22 MegaKit GLB)** + **Part 2b (42 Ultimate_Crops GLB: 8 ekin × 4 aşama + elma/portakal ağacı × 5 durum)** entegre edildi (`avlu_models/` = **72 GLB, 6,76 MiB**). **195/195 birim testi geçti.** Streaming emülatör görsel kontrolü bekleniyor. |
 | G5 | İskelet, skinning, animasyon, IK | Antigravity / GPT | Hazırlık yapıldı | `Farm3DSkeleton` (SLERP, klip/crossfade, topolojik `world * inverseBind`, boy/en ölçekli soket, 2 kemik IK) hazır ve birim testli; rigged `.glb` bekleniyor (§10.4). |
 | G6 | Character Pack ve özelleştirme | Antigravity / AI Studio | İncelenecek | Onaylı stil, modüler kıyafetler, yüz ve vücut özellikleri. |
 | G7 | Animation Pack ve fiziksel etkileşim | AI Studio / Antigravity | İncelenecek | Çalışma, hareket, oturma, yatma ve eşya tutma. |
 | G8 | Mobilya ve dekor modellerinin iyileştirilmesi | AI Studio / Antigravity | İncelenecek | İyi modelleri koru; ölçü, modüler tekrar ve fiziksel işlevleri doğrula. |
-| G9 | Işıklandırma ve gölgeler | AI Studio / Antigravity | İncelenecek | Sıcak atmosfer, dinamik gölgeler, lamba ve mumlar. |
-| G10 | Mevsim, doğa hareketi, hava efektleri | AI Studio / Antigravity | İncelenecek | Rüzgâr, bitki etkileşimi, kar, ıslaklık, sis; mevcut hava verisini koru. |
+| G9 | Işıklandırma ve gölgeler | AI Studio / Antigravity | Test bekliyor (görsel) | Sıcak şafak/gün batımı altın saat geçişleri, mevsimsel gökyüzü/güneş tonları ve `fairy_lights` dâhil dış lamba seçici eklendi (§15; 199/199 test geçti). Kalan: dinamik gölge/mum efektleri ve emülatör görsel kontrolü. |
+| G10 | Mevsim, doğa hareketi, hava efektleri | AI Studio / Antigravity | Test bekliyor (görsel) | Yağmurda dış mekân ıslaklığı/su birikintisi (`uWetness`), fırtına/rüzgâr hızına bağlı 3D salınım (tüm 72 GLB), dinamik sis ve ilkbahar/sonbahar yaprak-taçyaprağı parçacıkları eklendi (§15). Kalan: karakter geçerken çimen eğilmesi ve emülatör görsel kontrolü. |
 | G11 | UI / GUI Pack | AI Studio | İncelenecek | Krem/yeşil cottagecore tema; sevilen mevcut menü biçimini koru. |
 | G12 | Icon Pack | AI Studio / Antigravity | İncelenecek | Renkli çizim simgeleri, katalog bütünlüğü. |
 | G13 | Grafik seçenekleri ve kapsamlı optimizasyon | Tüm ortamlar | Kısmi (altyapı hazır) | `Farm3DQualityProfile` oluşturuldu ve `Farm3DRenderer` içine bağlandı (FPS, fast shader, sis mesafesi, yazılım GL otomatik düşürme ve glTF GPU bellek bütçesi); cihaz ölçümleri bekleniyor (§10.4). |
@@ -65,14 +65,15 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 
 | Alan | Son bilgi |
 |---|---|
-| Tarih ve çalışan ortam | 29.12.2026 / AI Studio (G4 Part 2b — Ultimate Crops Ekin & Meyve Ağacı Entegrasyonu) |
-| Aşama ve alt görev | G4 Part 2b — `Ultimate_Crops` (CC0) paketinden seçili 42 aşama/durum GLB'sinin tarla ve meyve ağacı yaşam döngüsüne bağlanması |
-| Uygulanan işler | (1) `model_sources/prepared_g4/crops/` altından 42 GLB (`2.679.328 B` = `2,56 MiB`) `app/src/main/assets/avlu_models/` altına eklendi (`prepared_g4/` APK dışı; toplam **72 GLB / 7.092.276 B**); (2) `Farm3DModelCatalog` (`cropSpec`, `fruitTreeSpec`, `cropSpecForPlot`, `cropClusterOffsets`, `decorSpecForState`), `GardenCatalog` (7 yeni tohum), `FarmLifeCatalog` (`tree_orange`, `orange`, 4 yeni tarif), `ModelCustomizationCatalog` (`tree_apple`, `tree_orange` `uniformOnly`), `Farm3DMath` (`tree_orange` çarpışma) güncellendi; (3) `Farm3DWorldModels` + `Farm3DPropModels` (GLB aktifken prosedürel ekin atlama + fallback korunması), `Farm3DRenderer` (`activeCropGltfInstances`, kuraklık tint/eğilme, meyve ağacı aşama çözümleme, GPU trim koruması) bağlandı; (4) `FarmSpriteManager` (7 ekin + `tree_orange` 2D ikonları ve `-1` koruması), `GardenSheets`/`GardenScreen` (kaydırılabilir tohum seçici, `48.dp` dokunma alanı), `TesterGardenSeed` (`test_tree_orange` + 4 GLB ekin parseli) güncellendi; (5) `Farm3DG4Part2NatureTest`, `NatureTextureCatalogTest` güncellendi ve `Farm3DG4Part2CropsTest` (4/4) eklendi. |
-| Kalan işler | Streaming emülatörde yeni ekin parsellerinin (`corn`, `tomato`, `pumpkin`, `wheat`), elma/portakal ağaçlarının büyüme-hasat geçişlerinin, rüzgâr salınımının, kuraklık renginin ve FPS'nin görsel doğrulaması. |
-| Derleme ve birim testleri | **G4 Part 2b (29.12.2026, AI Studio):** `compile_applet` -> **Build succeeded**, `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` -> **BUILD SUCCESSFUL**, **195/195 test geçti** (26 suite, 0 hata, 0 atlanan). |
+| Tarih ve çalışan ortam | 28.12.2026 / AI Studio (G2 Part 2 — 11 Yeni Tier 2/3 Dokusunun Entegrasyonu) |
+| Aşama ve alt görev | G2 Part 2 — `texture_sources/` içinden eksik 14 slottan 11'inin nötr gri kayıpsız WebP olarak atlasa eklenmesi (§16) |
+| Dal / commit | Yerel AI Studio çalışma alanı (bu ortamda `.git` CLI yok; `main` referansı `35e8af9` üzerinden dal push edilmeyi bekliyor) |
+| Uygulanan işler | (1) `texture_sources/` altından en uygun 11 kaynak (`Fabric087`, `metal_plate`, `PaintedWood008A`, `rounded_square_tiled_wall`, `granular_concrete`, `fabric_pattern_07_col_1`, `brown_leather`, `velour_velvet`, `Marble016`, `Metal009`, `Metal011`) `256×256` merkez kırpımlı kare, BT.709 nötr gri, `seam=0/0`, soft-knee normalizasyon (`0,865–0,920` / `0,032–0,048`) ve kayıpsız WebP (`maxAbsErr=0`) olarak `app/src/main/assets/avlu_textures/` altına eklendi (`+421.948 B` → toplam **27 dosya / 1.068.130 B**, `8×4` = **8 MiB VRAM**); (2) `Farm3DTextureAtlasTest` 27 tile ve `8×4` (`2048×1024`) olarak güncellendi; (3) `AVLU_ASSETS.md`, `texture_sources/README.md`, `docs/AVLU-G2-TEXTURES.md` §9 ve bu dosya güncellendi (**tüm yeni dokular `unverified` bırakıldı**). |
+| Kalan işler | (1) 22 `unverified` dokunun lisans belgesi/teyidinin sağlanması; (2) kalan 3 eksik slot (`wood_cathedral`, `wood_pine`, `plastic`) için CC0 kaynak seçimi; (3) streaming emülatörde G2 (27 doku), G4 (72 GLB) ve G9/G10 görsel/FPS kontrolü; (4) G5/G6/G7 için iskeletli `.glb` temini. |
+| Derleme ve birim testleri | **G2 Part 2 (28.12.2026, AI Studio):** `compile_applet` -> **Build succeeded**, `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` -> **BUILD SUCCESSFUL**, **199/199 test geçti (27 suite, 0 hata, 0 atlanan)** (`Farm3DTextureAtlasTest` 27 tile native WebP decode dahil). |
 | Emülatör / gerçek cihaz kontrolü | ADB/emülatör erişimi olmadığı için yapılamadı; kullanıcı streaming emülatörde doğrulayacak. |
-| Bilinen hata veya engel | Bilinen derleme/test hatası yok. İlk 11 G2 dokusunun lisansı doğrulanmadı. |
-| Sonraki somut adım | Streaming emülatörde Test Bahçesi'ni açıp tarladaki 3D ekinleri, tohum seçiciyi (`Tohum Seç`) ve portakal/elma ağaçlarını kontrol et; ardından G2 eksik dokular veya G5 iskelet aşamasına geç. |
+| Bilinen hata veya engel | Bilinen derleme/test hatası yok. **Lisans engeli:** ilk 11 G2 dokusu + yeni 11 `texture_sources/` dokusu (`licenseState: unverified`) dış dağıtım öncesi lisans teyidi gerektirir. |
+| Sonraki somut adım | Bu değişiklikleri GitHub panelinden ayrı dala push edip `main` CI sonucunu teyit etmek; ardından emülatörde yeni yüzeylerin (kumaş/metal/mermer/kadife/deri/beton/boyalı ahşap/seramik/duvar kâğıdı) ve G9/G10 efektlerinin görsel kontrolünü yapmak. |
 
 ## 5. Kısa değişiklik geçmişi
 
@@ -91,6 +92,8 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 | 28.12.2026 | CC0 Doğa Dokuları + Düzenle Kategorisi | AI Studio | `Ultimate_Stylized_Nature` içindeki 5 opak yüzey (`rock`, `birch_bark`, `pine_bark`, `palm_bark`, `maple_bark`) 256×256 nötr gri dikişsiz WebP olarak eklendi (16/16 slot → 4×4, 4 MiB VRAM); LUT `32→64`; `Düzenle -> Ekle -> Doğa Dokuları` (10 yüzey + `Temizle`) ve ses yüzeyi eşlemeleri eklendi. | `compile_applet` OK, `testDebugUnitTest` 183/183 geçti |
 | 29.12.2026 | G4 Part 2a (MegaKit Doğa/Kaya) | AI Studio | `Stylized_Nature_MegaKit` (CC0) paketinden seçili 22 GLB (`3,45 MiB`; 4 ağaç, 8 çalı/yer örtüsü, 5 kaya/çakıl, 3 kaya yolu, 2 mantar) katalog/özelleştirme/çarpışma/fallback/gölge/`48 MiB` önbellek ve `Doğa -> Kaya & Taş` alt kategorisine entegre edildi; `TesterGardenSeed` ve `Farm3DG4Part2NatureTest` (7/7) eklendi. | `compile_applet` OK, `testDebugUnitTest` 191/191 geçti |
 | 29.12.2026 | G4 Part 2b (Ultimate Crops) | AI Studio | `Ultimate_Crops` (CC0) paketinden 42 büyüme/hasat GLB'si (`2,56 MiB`; 8 tarla ekini × 4 aşama + `apple`/`orange` ağacı × 5 durum) parsel ve ağaç döngüsüne bağlandı; 7 yeni tohum, `tree_orange`, 4 yeni tarif, kuraklık tint/eğilme, kaydırılabilir tohum seçici ve `Farm3DG4Part2CropsTest` (4/4) eklendi (eski kayıtlar/prosedürel fallback korundu). | `compile_applet` OK, `testDebugUnitTest` 195/195 geçti |
+| 28.12.2026 | G9 / G10 (Atmosfer, Islaklık, Rüzgâr) | AI Studio | `Farm3DEnvironment.kt`, `uWetness` dış mekân ıslaklığı/su birikintisi, rüzgâr/fırtına hızına bağlı 3D salınım, altın saat ışık/sis geçişleri, `fairy_lights` dış lamba seçimi, sonbahar/ilkbahar yaprak-taçyaprağı parçacıkları ve `Farm3DEnvironmentTest` (4/4) eklendi (§15). | `compile_applet` OK, `testDebugUnitTest` 199/199 geçti |
+| 28.12.2026 | G2 Part 2 (11 Tier 2/3 Dokusu) | AI Studio | `texture_sources/` içinden 11 eksik slot (`fabric`, `metal`, `painted_wood`, `ceramic`, `concrete`, `wallpaper`, `leather`, `velvet`, `marble`, `metal_matte`, `metal_polished`) 256×256 nötr gri dikişsiz kayıpsız WebP olarak eklendi (27 dosya, `8×4` = 8 MiB VRAM; `unverified` lisans korundu; §16). | `compile_applet` OK, `testDebugUnitTest` 199/199 geçti |
 
 ## 6. Açık kararlar ve engeller
 
@@ -263,20 +266,6 @@ Teknik ayrıntı ve doğrulama listesi: [docs/AVLU-G4-NATURE.md](docs/AVLU-G4-NA
 
 ---
 
-## 14. G9 / G10 — Sıcak Atmosfer, Yağmur Islaklığı, Su Birikintisi, Hava Bağlı Rüzgâr ve Mevsimsel Yaprak/Taçyaprağı (28.12.2026, AI Studio)
-
-| Alan | Son bilgi |
-|---|---|
-| Tarih ve ortam | 28.12.2026 / AI Studio |
-| Aşama | G9 (ışık/atmosfer) + G10 (mevsim, doğa hareketi, ıslaklık/su birikintisi, sis) — harici asset gerektirmeyen ilk uygulama paketi |
-| Uygulanan işler | (1) `Farm3DEnvironment.kt`: yağmur ıslaklık hedefi (`rain`=0,65, `heavy_rain`=0,90, `storm`=1,0) ve asimetrik ıslanma/kuruma geçişi (`stepWetness`), hava/rüzgâr hızına bağlı 3D salınım çarpanı (`windSwayMultiplier`), yumuşak şafak/gün batımı altın saat + mevsimsel gökyüzü/güneş geçişi ve sis sıkılaştırma (`resolveAtmosphereColors`), `fairy_lights` dâhil dış lamba seçici (`pickExteriorLamp` / `lampEmitterHeight`); (2) `Farm3DShaders.kt`: `uWetness` uniformu (sıfır maliyetli kapalı durum; yalnızca dış mekân `vSnowMask > 0.01`, kar altında bastırılmış koyulaşma + ıslak parlaklık + `uFastShader < 0.5` ve `n.y > 0.90` düz zeminlerde yansımalı yağmur su birikintisi parıltısı); (3) `Farm3DParticles.kt`: yağışsız günlerde sonbaharda süzülen sıcak tonlu yapraklar ve ilkbaharda pembe/krem çiçek taçyaprakları; (4) `Farm3DRenderer.kt`: `uWetness`/`mUWetness` bağlantısı, context-lost/dispose temizliği, dinamik sis/gökyüzü/güneş, `weatherWindScale` (tüm 72 GLB ağaç/çalı/ekin üzerinde canlı rüzgâr) ve mevsim parametreli parçacık güncellemesi; (5) `Farm3DEnvironmentTest.kt` (4 JVM testi) eklendi. |
-| Derleme ve testler | `compile_applet` -> **Build succeeded**; `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` -> **BUILD SUCCESSFUL**, **199/199 test geçti (27 suite, 0 hata, 0 atlanan)** (`Farm3DEnvironmentTest` 4/4 dahil). |
-| Emülatör / gerçek cihaz | ADB/emülatör erişimi olmadığı için yapılmadı; streaming emülatörde yağmurda ıslak zemin/su birikintisi, gün batımı sıcaklığı, `fairy_lights` gece ışığı, fırtınada rüzgâr salınımı ve ilkbahar/sonbahar yaprak-taçyaprağı efektleri görsel olarak kontrol edilmelidir. |
-| Not | G5/G6/G7 (rigged karakter & animasyon) aşamaları hâlen harici iskeletli `.glb` varlıklarını bekliyor. |
-
-
----
-
 ## 14. Doku paketi part 2 devir notu (29.12.2026, Kiro)
 
 | Alan | Son bilgi |
@@ -287,3 +276,33 @@ Teknik ayrıntı ve doğrulama listesi: [docs/AVLU-G4-NATURE.md](docs/AVLU-G4-NA
 | Kalan işler | AI Studio: seçim + G2 işleme kurallarıyla `avlu_textures/` üretimi, kareleme/küçültme, yeni slot kararları, lisans belgesi temini ve envanter durum güncellemesi; ardından ham yığın için sadeleştirme değerlendirmesi. |
 | Doğrulama | Kaynak bütünlüğü SHA-256 ile manifestte kayıtlı; oyun kodu/asset değişmedi; derleme etkisi yok. |
 | Bilinen engel | Lisans metni yok → APK entegrasyonu öncesi zorunlu teyit. |
+
+---
+
+## 15. G9 / G10 — Sıcak Atmosfer, Yağmur Islaklığı, Su Birikintisi, Hava Bağlı Rüzgâr ve Mevsimsel Yaprak/Taçyaprağı (28.12.2026, AI Studio)
+
+| Alan | Son bilgi |
+|---|---|
+| Tarih ve ortam | 28.12.2026 / AI Studio |
+| Aşama | G9 (ışık/atmosfer) + G10 (mevsim, doğa hareketi, ıslaklık/su birikintisi, sis) — harici asset gerektirmeyen ilk uygulama paketi |
+| Dal / commit | Yerel AI Studio çalışma alanı (`.git` CLI yok; `main` referansı `35e8af9`, GitHub paneli üzerinden dal push edilmeyi bekliyor) |
+| Uygulanan işler | (1) `Farm3DEnvironment.kt`: yağmur ıslaklık hedefi (`rain`=0,65, `heavy_rain`=0,90, `storm`=1,0) ve asimetrik ıslanma/kuruma geçişi (`stepWetness`), hava/rüzgâr hızına bağlı 3D salınım çarpanı (`windSwayMultiplier`), yumuşak şafak/gün batımı altın saat + mevsimsel gökyüzü/güneş geçişi ve sis sıkılaştırma (`resolveAtmosphereColors`), `fairy_lights` dâhil dış lamba seçici (`pickExteriorLamp` / `lampEmitterHeight`); (2) `Farm3DShaders.kt`: `uWetness` uniformu (sıfır maliyetli kapalı durum; yalnızca dış mekân `vSnowMask > 0.01`, kar altında bastırılmış koyulaşma + ıslak parlaklık + `uFastShader < 0.5` ve `n.y > 0.90` düz zeminlerde yansımalı yağmur su birikintisi parıltısı); (3) `Farm3DParticles.kt`: yağışsız günlerde sonbaharda süzülen sıcak tonlu yapraklar ve ilkbaharda pembe/krem çiçek taçyaprakları; (4) `Farm3DRenderer.kt`: `uWetness`/`mUWetness` bağlantısı, context-lost/dispose temizliği, dinamik sis/gökyüzü/güneş, `weatherWindScale` (tüm 72 GLB ağaç/çalı/ekin üzerinde canlı rüzgâr) ve mevsim parametreli parçacık güncellemesi; (5) `Farm3DEnvironmentTest.kt` (4 JVM testi) eklendi. Yeni varlık/lisans eklenmedi (`AVLU_ASSETS.md` değişikliği gerekmedi). |
+| Derleme ve testler | `compile_applet` -> **Build succeeded**; `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` -> **BUILD SUCCESSFUL**, **199/199 test geçti (27 suite, 0 hata, 0 atlanan)** (`Farm3DEnvironmentTest` 4/4 dahil). |
+| Emülatör / gerçek cihaz | ADB/emülatör erişimi olmadığı için yapılmadı; streaming emülatörde yağmurda ıslak zemin/su birikintisi, gün batımı sıcaklığı, `fairy_lights` gece ışığı, fırtınada rüzgâr salınımı ve ilkbahar/sonbahar yaprak-taçyaprağı efektleri görsel olarak kontrol edilmelidir. |
+| Bilinen engel | Bilinen derleme/test hatası yok; G5/G6/G7 (rigged karakter & animasyon) aşamaları hâlen harici iskeletli `.glb` varlıklarını bekliyor; `texture_sources/` lisans teyidi eksik. |
+| Sonraki somut adım | GitHub panelinden push edip `main` CI sonucunu teyit etmek; ardından emülatörde G4 + G9/G10 görsel kontrolü ve lisans teyidi sonrası `texture_sources/` işlemesi. |
+
+---
+
+## 16. G2 Part 2 — `texture_sources/` İçinden 11 Yeni Tier 2/3 Dokusunun Entegrasyonu (28.12.2026, AI Studio)
+
+| Alan | Son bilgi |
+|---|---|
+| Tarih ve ortam | 28.12.2026 / AI Studio |
+| Aşama | G2 Part 2 — eksik Tier 2/3 yüzeylerin doldurulması (`docs/AVLU-G2-TEXTURES.md` §9) |
+| Dal / commit | Yerel AI Studio çalışma alanı (`.git` CLI yok; `main` referansı `35e8af9`, GitHub paneli üzerinden dal push edilmeyi bekliyor) |
+| Uygulanan işler | (1) `texture_sources/` (36 dosya, `licenseState: unverified`) içinden eksik 14 slottan 11'i (`fabric`, `metal`, `painted_wood`, `ceramic`, `concrete`, `wallpaper`, `leather`, `velvet`, `marble`, `metal_matte`, `metal_polished`) seçildi; `256×256` merkez kırpımlı kare, BT.709 nötr gri, `seam=0/0`, soft-knee normalizasyon (`0,865–0,920` / `0,032–0,048`) ve kayıpsız WebP (`maxAbsErr=0`) ile `app/src/main/assets/avlu_textures/` altına eklendi (`+421.948 B` → toplam **27 dosya / 1.068.130 B** = `1.043,1 KiB`, `8×4` = `2048×1024` / **8 MiB VRAM**; 5 boş slot kaldı); (2) `Farm3DTextureAtlasTest.kt` 27 tile ve `8×4` (`2048×1024`) olarak güncellendi; (3) `AVLU_ASSETS.md` §4.1/§4.3, `texture_sources/README.md` ve `docs/AVLU-G2-TEXTURES.md` §9 güncellendi. |
+| Derleme ve testler | `compile_applet` -> **Build succeeded**; `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` -> **BUILD SUCCESSFUL**, **199/199 test geçti (27 suite, 0 hata, 0 atlanan)** (`Farm3DTextureAtlasTest` 27/27 tile native WebP decode doğrulaması dahil). |
+| Emülatör / gerçek cihaz | ADB/emülatör erişimi olmadığı için yapılmadı; streaming emülatörde yeni 11 malzemenin görünümü, `8×4` atlas bellek/FPS etkisi ve renk tint uyumu kontrol edilmelidir. |
+| Bilinen engel | **Lisans teyidi eksik:** Eklenen 11 dokunun tamamı (ilk 11 G2 dokusuyla birlikte toplam 22 WebP + 25 arşivli ham kaynak) **`licenseState: unverified`** durumundadır; dış dağıtım öncesi lisans belgesi/teyidi zorunludur. 3 slot (`wood_cathedral`, `wood_pine`, `plastic`) kaynakta uygun doku olmadığı için eksik bırakıldı. |
+| Sonraki somut adım | GitHub panelinden push edip `main` CI sonucunu teyit etmek; ardından emülatörde G2 (27 doku) + G4 (72 GLB) + G9/G10 görsel kabulünü yapmak ve lisans teyitlerini tamamlamak. |

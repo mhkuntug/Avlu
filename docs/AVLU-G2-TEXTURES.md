@@ -130,3 +130,12 @@ Bu 14 slotun dosyası **bilinçli olarak eklenmedi**: uyumsuz bir doku eklemek (
 - Bilerek hariç tutulanlar: `*_Leaves.png`/`Flowers.png` (alfa kesimli yaprak/çiçek kartları), `Grass.png` (dikey ot gradyanı — düz çim için `grass.webp` kullanılıyor) ve `NormalTree_Bark.jpg` (`maple_bark` ile benzer + 17. tile VRAM'i 8 MiB'e çıkaracağı için 16 slotta tutuldu). Yerel masaüstü `texture_sources/` dosyaları bu konteynerde bulunmadığından dokunulamadı.
 - **UI:** **Düzenle → Ekle** çubuğuna **Doğa Dokuları** (`nature_textures`) kategorisi eklendi (10 dış zemin/kabuk malç/kaya/çayır/toprak yüzeyi + **Temizle**); seçildiğinde bahçe/avlu zeminine dokunularak dış mekan zeminleri düz kotla boyanabiliyor veya doğal çime döndürülebiliyor (`183/183` birim testi geçti).
 
+## 9. Ek (28.12.2026) — G2 Part 2: `texture_sources/` İçinden 11 Eksik Tier 2/3 Slotunun Entegrasyonu
+
+- `texture_sources/` (36 ham dosya, `licenseState: unverified`) içinden eksik 14 slotun **11'ine** en temiz seam/karakter eşleşmesi seçildi ve aynı G2 hattıyla (`256×256`, merkez kırpımlı kare, BT.709 nötr gri, kozinüs periyodik dikiş onarımı `seam=0/0`, soft-knee normalizasyon ort. `0,865–0,920` / ss `0,032–0,048`, kayıpsız WebP `maxAbsErr=0`) işlendi:
+  - `fabric.webp` (`Fabric087`, 40.894 B), `metal.webp` (`metal_plate`, 36.480 B), `painted_wood.webp` (`PaintedWood008A`, 38.218 B), `ceramic.webp` (`rounded_square_tiled_wall`, 32.790 B), `concrete.webp` (`granular_concrete`, 45.934 B), `wallpaper.webp` (`fabric_pattern_07_col_1`, 35.550 B), `leather.webp` (`brown_leather`, 46.374 B), `velvet.webp` (`velour_velvet`, 43.450 B, `1024×985` merkez kırpımlı), `marble.webp` (`Marble016`, 45.102 B), `metal_matte.webp` (`Metal009`, 28.268 B), `metal_polished.webp` (`Metal011`, 28.888 B).
+- **Atlas / bellek etkisi:** Toplam **27 dosya / 1.068.130 B (`1.043,1 KiB`)** → `compactGridFor(27)` = **`8×4` (`2048×1024`, 8 MiB VRAM)**; `MAX_SLOTS = 32` sınırının altında (5 boş slot kaldı).
+- **Kalan eksik slotlar (3/25):** `wood_cathedral`, `wood_pine`, `plastic` (uygun kaynak yok; prosedürel shader fallback'te kalır).
+- **Doğrulama:** `Farm3DTextureAtlasTest` 27 tile ve `8×4` (`2048×1024`) olarak güncellendi; `compile_applet` başarılı, `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` → **199/199 test geçti (27 suite, 0 hata, 0 atlanan)**.
+- **Lisans uyarısı:** Eklenen 11 dokunun tamamı **`licenseState: unverified` / "lisans doğrulanmadı"** durumundadır; dış dağıtım/ticari yayın öncesi kullanıcı tarafından kaynak lisans belgesi teyit edilmelidir.
+
