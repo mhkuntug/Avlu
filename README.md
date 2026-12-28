@@ -1,8 +1,8 @@
 # Avlu — AI Studio geliştirme rehberi ve yol haritası
 
-**Güncelleme:** 26 Aralık 2026  
-**Durum:** Paket 1–13.1 + 2. kat ve dikey yaşam mimarisi (boş inşa edilebilir 2. kat döşemesi, düz merdiven ve tırmanma merdiveni, iki katlı yol bulma ve tırmanma animasyonu, alt katta üst kat gizleme) kaynakta mevcuttur; CI/APK dağıtım akışı (`docs/APK-DAGITIM.md`) ile JVM birim testleri çalışmaktadır. Gerçek cihaz kabul testi ve canlı Firestore kuralları dağıtımı ayrıca doğrulanmalıdır.
-**Referans oyun sürümü:** `6ac816c95a4b3cf2e7b47623837e362ac78020e8` (Paket 9 birleştirme commit'i) + sonraki AI Studio/CI güncellemeleri. Bu belge sonraki değişikliklerle güncellenmelidir; daima güncel kaynak kodu esas alın.
+**Güncelleme:** 29 Aralık 2026  
+**Durum:** Paket 1–13.1 + 2. kat ve dikey yaşam mimarisi kaynakta mevcuttur. Görsel yol haritasında G1 (doku altyapısı), G2 (11/25 atlas dokusu), G3 (GLTF/GLB yükleyici + amfora), G4 part 1 (7 doğa GLB) ve G4 part 2 (MegaKit + Ultimate Crops: 170 doğrulanmış prepared GLB teslimi; bunlardan 22 MegaKit doğa modeli ve 42 ekin/ürün-ağacı yaşam döngüsü GLB'si APK içine entegre edildi, harici model sayısı 72'ye ulaştı) tamamlanmıştır; AI Studio ayrıca G9/G10 atmosfer, ıslaklık ve mevsim efektlerini eklemiştir (`9bb7d3d`). Ham doku kaynak paketi `texture_sources/` altında manifestli bekliyor (lisans teyidi ve G2 işleme adımı AI Studio'da). CI/APK akışı çalışmaktadır; gerçek cihaz kabul testi, canlı Firestore kuralları dağıtımı ve texture part 2'nin APK entegrasyonu ayrıca doğrulanmalıdır.
+**Referans oyun sürümü:** `1e42fda` (texture part 2 teslimi) — öncesinde `9bb7d3d` (G9/G10 atmosyer) ve `4587b67` (G4 part 2 entegrasyonu). Bu belge sonraki değişikliklerle güncellenmelidir; daima güncel kaynak kodu esas alın.
 
 > Bu dosya Google AI Studio, ChatGPT/Codex ve projeye daha sonra katkı verecek geliştiriciler için ortak hafızadır. Kullanıcı onaylı davranışlar, daha önce yaşanan regresyonlar, teknik sözleşmeler ve gelecek planı birlikte açıklanır. Bu rehberi okumadan kapsamlı refaktör veya özellik geliştirmesi yapmayın. Birleştirilmiş olması, her özelliğin gerçek cihazda veya canlı Firebase'de test edildiği anlamına gelmez.
 
@@ -205,9 +205,20 @@ Fiziksel uyarlama en baştan her paketin zorunlu parçasıdır; bu paket sonunda
 - [ ] Halı/parke/taş/bahçe toprağı/kar adımları, iç-dış yağmur geçişi, arı/horoz ve su/odun tek tetikleme.
 - [ ] Yapı ve dekor hareketleri, öğe ekleme/silme ve uygun ekonomi işlemlerinde sıralı geri alma; ortak bahçede başkasının değişikliğini ezmeme.
 - [ ] Yeni model özelleştirme eklendiğinde kabul listesine boyut, materyal, kamera, undo, çarpışma ve yeniden yükleme testlerini ekle.
+- [ ] G4 part 2a: yeni MegaKit ağaç/kaya/mantar modellerinde yaprak MASK kesimleri, seçim halkası merkezi, gölge boyutu ve rüzgâr salınımı; kaya/çakıl çarpışmaları ve geçilebilir yer örtüsü.
+- [ ] G4 part 2b: ekim→büyüme (1–4 aşama)→hasat→tekrar ekim döngüsü; elma/portakal ağacı `harvested` durumları; eski kayıtlı bahçede ekin görünümü ve mutfak tarif eşlemeleri bozulmadan kalmalı.
+- [ ] G9/G10 atmosfer: yağmur sonrası ıslak yüzeyler, mevsimsel geçişler ve partikül efektleri; iç/dış ve hava kaynaklı SFX geçişleriyle uyum.
 
 ## 9. AI Studio için hemen sonraki görev
 
-Önce Paket 9'un güncel kodunu ve cihaz sonucunu kullanıcıyla değerlendir. Paket 9 regresyonu bulunmuşsa önce onu düzelt. Testler olumluysa **Paket 10: Model Özelleştirme Modu ve Altyapısı** için mevcut renderer, model kataloğu, veri formatı ve kayıt/undo mekanizmasını incele; ardından uygulanacak küçük aşamaları ve gerekirse karar sorularını bildir. Paket 11–13'ün tümünü bir kerede yazıp test edilmemiş dev bir refaktör yapma.
+Güncel devir kaydı daima `AVLU_PROGRESS.md`'nin son bölümü ve varlık envanteri `AVLU_ASSETS.md`'nin son bölümleridir; bu README yalnızca özet düzeyde güncel tutulur.
+
+Sıradaki işler (29.12.2026 itibarıyla):
+
+1. **CI teyidi:** `4587b67` (G4 part 2 entegrasyonu) ve `1e42fda` zincirinde Android CI'nin birim testleri + APK üretimini doğrulaması; AI Studio'nun yerel `compile_applet` + 195/195 sonucunun main'de tekrarlanması.
+2. **Cihaz kabulü:** G4 part 1 kontrol listesine ek olarak part 2a görselleri (yaprak MASK kesimleri, kaya gölgeleri, seçim halkası, rüzgâr salınımı) ve part 2b ekim→büyüme→hasat→tekrar ekim döngüsü, eski kayıtlı bahçe uyumu, mutfak eşlemeleri; G9/G10 atmosfer/ıslaklık/mevsim efektleri.
+3. **Doku part 2 entegrasyonu:** `texture_sources/manifest.json` üzerinden seçim; Tier 3 eksikleri (`velvet`, `marble`, `metal_matte`, `metal_polished`) birincil adaylarıyla, kareleme/küçültme ve "zengin desen nötrleştirilmez" kurallarıyla `avlu_textures/` üretimi. Lisans belgesi yüklenip CC0 teyidi gelmeden hiçbir doku APK'ya alınmaz.
+4. **alphaCutoff tekilleştirme kararı:** MegaKit kaynaklı 0.2 ile part 1 paketindeki 0.5 değerleri ayrıştırıcıda sorunsuz birlikte çalışır; yalnızca emülatör görsel kontrolü kesim kalitesini bozuyorsa yeniden paketleme yapılır.
+5. **Kalan prepared GLB seçimi:** `model_sources/prepared_g4/manifest.json` ve `docs/AVLU-G4-PART2-MODELS.md` üzerinden, sonraki partilerde kullanılacak MegaKit/Crops modellerinin seçimi.
 
 **Kural:** Avlu'nun mevcut işlevlerini koru, yeni özellikleri gerçek oyun davranışına bağla, emin olmadığın değişikliği bildir ve test durumunu doğru yaz.
