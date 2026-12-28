@@ -26,7 +26,7 @@ enum class BuildCategory(val id: String, val label: String) {
     FLOOR("floor", "Zemin"),
     OPENINGS("openings", "Kapı/Pencere"),
     ROOF("roof", "Çatı"),
-    MANAGE("manage", "Taşı/Sil")
+    BUILDING("building", "Bina")
 }
 
 enum class BuildToolMode(val id: String, val label: String) {
@@ -44,6 +44,8 @@ enum class BuildToolMode(val id: String, val label: String) {
     ADD_WINDOW("add_window", "Pencere Ekle"),
     EDIT_OPENING("edit_opening", "Düzenle"),
     PAINT_WALL("paint_wall", "Boya / Döşeme"),
+    SELECT_ROOM("select_room", "Oda Seç"),
+    SELECT_BUILDING("select_building", "Bina Seç"),
     MOVE_BUILDING("move_building", "Bina Taşı"),
     DEMOLISH("demolish", "Kaldır");
 
@@ -52,6 +54,9 @@ enum class BuildToolMode(val id: String, val label: String) {
 
     val isOpeningTool: Boolean
         get() = this == ADD_DOOR || this == ADD_WINDOW || this == EDIT_OPENING
+
+    val isBuildingTool: Boolean
+        get() = this == SELECT_ROOM || this == SELECT_BUILDING || this == MOVE_BUILDING || this == DEMOLISH
 }
 
 const val DEFAULT_COOKING_DURATION_SEC = 60L
@@ -429,7 +434,8 @@ data class HouseWallSegment(
     val isExterior: Boolean = false,
     val openingOffset: Float = 0.5f,
     val openings: List<WallOpening> = emptyList(),
-    val floor: Int = 1
+    val floor: Int = 1,
+    val height: Float = WallOpeningGeometry.WALL_HEIGHT
 ) {
     val wallLength: Float get() = kotlin.math.hypot(x1 - x0, z1 - z0)
 
@@ -466,17 +472,25 @@ data class HouseWallSegment(
         val legOp = first?.kind ?: "none"
         val legOff = first?.offset ?: 0.5f
         val safeFloor = floor.coerceIn(1, 2)
+        val safeH = if (height.isFinite()) height.coerceIn(1.2f, 4.6f) else WallOpeningGeometry.WALL_HEIGHT
+        val hasCustomHeight = kotlin.math.abs(safeH - WallOpeningGeometry.WALL_HEIGHT) > 0.02f
         val base = "$id|$x0|$z0|$x1|$z1|$legOp|$colorId|${if (isExterior) 1 else 0}|$legOff"
         val hasCustomSpec = list.any { it.customSpec.isNotBlank() }
         val needsExtra = list.isNotEmpty() && (hasCustomSpec || list.size > 1 || (first?.kind == "window" && first.sillHeight != WallOpeningGeometry.DEFAULT_WINDOW_SILL))
-        if (!needsExtra && safeFloor == 1) return base
+        if (!needsExtra && safeFloor == 1 && !hasCustomHeight) return base
         val extra = if (needsExtra) {
             list.joinToString(",") { op ->
                 val head = "${op.kind}:${String.format(java.util.Locale.US, "%.3f", op.offset)}:${String.format(java.util.Locale.US, "%.3f", op.sillHeight)}"
                 if (op.customSpec.isNotBlank()) "$head:${op.customSpec.trim()}" else head
             }
         } else ""
-        return if (safeFloor > 1) "$base|$extra|$safeFloor" else "$base|$extra"
+        return if (hasCustomHeight) {
+            "$base|$extra|$safeFloor|${String.format(java.util.Locale.US, "%.2f", safeH)}"
+        } else if (safeFloor > 1) {
+            "$base|$extra|$safeFloor"
+        } else {
+            "$base|$extra"
+        }
     }
 
     companion object {
@@ -508,6 +522,8 @@ data class HouseWallSegment(
                 else -> emptyList()
             }
             val parsedFloor = parts.getOrNull(10)?.toIntOrNull()?.coerceIn(1, 2) ?: 1
+            val parsedHeight = parts.getOrNull(11)?.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(1.2f, 4.6f)
+                ?: WallOpeningGeometry.WALL_HEIGHT
             val first = finalOpenings.firstOrNull()
             return HouseWallSegment(
                 id = parts[0],
@@ -517,7 +533,8 @@ data class HouseWallSegment(
                 isExterior = parts.getOrNull(7) == "1",
                 openingOffset = first?.offset ?: 0.5f,
                 openings = finalOpenings,
-                floor = parsedFloor
+                floor = parsedFloor,
+                height = parsedHeight
             )
         }
     }

@@ -384,11 +384,23 @@ object Farm3DWorld {
         }
     }
 
-    /** Compute front-facing custom walls from each connected structure per floor, not wall ID names. */
+    /** Compute front-facing custom walls from each connected structure per floor, honoring each wall's custom height. */
     fun customCutawayHeights(walls: List<com.example.data.model.HouseWallSegment>, mode: String, yaw: Float): Map<String, Float> {
-        if (mode != "cutaway") return walls.associate { it.id to cutawayWallHeight(it.id, mode, yaw) }
+        if (mode != "cutaway") {
+            return walls.associate { w ->
+                val baseH = if (mode == "closed") w.height.coerceIn(1.2f, 4.6f) else cutawayWallHeight(w.id, mode, yaw)
+                w.id to baseH
+            }
+        }
         val heights = mutableMapOf<String, Float>()
-        for (wall in walls.filter { it.id.startsWith("hw_") }) heights[wall.id] = cutawayWallHeight(wall.id, mode, yaw)
+        for (wall in walls.filter { it.id.startsWith("hw_") }) {
+            val base = cutawayWallHeight(wall.id, mode, yaw)
+            heights[wall.id] = if (base >= WALL_HEIGHT - 0.05f) wall.height.coerceIn(1.2f, 4.6f) else base
+        }
+        val hMinX = HOUSE_MIN_X + activeHouseOffsetX
+        val hMaxX = HOUSE_MAX_X + activeHouseOffsetX
+        val hMinZ = HOUSE_MIN_Z + activeHouseOffsetZ
+        val hMaxZ = HOUSE_MAX_Z + activeHouseOffsetZ
         for (floorLevel in intArrayOf(1, 2)) {
             val custom = walls.filter { !it.id.startsWith("hw_") && it.floor.coerceIn(1, 2) == floorLevel }
             val remaining = custom.map { it.id }.toMutableSet()
@@ -398,21 +410,155 @@ object Farm3DWorld {
                 val bounds = connectedComponentBounds(custom, ids) ?: continue
                 val cx = (bounds.minX + bounds.maxX) * 0.5f
                 val cz = (bounds.minZ + bounds.maxZ) * 0.5f
-                for (wall in custom.filter { it.id in ids }) {
+                val clusterWalls = custom.filter { it.id in ids }
+                for (wall in clusterWalls) {
+                    val fullH = wall.height.coerceIn(1.2f, 4.6f)
                     val horizontal = kotlin.math.abs(wall.x1 - wall.x0) >= kotlin.math.abs(wall.z1 - wall.z0)
-                    val offset = if (horizontal) (wall.z0 + wall.z1) * 0.5f - cz else (wall.x0 + wall.x1) * 0.5f - cx
+                    val midCoord = if (horizontal) (wall.z0 + wall.z1) * 0.5f else (wall.x0 + wall.x1) * 0.5f
                     val span = if (horizontal) bounds.maxZ - bounds.minZ else bounds.maxX - bounds.minX
+                    val offset = midCoord - (if (horizontal) cz else cx)
+                    // Standalone / single-line wall (or Floor 2 wall sitting inside house bounds):
+                    // keep full height in cutaway mode instead of vanishing from BOTH sides when rotating!
+                    if (span < 0.55f) {
+                        val onHouseOuter = floorLevel >= 2 && (
+                            (horizontal && (abs(midCoord - hMaxZ) <= 0.45f || abs(midCoord - hMinZ) <= 0.45f)) ||
+                                (!horizontal && (abs(midCoord - hMaxX) <= 0.45f || abs(midCoord - hMinX) <= 0.45f))
+                            )
+                        if (onHouseOuter) {
+                            val outwardSign = if (horizontal) {
+                                if (abs(midCoord - hMaxZ) <= 0.45f) 1f else -1f
+                            } else {
+                                if (abs(midCoord - hMaxX) <= 0.45f) 1f else -1f
+                            }
+                            val front = sectionFacing(if (horizontal) 0f else outwardSign, if (horizontal) outwardSign else 0f, yaw)
+                            heights[wall.id] = if (front) 0.18f else fullH
+                        } else {
+                            // Never hide a single interior/standalone wall from both sides
+                            heights[wall.id] = fullH
+                        }
+                        continue
+                    }
                     val normal = if (offset < 0f) -1f else 1f
-                    val front = if (span < 0.55f) {
-                        sectionFacing(if (horizontal) 0f else 1f, if (horizontal) 1f else 0f, yaw) ||
-                            sectionFacing(if (horizontal) 0f else -1f, if (horizontal) -1f else 0f, yaw)
-                    } else sectionFacing(if (horizontal) 0f else normal, if (horizontal) normal else 0f, yaw)
-                    heights[wall.id] = if (span >= 0.55f && kotlin.math.abs(offset) < span * 0.32f) 0.65f
-                        else if (front) 0.18f else WALL_HEIGHT
+                    val isInterior = kotlin.math.abs(offset) < span * 0.28f
+                    val front = sectionFacing(if (horizontal) 0f else normal, if (horizontal) normal else 0f, yaw)
+                    heights[wall.id] = when {
+                        isInterior -> if (floorLevel >= 2) fullH.coerceAtMost(1.85f) else 0.65f
+                        front -> 0.18f
+                        else -> fullH
+                    }
                 }
             }
         }
         return heights
+    }
+
+    /**
+     * Returns true if `(wx, wz)` sits cleanly on a walkable Floor-2 slab cell
+     * (main house footprint or any placed Floor-2 override tile).
+     */
+    fun isWalkableOnFloor2(
+        wx: Float,
+        wz: Float,
+        floorOverrides: List<com.example.data.model.HouseFloorOverride>,
+        hox: Float = activeHouseOffsetX,
+        hoz: Float = activeHouseOffsetZ
+    ): Boolean {
+        val gx = kotlin.math.floor(wx).toInt()
+        val gz = kotlin.math.floor(wz).toInt()
+        if (floorOverrides.any {
+                it.floor >= 2 && it.gx == gx && it.gz == gz && it.styleId != com.example.data.model.REMOVED_FLOOR_STYLE
+            }
+        ) {
+            return true
+        }
+        // Treat base house interior as walkable only if any Floor-2 slab exists over the house
+        val hasHouseSlab = floorOverrides.any {
+            it.floor >= 2 && it.styleId != com.example.data.model.REMOVED_FLOOR_STYLE &&
+                isInsideHouse(it.gx + 0.5f, it.gz + 0.5f, hox, hoz)
+        }
+        return hasHouseSlab && isInsideHouse(wx, wz, hox, hoz)
+    }
+
+    /**
+     * Clamps a Floor-2 avatar step to the nearest walkable Floor-2 slab edge so characters
+     * can never walk off the building into mid-air.
+     */
+    fun clampToFloor2Walkable(
+        wx: Float,
+        wz: Float,
+        radius: Float,
+        floorOverrides: List<com.example.data.model.HouseFloorOverride>,
+        hox: Float = activeHouseOffsetX,
+        hoz: Float = activeHouseOffsetZ
+    ): Point2D {
+        val activeCells = HashSet<Pair<Int, Int>>()
+        var hasHouseSlab = false
+        for (ov in floorOverrides) {
+            if (ov.floor >= 2 && ov.styleId != com.example.data.model.REMOVED_FLOOR_STYLE) {
+                activeCells.add(ov.gx to ov.gz)
+                if (isInsideHouse(ov.gx + 0.5f, ov.gz + 0.5f, hox, hoz)) hasHouseSlab = true
+            }
+        }
+        if (activeCells.isEmpty()) return Point2D(wx, wz)
+        fun isValid(x: Float, z: Float): Boolean {
+            val gx = kotlin.math.floor(x).toInt()
+            val gz = kotlin.math.floor(z).toInt()
+            if ((gx to gz) in activeCells) return true
+            return hasHouseSlab && isInsideHouse(x, z, hox, hoz)
+        }
+        if (isValid(wx, wz)) return Point2D(wx, wz)
+        val margin = radius.coerceIn(0.08f, 0.35f)
+        var bestX = wx
+        var bestZ = wz
+        var bestD2 = Float.MAX_VALUE
+        for ((gx, gz) in activeCells) {
+            val cx = wx.coerceIn(gx + margin, gx + 1f - margin)
+            val cz = wz.coerceIn(gz + margin, gz + 1f - margin)
+            val d2 = (cx - wx) * (cx - wx) + (cz - wz) * (cz - wz)
+            if (d2 < bestD2) {
+                bestD2 = d2
+                bestX = cx
+                bestZ = cz
+            }
+        }
+        if (hasHouseSlab) {
+            val cx = wx.coerceIn(HOUSE_MIN_X + hox + margin, HOUSE_MAX_X + hox - margin)
+            val cz = wz.coerceIn(HOUSE_MIN_Z + hoz + margin, HOUSE_MAX_Z + hoz - margin)
+            val d2 = (cx - wx) * (cx - wx) + (cz - wz) * (cz - wz)
+            if (d2 < bestD2) {
+                bestX = cx
+                bestZ = cz
+            }
+        }
+        return Point2D(bestX, bestZ)
+    }
+
+    /**
+     * Picks the closest cushion X-offset on a sofa (`cozy_sofa`) or side X-offset on a bed (`double_bed`)
+     * from a world-space tap point, falling back to partner-aware default when hit coords are NaN.
+     */
+    fun pickClosestSeatOffsetX(
+        decor: com.example.data.model.GardenDecor,
+        hitWorldX: Float,
+        hitWorldZ: Float,
+        fallbackOffset: Float
+    ): Float {
+        if (!hitWorldX.isFinite() || !hitWorldZ.isFinite()) return fallbackOffset
+        val dcx = normToWorldX(decor.posX)
+        val dcz = normToWorldZ(decor.posY)
+        val rad = Math.toRadians(decor.rotationDeg)
+        val cosR = kotlin.math.cos(rad).toFloat()
+        val sinR = kotlin.math.sin(rad).toFloat()
+        val dx = hitWorldX - dcx
+        val dz = hitWorldZ - dcz
+        val rawLocalX = dx * cosR - dz * sinR
+        val localX = if (decor.flipX) -rawLocalX else rawLocalX
+        val (leftX, rightX) = when (decor.accessoryId) {
+            "cozy_sofa" -> cozySofaSeatOffsetsX(decor)
+            "double_bed" -> -0.46f to 0.46f
+            else -> return fallbackOffset
+        }
+        return if (abs(localX - leftX) <= abs(localX - rightX)) leftX else rightX
     }
 
     fun defaultHouseRoof(hox: Float, hoz: Float) = com.example.data.model.CustomRoofSpec(
@@ -2083,7 +2229,8 @@ object Farm3DWorld {
     ): Set<Pair<Int, Int>> {
         val out = HashSet<Pair<Int, Int>>()
         for (d in decorItems) {
-            if (d.floorLevel != 1 || !com.example.data.model.isStairProp(d.accessoryId)) continue
+            if (!com.example.data.model.isStairProp(d.accessoryId)) continue
+            if (d.floorLevel != 1) continue
             val ep = stairEndpoints(d, hox, hoz) ?: continue
             when (ep.kind) {
                 "climb_ladder" -> {

@@ -32,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -777,7 +778,10 @@ fun BuildToolsOverlayBar(
     warningText: String?,
     onSelectMode: (BuildToolMode) -> Unit,
     onSelectFloorStyle: (String) -> Unit,
-    onDemolishLast: () -> Unit = {}
+    onDemolishLast: () -> Unit = {},
+    isWallAddEnabled: Boolean = false,
+    onToggleWallAdd: (Boolean) -> Unit = {},
+    onQuickAddSecondFloor: () -> Unit = {}
 ) {
     var activeCategory by remember {
         mutableStateOf(
@@ -785,7 +789,7 @@ fun BuildToolsOverlayBar(
                 activeMode.isOpeningTool -> BuildCategory.OPENINGS
                 activeMode in listOf(BuildToolMode.FLOOR, BuildToolMode.SECOND_FLOOR, BuildToolMode.REMOVE_FLOOR) -> BuildCategory.FLOOR
                 activeMode in listOf(BuildToolMode.ROOF, BuildToolMode.FLAT_ROOF, BuildToolMode.REMOVE_ROOF) -> BuildCategory.ROOF
-                activeMode == BuildToolMode.MOVE_BUILDING || activeMode == BuildToolMode.DEMOLISH -> BuildCategory.MANAGE
+                activeMode.isBuildingTool || activeMode == BuildToolMode.DEMOLISH -> BuildCategory.BUILDING
                 else -> BuildCategory.STRUCTURE
             }
         )
@@ -796,7 +800,7 @@ fun BuildToolsOverlayBar(
             activeMode in listOf(BuildToolMode.FLOOR, BuildToolMode.SECOND_FLOOR, BuildToolMode.REMOVE_FLOOR) -> activeCategory = BuildCategory.FLOOR
             activeMode.isOpeningTool -> activeCategory = BuildCategory.OPENINGS
             activeMode in listOf(BuildToolMode.ROOF, BuildToolMode.FLAT_ROOF, BuildToolMode.REMOVE_ROOF) -> activeCategory = BuildCategory.ROOF
-            activeMode == BuildToolMode.MOVE_BUILDING || activeMode == BuildToolMode.DEMOLISH -> activeCategory = BuildCategory.MANAGE
+            activeMode.isBuildingTool || activeMode == BuildToolMode.DEMOLISH -> activeCategory = BuildCategory.BUILDING
         }
     }
 
@@ -826,7 +830,7 @@ fun BuildToolsOverlayBar(
                     )
                 }
             }
-            // Category switcher: Yapı | Zemin | Kapı/Pencere | Çatı | Taşı/Sil
+            // Category switcher: Duvar | Zemin | Kapı/Pencere | Çatı | Bina
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -849,7 +853,7 @@ fun BuildToolsOverlayBar(
                                 BuildCategory.FLOOR -> BuildToolMode.FLOOR
                                 BuildCategory.OPENINGS -> BuildToolMode.EDIT_OPENING
                                 BuildCategory.ROOF -> BuildToolMode.ROOF
-                                BuildCategory.MANAGE -> BuildToolMode.MOVE_BUILDING
+                                BuildCategory.BUILDING -> BuildToolMode.SELECT_BUILDING
                             }
                             onSelectMode(defaultTool)
                         }
@@ -861,12 +865,33 @@ fun BuildToolsOverlayBar(
             LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 when (activeCategory) {
                     BuildCategory.STRUCTURE -> {
+                        item {
+                            BuildChip(
+                                label = if (isWallAddEnabled) "Ekle ✓" else "Ekle",
+                                icon = Icons.Rounded.Add,
+                                selected = isWallAddEnabled,
+                                testTag = "build_wall_add_toggle",
+                                onClick = {
+                                    if (!activeMode.isWallTool) onSelectMode(BuildToolMode.WALL)
+                                    onToggleWallAdd(!isWallAddEnabled)
+                                }
+                            )
+                        }
                         item { BuildChip("Düz Duvar", Icons.Rounded.Wallpaper, activeMode == BuildToolMode.WALL) { onSelectMode(BuildToolMode.WALL) } }
                         item { BuildChip("Kapılı", Icons.Rounded.DoorFront, activeMode == BuildToolMode.DOOR_WALL) { onSelectMode(BuildToolMode.DOOR_WALL) } }
                         item { BuildChip("Pencereli", Icons.Rounded.Window, activeMode == BuildToolMode.WINDOW_WALL) { onSelectMode(BuildToolMode.WINDOW_WALL) } }
                         item { BuildChip("Boya / Döşeme", Icons.Rounded.FormatPaint, activeMode == BuildToolMode.PAINT_WALL, testTag = "build_paint_wall_chip") { onSelectMode(BuildToolMode.PAINT_WALL) } }
                     }
                     BuildCategory.FLOOR -> {
+                        item {
+                            BuildChip(
+                                label = "Kat Ekle",
+                                icon = Icons.Rounded.Layers,
+                                selected = false,
+                                testTag = "build_add_floor_btn",
+                                onClick = onQuickAddSecondFloor
+                            )
+                        }
                         item { BuildChip("Zemin", Icons.Rounded.GridOn, activeMode == BuildToolMode.FLOOR) { onSelectMode(BuildToolMode.FLOOR) } }
                         item { BuildChip("2. Kat Zemini", Icons.Rounded.Layers, activeMode == BuildToolMode.SECOND_FLOOR, testTag = "build_second_floor_chip") { onSelectMode(BuildToolMode.SECOND_FLOOR) } }
                         item { BuildChip("Zemin Sil", Icons.Rounded.DeleteOutline, activeMode == BuildToolMode.REMOVE_FLOOR) { onSelectMode(BuildToolMode.REMOVE_FLOOR) } }
@@ -881,9 +906,10 @@ fun BuildToolsOverlayBar(
                         item { BuildChip("Düz Dam", Icons.Rounded.Roofing, activeMode == BuildToolMode.FLAT_ROOF) { onSelectMode(BuildToolMode.FLAT_ROOF) } }
                         item { BuildChip("Çatı Sil", Icons.Rounded.DeleteOutline, activeMode == BuildToolMode.REMOVE_ROOF) { onSelectMode(BuildToolMode.REMOVE_ROOF) } }
                     }
-                    BuildCategory.MANAGE -> {
-                        item { BuildChip("Bina Taşı", Icons.Rounded.OpenWith, activeMode == BuildToolMode.MOVE_BUILDING) { onSelectMode(BuildToolMode.MOVE_BUILDING) } }
-                        item { BuildChip("Kaldır", Icons.Rounded.DeleteOutline, activeMode == BuildToolMode.DEMOLISH) { onSelectMode(BuildToolMode.DEMOLISH) } }
+                    BuildCategory.BUILDING -> {
+                        item { BuildChip("Oda Seç", Icons.Rounded.GridOn, activeMode == BuildToolMode.SELECT_ROOM, testTag = "build_select_room_chip") { onSelectMode(BuildToolMode.SELECT_ROOM) } }
+                        item { BuildChip("Bina Seç", Icons.Rounded.OpenWith, activeMode == BuildToolMode.SELECT_BUILDING || activeMode == BuildToolMode.MOVE_BUILDING, testTag = "build_select_building_chip") { onSelectMode(BuildToolMode.SELECT_BUILDING) } }
+                        item { BuildChip("Kaldır", Icons.Rounded.DeleteOutline, activeMode == BuildToolMode.DEMOLISH, testTag = "build_demolish_chip") { onSelectMode(BuildToolMode.DEMOLISH) } }
                     }
                 }
             }
@@ -910,14 +936,19 @@ fun BuildToolsOverlayBar(
                 BuildToolMode.ADD_DOOR -> "Kapı eklemek istediğin duvarın tam o noktasına dokun (aynı duvarda birden fazla olabilir)."
                 BuildToolMode.ADD_WINDOW -> "Pencere eklemek istediğin duvarın tam o noktasına dokun (aynı duvarda birden fazla olabilir)."
                 BuildToolMode.EDIT_OPENING -> "Yalnızca kapı/pencereyi seç; seçince üstteki çöp kutusuyla silebilirsin."
-                BuildToolMode.MOVE_BUILDING -> "Ev, Ahır veya birleşik yapının üzerine dokunup yeni yerine taşı."
+                BuildToolMode.SELECT_ROOM -> "Bir odanın duvarına dokun; odayı dekorlarıyla birlikte taşı veya sil."
+                BuildToolMode.SELECT_BUILDING, BuildToolMode.MOVE_BUILDING -> "Bir binaya dokun; bütün olarak taşı, sil veya kat seçip duvar boyunu değiştir."
                 BuildToolMode.PAINT_WALL -> "Renk veya Ahşap Döşeme seçip duvarlara dokun; Kaydet ile uygula."
                 BuildToolMode.DEMOLISH -> if (activeCategory == BuildCategory.ROOF) {
                     "Kaldırmak istediğin çatıyı seç, sonra çöp kutusuna bas."
                 } else {
                     "Kapı, pencere, duvar, zemin veya çatıyı seçmek için dokun; ardından çöp kutusuna bas."
                 }
-                else -> "Sürükleyerek duvar çek; aynı duvarı seçmeden kapı/pencere için üst sekmeye geç."
+                else -> if (isWallAddEnabled) {
+                    "Ekle açık: Sürükleyerek duvar çiz. Kesişen duvarlar otomatik kenetlenir ve birleşir."
+                } else {
+                    "Düzenlemek için bir duvara basılı tut (taşı, sil, oklarla uzat). Çizmek için 'Ekle'yi aç."
+                }
             }
             Text(
                 hintText,
@@ -942,7 +973,16 @@ fun StructureEditTransformBar(
     canCycleOpening: Boolean = false,
     canNudge: Boolean = true,
     canDelete: Boolean = false,
+    deleteLabel: String = "Kaldır",
     canPromoteWholeBuilding: Boolean = false,
+    canExtendWall: Boolean = false,
+    canAdjustWallHeight: Boolean = false,
+    wallHeightLabel: String? = null,
+    availableFloors: List<Int> = emptyList(),
+    selectedHeightFloors: Set<Int> = emptySet(),
+    onToggleHeightFloor: (Int) -> Unit = {},
+    onExtendWall: (end: String, delta: Float) -> Unit = { _, _ -> },
+    onWallHeightDelta: (Float) -> Unit = {},
     onCustomize: (() -> Unit)? = null,
     onSlideDelta: (Float) -> Unit = {},
     onCycleOpening: () -> Unit = {},
@@ -973,11 +1013,56 @@ fun StructureEditTransformBar(
                 }
                 if (canDelete) {
                     IconButton(onClick = onDelete, modifier = Modifier.testTag("structure_delete_btn")) {
-                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Kaldır", tint = MaterialTheme.colorScheme.error)
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = deleteLabel, tint = MaterialTheme.colorScheme.error)
                     }
                 }
                 IconButton(onClick = onDone, modifier = Modifier.testTag("structure_done_btn")) {
                     Icon(Icons.Rounded.Close, contentDescription = "Kapat")
+                }
+            }
+            if (availableFloors.isNotEmpty() || canAdjustWallHeight) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    items(availableFloors, key = { it }) { fl ->
+                        val active = fl in selectedHeightFloors
+                        BuildChip(
+                            label = "$fl. Kat",
+                            icon = Icons.Rounded.Layers,
+                            selected = active,
+                            testTag = "building_height_floor_$fl",
+                            onClick = { onToggleHeightFloor(fl) }
+                        )
+                    }
+                    if (canAdjustWallHeight) {
+                        item {
+                            BuildChip(
+                                label = "Boy −",
+                                icon = Icons.Rounded.ArrowDownward,
+                                selected = false,
+                                testTag = "wall_height_dec_btn",
+                                onClick = { onWallHeightDelta(-0.3f) }
+                            )
+                        }
+                        if (!wallHeightLabel.isNullOrBlank()) {
+                            item {
+                                Text(
+                                    wallHeightLabel,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                )
+                            }
+                        }
+                        item {
+                            BuildChip(
+                                label = "Boy +",
+                                icon = Icons.Rounded.ArrowUpward,
+                                selected = false,
+                                testTag = "wall_height_inc_btn",
+                                onClick = { onWallHeightDelta(0.3f) }
+                            )
+                        }
+                    }
                 }
             }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -991,6 +1076,10 @@ fun StructureEditTransformBar(
                             onClick = onCustomize
                         )
                     }
+                }
+                if (canExtendWall) {
+                    item { BuildChip("◀ Baş Uzat", Icons.AutoMirrored.Rounded.ArrowBack, false, testTag = "wall_extend_start_btn") { onExtendWall("start", -0.5f) } }
+                    item { BuildChip("Son Uzat ▶", Icons.AutoMirrored.Rounded.ArrowForward, false, testTag = "wall_extend_end_btn") { onExtendWall("end", 0.5f) } }
                 }
                 if (canSlideOpening) {
                     item {

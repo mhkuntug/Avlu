@@ -98,7 +98,11 @@ fun Farm3DWorldView(
     onCustomizeDraftChanged: (specRaw: String, scale: Double) -> Unit = { _, _ -> },
     onCustomizeActiveAxisChanged: (String?) -> Unit = {},
     onCapturePoseReady: ((() -> CameraPoseSnapshot) -> Unit)? = null,
-    onSelfFloorChanged: (Int) -> Unit = {}
+    onSelfFloorChanged: (Int) -> Unit = {},
+    isWallAddEnabled: Boolean = true,
+    onWallHandleExtend: (wallId: String, end: String, deltaAlongAxis: Float) -> Unit = { _, _, _ -> },
+    onWallHandleHeight: (wallId: String, deltaY: Float) -> Unit = { _, _ -> },
+    onSelectRoomTap: (wallId: String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -146,6 +150,10 @@ fun Farm3DWorldView(
     val currentOnCustomizeAxisChanged by rememberUpdatedState(onCustomizeActiveAxisChanged)
     val currentOnSecondFloorTap by rememberUpdatedState(onSecondFloorTap)
     val currentOnSelfFloorChanged by rememberUpdatedState(onSelfFloorChanged)
+    val currentIsWallAddEnabled by rememberUpdatedState(isWallAddEnabled)
+    val currentOnWallHandleExtend by rememberUpdatedState(onWallHandleExtend)
+    val currentOnWallHandleHeight by rememberUpdatedState(onWallHandleHeight)
+    val currentOnSelectRoomTap by rememberUpdatedState(onSelectRoomTap)
     val gestureRotating = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
@@ -253,6 +261,9 @@ fun Farm3DWorldView(
             private var handleStartScale: Double = 1.0
             private var handleStartParam: Float = 0f
             private var handleStartSecondaryParam: Float? = null
+            private var activeWallHandle: Farm3DRenderer.WallEditHandle? = null
+            private var wallHandleStartParam: Float = 0f
+            private var wallHandleLastParam: Float = 0f
             private val handleCaptureRadiusPx = 48f * resources.displayMetrics.density
 
             private fun startOpeningDrag(hit: Farm3DRenderer.WallHitInfo, x: Float, y: Float) {
@@ -356,7 +367,7 @@ fun Farm3DWorldView(
                         isDraggingWall = false
                         if (currentIsCustomizeMode) return true
                         val tool = currentBuildToolMode
-                        if (tool.isWallTool) {
+                        if (tool.isWallTool && currentIsWallAddEnabled && activeWallHandle == null) {
                             val gHit = renderer.rayCastGroundOnly(e.x, e.y)
                             if (gHit != null) {
                                 wallStartX = snapGrid(gHit.worldX)
@@ -417,7 +428,7 @@ fun Farm3DWorldView(
                             return true
                         }
                         if (tool == BuildToolMode.DEMOLISH) {
-                            val opening = renderer.rayCastOpeningHit(e.x, e.y)
+                            val opening = renderer.rayCastOpeningHit(e.x, e.y, includeCutaway = true)
                             if (opening != null) {
                                 performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                                 post { currentOnLongPressStructure(null, opening, null, null) }
@@ -443,7 +454,7 @@ fun Farm3DWorldView(
                             return true
                         }
                         if (tool == BuildToolMode.EDIT_OPENING) {
-                            val opHit = renderer.rayCastOpeningHit(e.x, e.y)
+                            val opHit = renderer.rayCastOpeningHit(e.x, e.y, includeCutaway = true)
                             if (opHit != null) {
                                 performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                                 post { currentOnLongPressStructure(null, opHit, null, null) }
@@ -467,7 +478,16 @@ fun Farm3DWorldView(
                             }
                             return true
                         }
-                        if (tool == BuildToolMode.MOVE_BUILDING) {
+                        if (tool == BuildToolMode.SELECT_ROOM) {
+                            val wallHit = renderer.rayCastWallHit(e.x, e.y)
+                            if (wallHit != null) {
+                                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                                post { currentOnSelectRoomTap(wallHit.wall.id) }
+                                return true
+                            }
+                            return true
+                        }
+                        if (tool == BuildToolMode.MOVE_BUILDING || tool == BuildToolMode.SELECT_BUILDING) {
                             val bKey = renderer.rayCastBuildingStructure(e.x, e.y)
                             if (bKey != null) {
                                 performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
@@ -515,11 +535,20 @@ fun Farm3DWorldView(
                     override fun onLongPress(e: MotionEvent) {
                         if (currentIsCustomizeMode) return
                         val tool = currentBuildToolMode
-                        if (tool.isWallTool) return
+                        if (tool.isWallTool) {
+                            if (!currentIsWallAddEnabled) {
+                                val wallHit = renderer.rayCastWallHit(e.x, e.y)
+                                if (wallHit != null) {
+                                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                    post { currentOnLongPressStructure(null, wallHit, null, null) }
+                                }
+                            }
+                            return
+                        }
                         renderer.boostFps(2.0f)
                         if (currentIsBuildMode) {
                             if (tool == BuildToolMode.EDIT_OPENING) {
-                                val opHit = renderer.rayCastOpeningHit(e.x, e.y)
+                                val opHit = renderer.rayCastOpeningHit(e.x, e.y, includeCutaway = true)
                                 if (opHit != null) {
                                     performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                                     startOpeningDrag(opHit,e.x,e.y)
@@ -529,9 +558,9 @@ fun Farm3DWorldView(
                             }
                             val roof = if (tool in listOf(BuildToolMode.ROOF, BuildToolMode.FLAT_ROOF, BuildToolMode.REMOVE_ROOF, BuildToolMode.DEMOLISH)) renderer.rayCastCustomRoof(e.x, e.y, includeHidden = tool != BuildToolMode.DEMOLISH) else null
                             val wallHit = if (tool == BuildToolMode.DEMOLISH) {
-                                renderer.rayCastOpeningHit(e.x, e.y) ?: renderer.rayCastWallHit(e.x, e.y)
+                                renderer.rayCastOpeningHit(e.x, e.y, includeCutaway = true) ?: renderer.rayCastWallHit(e.x, e.y)
                             } else null
-                            val bKey = if (tool == BuildToolMode.MOVE_BUILDING) renderer.rayCastBuildingStructure(e.x, e.y) else null
+                            val bKey = if (tool == BuildToolMode.MOVE_BUILDING || tool == BuildToolMode.SELECT_BUILDING) renderer.rayCastBuildingStructure(e.x, e.y) else null
                             val floorCell = if (tool in listOf(BuildToolMode.FLOOR, BuildToolMode.REMOVE_FLOOR, BuildToolMode.DEMOLISH)) renderer.rayCastFloorCell(e.x, e.y) else null
                             if (roof != null || wallHit != null || bKey != null || floorCell != null) {
                                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -559,7 +588,7 @@ fun Farm3DWorldView(
                                 }
                                 return
                             }
-                            val opHit = renderer.rayCastOpeningHit(e.x, e.y)
+                            val opHit = renderer.rayCastOpeningHit(e.x, e.y, includeCutaway = true)
                             if (opHit != null) {
                                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                                 startOpeningDrag(opHit,e.x,e.y)
@@ -582,7 +611,7 @@ fun Farm3DWorldView(
                         distanceX: Float,
                         distanceY: Float
                     ): Boolean {
-                        if (currentIsCustomizeMode || openingDrag != null || isDraggingDecor || isScaling || isDraggingWall || isTwoFingerRotating || e2.pointerCount > 1) return true
+                        if (currentIsCustomizeMode || activeWallHandle != null || openingDrag != null || isDraggingDecor || isScaling || isDraggingWall || isTwoFingerRotating || e2.pointerCount > 1) return true
                         renderer.panByScreenPixels(-distanceX, -distanceY)
                         renderer.boostFps(1.6f)
                         return true
@@ -593,6 +622,10 @@ fun Farm3DWorldView(
             override fun onTouchEvent(event: MotionEvent): Boolean {
                 if (event.pointerCount > 1) {
                     finishCustomizeOrbit()
+                    if (activeWallHandle != null) {
+                        activeWallHandle = null
+                        renderer.setActiveWallEditHandle(null)
+                    }
                     if (activeHandle != null) {
                         activeHandle = null
                         handleStartFrame = null
@@ -615,6 +648,21 @@ fun Farm3DWorldView(
                 }
                 if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                     finishCustomizeOrbit()
+                }
+                if (!currentIsCustomizeMode && event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    val wh = renderer.hitTestWallEditHandle(event.x, event.y, handleCaptureRadiusPx)
+                    val ray = renderer.screenRay(event.x, event.y)
+                    if (wh != null && ray != null) {
+                        val t0 = FarmCustomizeHandles.closestAxisParam(ray, wh.anchorWorld, wh.dirWorld)
+                        if (t0 != null) {
+                            activeWallHandle = wh
+                            wallHandleStartParam = t0
+                            wallHandleLastParam = t0
+                            renderer.setActiveWallEditHandle(wh.kind)
+                            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                            return true
+                        }
+                    }
                 }
                 if (currentIsCustomizeMode && event.actionMasked == MotionEvent.ACTION_DOWN) {
                     val h = renderer.hitTestCustomizeHandle(event.x, event.y, handleCaptureRadiusPx)
@@ -701,6 +749,17 @@ fun Farm3DWorldView(
 
                 when (event.actionMasked) {
                     MotionEvent.ACTION_MOVE -> {
+                        val wh = activeWallHandle
+                        if (wh != null && event.pointerCount == 1 && !isScaling && !isTwoFingerRotating) {
+                            val ray = renderer.screenRay(event.x, event.y)
+                            if (ray != null) {
+                                val tCur = FarmCustomizeHandles.closestAxisParam(ray, wh.anchorWorld, wh.dirWorld)
+                                if (tCur != null) {
+                                    wallHandleLastParam = tCur
+                                }
+                            }
+                            return true
+                        }
                         if (currentIsCustomizeMode && customizeOrbitEligible &&
                             event.pointerCount == 1 && !isScaling && !isTwoFingerRotating && activeHandle == null) {
                             if (!isCustomizeOrbiting && kotlin.math.abs(event.x - orbitStartX) >= orbitSlop) {
@@ -776,6 +835,23 @@ fun Farm3DWorldView(
                         }
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        val wh = activeWallHandle
+                        if (wh != null) {
+                            activeWallHandle = null
+                            renderer.setActiveWallEditHandle(null)
+                            if (event.actionMasked == MotionEvent.ACTION_UP) {
+                                val delta = wallHandleLastParam - wallHandleStartParam
+                                if (kotlin.math.abs(delta) >= 0.12f) {
+                                    post {
+                                        when (wh.kind) {
+                                            Farm3DRenderer.WallEditHandleKind.START -> currentOnWallHandleExtend(wh.wallId, "start", -delta)
+                                            Farm3DRenderer.WallEditHandleKind.END -> currentOnWallHandleExtend(wh.wallId, "end", delta)
+                                            Farm3DRenderer.WallEditHandleKind.HEIGHT -> currentOnWallHandleHeight(wh.wallId, delta)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         if (activeHandle != null) {
                             activeHandle = null
                             handleStartFrame = null

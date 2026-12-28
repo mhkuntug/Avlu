@@ -1220,9 +1220,17 @@ fun StoveActionDialog(
     onDismiss: () -> Unit
 ) {
     var step by remember(initialStep) { mutableStateOf(initialStep) }
+    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     val (lvl, _) = FarmLifeCatalog.levelFromXp(chat.gardenXp)
     val readyMeals = chat.readyMealsData.mapNotNull { com.example.data.model.ReadyMeal.decode(it) }
     val activeJobs = chat.activeCookingData.mapNotNull { com.example.data.model.ActiveCookingJob.decode(it) }
+    androidx.compose.runtime.LaunchedEffect(activeJobs.size) {
+        if (activeJobs.isEmpty()) return@LaunchedEffect
+        while (true) {
+            nowMs = System.currentTimeMillis()
+            kotlinx.coroutines.delay(1_000L)
+        }
+    }
     val counterServings = chat.servedMealsData
         .mapNotNull { com.example.data.model.ServedMeal.decode(it) }
         .filter { it.target == "kitchen_counter" }
@@ -1279,43 +1287,89 @@ fun StoveActionDialog(
 
                 when (step) {
                     "menu" -> {
-                        if (activeJobs.isNotEmpty()) {
-                            val first = activeJobs.first()
-                            val secLeft = ((first.finishAtMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
+                        if (readyMeals.isNotEmpty()) {
                             Surface(
-                                color = MaterialTheme.colorScheme.tertiaryContainer,
+                                color = MaterialTheme.colorScheme.primaryContainer,
                                 shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("stove_ready_banner")
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(
-                                        text = "${first.label} · ~${secLeft} sn",
+                                        text = "Hazır: ${readyMeals.joinToString(", ") { it.label }}",
                                         style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                                         modifier = Modifier.weight(1f)
                                     )
                                     Surface(
-                                        color = MaterialTheme.colorScheme.tertiary,
+                                        color = MaterialTheme.colorScheme.primary,
                                         shape = RoundedCornerShape(8.dp),
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(8.dp))
-                                            .clickable {
-                                                onDismiss()
-                                                onStir()
-                                            }
-                                            .testTag("stove_stir_btn")
+                                            .clickable { step = "serve" }
+                                            .testTag("stove_ready_serve_btn")
                                     ) {
                                         Text(
-                                            text = "Karıştır",
+                                            text = "Servis Et",
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onTertiary,
+                                            color = MaterialTheme.colorScheme.onPrimary,
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                         )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (activeJobs.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                activeJobs.forEachIndexed { idx, job ->
+                                    val secLeft = ((job.finishAtMs - nowMs) / 1000L).coerceAtLeast(0L)
+                                    val statusText = if (secLeft <= 0L) "Pişti!" else "~${secLeft} sn"
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "${job.label} · $statusText",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            if (idx == 0) {
+                                                Surface(
+                                                    color = MaterialTheme.colorScheme.tertiary,
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .clickable {
+                                                            onDismiss()
+                                                            onStir()
+                                                        }
+                                                        .testTag("stove_stir_btn")
+                                                ) {
+                                                    Text(
+                                                        text = "Karıştır",
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = MaterialTheme.colorScheme.onTertiary,
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1371,7 +1425,7 @@ fun StoveActionDialog(
                                                 .padding(8.dp)
                                                 .size(10.dp)
                                                 .clip(CircleShape)
-                                                .background(Color(0xFFFFD55A))
+                                                .background(MaterialTheme.colorScheme.tertiary)
                                         )
                                     }
                                     Column(

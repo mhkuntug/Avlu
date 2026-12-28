@@ -211,8 +211,8 @@ object Farm3DPropModels {
         val wx = Farm3DWorld.normToWorldX(decor.posX)
         val wz = Farm3DWorld.normToWorldZ(decor.posY)
         val fy = WallMount.decode(decor.wallMount)?.let { mount ->
-            mountBounds(decor.accessoryId)?.let { wallBaseY(mount.wallId) + mount.bottom - it.low * decor.scale.toFloat() }
-        } ?: Farm3DWorld.floorYAt(wx, wz)
+            mountBounds(decor.accessoryId)?.let { wallBaseY(mount.wallId, decor.floorLevel, wx, wz) + mount.bottom - it.low * decor.scale.toFloat() }
+        } ?: Farm3DWorld.decorFloorY(decor)
         val lvl = decor.level.toInt().coerceIn(1, 3)
         val s = decor.scale.toFloat().coerceIn(0.45f, 2.0f)
 

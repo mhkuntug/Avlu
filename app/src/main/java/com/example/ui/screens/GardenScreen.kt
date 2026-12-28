@@ -222,6 +222,11 @@ import com.example.viewmodel.moveCustomRoofBy
 import com.example.viewmodel.moveCustomWallBy
 import com.example.viewmodel.moveFloorTileTo
 import com.example.viewmodel.moveHouseBy
+import com.example.viewmodel.moveRoomClusterBy
+import com.example.viewmodel.deleteBuildingOrRoomCluster
+import com.example.viewmodel.resizeCustomWallEndpoint
+import com.example.viewmodel.setBuildingFloorWallsHeight
+import com.example.viewmodel.setWallHeight
 import com.example.viewmodel.paintFloorTile
 import com.example.viewmodel.pickupForestLogs
 import com.example.viewmodel.placeSecondFloorSlab
@@ -378,16 +383,23 @@ fun GardenScreen(
         }
     }
 
-    // Background non-blocking stove timer tick (1 second precision while cooking jobs exist)
+    // Background non-blocking stove timer tick (wakes right at earliest finishAtMs for immediate per-dish notification)
     LaunchedEffect(chat?.id, chat?.activeCookingData) {
         val activeChat = chat ?: return@LaunchedEffect
         if (activeChat.activeCookingData.isEmpty()) return@LaunchedEffect
         viewModel.tickCookingJobs(activeChat, System.currentTimeMillis())
         while (true) {
-            delay(1_000L)
             val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
             if (liveChat.activeCookingData.isEmpty()) break
-            viewModel.tickCookingJobs(liveChat, System.currentTimeMillis())
+            val now = System.currentTimeMillis()
+            val earliest = liveChat.activeCookingData
+                .mapNotNull { com.example.data.model.ActiveCookingJob.decode(it)?.finishAtMs }
+                .minOrNull() ?: (now + 1_000L)
+            val waitMs = (earliest - now).coerceIn(100L, 1_000L)
+            delay(waitMs)
+            val afterChat = (viewModel.chatState.value as? UiState.Success)?.data ?: liveChat
+            if (afterChat.activeCookingData.isEmpty()) break
+            viewModel.tickCookingJobs(afterChat, System.currentTimeMillis())
         }
     }
 
@@ -636,6 +648,8 @@ fun GardenScreen(
     var selectedFloorCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var selectedOpeningWallId by remember { mutableStateOf<String?>(null) }
     var selectedOpeningOffset by remember { mutableStateOf<Float?>(null) }
+    var isWallAddEnabled by remember { mutableStateOf(false) }
+    var selectedHeightFloors by remember { mutableStateOf(setOf(1)) }
     var customizeSession by remember { mutableStateOf<CustomizeSession?>(null) }
     var activeCustomizeAxisLabel by remember { mutableStateOf<String?>(null) }
     var captureCameraPose by remember { mutableStateOf<(() -> CameraPoseSnapshot)?>(null) }
@@ -1328,11 +1342,15 @@ fun GardenScreen(
         } else decor
         val wx = Farm3DWorld.normToWorldX(resolvedDecor.posX)
         val wz = Farm3DWorld.normToWorldZ(resolvedDecor.posY)
-        val mount = if (isWallMountedDecor(decor.accessoryId)) WallMount.decode(resolvedDecor.wallMount) else null
-        val floorY = if (mount != null) com.example.ui.farm3d.wallBaseY(mount.wallId) + mount.bottom
-            else Farm3DWorld.floorYAt(wx, wz)
         val hox = (chat?.houseOffsetX ?: 0.0).toFloat()
         val hoz = (chat?.houseOffsetZ ?: 0.0).toFloat()
+        val mount = if (isWallMountedDecor(decor.accessoryId)) WallMount.decode(resolvedDecor.wallMount) else null
+        val mountWall = mount?.let { m -> allAnchorWalls.firstOrNull { it.id == m.wallId } }
+        val floorY = when {
+            mountWall != null && mount != null -> com.example.ui.farm3d.wallBaseY(mountWall) + mount.bottom
+            mount != null -> com.example.ui.farm3d.wallBaseY(mount.wallId, resolvedDecor.floorLevel, wx, wz) + mount.bottom
+            else -> Farm3DWorld.decorFloorY(resolvedDecor, hox, hoz)
+        }
         val isIndoor = Farm3DWorld.isInsideHouse(wx, wz, hox, hoz) || mount != null
         val cap = ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
         val dims = ModelCustomizationCatalog.resolvedDecorDimensions(resolvedDecor)
@@ -1404,7 +1422,7 @@ fun GardenScreen(
         val nx = if (dot >= 0f) n1x else -n1x
         val nz = if (dot >= 0f) n1z else -n1z
         val frontYawDeg = Math.toDegrees(kotlin.math.atan2(nx.toDouble(), nz.toDouble())).toFloat()
-        val floorY = com.example.ui.farm3d.wallBaseY(wallSeg.id) + if (op.kind == "door") 0f else op.sillHeight
+        val floorY = com.example.ui.farm3d.wallBaseY(wallSeg) + if (op.kind == "door") 0f else op.sillHeight
         val cap = ModelCustomizationCatalog.capabilityForOpening(op.kind)
         val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(op, wallLength = len)
         val framing = ModelCustomizationCatalog.computeCustomizeFraming(
@@ -1470,11 +1488,15 @@ fun GardenScreen(
                 } else draftDecor
                 val wx = Farm3DWorld.normToWorldX(resolved.posX)
                 val wz = Farm3DWorld.normToWorldZ(resolved.posY)
-                val mount = if (isWallMountedDecor(draftDecor.accessoryId)) WallMount.decode(resolved.wallMount) else null
-                val floorY = if (mount != null) com.example.ui.farm3d.wallBaseY(mount.wallId) + mount.bottom
-                    else Farm3DWorld.floorYAt(wx, wz)
                 val hox = (chat?.houseOffsetX ?: 0.0).toFloat()
                 val hoz = (chat?.houseOffsetZ ?: 0.0).toFloat()
+                val mount = if (isWallMountedDecor(draftDecor.accessoryId)) WallMount.decode(resolved.wallMount) else null
+                val mountWall = mount?.let { m -> allAnchorWalls.firstOrNull { it.id == m.wallId } }
+                val floorY = when {
+                    mountWall != null && mount != null -> com.example.ui.farm3d.wallBaseY(mountWall) + mount.bottom
+                    mount != null -> com.example.ui.farm3d.wallBaseY(mount.wallId, resolved.floorLevel, wx, wz) + mount.bottom
+                    else -> Farm3DWorld.decorFloorY(resolved, hox, hoz)
+                }
                 val isIndoor = Farm3DWorld.isInsideHouse(wx, wz, hox, hoz) || mount != null
                 val cap = ModelCustomizationCatalog.capabilityForDecor(draftDecor.accessoryId)
                 val dims = ModelCustomizationCatalog.resolvedDecorDimensions(resolved)
@@ -1498,9 +1520,9 @@ fun GardenScreen(
                 val baseOp = wallSeg.effectiveOpenings.minByOrNull { kotlin.math.abs(it.offset - session.openingOffset) }
                     ?: return session
                 val appliedOp = ModelCustomizationCatalog.applyOpeningDraft(baseOp, session.draftSpecRaw)
-                val baseY = com.example.ui.farm3d.wallBaseY(wallSeg.id)
+                val baseY = com.example.ui.farm3d.wallBaseY(wallSeg)
                 val placement = ModelCustomizationCatalog.resolvedOpeningPlacement(
-                    wallSeg, appliedOp, baseY, maxWallHeight = Farm3DWorld.WALL_HEIGHT
+                    wallSeg, appliedOp, baseY, maxWallHeight = wallSeg.height
                 )
                 val dx = wallSeg.x1 - wallSeg.x0
                 val dz = wallSeg.z1 - wallSeg.z0
@@ -1695,10 +1717,17 @@ fun GardenScreen(
         }
     }
 
-    fun enterBedWithPajamas(d: GardenDecor, activeChat: ChatRoom, coverAfterArrival: Boolean = false) {
+    fun enterBedWithPajamas(
+        d: GardenDecor,
+        activeChat: ChatRoom,
+        coverAfterArrival: Boolean = false,
+        hitWorldX: Float = Float.NaN,
+        hitWorldZ: Float = Float.NaN
+    ) {
         if (!handsFree()) return
         val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
-        val sideOffset = if (partnerAction?.activeAction == "sleep") 0.46f else -0.46f
+        val defaultSideOffset = if (partnerAction?.activeAction == "sleep") 0.46f else -0.46f
+        val sideOffset = Farm3DWorld.pickClosestSeatOffsetX(d, hitWorldX, hitWorldZ, defaultSideOffset)
         val a = Farm3DWorld.interactionAnchor(d, sideOffset, 0.0f, yawOffsetDeg = 0f)
         // Walk to bed in current outfit FIRST; switch to pajamas only upon arrival right before sleeping!
         walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = d.id) {
@@ -2436,7 +2465,11 @@ fun GardenScreen(
         }
     }
 
-    fun handleFurnitureInteraction(decor: GardenDecor) {
+    fun handleFurnitureInteraction(
+        decor: GardenDecor,
+        hitWorldX: Float = Float.NaN,
+        hitWorldZ: Float = Float.NaN
+    ) {
         val activeChat = chat ?: return
         if (isParkingWheelbarrow || isTransferringBucket) return
         if ((isPushingWheelbarrow && decor.accessoryId !in setOf("wheelbarrow","woodshed")) ||
@@ -2480,7 +2513,8 @@ fun GardenScreen(
         when (decor.accessoryId) {
             "cozy_sofa" -> {
                 val (seatLeftX, seatRightX) = Farm3DWorld.cozySofaSeatOffsetsX(decor)
-                val seatOffset = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) seatRightX else seatLeftX
+                val fallbackSeat = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) seatRightX else seatLeftX
+                val seatOffset = Farm3DWorld.pickClosestSeatOffsetX(decor, hitWorldX, hitWorldZ, fallbackSeat)
                 val anchor = Farm3DWorld.interactionAnchor(decor, seatOffset, 0.16f, yawOffsetDeg = 0f)
                 sofaBlanketCovered = false
                 walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, "house", anchor.yawDeg, targetDecorIdOverride = decor.id) {
@@ -2490,7 +2524,7 @@ fun GardenScreen(
             "double_bed" -> {
                 audioManager.play(propSfx, view, FarmHaptic.TICK)
                 bedQuiltCovered = false
-                enterBedWithPajamas(decor, activeChat, coverAfterArrival = false)
+                enterBedWithPajamas(decor, activeChat, coverAfterArrival = false, hitWorldX = hitWorldX, hitWorldZ = hitWorldZ)
             }
             "fireplace" -> {
                 audioManager.play(propSfx, view, FarmHaptic.TICK)
@@ -2970,10 +3004,16 @@ fun GardenScreen(
                 selectedBuildingKind = "barn"
                 viewModel.showHint("Ahır seçildi · Taşımak için yeni yere dokun veya yön oklarını kullan.")
             }
+            buildingKey.startsWith("room:") -> {
+                val wid = buildingKey.removePrefix("room:")
+                selectedBuildingKind = "room:$wid"
+                viewModel.showHint("Oda seçildi · Dekorlarıyla birlikte taşıyabilir veya silebilirsin.")
+            }
             buildingKey.startsWith("wall:") -> {
                 val wid = buildingKey.removePrefix("wall:")
                 selectedBuildingKind = "cluster:$wid"
-                viewModel.showHint("Birleşik yapı seçildi · Taşımak için yeni yere dokun veya yön oklarını kullan.")
+                selectedHeightFloors = setOf(allEditableWalls.firstOrNull { it.id == wid }?.floor?.coerceIn(1, 2) ?: 1)
+                viewModel.showHint("Bina seçildi · Taşıyabilir, silebilir veya kat seçip duvar boyunu değiştirebilirsin.")
             }
         }
     }
@@ -2984,6 +3024,11 @@ fun GardenScreen(
         when {
             kind == "house" -> viewModel.moveHouseBy(activeChat, dx, dz, mergedDecorItems, plots, currentUserName)
             kind == "barn" -> viewModel.moveBarnBy(activeChat, dx, dz, mergedDecorItems, plots, currentUserName)
+            kind.startsWith("room:") -> {
+                val seedId = kind.removePrefix("room:")
+                val roomIds = com.example.ui.farm3d.FarmWallGeometry.findRoomWallIds(allEditableWalls, seedId)
+                viewModel.moveRoomClusterBy(activeChat, roomIds, dx, dz, mergedDecorItems, plots, currentUserName)
+            }
             kind.startsWith("cluster:") -> {
                 val seedId = kind.removePrefix("cluster:")
                 val clusterIds = Farm3DWorld.findConnectedWallClusterIds(allEditableWalls, seedId)
@@ -3124,13 +3169,13 @@ fun GardenScreen(
                     )
                     if (hit.decor.accessoryId in directToggleProps) {
                         activeBubble = null
-                        handleFurnitureInteraction(hit.decor)
+                        handleFurnitureInteraction(hit.decor, hit.hitWorldX, hit.hitWorldZ)
                     } else if (hit.decor.accessoryId in primaryDirectProps && !isPrimaryActive) {
                         activeBubble = null
                         if (activeFurnitureDecor != null && activeFurnitureDecor?.id != hit.decor.id) {
-                            leaveActiveFurnitureIfNeeded { handleFurnitureInteraction(hit.decor) }
+                            leaveActiveFurnitureIfNeeded { handleFurnitureInteraction(hit.decor, hit.hitWorldX, hit.hitWorldZ) }
                         } else {
-                            handleFurnitureInteraction(hit.decor)
+                            handleFurnitureInteraction(hit.decor, hit.hitWorldX, hit.hitWorldZ)
                         }
                     } else if (hit.decor.accessoryId in bubbleProps) {
                         val wx = Farm3DWorld.normToWorldX(hit.decor.posX)
@@ -3160,9 +3205,9 @@ fun GardenScreen(
                     } else {
                         activeBubble = null
                         if (activeFurnitureDecor != null && activeFurnitureDecor?.id != hit.decor.id) {
-                            leaveActiveFurnitureIfNeeded { handleFurnitureInteraction(hit.decor) }
+                            leaveActiveFurnitureIfNeeded { handleFurnitureInteraction(hit.decor, hit.hitWorldX, hit.hitWorldZ) }
                         } else {
-                            handleFurnitureInteraction(hit.decor)
+                            handleFurnitureInteraction(hit.decor, hit.hitWorldX, hit.hitWorldZ)
                         }
                     }
                 }
@@ -3220,10 +3265,6 @@ fun GardenScreen(
                         return
                     }
                     val placeFloor = if (selectedFloor >= 2 && hit.floor >= 2) 2 else 1
-                    if (placeFloor >= 2 && com.example.data.model.isStairProp(prop.id)) {
-                        viewModel.showHint("Merdiveni 1. kattan yerleştir; üst kata otomatik bağlanır.")
-                        return
-                    }
                     if (!Farm3DWorld.isZoneAllowedForProp(prop.id, hit.zone)) {
                         audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
                         viewModel.showHint(Farm3DWorld.zoneRejectionMessage(prop.name, prop.id, hit.zone))
@@ -3296,6 +3337,10 @@ fun GardenScreen(
             selectedWallId != null -> setOf(selectedWallId!!)
             selectedOpeningWallId != null -> emptySet()
             selectedBuildingKind == "house" -> allEditableWalls.filter { it.id.startsWith("hw_") }.map { it.id }.toSet()
+            selectedBuildingKind?.startsWith("room:") == true -> {
+                val seedId = selectedBuildingKind!!.removePrefix("room:")
+                com.example.ui.farm3d.FarmWallGeometry.findRoomWallIds(allEditableWalls, seedId)
+            }
             selectedBuildingKind?.startsWith("cluster:") == true -> {
                 val seedId = selectedBuildingKind!!.removePrefix("cluster:")
                 Farm3DWorld.findConnectedWallClusterIds(allEditableWalls, seedId)
@@ -3348,7 +3393,8 @@ fun GardenScreen(
         customizeSession, chat?.tvOn, chat?.sprinklerOffIds, chat?.openWindowKeys, chat?.openCurtainIds,
         effectiveFridgeOpen, chat?.readyMealsData, chat?.servedMealsData,
         paintSweepWallId, paintSweepColorId, paintSweepIsWood, paintSweepProgress01,
-        selectedFloor, showRoofPreview, selfFloor, selfTargetFloor
+        selectedFloor, showRoofPreview, selfFloor, selfTargetFloor,
+        buildToolMode, selectedWallId, chat?.houseFloorsData
     ) {
         val cSess = customizeSession
         val liveDecorItems = if (cSess is CustomizeSession.Decor) {
@@ -3468,7 +3514,13 @@ fun GardenScreen(
             selectedFloor = selectedFloor,
             showRoofPreview = showRoofPreview,
             selfFloor = selfFloor,
-            selfTargetFloor = selfTargetFloor
+            selfTargetFloor = selfTargetFloor,
+            allowFloor1GroundPick = buildToolMode == BuildToolMode.SECOND_FLOOR,
+            selectedWallForEdit = selectedWallId?.let { id -> allEditableWalls.firstOrNull { it.id == id } },
+            selectedWallCanExtendUp = selectedWallId?.let { id ->
+                val w = allEditableWalls.firstOrNull { it.id == id }
+                w != null && !com.example.ui.farm3d.FarmWallGeometry.hasUpperFloorAbove(w, chat?.houseFloorsData.orEmpty(), allEditableWalls)
+            } ?: false
         )
     }
 
@@ -3572,6 +3624,19 @@ fun GardenScreen(
                     isBuildMode = isBuildMode,
                     selectedOpeningWallId = selectedOpeningWallId,
                     buildToolMode = buildToolMode,
+                    isWallAddEnabled = isWallAddEnabled,
+                    onWallHandleExtend = { wid, end, delta ->
+                        val activeChat = chat ?: return@Farm3DWorldView
+                        viewModel.resizeCustomWallEndpoint(activeChat, wid, end, delta, mergedDecorItems, plots)
+                    },
+                    onWallHandleHeight = { wid, deltaY ->
+                        val activeChat = chat ?: return@Farm3DWorldView
+                        val curH = allEditableWalls.firstOrNull { it.id == wid }?.height ?: com.example.data.model.WallOpeningGeometry.WALL_HEIGHT
+                        viewModel.setWallHeight(activeChat, wid, curH + deltaY)
+                    },
+                    onSelectRoomTap = { wid ->
+                        selectBuildingByKey("room:$wid")
+                    },
                     onWallDragUpdate = { x0, z0, x1, z1, active ->
                         if (!active) {
                             wallDragPreview = null
@@ -4278,7 +4343,15 @@ fun GardenScreen(
                         onSetFloorCell = { selectedFloorCell = it },
                         onOpenOpeningCustomize = { wid, off -> openOpeningCustomize(wid, off) },
                         onMoveSelectedBuilding = { x, z -> moveSelectedBuilding(x, z) },
-                        onClearStructureSelections = { clearStructureSelections() }
+                        onClearStructureSelections = { clearStructureSelections() },
+                        selectedHeightFloors = selectedHeightFloors,
+                        onToggleHeightFloor = { fl ->
+                            selectedHeightFloors = if (fl in selectedHeightFloors) {
+                                if (selectedHeightFloors.size > 1) selectedHeightFloors - fl else selectedHeightFloors
+                            } else {
+                                selectedHeightFloors + fl
+                            }
+                        }
                     )
                 } else if (isBuildMode && buildToolMode == BuildToolMode.PAINT_WALL && chat != null) {
                     val pendingChanges = diffWallFinishes(
@@ -4420,7 +4493,27 @@ fun GardenScreen(
                             }
                         },
                         onSelectFloorStyle = { selectedFloorStyleId = it },
-                        onDemolishLast = { viewModel.undoLastEdit(); clearStructureSelections() }
+                        onDemolishLast = { viewModel.undoLastEdit(); clearStructureSelections() },
+                        isWallAddEnabled = isWallAddEnabled,
+                        onToggleWallAdd = { isWallAddEnabled = it },
+                        onQuickAddSecondFloor = {
+                            val activeChat = chat ?: return@BuildToolsOverlayBar
+                            val hox = activeChat.houseOffsetX.toFloat()
+                            val hoz = activeChat.houseOffsetZ.toFloat()
+                            val cx = (Farm3DWorld.HOUSE_MIN_X + Farm3DWorld.HOUSE_MAX_X) * 0.5f + hox
+                            val cz = (Farm3DWorld.HOUSE_MIN_Z + Farm3DWorld.HOUSE_MAX_Z) * 0.5f + hoz
+                            viewModel.placeSecondFloorSlab(
+                                activeChat, cx, cz, selectedFloorStyleId, currentUserName,
+                                onCommitted = {
+                                    audioManager.playRecorded("hammer", 0.68f)
+                                    selectedFloor = 2
+                                    showRoofPreview = false
+                                    lastLocalRoofChangeMs = System.currentTimeMillis()
+                                    roofMode = "cutaway"
+                                    viewModel.setRoofMode("cutaway")
+                                }
+                            )
+                        }
                     )
                 } else if (selectedDecor != null && chat != null) {
                     SimsDecorTransformBar(
@@ -5280,7 +5373,7 @@ private fun GardenCustomizeBarHost(
         ModelCustomizationCatalog.resolvedOpeningPlacement(
             openingWall,
             openingApplied,
-            com.example.ui.farm3d.wallBaseY(openingWall.id)
+            com.example.ui.farm3d.wallBaseY(openingWall)
         )
     } else null
     val dimSummary = when (activeSession) {
@@ -5411,7 +5504,9 @@ private fun GardenStructureTransformHost(
     onSetFloorCell: (Pair<Int, Int>?) -> Unit,
     onOpenOpeningCustomize: (String, Float) -> Unit,
     onMoveSelectedBuilding: (Float, Float) -> Unit,
-    onClearStructureSelections: () -> Unit
+    onClearStructureSelections: () -> Unit,
+    selectedHeightFloors: Set<Int> = setOf(1),
+    onToggleHeightFloor: (Int) -> Unit = {}
 ) {
     when {
         selectedOpeningWallId != null -> {
@@ -5453,16 +5548,43 @@ private fun GardenStructureTransformHost(
             )
         }
         selectedBuildingKind != null -> {
-            val bName = when (selectedBuildingKind) {
-                "house" -> "Ana Ev (Bütün Bina)"
-                "barn" -> "Ahır (Bütün Yapı)"
-                else -> "Birleşik Yapı"
+            val isRoom = selectedBuildingKind.startsWith("room:")
+            val isBarn = selectedBuildingKind == "barn"
+            val clusterIds = when {
+                selectedBuildingKind == "house" -> allEditableWalls.filter { it.id.startsWith("hw_") }.map { it.id }.toSet()
+                selectedBuildingKind.startsWith("room:") -> com.example.ui.farm3d.FarmWallGeometry.findRoomWallIds(allEditableWalls, selectedBuildingKind.removePrefix("room:"))
+                selectedBuildingKind.startsWith("cluster:") -> Farm3DWorld.findConnectedWallClusterIds(allEditableWalls, selectedBuildingKind.removePrefix("cluster:"))
+                else -> emptySet()
+            }
+            val availFloors = allEditableWalls.filter { it.id in clusterIds }.map { it.floor.coerceIn(1, 2) }.distinct().sorted()
+            val activeFloorsForHeight = selectedHeightFloors.filter { it in availFloors }.toSet().ifEmpty { availFloors.take(1).toSet() }
+            val refHeight = allEditableWalls.firstOrNull { it.id in clusterIds && it.floor.coerceIn(1, 2) in activeFloorsForHeight }?.height
+                ?: com.example.data.model.WallOpeningGeometry.WALL_HEIGHT
+            val bName = when {
+                selectedBuildingKind == "house" -> "Ana Ev (Bütün Bina)"
+                isBarn -> "Ahır (Bütün Yapı)"
+                isRoom -> "Oda Seçili"
+                else -> "Bina Seçili"
             }
             StructureEditTransformBar(
                 title = bName,
-                subtitle = "Yön oklarıyla kaydır veya taşımak istediğin yeni noktaya dokun.",
+                subtitle = if (isRoom) "Odayı dekorlarıyla birlikte taşı veya sil." else "Taşı, sil veya kat seçip duvar boyunu ayarla.",
                 canNudge = true,
+                canDelete = !isBarn && selectedBuildingKind != "house",
+                deleteLabel = if (isRoom) "Odayı Sil" else "Binayı Sil",
+                availableFloors = if (isBarn || isRoom) emptyList() else availFloors,
+                selectedHeightFloors = activeFloorsForHeight,
+                canAdjustWallHeight = !isBarn && !isRoom && availFloors.isNotEmpty(),
+                wallHeightLabel = "${"%.1f".format(refHeight)} m",
+                onToggleHeightFloor = onToggleHeightFloor,
+                onWallHeightDelta = { delta ->
+                    viewModel.setBuildingFloorWallsHeight(chat, clusterIds, activeFloorsForHeight, refHeight + delta)
+                },
                 onNudge = { dx, dz -> val (x, z) = cameraRelativeStep(dx, dz, cameraYaw); onMoveSelectedBuilding(x, z) },
+                onDelete = {
+                    viewModel.deleteBuildingOrRoomCluster(chat, clusterIds, mergedDecorItems, isRoom = isRoom)
+                    onClearStructureSelections()
+                },
                 onDone = onClearStructureSelections
             )
         }
@@ -5493,13 +5615,23 @@ private fun GardenStructureTransformHost(
         selectedWallId != null -> {
             val wid = selectedWallId
             val seg = allEditableWalls.firstOrNull { it.id == wid }
+            val canStretchUp = seg != null && !com.example.ui.farm3d.FarmWallGeometry.hasUpperFloorAbove(seg, chat.houseFloorsData, allEditableWalls)
             StructureEditTransformBar(
                 title = if (wid.startsWith("hw_")) "Ev Duvarı" else "Özel Duvar",
-                subtitle = "Duvarı taşı, sil, açılır kapı/pencereyi düzenle veya 'Tüm Bina' seç.",
+                subtitle = if (canStretchUp) "Oklarla yatay/dikey uzat, taşı, sil veya 'Tüm Bina' seç." else "Oklarla yatay uzat, taşı, sil veya 'Tüm Bina' seç.",
                 canSlideOpening = seg?.effectiveOpenings?.size == 1,
                 canCycleOpening = true,
                 canNudge = true,
                 canDelete = true,
+                canExtendWall = seg != null,
+                canAdjustWallHeight = canStretchUp,
+                wallHeightLabel = seg?.let { "${"%.1f".format(it.height)} m" },
+                onExtendWall = { end, delta ->
+                    viewModel.resizeCustomWallEndpoint(chat, wid, end, delta, mergedDecorItems, plots)
+                },
+                onWallHeightDelta = { delta ->
+                    if (seg != null) viewModel.setWallHeight(chat, wid, seg.height + delta)
+                },
                 canPromoteWholeBuilding = true,
                 onSlideDelta = { d -> viewModel.slideWallOpening(chat, wid, d) },
                 onCycleOpening = {

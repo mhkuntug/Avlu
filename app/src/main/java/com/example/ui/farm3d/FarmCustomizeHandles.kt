@@ -8,6 +8,7 @@ import com.example.data.model.ModelCustomSpec
 import com.example.data.model.ModelCustomizationCatalog
 import com.example.data.model.ResolvedModelDimensions
 import com.example.data.model.WallOpeningGeometry
+import com.example.data.model.floorLevel
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -95,7 +96,9 @@ object FarmCustomizeHandles {
 
     fun buildFrameForSession(
         session: CustomizeSession,
-        walls: List<HouseWallSegment>
+        walls: List<HouseWallSegment>,
+        hox: Float = Farm3DWorld.activeHouseOffsetX,
+        hoz: Float = Farm3DWorld.activeHouseOffsetZ
     ): CustomizeGizmoFrame? = when (session) {
         is CustomizeSession.Decor -> {
             val raw = session.original.copy(
@@ -109,8 +112,10 @@ object FarmCustomizeHandles {
             val dims = ModelCustomizationCatalog.resolvedDecorDimensions(resolved)
             val mount = WallMount.decode(resolved.wallMount)
             val fy = mount?.let { m ->
-                wallBaseY(m.wallId) + m.bottom
-            } ?: Farm3DWorld.floorYAt(wx, wz)
+                val mw = walls.firstOrNull { it.id == m.wallId }
+                val base = if (mw != null) wallBaseY(mw) else wallBaseY(m.wallId, resolved.floorLevel, wx, wz)
+                base + m.bottom
+            } ?: Farm3DWorld.decorFloorY(resolved, hox, hoz)
             var maxW: Float? = null
             var maxH: Float? = null
             if (mount != null) {
@@ -160,7 +165,8 @@ object FarmCustomizeHandles {
             val opIdx = openings.indices.minByOrNull { abs(openings[it].offset - session.openingOffset) } ?: return null
             val op = openings[opIdx]
             val updatedOp = ModelCustomizationCatalog.applyOpeningDraft(op, session.draftSpecRaw)
-            val placement = ModelCustomizationCatalog.resolvedOpeningPlacement(wall, updatedOp, wallBaseY(wall.id))
+            val wallBase = wallBaseY(wall)
+            val placement = ModelCustomizationCatalog.resolvedOpeningPlacement(wall, updatedOp, wallBase)
             val lo = if (placement.isHorizontal) minOf(wall.x0, wall.x1) else minOf(wall.z0, wall.z1)
             val hi = lo + placement.wallLength
             val yawRad = if (placement.isHorizontal) 0f else (Math.PI * 0.5).toFloat()
@@ -170,7 +176,7 @@ object FarmCustomizeHandles {
             var halfSpan = min(placement.centerAlong - lo, hi - placement.centerAlong) - WallOpeningGeometry.EDGE_MARGIN_M
             for ((otherIdx, other) in openings.withIndex()) {
                 if (otherIdx == opIdx) continue
-                val otherP = ModelCustomizationCatalog.resolvedOpeningPlacement(wall, other, wallBaseY(wall.id))
+                val otherP = ModelCustomizationCatalog.resolvedOpeningPlacement(wall, other, wallBase)
                 halfSpan = min(halfSpan, abs(otherP.centerAlong - placement.centerAlong) - otherP.width * 0.5f - WallOpeningGeometry.MIN_GAP_M)
             }
             val maxW = (halfSpan * 2f).coerceAtLeast(cap.refWidth * cap.minScale)

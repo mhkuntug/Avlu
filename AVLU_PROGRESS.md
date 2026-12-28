@@ -16,7 +16,7 @@ Bu dosya AI Studio, Antigravity, GPT/Codex ve diğer geliştiriciler arasında b
   3. Eksik 14 Tier 2/3 yüzeyini (kumaş, metal, seramik, beton, duvar kağıdı, deri, plastik, kadife, mermer, boyalı ahşap, ahşap damar türleri, metal varyantları) CC0 kaynaklardan tamamlamak.
 - **G2 durumu (27.12.2026):** `codex/avlu-g2-texture-pack` dalında 50 orijinal PNG incelendi; **11/25 doku** (`wood, grass, soil, stone, plaster, roof, brick, tile, flagstone, wicker_straw, bark`) nötr gri, opak, dikişsiz `256×256` kayıpsız WebP olarak `app/src/main/assets/avlu_textures/` altına eklendi (toplam 505,6 KiB; yükleyicide `4×4` = `1024×1024` atlas, 4 MiB VRAM). Kalan 14 slot için uyumlu kaynak yok; prosedürel shader fallback'i korunuyor. G1 debug örneği `wood.png` kaldırıldı. **Lisanslar doğrulanmadı.** 27.12.2026'da `main`'e merge edildi (merge commit `4eeb2ba`) ve `origin/main`'e push edildi.
 - **Başlangıç ve denetim durumu:** GPT'nin `main` ile birleştirdiği G1 doku atlası altyapısı bağımsız olarak denetlendi; 4 teknik/performans iyileştirmesi uygulandı, Android derleme ve 146 JVM/Robolectric birim testi geçti. Canlı emülatör/cihaz üzerinde görsel piksel ve FPS kontrolü henüz kullanıcı/cihaz ortamında yapılmayı bekliyor.
-- **En son derleme / test kanıtı:** G1 (main @ `a612ecf`): `compile_applet` başarılı + `./gradlew :app:testDebugUnitTest` -> **146 test geçti (0 hata, 0 atlanan)**; `Farm3DTextureAtlasLayoutTest` (5 test) + `Farm3DTextureAtlasTest` (1 Robolectric asset testi) dahil. **G2 (`codex/avlu-g2-texture-pack`):** ayrıntı ve yerel çalıştırma sonucu §8'dedir.
+- **En son derleme / test kanıtı:** G1 (main @ `a612ecf`): `compile_applet` başarılı + `./gradlew :app:testDebugUnitTest` -> **146 test geçti**. **G2 + 2. Kat / Duvar / Bina / Ocak paketi (27.12.2026, AI Studio):** `compile_applet` başarılı + `./gradlew :app:testDebugUnitTest` -> **156/156 test geçti (20 suite, 0 hata, 0 atlanan)**; `Farm3DTextureAtlasLayoutTest` (5/5) + `Farm3DTextureAtlasTest` (1/1) + `WallAndFloor2RegressionTest` (10/10) dahil (§8–§9).
 - **Bilinen engeller:** G2 kaynak dokularının lisansı doğrulanmadı (dosyalarda lisans/metadata yok, indirme kaynağı teyit edilmedi); 14 Tier 2/3 doku kaynak sette yok/uyumsuz; ajan ortamında ADB/emülatör yok — canlı görsel/FPS kontrolü kullanıcıya/streaming emülatöre bırakıldı.
 
 ### Durum işaretleri
@@ -64,8 +64,8 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 | Aşama ve alt görev | G2 — Texture Pack entegrasyonu (kısmi: 11/25 doku) |
 | Uygulanan işler | (1) `texture_sources/` içindeki 50 orijinal PNG envanterlendi ve kategorilendirildi; (2) 11 uyumlu doku 4096→256 wrap-safe box indirme + BT.709 nötr griye çevirme + periyodik gradyan dikiş onarımı + hedef parlaklık normalizasyonu ile `app/src/main/assets/avlu_textures/*.webp` (kayıpsız VP8L, 256×256, opak) olarak eklendi; (3) G1 debug `app/src/debug/assets/avlu_textures/wood.png` kaldırıldı; (4) `Farm3DTextureAtlasTest.kt` 11 üretim tile'ı ve `4×4`/`1024×1024` atlas beklentisiyle güncellendi; (5) `AVLU_ASSETS.md`, `AVLU_PROGRESS.md`, `docs/AVLU-G1-TEXTURES.md` güncellendi ve `docs/AVLU-G2-TEXTURES.md` eklendi. |
 | Kalan işler | Lisans teyidi; eksik/uyumsuz 14 Tier 2/3 yüzeyi için CC0 kaynak (Poly Haven / AmbientCG); emülatör/gerçek cihazda görsel + FPS + bellek doğrulaması. (`main`'e merge edildi: `4eeb2ba`) |
-| Derleme ve birim testleri | G1 (`main @ a612ecf`): `./gradlew :app:testDebugUnitTest` 146/146 geçti. **G2:** yerel `testDebugUnitTest`/`assembleDebug` çalıştırma sonucu §8'de (çalıştırılmadıysa açıkça belirtilir; CI'da `assembleDebug` + `testDebugUnitTest` çalışır). |
-| Emülatör / gerçek cihaz kontrolü | ADB/emülatör olmadığı için yapılamadı; kullanıcı streaming emülatörde doğrulayacak. G2'de görsel kontrol yalnızca Chrome/2×2 tile önizlemeleriyle yapıldı. |
+| Derleme ve birim testleri | G1 (`main @ a612ecf`): 146/146 geçti. **G2 + 2. Kat/Duvar/Bina/Ocak paketi (27.12.2026, AI Studio):** `compile_applet` OK + `./gradlew :app:testDebugUnitTest` **156/156 geçti** (20 suite, 0 hata, 0 atlanan; `Farm3DTextureAtlas*` + `WallAndFloor2RegressionTest` 10/10 dahil). |
+| Emülatör / gerçek cihaz kontrolü | ADB/emülatör olmadığı için yapılamadı; kullanıcı streaming emülatörde doğrulayacak. G2'de statik görsel kontrol 2×2 tile önizlemeleriyle yapıldı. |
 | Bilinen hata veya engel | 11 kaynak dokunun lisansı **doğrulanmadı** (lisans dosyası/metadata yok, indirme kaynağı teyit edilmedi). 14 Tier 2/3 slot kaynak sette yok/uyumsuz. |
 | Sonraki somut adım | G2 dalını cihazda/emülatörde doğrula ve lisansı teyit et; ardından eksik 14 doku için CC0 kaynak seç. |
 
@@ -77,6 +77,7 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 | 26.12.2026 | G1 | GPT | Sabit `2048x1024` harici doku atlası prototipi, debug `wood.png` ve temel layout testi eklendi. | `codex/avlu-g1-texture-atlas` -> `main` |
 | 27.12.2026 | G1 Denetim | AI Studio | Bağımsız denetimde shader boşta gürültü hesabı, 8 MiB bitmap israfı, GL-thread blokajı ve fp16 `mediump` UV hassasiyet riski giderildi; POT kompakt atlas + 32x1 LUT + arka plan decode + Robolectric testi eklendi. | `compile_applet` OK, `testDebugUnitTest` 146/146 geçti |
 | 27.12.2026 | G2 (kısmi) | OpenCode | 50 kaynak PNG incelendi; 11/25 doku (`wood, grass, soil, stone, plaster, roof, brick, tile, flagstone, wicker_straw, bark`) nötr gri, dikişsiz 256×256 kayıpsız WebP olarak eklendi; G1 debug `wood.png` kaldırıldı; `Farm3DTextureAtlasTest` üretim setine göre güncellendi; `AVLU_ASSETS.md`, `AVLU_PROGRESS.md`, `docs/AVLU-G1-TEXTURES.md` ve `docs/AVLU-G2-TEXTURES.md` güncellendi. | `codex/avlu-g2-texture-pack` (`f63f7bf`) → `main` merge `4eeb2ba`; yerel `assembleDebug` + 146/146 test geçti (§8) |
+| 27.12.2026 | G2 doğrulama + 2. Kat/Duvar/Bina/Ocak | AI Studio | G2 üretim WebP seti (`11/25`) ve debug `wood.png` temizliği konteynerde doğrulandı. Kat ekleme, 2. kat kesit/yürüme/etkileşim izolasyonu, pencere camı & özelleştirme yüksekliği, kapı seçimi, duvar ekle/seç/taşı/uzat/yükseklik/kenetlenme/birleştirme, `Bina` (Oda Seç / Bina Seç / kat duvar boyu), 2. kat merdiven yerleşimi, koltuk minderi/yatak tarafı oturma ve ocak hazır bildirimi eklendi. | `compile_applet` OK, `testDebugUnitTest` 156/156 geçti (§9) |
 
 ## 6. Açık kararlar ve engeller
 
@@ -126,3 +127,25 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 - **Eksik 14 yüzey:** Tier 2/3 kumaş, metal, seramik, beton, duvar kağıdı, deri, plastik, kadife, mermer, boyalı ahşap, ahşap damar türleri, metal varyantları. Öneri: CC0 kaynaklardan aynı 256 px nötr gri hattıyla tamamlama (12–16 doku `1024×1024`, 17+ doku `2048×1024` atlas).
 - **Cihaz doğrulaması:** 11 malzemenin oyunda görünümü, renk özelleştirme tintleri, gece/kar/mevsim, 14 eksik malzemede prosedürel fallback, EGL context yeniden yükleme, FPS/frame time ve bellek.
 - **Dal:** `codex/avlu-g2-texture-pack` → `main`'e merge edildi (`4eeb2ba`) ve `origin/main`'e push edildi; CI doğrulaması GitHub Actions'ta yapılacak.
+
+## 9. G2 Doğrulama + 2. Kat / Duvar Düzenleme / Bina / Ocak Paketi (27.12.2026)
+
+### 9.1 G2 son doğrulama
+- `app/src/main/assets/avlu_textures/` altındaki **11 kayıpsız WebP** doku doğrulandı, debug `wood.png` kaldırılmış durumda.
+- `Farm3DTextureAtlas*` ve tüm test paketi konteynerde tekrar doğrulandı.
+- **Kalan G2 işleri:** 14 Tier 2/3 doku (prosedürel fallback aktif), StylizedTextures lisans teyidi ve streaming emülatör/cihaz üzerinde görsel doğrulama.
+
+### 9.2 Tamamlanan işlevsel düzeltmeler ve özellikler
+- **Kat Ekleme:** Zemin sekmesine boş 2. kat döşemesi ekleyen **Kat Ekle** butonu eklendi.
+- **2. Kat Kesit ve İzolasyon:** Bağımsız/iç 2. kat duvarlarının kamera dönüşünde her iki yönden görünür kalması sağlandı; yürüme sınırları 2. kat döşemesine sabitlendi ve 2. kattayken alt kat eşyaları/evcil hayvanlar/zeminle yanlış etkileşim engellendi.
+- **Kapı Seçimi, Pencere Camları ve Özelleştirme:** Kesitli kapıların seçilebilmesi düzeltildi; 2. kat pencere camı hizası `wallBaseY(wall)` ile düzeltildi; özelleştirme kamerası ve yönlendirme okları eşyanın/duvarın gerçek kat yüksekliğine hizalandı.
+- **Duvar Modu ve Düzenleme:** Duvar sekmesine **Ekle** anahtarı eklendi. Kapalıyken uzun basarak duvar seçme, taşıma, silme, yatay uç oklarıyla uzatma ve üzerinde üst kat yoksa dikey okla boy yükseltme aktif. Çizimde otomatik kenetlenme, köşe birleştirme direkleri, bağlı duvar yüksekliği devralma ve aynı çizgideki paralel duvarların otomatik tek duvara birleşmesi (açıklıklar korunarak) eklendi.
+- **Üst Katta Eşya Sıçraması:** `inferWallMount` yalnızca eşyanın kendi katındaki duvarları arayacak şekilde sınırlandı; `hasUpperFloorAbove` ise duvarın oturduğu 2. kat döşeme kenarını tam dikdörtgen kesişimiyle algılıyor.
+- **Bina Menüsü:** `Taşı/Sil` sekmesi **Bina** olarak yenilendi (**Oda Seç**, **Bina Seç**, **Kaldır**). Seçilen oda veya bina duvarları, çatısı ve içindeki eşyalarıyla bütün olarak taşınabiliyor/silinebiliyor; binada kat seçilip o katın duvar yüksekliği ayarlanabiliyor.
+- **2. Kat Merdiven ve Oturma:** 2. kata merdiven koyma engeli kaldırıldı; koltuk ve çift kişilik yatakta tıklanan mindere/tarafa gidip oturma-yatma eklendi.
+- **Ocak Bildirimi:** Ocakta birden fazla yemek pişerken herhangi biri bittiği anda **"Hazır! Servis Et"** kartı ve canlı geri sayımlar gösteriliyor.
+
+### 9.3 Doğrulama kanıtı
+- **Derleme:** `compile_applet` başarılı.
+- **Birim testleri:** `./gradlew :app:testDebugUnitTest --no-daemon` -> **156/156 geçti** (20 suite, 0 hata, 0 atlanan; `WallAndFloor2RegressionTest` 10/10, `Farm3DTextureAtlas*` 6/6 dahil).
+- **Canlı emülatör / ADB:** Bu ortamda erişim yok; görsel ve etkileşim testleri streaming emülatörde kullanıcı tarafından doğrulanmalı.

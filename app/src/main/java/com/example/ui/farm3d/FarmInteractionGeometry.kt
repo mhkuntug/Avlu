@@ -1,5 +1,6 @@
 package com.example.ui.farm3d
 
+import com.example.data.model.floorLevel
 import com.example.data.model.withFloor
 import kotlin.math.*
 
@@ -462,8 +463,10 @@ internal fun attachDecor(decor: com.example.data.model.GardenDecor, wall: com.ex
 
 internal fun inferWallMount(decor: com.example.data.model.GardenDecor, walls: List<com.example.data.model.HouseWallSegment>): com.example.data.model.GardenDecor? {
     val bounds = mountBounds(decor.accessoryId) ?: return null
+    val targetFloor = decor.floorLevel.coerceIn(1, 2)
+    val sameFloorWalls = walls.filter { it.floor.coerceIn(1, 2) == targetFloor }
     val x=Farm3DWorld.normToWorldX(decor.posX); val z=Farm3DWorld.normToWorldZ(decor.posY)
-    return walls.sortedBy { pointToSegmentDistance(x,z,it.x0,it.z0,it.x1,it.z1) }.firstNotNullOfOrNull { wall ->
+    return sameFloorWalls.sortedBy { pointToSegmentDistance(x,z,it.x0,it.z0,it.x1,it.z1) }.firstNotNullOfOrNull { wall ->
         val dx=wall.x1-wall.x0; val dz=wall.z1-wall.z0; val lenSq=dx*dx+dz*dz
         if (lenSq < .01f || pointToSegmentDistance(x,z,wall.x0,wall.z0,wall.x1,wall.z1) > 1.5f) null
         else attachDecor(decor,wall,((x-wall.x0)*dx+(z-wall.z0)*dz)/lenSq,

@@ -1703,10 +1703,14 @@ object Farm3DWorldModels {
                 val pSz = if (isHoriz) thickness + 0.14f else len + thickness + 0.14f
                 b.addBoxFromBase(cx, 0f, cz, pSx, fy, pSz, STONE_BASE, snowMask = 0.15f, matId = Farm3DMaterial.STONE)
             }
+            val wallTargetH = w.height.coerceIn(1.2f, 4.6f)
             val effectiveH = if (focusWallId != null) {
-                if (w.id == focusWallId) Farm3DWorld.WALL_HEIGHT else 0.18f
+                if (w.id == focusWallId) wallTargetH else 0.18f
             } else {
-                sectionHeights[w.id] ?: Farm3DWorld.cutawayWallHeight(w.id, roofMode, cameraYaw)
+                sectionHeights[w.id] ?: run {
+                    val baseCut = Farm3DWorld.cutawayWallHeight(w.id, roofMode, cameraYaw)
+                    if (baseCut >= Farm3DWorld.WALL_HEIGHT - 0.05f) wallTargetH else baseCut
+                }
             }
             val wallRoomId = Farm3DWorld.defaultRoomIdForHouseWall(w.id)
             val perWallStyle = wallStyles[w.id]
@@ -1931,6 +1935,28 @@ object Farm3DWorldModels {
                     windowCustomSpecs = windowOpenings.map { it.customSpec },
                     isExteriorWall = w.isExterior
                 )
+            }
+        }
+        // Clean square corner connector posts where perpendicular walls snap together (prepares corners for future trim).
+        if (roofMode != "open" && roofMode != "full_cutaway") {
+            val corners = FarmWallGeometry.computeCornerJoints(activeWalls, if (floorFilter <= 1) 1 else 2)
+            for ((jx, jz, maxH) in corners) {
+                val postBaseY = if (floorFilter >= 2) {
+                    Farm3DWorld.floorBaseY(2, Farm3DWorld.isPointOnHouseFloor2(jx, jz, hox, hoz))
+                } else if (Farm3DWorld.isInsideHouse(jx, jz, hox, hoz)) fy else 0f
+                val nearbyIds = activeWalls.filter { w ->
+                    val minX = minOf(w.x0, w.x1) - 0.30f; val maxX = maxOf(w.x0, w.x1) + 0.30f
+                    val minZ = minOf(w.z0, w.z1) - 0.30f; val maxZ = maxOf(w.z0, w.z1) + 0.30f
+                    jx in minX..maxX && jz in minZ..maxZ
+                }
+                val visibleCornerH = nearbyIds.minOfOrNull { w ->
+                    sectionHeights[w.id] ?: w.height
+                } ?: maxH
+                if (visibleCornerH > 0.6f) {
+                    val isCornerSel = nearbyIds.any { it.id in selectedWallIds }
+                    val postC = if (isCornerSel) Rgba.lerp(EXTERIOR_PLASTER, GOLD, 0.35f) else EXTERIOR_PLASTER.shade(0.95f)
+                    b.addBoxFromBase(jx, postBaseY, jz, Farm3DWorld.WALL_THICKNESS + 0.04f, visibleCornerH, Farm3DWorld.WALL_THICKNESS + 0.04f, postC, snowMask = 0f, matId = Farm3DMaterial.PLASTER)
+                }
             }
         }
     }

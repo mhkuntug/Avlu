@@ -125,12 +125,19 @@ data class Farm3DSceneState(
     val showRoofPreview: Boolean = false,
     val selfFloor: Int = 1,
     val selfTargetFloor: Int = 1,
+    val allowFloor1GroundPick: Boolean = false,
+    val selectedWallForEdit: com.example.data.model.HouseWallSegment? = null,
+    val selectedWallCanExtendUp: Boolean = false,
     val nowMs: Long = System.currentTimeMillis()
 )
 
 sealed interface Farm3DHitResult {
     data class PlotHit(val slotIndex: Int) : Farm3DHitResult
-    data class DecorHit(val decor: GardenDecor) : Farm3DHitResult
+    data class DecorHit(
+        val decor: GardenDecor,
+        val hitWorldX: Float = Float.NaN,
+        val hitWorldZ: Float = Float.NaN
+    ) : Farm3DHitResult
     data class PetHit(val pet: GardenPet, val worldX: Float, val worldZ: Float) : Farm3DHitResult
     data class PetMessHit(val pet: GardenPet, val worldX: Float, val worldZ: Float) : Farm3DHitResult
     data class ForestLogPileHit(val tree: com.example.data.model.ForestTreeDef, val logCount: Int) : Farm3DHitResult
@@ -211,6 +218,17 @@ class Farm3DRenderer(
     @Volatile private var activeCustomizeFrame: CustomizeGizmoFrame? = null
     @Volatile private var activeCustomizeHandles: List<CustomizeHandle> = emptyList()
     @Volatile private var activeCustomizeHandleKind: CustomizeHandleKind? = null
+    @Volatile private var activeWallEditHandles: List<WallEditHandle> = emptyList()
+    @Volatile private var activeWallEditHandleKind: WallEditHandleKind? = null
+
+    enum class WallEditHandleKind(val id: String) { START("start"), END("end"), HEIGHT("height") }
+    data class WallEditHandle(
+        val kind: WallEditHandleKind,
+        val wallId: String,
+        val anchorWorld: Vec3,
+        val dirWorld: Vec3,
+        val tipWorld: Vec3
+    )
 
     // GL handles
     private var litProgram = 0
@@ -659,6 +677,7 @@ class Farm3DRenderer(
                     )
                 }
             }
+            if (!snap.allowFloor1GroundPick && !isShowingRoof(snap)) return null
         }
         val houseHit = Farm3DWorld.intersectRayPlaneY(ray, Farm3DWorld.HOUSE_FLOOR_Y)
         if (houseHit != null) {
@@ -697,13 +716,16 @@ class Farm3DRenderer(
     fun rayCastDecorOnly(sx: Float, sy: Float): Farm3DHitResult.DecorHit? {
         val ray = Farm3DWorld.screenToRay(sx, sy, viewportW, viewportH, currentRayInvVP()) ?: return null
         val snap = state
-        val showFloor2 = snap.selectedFloor >= 2 || isShowingRoof(snap)
-        val visible = if (!showFloor2) {
-            snap.decorItems.filter { it.floorLevel <= 1 }
-        } else {
-            snap.decorItems
+        val showingRoof = isShowingRoof(snap)
+        val visible = when {
+            showingRoof -> snap.decorItems
+            snap.selectedFloor >= 2 -> snap.decorItems.filter { it.floorLevel >= 2 }
+            else -> snap.decorItems.filter { it.floorLevel <= 1 }
         }
-        return findBestDecorHit(ray, visible)?.let { Farm3DHitResult.DecorHit(it) }
+        return nearestDecorHit(ray, visible)?.let { (decor, dist) ->
+            val p = ray.origin + ray.dir * dist
+            Farm3DHitResult.DecorHit(decor, p.x, p.z)
+        }
     }
 
     private fun anchorWalls(snap: Farm3DSceneState): List<com.example.data.model.HouseWallSegment> {
@@ -746,8 +768,8 @@ class Farm3DRenderer(
             val wallMode = if (seg.floor <= 1 && (snap.selectedFloor >= 2 || showingRoof)) "closed" else effectiveMode
             val wallH = when {
                 seg.id.startsWith("bw_") -> Farm3DWorld.barnFixedWallHeight(seg.id, effectiveMode, cameraYaw, focusWallId)
-                focusWallId != null -> if (seg.id == focusWallId) Farm3DWorld.WALL_HEIGHT else 0.18f
-                wallMode == "closed" -> Farm3DWorld.WALL_HEIGHT
+                focusWallId != null -> if (seg.id == focusWallId) seg.height else 0.18f
+                wallMode == "closed" -> seg.height
                 else -> heights[seg.id] ?: Farm3DWorld.cutawayWallHeight(seg.id, wallMode, cameraYaw)
             }
             val t = Farm3DWorld.intersectRayAABB(
@@ -785,7 +807,7 @@ class Farm3DRenderer(
      * Strictly ray-casts door and window opening frames on walls so plain wall sections
      * can never be accidentally selected when editing openings.
      */
-    fun rayCastOpeningHit(sx: Float, sy: Float): WallHitInfo? {
+    fun rayCastOpeningHit(sx: Float, sy: Float, includeCutaway: Boolean = false): WallHitInfo? {
         val ray = Farm3DWorld.screenToRay(sx, sy, viewportW, viewportH, currentRayInvVP()) ?: return null
         val snap = state
         val allWalls = if (snap.useDynamicBaseWalls) {
@@ -805,27 +827,26 @@ class Farm3DRenderer(
         for (mesh in structurePickMeshes) mesh.hit(ray, structureLimit)?.let { structureLimit = it }
         var best: WallHitInfo? = null
         var bestT = Float.MAX_VALUE
+        val allowCutawayDoors = includeCutaway || snap.showOpeningHighlights
         for (seg in walls) {
             val openings = seg.effectiveOpenings
             if (openings.isEmpty()) continue
-            val dx = seg.x1 - seg.x0
-            val dz = seg.z1 - seg.z0
-            val isHoriz = kotlin.math.abs(dx) >= kotlin.math.abs(dz)
             val baseY = wallBaseY(seg)
             for (op in openings) {
                 val p = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningPlacement(seg, op, baseY)
-                val halfSpan = p.width * 0.5f + 0.08f
-                val minX = if (p.isHorizontal) p.cx - halfSpan else p.cx - 0.34f
-                val maxX = if (p.isHorizontal) p.cx + halfSpan else p.cx + 0.34f
-                val minZ = if (p.isHorizontal) p.cz - 0.34f else p.cz - halfSpan
-                val maxZ = if (p.isHorizontal) p.cz + 0.34f else p.cz + halfSpan
+                val halfSpan = p.width * 0.5f + 0.12f
+                val depth = 0.42f
+                val minX = if (p.isHorizontal) p.cx - halfSpan else p.cx - depth
+                val maxX = if (p.isHorizontal) p.cx + halfSpan else p.cx + depth
+                val minZ = if (p.isHorizontal) p.cz - depth else p.cz - halfSpan
+                val maxZ = if (p.isHorizontal) p.cz + depth else p.cz + halfSpan
                 val y0 = if (op.kind == "door") p.baseY else (p.baseY + p.sillHeight - 0.08f).coerceAtLeast(p.baseY)
                 val y1 = if (op.kind == "door") p.baseY + p.height + 0.08f else p.baseY + p.sillHeight + p.height + 0.08f
                 val hitT = Farm3DWorld.intersectRayAABB(ray, minX, y0, minZ, maxX, y1, maxZ)
                 val wallMode = if (seg.floor <= 1 && (snap.selectedFloor >= 2 || showingRoof)) "closed" else effectiveMode
-                val visibleHeight = if (wallMode == "closed") Farm3DWorld.WALL_HEIGHT else (heights[seg.id] ?: Farm3DWorld.cutawayWallHeight(seg.id, wallMode, cameraYaw))
-                if (visibleHeight < y0 - p.baseY + 0.1f || (op.kind == "door" && visibleHeight < 1f)) continue
-                if (hitT != null && hitT <= structureLimit + 0.28f && hitT < bestT) {
+                val visibleHeight = if (wallMode == "closed") seg.height else (heights[seg.id] ?: Farm3DWorld.cutawayWallHeight(seg.id, wallMode, cameraYaw))
+                if (!allowCutawayDoors && (visibleHeight < y0 - p.baseY + 0.1f || (op.kind == "door" && visibleHeight < 1f))) continue
+                if (hitT != null && hitT <= structureLimit + 0.55f && hitT < bestT) {
                     bestT = hitT
                     best = WallHitInfo(seg, op.offset, true)
                 }
@@ -1013,6 +1034,37 @@ class Farm3DRenderer(
         synchronized(rayLock) { System.arraycopy(rayVPMatrix, 0, vpCopy, 0, 16) }
         val clip = FloatArray(4)
         var best: CustomizeHandle? = null
+        var bestDist = captureRadiusPx
+        for (h in handles) {
+            val pos = floatArrayOf(h.tipWorld.x, h.tipWorld.y, h.tipWorld.z, 1f)
+            Matrix.multiplyMV(clip, 0, vpCopy, 0, pos, 0)
+            if (clip[3] <= 0.05f) continue
+            val ndcX = clip[0] / clip[3]
+            val ndcY = clip[1] / clip[3]
+            if (ndcX !in -1.15f..1.15f || ndcY !in -1.15f..1.15f) continue
+            val px = (ndcX * 0.5f + 0.5f) * viewportW
+            val py = (0.5f - ndcY * 0.5f) * viewportH
+            val d = hypot(sx - px, sy - py)
+            if (d <= bestDist) {
+                bestDist = d
+                best = h
+            }
+        }
+        return best
+    }
+
+    fun setActiveWallEditHandle(kind: WallEditHandleKind?) {
+        activeWallEditHandleKind = kind
+        boostFps(0.8f)
+    }
+
+    fun hitTestWallEditHandle(sx: Float, sy: Float, captureRadiusPx: Float): WallEditHandle? {
+        val handles = activeWallEditHandles
+        if (handles.isEmpty() || viewportW <= 0 || viewportH <= 0) return null
+        val vpCopy = FloatArray(16)
+        synchronized(rayLock) { System.arraycopy(rayVPMatrix, 0, vpCopy, 0, 16) }
+        val clip = FloatArray(4)
+        var best: WallEditHandle? = null
         var bestDist = captureRadiusPx
         for (h in handles) {
             val pos = floatArrayOf(h.tipWorld.x, h.tipWorld.y, h.tipWorld.z, 1f)
@@ -1256,66 +1308,70 @@ class Farm3DRenderer(
         var bestResult: Farm3DHitResult? = null
 
         // 1. Exact triangle mesh picking for placed furniture, rugs, wall art & yard trees
-        val showFloor2ForPick = snap.selectedFloor >= 2 || isShowingRoof(snap)
-        val visibleDecorForPick = if (!showFloor2ForPick) {
-            snap.decorItems.filter { it.floorLevel <= 1 }
-        } else {
-            snap.decorItems
+        val showingRoofForPick = isShowingRoof(snap)
+        val floor2OnlyPick = snap.selectedFloor >= 2 && !showingRoofForPick
+        val visibleDecorForPick = when {
+            showingRoofForPick -> snap.decorItems
+            floor2OnlyPick -> snap.decorItems.filter { it.floorLevel >= 2 }
+            else -> snap.decorItems.filter { it.floorLevel <= 1 }
         }
         val nearestDecor = nearestDecorHit(ray, visibleDecorForPick)
         if (nearestDecor != null && nearestDecor.second < bestT) {
             bestT = nearestDecor.second
-            bestResult = Farm3DHitResult.DecorHit(nearestDecor.first)
+            val hitPt = ray.origin + ray.dir * nearestDecor.second
+            bestResult = Farm3DHitResult.DecorHit(nearestDecor.first, hitPt.x, hitPt.z)
         }
 
-        // 2. Pets compete directly on camera ray distance
-        for (pet in snap.pets) {
-            val st = petWalkStates[pet.id]
-            val wx = st?.first ?: Farm3DWorld.normToWorldX(pet.posX)
-            val wz = st?.second ?: Farm3DWorld.normToWorldZ(pet.posY)
-            val fy = Farm3DWorld.floorYAt(wx, wz)
-            val hitT = Farm3DWorld.intersectRayAABB(ray, wx - 0.56f, fy, wz - 0.56f, wx + 0.56f, fy + 1.18f, wz + 0.56f)
-            if (hitT != null && hitT < bestT) {
-                bestT = hitT
-                bestResult = Farm3DHitResult.PetHit(pet, wx, wz)
-            }
-        }
-
-        // 3. Active pet potty/mess puddles compete on camera ray distance
-        for (pet in snap.pets) {
-            if (!pet.needsClean) continue
-            val mx = Farm3DWorld.normToWorldX(pet.messPosX)
-            val mz = Farm3DWorld.normToWorldZ(pet.messPosY)
-            val my = Farm3DWorld.floorYAt(mx, mz)
-            val hitT = Farm3DWorld.intersectRayAABB(ray, mx - 0.48f, my, mz - 0.48f, mx + 0.48f, my + 0.36f, mz + 0.48f)
-            if (hitT != null && hitT < bestT) {
-                bestT = hitT
-                bestResult = Farm3DHitResult.PetMessHit(pet, mx, mz)
-            }
-        }
-
-        // 4. Seasonal yard snow/leaf piles compete on camera ray distance
-        if (snap.season == FarmSeason.WINTER || snap.season == FarmSeason.AUTUMN) {
-            for (pile in Farm3DWorld.YARD_PILES) {
-                if (pile.id in snap.clearedPileIds) continue
-                val hitT = Farm3DWorld.intersectRayAABB(
-                    ray,
-                    pile.wx - pile.radius, 0f, pile.wz - pile.radius,
-                    pile.wx + pile.radius, 0.52f, pile.wz + pile.radius
-                )
+        if (!floor2OnlyPick) {
+            // 2. Pets compete directly on camera ray distance
+            for (pet in snap.pets) {
+                val st = petWalkStates[pet.id]
+                val wx = st?.first ?: Farm3DWorld.normToWorldX(pet.posX)
+                val wz = st?.second ?: Farm3DWorld.normToWorldZ(pet.posY)
+                val fy = Farm3DWorld.floorYAt(wx, wz)
+                val hitT = Farm3DWorld.intersectRayAABB(ray, wx - 0.56f, fy, wz - 0.56f, wx + 0.56f, fy + 1.18f, wz + 0.56f)
                 if (hitT != null && hitT < bestT) {
                     bestT = hitT
-                    bestResult = Farm3DHitResult.YardPileHit(pile)
+                    bestResult = Farm3DHitResult.PetHit(pet, wx, wz)
                 }
             }
-        }
 
-        // Match the exact rendered geometry for stumps, regrowing or falling trees and log piles.
-        for ((hit, mesh) in forestPickMeshes) {
-            val t = mesh.hit(ray, bestT) ?: continue
-            if (t < bestT) {
-                bestT = t
-                bestResult = hit
+            // 3. Active pet potty/mess puddles compete on camera ray distance
+            for (pet in snap.pets) {
+                if (!pet.needsClean) continue
+                val mx = Farm3DWorld.normToWorldX(pet.messPosX)
+                val mz = Farm3DWorld.normToWorldZ(pet.messPosY)
+                val my = Farm3DWorld.floorYAt(mx, mz)
+                val hitT = Farm3DWorld.intersectRayAABB(ray, mx - 0.48f, my, mz - 0.48f, mx + 0.48f, my + 0.36f, mz + 0.48f)
+                if (hitT != null && hitT < bestT) {
+                    bestT = hitT
+                    bestResult = Farm3DHitResult.PetMessHit(pet, mx, mz)
+                }
+            }
+
+            // 4. Seasonal yard snow/leaf piles compete on camera ray distance
+            if (snap.season == FarmSeason.WINTER || snap.season == FarmSeason.AUTUMN) {
+                for (pile in Farm3DWorld.YARD_PILES) {
+                    if (pile.id in snap.clearedPileIds) continue
+                    val hitT = Farm3DWorld.intersectRayAABB(
+                        ray,
+                        pile.wx - pile.radius, 0f, pile.wz - pile.radius,
+                        pile.wx + pile.radius, 0.52f, pile.wz + pile.radius
+                    )
+                    if (hitT != null && hitT < bestT) {
+                        bestT = hitT
+                        bestResult = Farm3DHitResult.YardPileHit(pile)
+                    }
+                }
+            }
+
+            // Match the exact rendered geometry for stumps, regrowing or falling trees and log piles.
+            for ((hit, mesh) in forestPickMeshes) {
+                val t = mesh.hit(ray, bestT) ?: continue
+                if (t < bestT) {
+                    bestT = t
+                    bestResult = hit
+                }
             }
         }
 
@@ -1327,7 +1383,7 @@ class Farm3DRenderer(
             val point = Farm3DWorld.intersectRayPlaneY(ray, y) ?: return
             if (valid(point)) floors.add(RayCandidate(hit(point), (y - ray.origin.y) / ray.dir.y))
         }
-        if (snap.selectedFloor >= 2 && !isShowingRoof(snap)) {
+        if (snap.selectedFloor >= 2 && !showingRoofForPick) {
             val f2SlabT = floor2SlabPickMesh?.hit(ray, structureLimit + 0.18f)
             if (f2SlabT != null) {
                 val p = ray.origin + ray.dir * f2SlabT
@@ -1345,19 +1401,21 @@ class Farm3DRenderer(
                 floors.add(RayCandidate(Farm3DHitResult.GroundHit(x, z, zone, floor = 2), f2SlabT))
             }
         }
-        candidate(Farm3DWorld.HOUSE_FLOOR_Y, { p ->
-            hasCustomFloorCellAt(p.x, p.z, snap)
-        }) { p -> Farm3DHitResult.GroundHit(p.x, p.z, Farm3DWorld.zoneAt(p.x, p.z,
-            snap.houseOffsetX, snap.houseOffsetZ, snap.barnOffsetX, snap.barnOffsetZ)) }
-        candidate(Farm3DWorld.BARN_FLOOR_Y, { p ->
-            Farm3DWorld.isInsideBarn(p.x, p.z, snap.barnOffsetX, snap.barnOffsetZ)
-        }) { p -> Farm3DHitResult.GroundHit(p.x, p.z, "barn") }
-        candidate(0f, { true }) { p ->
-            val x = p.x.coerceIn(-25.6f, 13.8f)
-            val z = p.z.coerceIn(-12.4f, 12.6f)
-            val slot = Farm3DWorld.plotIndexAt(x, z, snap.houseOffsetX, snap.houseOffsetZ, snap.barnOffsetX, snap.barnOffsetZ)
-            if (slot != null) Farm3DHitResult.PlotHit(slot)
-            else Farm3DHitResult.GroundHit(x, z, Farm3DWorld.zoneAt(x, z, snap.houseOffsetX, snap.houseOffsetZ, snap.barnOffsetX, snap.barnOffsetZ))
+        if (!floor2OnlyPick) {
+            candidate(Farm3DWorld.HOUSE_FLOOR_Y, { p ->
+                hasCustomFloorCellAt(p.x, p.z, snap)
+            }) { p -> Farm3DHitResult.GroundHit(p.x, p.z, Farm3DWorld.zoneAt(p.x, p.z,
+                snap.houseOffsetX, snap.houseOffsetZ, snap.barnOffsetX, snap.barnOffsetZ)) }
+            candidate(Farm3DWorld.BARN_FLOOR_Y, { p ->
+                Farm3DWorld.isInsideBarn(p.x, p.z, snap.barnOffsetX, snap.barnOffsetZ)
+            }) { p -> Farm3DHitResult.GroundHit(p.x, p.z, "barn") }
+            candidate(0f, { true }) { p ->
+                val x = p.x.coerceIn(-25.6f, 13.8f)
+                val z = p.z.coerceIn(-12.4f, 12.6f)
+                val slot = Farm3DWorld.plotIndexAt(x, z, snap.houseOffsetX, snap.houseOffsetZ, snap.barnOffsetX, snap.barnOffsetZ)
+                if (slot != null) Farm3DHitResult.PlotHit(slot)
+                else Farm3DHitResult.GroundHit(x, z, Farm3DWorld.zoneAt(x, z, snap.houseOffsetX, snap.houseOffsetZ, snap.barnOffsetX, snap.barnOffsetZ))
+            }
         }
         var floorBestT = structureLimit + 0.18f
         var floorBest: Farm3DHitResult? = null
@@ -1655,11 +1713,14 @@ class Farm3DRenderer(
             if (hypot(snap.selfTargetX - selfCurX, snap.selfTargetZ - selfCurZ) > 0.14f || targetFloor != selfCurFloor) {
                 val goalFloorWalls = if (targetFloor >= 2) extraWallsF2 else extraWallsF1
                 val goalBaseOverride = if (targetFloor >= 2) emptyList() else baseWallsOverride
-                val safeGoal = if (exemptDecorId != null) {
+                val safeGoalRaw = if (exemptDecorId != null) {
                     Farm3DWorld.Point2D(snap.selfTargetX, snap.selfTargetZ)
                 } else {
                     Farm3DWorld.clampOutsideWalls(snap.selfTargetX, snap.selfTargetZ, 0.26f, goalFloorWalls, goalBaseOverride)
                 }
+                val safeGoal = if (targetFloor >= 2 && exemptDecorId == null) {
+                    Farm3DWorld.clampToFloor2Walkable(safeGoalRaw.x, safeGoalRaw.z, 0.24f, snap.floorOverrides, snap.houseOffsetX, snap.houseOffsetZ)
+                } else safeGoalRaw
                 val navPts = Farm3DWorld.findPathTwoFloors(
                     startX = selfCurX, startZ = selfCurZ, startFloor = selfCurFloor,
                     endX = safeGoal.x, endZ = safeGoal.z, endFloor = targetFloor,
@@ -1752,7 +1813,10 @@ class Farm3DRenderer(
                     selfCurZ = nextZ
                 } else {
                     val activeBase = if (selfCurFloor >= 2) emptyList() else baseWallsOverride
-                    val safe = Farm3DWorld.clampOutsideWalls(nextX, nextZ, 0.24f, activeExtraWalls, activeBase)
+                    val safeWall = Farm3DWorld.clampOutsideWalls(nextX, nextZ, 0.24f, activeExtraWalls, activeBase)
+                    val safe = if (selfCurFloor >= 2) {
+                        Farm3DWorld.clampToFloor2Walkable(safeWall.x, safeWall.z, 0.24f, snap.floorOverrides, snap.houseOffsetX, snap.houseOffsetZ)
+                    } else safeWall
                     selfCurX = safe.x
                     selfCurZ = safe.z
                 }
@@ -2366,8 +2430,8 @@ class Farm3DRenderer(
                     if (snap.selectedFloor >= 2) effectiveFocusWallId else null
                 }
                 val h = when {
-                    wFocus != null -> if (w.id == wFocus) Farm3DWorld.WALL_HEIGHT else 0.18f
-                    wMode == "closed" -> Farm3DWorld.WALL_HEIGHT
+                    wFocus != null -> if (w.id == wFocus) w.height else 0.18f
+                    wMode == "closed" -> w.height
                     wMode == effectiveRoofMode -> sectionHeights[w.id] ?: Farm3DWorld.cutawayWallHeight(w.id, wMode, yaw)
                     else -> Farm3DWorld.cutawayWallHeight(w.id, wMode, yaw)
                 }
@@ -2536,8 +2600,8 @@ class Farm3DRenderer(
                 if (snap.selectedFloor >= 2) effectiveFocusWallId else null
             }
             val wallH = when {
-                wallFocusId != null -> if (wall.id == wallFocusId) Farm3DWorld.WALL_HEIGHT else 0.18f
-                wallRoofMode == "closed" -> Farm3DWorld.WALL_HEIGHT
+                wallFocusId != null -> if (wall.id == wallFocusId) wall.height else 0.18f
+                wallRoofMode == "closed" -> wall.height
                 wallRoofMode == effectiveRoofMode -> sectionHeights[wall.id] ?: Farm3DWorld.cutawayWallHeight(wall.id, wallRoofMode, yaw)
                 else -> Farm3DWorld.cutawayWallHeight(wall.id, wallRoofMode, yaw)
             }
@@ -2594,7 +2658,7 @@ class Farm3DRenderer(
             for ((wIdx, opening) in wall.effectiveOpenings.filter { it.kind == "window" }.sortedBy { it.offset }.withIndex()) {
                 val baseKey = com.example.data.model.ModularWindowGeometry.windowBaseKey(wall.id, opening, wIdx)
                 val winSpec = com.example.data.model.ModelCustomSpec.decode(opening.customSpec).windowSpec
-                val wallBase = wallBaseY(wall.id, wall.floor)
+                val wallBase = wallBaseY(wall)
                 val p = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningPlacement(wall, opening, wallBase)
                 val outwardSign = Farm3DModularWindowRenderer.outwardSignForOpening(
                     p.cx, p.cz, p.isHorizontal, snap.houseOffsetX, snap.houseOffsetZ
@@ -2756,11 +2820,12 @@ class Farm3DRenderer(
             blobShadowBatch.addBlobShadow(dwx, dfy, dwz, rx, rz, alpha, segments = 8)
         }
 
-        // Rebuild 3D customize gizmo frame & grab handles
+        // Rebuild 3D customize gizmo frame & grab handles (or selected wall edit arrows)
         customizeGizmoBatch.reset()
         val cSession = snap.customizeSession
         if (cSession != null) {
-            val gFrame = FarmCustomizeHandles.buildFrameForSession(cSession, doorWalls)
+            activeWallEditHandles = emptyList()
+            val gFrame = FarmCustomizeHandles.buildFrameForSession(cSession, doorWalls, snap.houseOffsetX, snap.houseOffsetZ)
             if (gFrame != null) {
                 val gHandles = FarmCustomizeHandles.buildHandles(gFrame)
                 activeCustomizeFrame = gFrame
@@ -2774,6 +2839,51 @@ class Farm3DRenderer(
             activeCustomizeFrame = null
             activeCustomizeHandles = emptyList()
             activeCustomizeHandleKind = null
+            val editWall = snap.selectedWallForEdit
+            if (editWall != null) {
+                val wBase = wallBaseY(editWall)
+                val horiz = FarmWallGeometry.isHorizontal(editWall)
+                val midY = wBase + editWall.height * 0.55f
+                val midX = (editWall.x0 + editWall.x1) * 0.5f
+                val midZ = (editWall.z0 + editWall.z1) * 0.5f
+                val startLo = if (horiz) minOf(editWall.x0, editWall.x1) else minOf(editWall.z0, editWall.z1)
+                val endHi = if (horiz) maxOf(editWall.x0, editWall.x1) else maxOf(editWall.z0, editWall.z1)
+                val lineC = if (horiz) (editWall.z0 + editWall.z1) * 0.5f else (editWall.x0 + editWall.x1) * 0.5f
+                val sAnchor = if (horiz) Vec3(startLo, midY, lineC) else Vec3(lineC, midY, startLo)
+                val eAnchor = if (horiz) Vec3(endHi, midY, lineC) else Vec3(lineC, midY, endHi)
+                val sDir = if (horiz) Vec3(-1f, 0f, 0f) else Vec3(0f, 0f, -1f)
+                val eDir = if (horiz) Vec3(1f, 0f, 0f) else Vec3(0f, 0f, 1f)
+                val arrowLen = 0.72f
+                val built = mutableListOf(
+                    WallEditHandle(WallEditHandleKind.START, editWall.id, sAnchor, sDir, sAnchor + sDir * arrowLen),
+                    WallEditHandle(WallEditHandleKind.END, editWall.id, eAnchor, eDir, eAnchor + eDir * arrowLen)
+                )
+                if (snap.selectedWallCanExtendUp) {
+                    val hAnchor = Vec3(midX, wBase + editWall.height, midZ)
+                    val hDir = Vec3(0f, 1f, 0f)
+                    built.add(WallEditHandle(WallEditHandleKind.HEIGHT, editWall.id, hAnchor, hDir, hAnchor + hDir * arrowLen))
+                }
+                activeWallEditHandles = built
+                customizeGizmoBatch.setMaterial(Farm3DMaterial.PLAIN)
+                for (wh in built) {
+                    val active = activeWallEditHandleKind == wh.kind
+                    val col = when {
+                        active -> Rgba(1f, 0.92f, 0.25f, 0.98f)
+                        wh.kind == WallEditHandleKind.HEIGHT -> Rgba(0.28f, 0.72f, 1f, 0.95f)
+                        else -> Rgba(0.25f, 0.88f, 0.48f, 0.95f)
+                    }
+                    val mid = wh.anchorWorld + wh.dirWorld * (arrowLen * 0.42f)
+                    val sx = if (kotlin.math.abs(wh.dirWorld.x) > 0.5f) arrowLen * 0.78f else 0.11f
+                    val sy = if (kotlin.math.abs(wh.dirWorld.y) > 0.5f) arrowLen * 0.78f else 0.11f
+                    val sz = if (kotlin.math.abs(wh.dirWorld.z) > 0.5f) arrowLen * 0.78f else 0.11f
+                    customizeGizmoBatch.addRoundedBoxFromBase(mid.x, mid.y - sy * 0.5f, mid.z, sx, sy, sz, col, bevel = 0.02f, snowMask = 0f)
+                    val knob = if (active) 0.24f else 0.19f
+                    customizeGizmoBatch.addEllipsoid(wh.tipWorld.x, wh.tipWorld.y, wh.tipWorld.z, knob, knob, knob, col, stacks = 5, slices = 8)
+                }
+            } else {
+                activeWallEditHandles = emptyList()
+                activeWallEditHandleKind = null
+            }
         }
 
         // Live translucent wall-drag preview box (green valid / red blocked!)
@@ -3112,7 +3222,7 @@ class Farm3DRenderer(
             lastStoveEmitNs = nowNs
             val wx = Farm3DWorld.normToWorldX(stoveDecor.posX)
             val wz = Farm3DWorld.normToWorldZ(stoveDecor.posY)
-            val fy = Farm3DWorld.floorYAt(wx, wz)
+            val fy = Farm3DWorld.decorFloorY(stoveDecor, snap.houseOffsetX, snap.houseOffsetZ)
             val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor("kitchen_counter")
             val cSpec = com.example.data.model.ModelCustomSpec.decode(stoveDecor.customSpec).clampedTo(cap)
             val sc = stoveDecor.scale.toFloat().coerceIn(0.45f, 2.0f)
