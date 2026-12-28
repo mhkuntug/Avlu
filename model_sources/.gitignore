@@ -1,0 +1,8 @@
+# G4 raw model sources: keep huge/redundant files out of Git history.
+# - Textures-*/ folders duplicate the (JPEG/optimized) textures already shipped inside glTF-*/glTF/
+#   with 4K PNG masters; several are 15-22 MB each.
+# - *_Normal.png normal maps are not read by the G3 parser (baseColor only) and total ~86 MB here.
+# Originals stay on the contributor's disk; only models, .bin, referenced baseColor/leaf/rock
+# textures, License.txt and Preview.jpg are tracked.
+*/Textures-*/
+**/*_Normal.png
