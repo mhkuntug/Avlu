@@ -4,7 +4,7 @@
 **Güncelleme:** 29 Aralık 2026 (G4 Part 2b: `Ultimate_Crops` CC0 paketinden 42 büyüme/hasat aşama GLB'si entegre edildi -> toplam 72 GLB, `7.092.276 B`)  
 **Referanslar:** [Görsel gelişim rehberi](AVLU_GORSEL_GELISTIRME_README.md) · [İlerleme ve devir kaydı](AVLU_PROGRESS.md) · [G2 teknik kaydı](docs/AVLU-G2-TEXTURES.md) · [G3 teknik kaydı](docs/AVLU-G3-GLTF.md) · [G4 teknik kaydı](docs/AVLU-G4-NATURE.md)
 
-Bu dosya AI Studio, Antigravity ve GPT/Codex'in aynı varlıkları yanlışlıkla yeniden indirmesini veya farklı lisans/formatlarla tekrar eklemesini önlemek için ortak envanterdir. Proje içindeki gerçek dosyalar, güncel katalog ve lisans metinleri esas alınır.
+Bu dosya AI Studio, Antigravity ve GPT/Codex'in aynı varlıkları yanlışlıkla yeniden indirmesini veya farklı lisans/formatlarla tekrar eklemesini önlemek için ortak envanterdir. Proje içindeki gerçek dosyalar, güncel katalog ve lisans metinleri esas alınır. **Kalıcı protokol:** her rapordan önce bu dosyaya envanter/lisans kaydı yazılır; doğrulanmamış lisans durumu asla “doğrulandı” olarak işaretlenmez.
 
 ## 1. Seçim ölçütleri
 

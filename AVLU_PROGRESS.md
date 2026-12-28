@@ -54,6 +54,8 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 
 ## 3. Ajanlar arası çalışma ve devir
 
+**Kalıcı protokol (bütün ajanlar için bağlayıcı):** Kullanıcıya yapılan her rapordan önce bu dosyaya yeni bölüm ve güncellenmiş “Aktif devir notu” yazılır; varlık/lisans değişiyorsa `AVLU_ASSETS.md` ve ilgili klasör README'si aynı commit içinde güncellenir. Bu yazım tamamlanmadan push/merge başlatılmaz; sohbet raporu yazılı kaydın özeti olarak verilir.
+
 - Başlamadan önce GitHub'ın güncel kodunu, aktif dalını, bu dosyayı ve tasarım rehberini birlikte incele. Yerel/AI Studio'daki push edilmemiş değişiklikler olup olmadığını dikkate al.
 - Çalışılan aşamayı ve varsa eşzamanlı işleri not et. İlgisiz değişiklikleri ezme; gerekirse ayrı dal ve PR kullan.
 - Derleme, birim test, emülatör/cihaz ve manuel görsel doğrulama birbirinden ayrıdır. Çalıştırılmayan testleri geçmiş gösterme.
