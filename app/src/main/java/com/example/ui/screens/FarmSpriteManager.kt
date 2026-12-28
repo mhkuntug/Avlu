@@ -97,21 +97,29 @@ object FarmSpriteCache {
         val customIds = listOf(
             "gazebo", "lamp_post", "fence_lamp", "lounge_set", "patio_sofa_set", "garden_planter",
             "wardrobe", "kitchen_water_barrel", "woodshed", "corner_feed_bowl", "corner_water_bowl",
-            "corn", "straight_stairs", "u_turn_stairs", "climb_ladder"
+            "corn", "tomato", "pumpkin", "wheat", "lettuce", "watermelon", "rice", "bush_berries",
+            "straight_stairs", "u_turn_stairs", "climb_ladder"
         )
         customIds.forEach { cid ->
             decor[cid] = createCustomPropIcon(cid).asImageBitmap()
         }
-        listOf("tree_apple", "tree_cherry", "tree_lemon", "tree_peach", "oak_tree", "cypress_tree").forEach { tid ->
+        listOf(
+            "tree_apple", "tree_cherry", "tree_lemon", "tree_peach", "tree_orange",
+            "oak_tree", "cypress_tree"
+        ).forEach { tid ->
             val icon = createTreeSpeciesIcon(tid).asImageBitmap()
             nature[tid] = icon
             decor[tid] = icon
         }
 
+        val initialCrops = listOf(
+            "corn", "tomato", "pumpkin", "wheat", "lettuce", "watermelon", "rice", "bush_berries"
+        ).associateWith { cid -> decor[cid] ?: createCustomPropIcon(cid).asImageBitmap() }
+
         return FarmSpriteAtlas(
             cottage = cottage?.asImageBitmap(),
             avatars = emptyMap(),
-            crops = mapOf("corn" to (decor["corn"] ?: createCustomPropIcon("corn").asImageBitmap())),
+            crops = initialCrops,
             decor = decor,
             furniture = emptyMap(),
             nature = nature,
@@ -136,17 +144,17 @@ object FarmSpriteCache {
                 base.copy(avatars = avatars)
             }
             SpriteCategory.CROPS -> {
-                val sheet = decodeSheetSampled(context, R.drawable.img_iso_crops_sheet, 1) ?: return base
+                val sheet = decodeSheetSampled(context, R.drawable.img_iso_crops_sheet, 1)
                 val crops = base.crops.toMutableMap()
                 GardenCatalog.plants.forEach { plant ->
-                    if (plant.id == "corn") {
-                        crops[plant.id] = createCustomPropIcon("corn").asImageBitmap()
-                    } else {
+                    if (plant.spriteCol < 0 || plant.spriteRow < 0 || plant.id == "corn") {
+                        crops[plant.id] = createCustomPropIcon(plant.id).asImageBitmap()
+                    } else if (sheet != null) {
                         val cell = sliceGridCell(sheet, cols = 4, rows = 2, col = plant.spriteCol, row = plant.spriteRow, padFrac = 0.015f)
                         crops[plant.id] = stripExteriorWhiteAndTrim(cell, maxDim = 240).asImageBitmap()
                     }
                 }
-                sheet.recycle()
+                sheet?.recycle()
                 base.copy(crops = crops)
             }
             SpriteCategory.DECOR -> {
@@ -271,6 +279,14 @@ object FarmSpriteCache {
                     c.drawOval(RectF(lx - 8f, ly - 6f, lx + 8f, ly + 6f), p)
                 }
             }
+            "tree_orange" -> {
+                p.color = 0xFF3E7F3E.toInt()
+                c.drawCircle(56f, 68f, 28f, p); c.drawCircle(104f, 68f, 28f, p)
+                p.color = 0xFF569D4F.toInt()
+                c.drawCircle(80f, 48f, 33f, p)
+                p.color = 0xFFEF7E1D.toInt()
+                listOf(56f to 60f, 98f to 54f, 78f to 74f, 74f to 38f).forEach { (ox, oy) -> c.drawCircle(ox, oy, 8.5f, p) }
+            }
             else -> { // tree_peach
                 p.color = 0xFF498A48.toInt()
                 c.drawCircle(56f, 68f, 28f, p); c.drawCircle(104f, 68f, 28f, p)
@@ -393,6 +409,73 @@ object FarmSpriteCache {
                 p.color = 0xFFD99E20.toInt()
                 for (row in 0..4) {
                     c.drawLine(64f, 44f + row * 12f, 96f, 44f + row * 12f, p)
+                }
+            }
+            "tomato" -> {
+                p.color = 0xFFD93E2F.toInt()
+                c.drawOval(RectF(36f, 48f, 124f, 128f), p)
+                p.color = 0xFFEF6757.toInt()
+                c.drawOval(RectF(52f, 62f, 76f, 86f), p)
+                p.color = 0xFF4A8C43.toInt()
+                c.drawOval(RectF(56f, 34f, 104f, 56f), p)
+                c.drawRoundRect(RectF(75f, 22f, 85f, 46f), 4f, 4f, p)
+            }
+            "pumpkin" -> {
+                p.color = 0xFFD86B22.toInt()
+                c.drawOval(RectF(28f, 52f, 86f, 128f), p)
+                c.drawOval(RectF(74f, 52f, 132f, 128f), p)
+                p.color = 0xFFEE8734.toInt()
+                c.drawOval(RectF(52f, 48f, 108f, 130f), p)
+                p.color = 0xFF4F7D3E.toInt()
+                c.drawRoundRect(RectF(73f, 26f, 87f, 54f), 5f, 5f, p)
+            }
+            "wheat" -> {
+                p.color = 0xFFE2BE56.toInt()
+                for (offset in listOf(-24f, 0f, 24f)) {
+                    c.drawRoundRect(RectF(76f + offset, 64f, 84f + offset, 132f), 3f, 3f, p)
+                    c.drawOval(RectF(68f + offset, 26f, 92f + offset, 72f), p)
+                }
+                p.color = 0xFFC59B2E.toInt()
+                for (row in 0..3) {
+                    c.drawCircle(80f, 36f + row * 9f, 5f, p)
+                }
+            }
+            "lettuce" -> {
+                p.color = 0xFF4B8C45.toInt()
+                c.drawCircle(56f, 84f, 30f, p)
+                c.drawCircle(104f, 84f, 30f, p)
+                c.drawCircle(80f, 64f, 32f, p)
+                p.color = 0xFF7EC262.toInt()
+                c.drawCircle(80f, 82f, 28f, p)
+                p.color = 0xFFAEE089.toInt()
+                c.drawCircle(80f, 86f, 16f, p)
+            }
+            "watermelon" -> {
+                p.color = 0xFF2F6E39.toInt()
+                c.drawOval(RectF(26f, 44f, 134f, 126f), p)
+                p.color = 0xFF5FA652.toInt()
+                c.drawOval(RectF(42f, 52f, 64f, 118f), p)
+                c.drawOval(RectF(76f, 48f, 98f, 122f), p)
+                p.color = 0xFFE34D59.toInt()
+                c.drawCircle(112f, 108f, 22f, p)
+            }
+            "rice" -> {
+                p.color = 0xFF5A8F44.toInt()
+                c.drawRoundRect(RectF(64f, 68f, 74f, 132f), 4f, 4f, p)
+                c.drawRoundRect(RectF(86f, 68f, 96f, 132f), 4f, 4f, p)
+                p.color = 0xFFF2EAD0.toInt()
+                for (i in 0..4) {
+                    c.drawOval(RectF(44f + i * 14f, 36f + (i % 2) * 10f, 60f + i * 14f, 62f + (i % 2) * 10f), p)
+                }
+            }
+            "bush_berries" -> {
+                p.color = 0xFF3E7B42.toInt()
+                c.drawCircle(54f, 84f, 30f, p)
+                c.drawCircle(106f, 84f, 30f, p)
+                c.drawCircle(80f, 66f, 34f, p)
+                p.color = 0xFF5B489E.toInt()
+                listOf(58f to 70f, 94f to 66f, 76f to 88f, 64f to 96f, 96f to 94f).forEach { (bx, by) ->
+                    c.drawCircle(bx, by, 9f, p)
                 }
             }
             "straight_stairs" -> {

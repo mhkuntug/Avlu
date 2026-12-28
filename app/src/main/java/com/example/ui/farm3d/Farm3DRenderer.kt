@@ -9,6 +9,7 @@ import com.example.data.model.CustomizeFraming
 import com.example.data.model.FarmSeason
 import com.example.data.model.GardenAtmosphere
 import com.example.data.model.GardenAvatar
+import com.example.data.model.GardenClockEngine
 import com.example.data.model.GardenDecor
 import com.example.data.model.GardenPet
 import com.example.data.model.GardenPlot
@@ -258,7 +259,9 @@ class Farm3DRenderer(
 
     private val gltfCache = Farm3DGltfCache()
     private val gltfGpuStore = Farm3DGltfGpuStore()
-    private val activeModelIdsScratch = HashSet<String>(16)
+    private val activeModelIdsScratch = HashSet<String>(32)
+    private val activeSceneSpecsScratch = LinkedHashSet<ExternalModelSpec>(32)
+    private val activeCropSpecsScratch = LinkedHashSet<ExternalModelSpec>(32)
 
     private data class ExternalGltfInstance(
         val decorId: String,
@@ -278,6 +281,7 @@ class Farm3DRenderer(
     )
 
     @Volatile private var activeGltfInstances: List<ExternalGltfInstance> = emptyList()
+    @Volatile private var activeCropGltfInstances: List<ExternalGltfInstance> = emptyList()
 
     init {
         startAtlasPreloadIfNeeded()
@@ -1020,9 +1024,11 @@ class Farm3DRenderer(
         val id = decor.accessoryId
         val baseH = when (id) {
             "wardrobe", "retro_fridge", "bookshelf", "fireplace", "gazebo",
-            "oak_tree", "pine_tree", "apple_tree", "flower_arch",
-            "maple_tree", "birch_tree" -> 2.10f
+            "oak_tree", "pine_tree", "apple_tree", "tree_apple", "tree_orange", "flower_arch",
+            "maple_tree", "birch_tree",
+            "common_tree_3", "pine_tree_1", "pine_tree_5", "twisted_tree_3" -> 2.20f
             "dead_tree" -> 1.30f
+            "rock_medium_1", "rock_medium_2", "rock_medium_3" -> 1.00f
             "kitchen_counter", "dining_table", "kitchen_bar", "stove", "tv_stand" -> 0.90f
             else -> 0.68f
         }
@@ -2362,8 +2368,21 @@ class Farm3DRenderer(
         val worldRoofMode = if (showingRoof) "closed" else effectiveRoofMode
         val floor1RoofModeEffective = if (showFloor2 || showingRoof) "closed" else worldRoofMode
         val effectiveFocusWallId = if (showingRoof) null else focusWallId
+        activeCropSpecsScratch.clear()
+        for (p in snap.plots) {
+            if (p.species.isNotBlank() && Farm3DWorld.isFarmableSlot(p.slotIndex.toInt())) {
+                Farm3DModelCatalog.cropSpecForPlot(p.species, p.stage.toInt().coerceIn(0, 3))?.let {
+                    activeCropSpecsScratch.add(it)
+                }
+            }
+        }
+        val cropGltfLoadedDigest = gltfCache.loadedDigest(activeCropSpecsScratch)
+        val cropHealthBucket = if (snap.plots.any { it.species.isNotBlank() }) snap.nowMs / 60_000L else 0L
         val nextWorldKey = arrayOf<Any?>(
             plotsDigest,
+            cropGltfLoadedDigest,
+            cropHealthBucket,
+            modelLitProgram != 0,
             worldRoofMode,
             floor1RoofModeEffective,
             showingRoof,
@@ -2469,7 +2488,56 @@ class Farm3DRenderer(
                 focusWallId = focusWallId
             )
             structurePickMeshes = listOfNotNull(housePickMesh, staticWorldBatch.pickMesh(barnStart))
-            Farm3DWorldModels.buildFarmFieldAndCrops(staticWorldBatch, snap.plots, snap.nowMs, 0f)
+            val nextCropGltfInstances = mutableListOf<ExternalGltfInstance>()
+            val renderedGlbPlotSlots = HashSet<Int>(snap.plots.size)
+            if (modelLitProgram != 0) {
+                for (plot in snap.plots) {
+                    val slot = plot.slotIndex.toInt()
+                    if (!Farm3DWorld.isFarmableSlot(slot) || plot.species.isBlank()) continue
+                    val stage = plot.stage.toInt().coerceIn(0, 3)
+                    val cropSpec = Farm3DModelCatalog.cropSpecForPlot(plot.species, stage) ?: continue
+                    val cropAsset = gltfCache.getOrRequestAsync(cropSpec, textureAssets) { boostFps(0.8f) } ?: continue
+                    renderedGlbPlotSlots.add(slot)
+                    val center = Farm3DWorld.plotWorldCenter(slot)
+                    val health = GardenClockEngine.evaluatePlotHealth(plot, snap.nowMs)
+                    val sat = health.state.saturation.coerceIn(0.08f, 1f)
+                    val tint = if (sat >= 0.99f) {
+                        Rgba(1f, 1f, 1f, 1f)
+                    } else {
+                        Rgba.lerp(Rgba.fromHex(0x886F4B), Rgba(1f, 1f, 1f, 1f), sat)
+                    }
+                    val scaleY = 1f - (1f - sat) * 0.14f
+                    val hMeters = (cropAsset.normalizedBounds.height * scaleY).coerceAtLeast(0.22f)
+                    for ((dx, dz, yawDeg) in Farm3DModelCatalog.cropClusterOffsets(plot.species, slot)) {
+                        nextCropGltfInstances.add(
+                            ExternalGltfInstance(
+                                decorId = "plot_${slot}_${plot.species}",
+                                asset = cropAsset,
+                                wx = center.x + dx,
+                                fy = 0.23f,
+                                wz = center.z + dz,
+                                rotationDeg = yawDeg,
+                                scaleX = 1f,
+                                scaleY = scaleY,
+                                scaleZ = 1f,
+                                flipX = false,
+                                tint = tint,
+                                heightMeters = hMeters,
+                                windSwayStrength = cropSpec.windSwayStrength,
+                                cullDistanceMeters = cropSpec.cullDistanceMeters
+                            )
+                        )
+                    }
+                }
+            }
+            activeCropGltfInstances = nextCropGltfInstances
+            Farm3DWorldModels.buildFarmFieldAndCrops(
+                b = staticWorldBatch,
+                plots = snap.plots,
+                nowMs = snap.nowMs,
+                animTime = 0f,
+                hasExternalCropModel = { slot, _, _ -> slot in renderedGlbPlotSlots }
+            )
         }
 
         // Rebuild static decor/tree/furniture batch ONLY when decor transforms/state/selection/season/trough change
@@ -2626,7 +2694,20 @@ class Farm3DRenderer(
         ) {
             snap.nowMs / 60_000L
         } else 0L
-        val gltfLoadedDigest = gltfCache.loadedDigest(Farm3DModelCatalog.allSpecs())
+        activeSceneSpecsScratch.clear()
+        for (d in snap.decorItems) {
+            val treeGrowth = computeTreeGrowthVisual(
+                isStarter = d.id.startsWith("std_"),
+                plantedMs = d.plantedAt.toEpochMsOrNull(),
+                nowMs = snap.nowMs
+            )
+            val lastH = d.lastHarvestedAt.toEpochMs()
+            val hasFruit = (snap.nowMs - lastH) >= 120_000L
+            Farm3DModelCatalog.decorSpecForState(d.accessoryId, treeGrowth.stage, hasFruit)?.let {
+                activeSceneSpecsScratch.add(it)
+            }
+        }
+        val gltfLoadedDigest = gltfCache.loadedDigest(activeSceneSpecsScratch)
         val nextPropsKey = arrayOf<Any?>(
             propsDigest,
             decorAnchorWalls,
@@ -2682,7 +2763,18 @@ class Farm3DRenderer(
                 if (decor.accessoryId == "sprinkler" && decor.id !in snap.sprinklerOffIds) {
                     cachedSprinklers.add(Vec3(wx, Farm3DWorld.floorYAt(wx, wz), wz))
                 }
-                val gltfSpec = if (modelLitProgram != 0) Farm3DModelCatalog.specFor(decor.accessoryId) else null
+                val treeGrowth = computeTreeGrowthVisual(
+                    isStarter = decor.id.startsWith("std_"),
+                    plantedMs = decor.plantedAt.toEpochMsOrNull(),
+                    nowMs = snap.nowMs
+                )
+                val treeStage = treeGrowth.stage
+                val treeGrowth01 = treeGrowth.growth01
+                val lastH = decor.lastHarvestedAt.toEpochMs()
+                val hasFruit = (snap.nowMs - lastH) >= 120_000L
+                val gltfSpec = if (modelLitProgram != 0) {
+                    Farm3DModelCatalog.decorSpecForState(decor.accessoryId, treeStage, hasFruit)
+                } else null
                 val gltfAsset = gltfSpec?.let { gltfCache.getOrRequestAsync(it, textureAssets) { boostFps(0.8f) } }
                 if (gltfSpec != null && gltfAsset != null) {
                     if (decor.id == snap.selectedDecorId) {
@@ -2738,15 +2830,6 @@ class Farm3DRenderer(
                     )?.let { nextPickMeshes.add(DecorPick(decor.id, it)) }
                     continue
                 }
-                val treeGrowth = computeTreeGrowthVisual(
-                    isStarter = decor.id.startsWith("std_"),
-                    plantedMs = decor.plantedAt.toEpochMsOrNull(),
-                    nowMs = snap.nowMs
-                )
-                val treeStage = treeGrowth.stage
-                val treeGrowth01 = treeGrowth.growth01
-                val lastH = decor.lastHarvestedAt.toEpochMs()
-                val hasFruit = (snap.nowMs - lastH) >= 120_000L
                 var pickStart = staticPropsBatch.vertexCount
                 val propRoofMode = when {
                     decor.zone == "barn" -> effectiveRoofMode
@@ -3019,6 +3102,16 @@ class Farm3DRenderer(
                 decor.accessoryId.startsWith("rug_") ||
                 decor.accessoryId == "wildflower_clump" ||
                 decor.accessoryId == "grass_tuft" ||
+                decor.accessoryId == "flower_3_group" ||
+                decor.accessoryId == "flower_4_group" ||
+                decor.accessoryId == "clover_1" ||
+                decor.accessoryId == "grass_wispy_tall" ||
+                decor.accessoryId == "pebble_round_1" ||
+                decor.accessoryId == "pebble_square_1" ||
+                decor.accessoryId == "rock_path_round_small_1" ||
+                decor.accessoryId == "rock_path_square_small_2" ||
+                decor.accessoryId == "rock_path_square_wide" ||
+                decor.accessoryId == "mushroom_common" ||
                 isWallMountedDecor(decor.accessoryId)
             ) continue
             val ds = decor.scale.toFloat().coerceIn(0.45f, 2.0f)
@@ -3030,9 +3123,20 @@ class Farm3DRenderer(
                 }
                 decor.accessoryId == "maple_tree" -> Triple(1.55f * ds, 1.35f * ds, 0.24f)
                 decor.accessoryId == "birch_tree" -> Triple(1.05f * ds, 0.95f * ds, 0.22f)
+                decor.accessoryId == "common_tree_3" -> Triple(1.08f * ds, 1.08f * ds, 0.23f)
+                decor.accessoryId == "pine_tree_1" -> Triple(1.25f * ds, 1.20f * ds, 0.24f)
+                decor.accessoryId == "pine_tree_5" -> Triple(1.42f * ds, 1.38f * ds, 0.24f)
+                decor.accessoryId == "twisted_tree_3" -> Triple(1.45f * ds, 1.45f * ds, 0.24f)
                 decor.accessoryId == "dead_tree" -> Triple(0.72f * ds, 0.72f * ds, 0.18f)
                 decor.accessoryId == "flowering_bush" -> Triple(0.68f * ds, 0.68f * ds, 0.20f)
                 decor.accessoryId == "leafy_bush" -> Triple(0.80f * ds, 0.36f * ds, 0.20f)
+                decor.accessoryId == "bush_common" || decor.accessoryId == "bush_common_flowers" -> Triple(0.66f * ds, 0.66f * ds, 0.20f)
+                decor.accessoryId == "fern_1" -> Triple(0.60f * ds, 0.56f * ds, 0.16f)
+                decor.accessoryId == "plant_1" -> Triple(0.36f * ds, 0.38f * ds, 0.16f)
+                decor.accessoryId == "rock_medium_1" -> Triple(0.78f * ds, 0.72f * ds, 0.22f)
+                decor.accessoryId == "rock_medium_2" -> Triple(0.74f * ds, 0.62f * ds, 0.22f)
+                decor.accessoryId == "rock_medium_3" -> Triple(0.88f * ds, 0.88f * ds, 0.23f)
+                decor.accessoryId == "mushroom_laetiporus" -> Triple(0.42f * ds, 0.36f * ds, 0.16f)
                 decor.accessoryId in listOf("double_bed", "cozy_sofa", "bathtub", "kitchen_counter", "fireplace", "lounge_set", "patio_sofa_set", "dining_table", "kitchen_bar") ->
                     Triple((dDims.width * 0.54f).coerceAtLeast(0.45f), (dDims.depth * 0.56f).coerceAtLeast(0.38f), 0.19f)
                 decor.accessoryId == "gazebo" ->
@@ -3344,11 +3448,16 @@ class Farm3DRenderer(
         staticPropsBatch.uploadAndDraw(aPos, aNormal, aColor, aSnowMask, aGloss, aMatId)
         dynamicActorsBatch.uploadAndDraw(aPos, aNormal, aColor, aSnowMask, aGloss, aMatId)
 
-        // --- Render External glTF / GLB Prop Instances (G3) ---
+        // --- Render External glTF / GLB Prop & Crop Stage Instances (G3/G4) ---
         val gltfList = activeGltfInstances
-        if (gltfList.isNotEmpty() && modelLitProgram != 0) {
+        val cropGltfList = activeCropGltfInstances
+        if ((gltfList.isNotEmpty() || cropGltfList.isNotEmpty()) && modelLitProgram != 0) {
             activeModelIdsScratch.clear()
             for (inst in gltfList) {
+                activeModelIdsScratch.add(inst.asset.modelId)
+                gltfGpuStore.ensureUploaded(inst.asset)
+            }
+            for (inst in cropGltfList) {
                 activeModelIdsScratch.add(inst.asset.modelId)
                 gltfGpuStore.ensureUploaded(inst.asset)
             }
@@ -3394,46 +3503,49 @@ class Farm3DRenderer(
             GLES20.glUniform1f(mUPointLight3Strength, if (snap.houseLightsOn) (if (isNight) 2.45f else 0.92f) else 0.0f)
             GLES20.glUniform1f(mUIsShadowPass, 0f)
 
-            for (inst in gltfList) {
-                val dx = inst.wx - eyeX
-                val dz = inst.wz - eyeZ
-                val maxDist = minOf(inst.cullDistanceMeters, qualityProfile.maxDrawDistanceMeters)
-                if (dx * dx + dz * dz > maxDist * maxDist) continue
-                val nearView = isWorldPointNearView(inst.wx, inst.fy + 0.35f, inst.wz) ||
-                    (inst.heightMeters > 1.0f && (
-                        isWorldPointNearView(inst.wx, inst.fy + inst.heightMeters * 0.5f, inst.wz) ||
-                            isWorldPointNearView(inst.wx, inst.fy + inst.heightMeters, inst.wz)
-                        ))
-                if (!nearView) continue
-                gltfGpuStore.drawInstance(
-                    modelId = inst.asset.modelId,
-                    vpMatrix = vpMatrix,
-                    wx = inst.wx,
-                    fy = inst.fy,
-                    wz = inst.wz,
-                    rotationDeg = inst.rotationDeg,
-                    scaleX = inst.scaleX,
-                    scaleY = inst.scaleY,
-                    scaleZ = inst.scaleZ,
-                    flipX = inst.flipX,
-                    tint = inst.tint,
-                    aPos = mAPos,
-                    aNormal = mANormal,
-                    aColor = mAColor,
-                    aSnowMask = mASnowMask,
-                    aGloss = mAGloss,
-                    aMatId = mAMatId,
-                    aTexCoord = mATexCoord,
-                    uMVP = mUMVP,
-                    uModel = mUModel,
-                    uNormalMat = mUNormalMat,
-                    uModelTex = mUModelTex,
-                    uHasModelTex = mUHasModelTex,
-                    uModelTint = mUModelTint,
-                    uAlphaCutoff = mUAlphaCutoff,
-                    uWindSway = mUWindSway,
-                    windSwayStrength = if (qualityProfile.enableWindSway) inst.windSwayStrength else 0f
-                )
+            for (pass in 0..1) {
+                val passList = if (pass == 0) gltfList else cropGltfList
+                for (inst in passList) {
+                    val dx = inst.wx - eyeX
+                    val dz = inst.wz - eyeZ
+                    val maxDist = minOf(inst.cullDistanceMeters, qualityProfile.maxDrawDistanceMeters)
+                    if (dx * dx + dz * dz > maxDist * maxDist) continue
+                    val nearView = isWorldPointNearView(inst.wx, inst.fy + 0.35f, inst.wz) ||
+                        (inst.heightMeters > 1.0f && (
+                            isWorldPointNearView(inst.wx, inst.fy + inst.heightMeters * 0.5f, inst.wz) ||
+                                isWorldPointNearView(inst.wx, inst.fy + inst.heightMeters, inst.wz)
+                            ))
+                    if (!nearView) continue
+                    gltfGpuStore.drawInstance(
+                        modelId = inst.asset.modelId,
+                        vpMatrix = vpMatrix,
+                        wx = inst.wx,
+                        fy = inst.fy,
+                        wz = inst.wz,
+                        rotationDeg = inst.rotationDeg,
+                        scaleX = inst.scaleX,
+                        scaleY = inst.scaleY,
+                        scaleZ = inst.scaleZ,
+                        flipX = inst.flipX,
+                        tint = inst.tint,
+                        aPos = mAPos,
+                        aNormal = mANormal,
+                        aColor = mAColor,
+                        aSnowMask = mASnowMask,
+                        aGloss = mAGloss,
+                        aMatId = mAMatId,
+                        aTexCoord = mATexCoord,
+                        uMVP = mUMVP,
+                        uModel = mUModel,
+                        uNormalMat = mUNormalMat,
+                        uModelTex = mUModelTex,
+                        uHasModelTex = mUHasModelTex,
+                        uModelTint = mUModelTint,
+                        uAlphaCutoff = mUAlphaCutoff,
+                        uWindSway = mUWindSway,
+                        windSwayStrength = if (qualityProfile.enableWindSway) inst.windSwayStrength else 0f
+                    )
+                }
             }
             if (mATexCoord >= 0) GLES20.glDisableVertexAttribArray(mATexCoord)
             GLES20.glUseProgram(litProgram)

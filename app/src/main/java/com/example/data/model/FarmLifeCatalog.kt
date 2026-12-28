@@ -393,6 +393,7 @@ object FarmLifeCatalog {
 
     fun ingredientLabel(id: String): String = when (id) {
         "apple" -> "Elma"
+        "orange" -> "Portakal"
         "cherry" -> "Kiraz"
         "lemon" -> "Limon"
         "peach" -> "Şeftali"
@@ -408,7 +409,7 @@ object FarmLifeCatalog {
      */
     fun recipePrepStyle(recipeId: String): String = when (recipeId) {
         "popcorn" -> "pot_only"
-        "lavender_tea", "lemonade" -> "kettle_prep"
+        "lavender_tea", "lemonade", "orange_juice" -> "kettle_prep"
         else -> "chop_and_pot"
     }
 
@@ -493,6 +494,42 @@ object FarmLifeCatalog {
             rewardXp = 100L,
             unlockLevel = 2,
             description = "Bahar esintili özel Avlu içeceği"
+        ),
+        KitchenRecipe(
+            id = "tomato_soup",
+            name = "Domates Çorbası",
+            ingredients = mapOf("tomato" to 1, "rosemary" to 1),
+            rewardSparkles = 52L,
+            rewardXp = 55L,
+            unlockLevel = 1,
+            description = "Biberiye kokulu sıcak ev yapımı domates çorbası"
+        ),
+        KitchenRecipe(
+            id = "village_salad",
+            name = "Bahçe Salatası",
+            ingredients = mapOf("tomato" to 1, "lettuce" to 1),
+            rewardSparkles = 48L,
+            rewardXp = 50L,
+            unlockLevel = 1,
+            description = "Taze marul ve sulu domatesli hafif akşam salatası"
+        ),
+        KitchenRecipe(
+            id = "orange_juice",
+            name = "Taze Portakal Suyu",
+            ingredients = mapOf("orange" to 2),
+            rewardSparkles = 64L,
+            rewardXp = 68L,
+            unlockLevel = 1,
+            description = "Bahçe portakallarından soğuk sıkılmış C vitamini deposu"
+        ),
+        KitchenRecipe(
+            id = "pumpkin_dessert",
+            name = "Fırın Balkabağı",
+            ingredients = mapOf("pumpkin" to 1, "wheat" to 1),
+            rewardSparkles = 74L,
+            rewardXp = 78L,
+            unlockLevel = 2,
+            description = "Altın buğday kıtırlı geleneksel fırın balkabağı tatlısı"
         )
     )
 
@@ -532,6 +569,7 @@ object FarmLifeCatalog {
     val placeableProps: List<IsometricPropDef> = listOf(
         // Plantable trees (4 growth stages + ripe fruit harvest!)
         IsometricPropDef("tree_apple", "Elma Ağacı", "nature", 2, 0, "tree", 25, 1, baseSizeDp = 118f, description = "Sulandıkça büyür ve kırmızı elma verir", isTree = true, fruitId = "apple"),
+        IsometricPropDef("tree_orange", "Portakal Ağacı", "nature", 2, 0, "tree", 32, 1, baseSizeDp = 118f, description = "Sulandıkça büyür ve parlak portakal verir", isTree = true, fruitId = "orange"),
         IsometricPropDef("tree_cherry", "Kiraz Ağacı", "nature", 0, 0, "tree", 30, 1, baseSizeDp = 118f, description = "Baharda çiçek, yazın kiraz açar", isTree = true, fruitId = "cherry"),
         IsometricPropDef("tree_lemon", "Limon Ağacı", "nature", 2, 0, "tree", 28, 1, baseSizeDp = 112f, description = "Parlak sarı limonlu Akdeniz ağacı", isTree = true, fruitId = "lemon"),
         IsometricPropDef("tree_peach", "Şeftali Ağacı", "nature", 2, 0, "tree", 35, 2, baseSizeDp = 118f, description = "Tatlı şeftaliler veren gölgeli ağaç", isTree = true, fruitId = "peach"),
@@ -555,6 +593,29 @@ object FarmLifeCatalog {
         IsometricPropDef("leafy_bush", "Yapraklı Çalı", "nature", 3, 0, "garden", 12, 1, baseSizeDp = 74f, description = "Bahçe sınırları için sık yeşil yapraklı 3D çalı"),
         IsometricPropDef("wildflower_clump", "Kır Çiçeği Öbeği", "nature", 2, 1, "garden", 6, 1, baseSizeDp = 48f, description = "Kır bahçelerine renk katan karışık 3D çiçek öbeği"),
         IsometricPropDef("grass_tuft", "Çim Öbeği", "nature", 2, 1, "garden", 4, 1, baseSizeDp = 46f, description = "Doğal çayır dokusu için uzun 3D çim tutamı"),
+        // G4 Part 2: Stylized Nature MegaKit (CC0 3D models)
+        IsometricPropDef("common_tree_3", "Ulu Yeşil Ağaç", "nature", 0, 0, "garden", 34, 1, baseSizeDp = 132f, description = "Geniş taçlı gölgelik 3D orman ağacı"),
+        IsometricPropDef("pine_tree_1", "Kızılçam Ağacı", "nature", 1, 0, "garden", 30, 1, baseSizeDp = 128f, description = "Klasik konik taçlı 3D kızılçam ağacı"),
+        IsometricPropDef("pine_tree_5", "İnce Orman Çamı", "nature", 1, 0, "garden", 26, 1, baseSizeDp = 132f, description = "Uzun gövdeli narin 3D orman çamı"),
+        IsometricPropDef("twisted_tree_3", "Bükümlü Masal Ağacı", "nature", 0, 0, "garden", 42, 2, baseSizeDp = 136f, description = "Masalsı kıvrımlı dallarıyla ihtişamlı 3D ağaç"),
+        IsometricPropDef("bush_common", "Orman Çalısı", "nature", 3, 0, "garden", 12, 1, baseSizeDp = 74f, description = "Doğal görünümlü gür yeşil 3D çalı"),
+        IsometricPropDef("bush_common_flowers", "Mavi Çiçekli Çalı", "nature", 3, 0, "garden", 16, 1, baseSizeDp = 76f, description = "Mavi kır çiçekleriyle süslü gür 3D çalı"),
+        IsometricPropDef("flower_3_group", "Sarı Kır Çiçeği", "nature", 2, 1, "garden", 7, 1, baseSizeDp = 50f, description = "Altın sarısı kır çiçeği 3D kümesi"),
+        IsometricPropDef("flower_4_group", "Beyaz Papatya Kümesi", "nature", 2, 1, "garden", 7, 1, baseSizeDp = 52f, description = "Uzun saplı beyaz papatya 3D demeti"),
+        IsometricPropDef("clover_1", "Yonca Öbeği", "nature", 2, 1, "garden", 5, 1, baseSizeDp = 44f, description = "Taze yeşil 3D bahçe yoncası"),
+        IsometricPropDef("fern_1", "Orman Eğrelti Otu", "nature", 3, 0, "garden", 9, 1, baseSizeDp = 64f, description = "Gölgelik köşeler için geniş yapraklı 3D eğrelti otu"),
+        IsometricPropDef("grass_wispy_tall", "Tüylü Çayır Otu", "nature", 2, 1, "garden", 5, 1, baseSizeDp = 48f, description = "Rüzgârda salınan ince uzun 3D çayır otu"),
+        IsometricPropDef("plant_1", "Geniş Yapraklı Bitki", "nature", 3, 0, "garden", 8, 1, baseSizeDp = 56f, description = "Gür yeşil yapraklı 3D bahçe bitkisi"),
+        IsometricPropDef("rock_medium_1", "Yosunlu Büyük Kaya", "nature", 0, 1, "garden", 14, 1, baseSizeDp = 78f, description = "Bahçe sınırları için doğal yosunlu 3D kaya"),
+        IsometricPropDef("rock_medium_2", "Yassı Bahçe Kayası", "nature", 0, 1, "garden", 12, 1, baseSizeDp = 74f, description = "Oturma ve gölet kenarı için geniş 3D yassı kaya"),
+        IsometricPropDef("rock_medium_3", "Katmanlı Kaya", "nature", 0, 1, "garden", 16, 1, baseSizeDp = 82f, description = "Yüksek katmanlı doğal 3D peyzaj kayası"),
+        IsometricPropDef("pebble_round_1", "Yuvarlak Çakıl", "nature", 0, 1, "garden", 4, 1, baseSizeDp = 46f, description = "Yol kenarları için yuvarlak 3D dere çakılları"),
+        IsometricPropDef("pebble_square_1", "Köşeli Çakıl", "nature", 0, 1, "garden", 4, 1, baseSizeDp = 46f, description = "Doğal kırılmış küçük 3D taş parçaları"),
+        IsometricPropDef("rock_path_round_small_1", "Yuvarlak Adım Taşı", "nature", 0, 1, "garden", 8, 1, baseSizeDp = 64f, description = "Bahçe patikaları için yuvarlak 3D adım taşları"),
+        IsometricPropDef("rock_path_square_small_2", "Kare Adım Taşı", "nature", 0, 1, "garden", 8, 1, baseSizeDp = 62f, description = "Kare kesimli küçük 3D bahçe yürüyüş taşı"),
+        IsometricPropDef("rock_path_square_wide", "Geniş Taş Yolu", "nature", 0, 1, "garden", 14, 1, baseSizeDp = 78f, description = "Avlu geçitleri için geniş 3D taş döşeme yolu"),
+        IsometricPropDef("mushroom_common", "Orman Mantarı", "nature", 2, 1, "garden", 6, 1, baseSizeDp = 48f, description = "Klasik kırmızı benekli 3D orman mantarı"),
+        IsometricPropDef("mushroom_laetiporus", "Kükürt Mantarı Kümesi", "nature", 2, 1, "garden", 9, 1, baseSizeDp = 56f, description = "Katmanlı turuncu-sarı 3D mantar kümesi"),
         IsometricPropDef("wishing_well", "Taş Kuyu", "nature", 2, 1, "garden", 45, 3, baseSizeDp = 98f, description = "Avluya nostalji katan çatılı kuyu"),
         IsometricPropDef("wheelbarrow", "El Arabası", "nature", 3, 1, "garden", 20, 2, baseSizeDp = 78f, description = "Bitki saksılarıyla dolu ahşap el arabası"),
         // New balanced shop bundle (Kamelya, lambalar, oturma setleri, çiçeklik)
@@ -613,11 +674,20 @@ object FarmLifeCatalog {
     }
 
     private val natureTreePropIds = setOf(
-        "tree_apple", "tree_cherry", "tree_lemon", "tree_peach", "oak_tree", "cypress_tree",
-        "maple_tree", "birch_tree", "dead_tree"
+        "tree_apple", "tree_orange", "tree_cherry", "tree_lemon", "tree_peach", "oak_tree", "cypress_tree",
+        "maple_tree", "birch_tree", "dead_tree",
+        "common_tree_3", "pine_tree_1", "pine_tree_5", "twisted_tree_3"
     )
     private val naturePlantPropIds = setOf(
-        "blossom_bush", "flowering_bush", "leafy_bush", "wildflower_clump", "grass_tuft"
+        "blossom_bush", "flowering_bush", "leafy_bush", "wildflower_clump", "grass_tuft",
+        "bush_common", "bush_common_flowers", "flower_3_group", "flower_4_group",
+        "clover_1", "fern_1", "grass_wispy_tall", "plant_1",
+        "mushroom_common", "mushroom_laetiporus"
+    )
+    private val natureRockPropIds = setOf(
+        "rock_medium_1", "rock_medium_2", "rock_medium_3",
+        "pebble_round_1", "pebble_square_1",
+        "rock_path_round_small_1", "rock_path_square_small_2", "rock_path_square_wide"
     )
     private val gardenFurniturePropIds = setOf(
         "bench", "gazebo", "lounge_set", "patio_sofa_set", "fence"
@@ -653,6 +723,7 @@ object FarmLifeCatalog {
     private val subCategorySortOrder = mapOf(
         "trees" to 0,
         "plants" to 1,
+        "rocks" to 2,
         "furniture" to 0,
         "pots" to 1,
         "lighting" to 2,
@@ -675,7 +746,8 @@ object FarmLifeCatalog {
                 subCategories = listOf(
                     DecorSubCategoryDef("all", "Tümü"),
                     DecorSubCategoryDef("trees", "Ağaçlar"),
-                    DecorSubCategoryDef("plants", "Çalı & Çiçek")
+                    DecorSubCategoryDef("plants", "Çalı & Çiçek"),
+                    DecorSubCategoryDef("rocks", "Kaya & Taş")
                 )
             )
         )
@@ -716,7 +788,7 @@ object FarmLifeCatalog {
     }
 
     fun decorCategoryForProp(propId: String): String = when {
-        propId in natureTreePropIds || propId in naturePlantPropIds -> "nature"
+        propId in natureTreePropIds || propId in naturePlantPropIds || propId in natureRockPropIds -> "nature"
         propId in gardenFurniturePropIds || propId in gardenPotsPropIds ||
             propId in gardenLightingPropIds || propId in gardenUtilityPropIds -> "garden"
         propId in houseLivingPropIds || propId in houseKitchenPropIds ||
@@ -733,6 +805,7 @@ object FarmLifeCatalog {
     fun decorSubCategoryForProp(propId: String): String = when (propId) {
         in natureTreePropIds -> "trees"
         in naturePlantPropIds -> "plants"
+        in natureRockPropIds -> "rocks"
         in gardenFurniturePropIds -> "furniture"
         in gardenPotsPropIds -> "pots"
         in gardenLightingPropIds -> "lighting"

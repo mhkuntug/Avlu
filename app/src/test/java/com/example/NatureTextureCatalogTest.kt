@@ -85,20 +85,36 @@ class NatureTextureCatalogTest {
             assertEquals("Sub-categories of ${cat.id} must cover entire category", allInCat.toSet(), subIds.toSet())
         }
 
-        // All 9 trees (plantable + G4 3D ornamental) live together under nature -> trees
+        // All 14 trees (plantable + G4 3D ornamental + MegaKit + Part 2b orange tree) live together under nature -> trees
         val treeIds = FarmLifeCatalog.propsForDecorCategory("nature", "trees").map { it.id }.toSet()
         assertEquals(
             setOf(
-                "tree_apple", "tree_cherry", "tree_lemon", "tree_peach",
-                "oak_tree", "cypress_tree", "maple_tree", "birch_tree", "dead_tree"
+                "tree_apple", "tree_cherry", "tree_lemon", "tree_peach", "tree_orange",
+                "oak_tree", "cypress_tree", "maple_tree", "birch_tree", "dead_tree",
+                "common_tree_3", "pine_tree_1", "pine_tree_5", "twisted_tree_3"
             ),
             treeIds
         )
 
         val plantIds = FarmLifeCatalog.propsForDecorCategory("nature", "plants").map { it.id }.toSet()
         assertEquals(
-            setOf("blossom_bush", "flowering_bush", "leafy_bush", "wildflower_clump", "grass_tuft"),
+            setOf(
+                "blossom_bush", "flowering_bush", "leafy_bush", "wildflower_clump", "grass_tuft",
+                "bush_common", "bush_common_flowers", "flower_3_group", "flower_4_group",
+                "clover_1", "fern_1", "grass_wispy_tall", "plant_1",
+                "mushroom_common", "mushroom_laetiporus"
+            ),
             plantIds
+        )
+
+        val rockIds = FarmLifeCatalog.propsForDecorCategory("nature", "rocks").map { it.id }.toSet()
+        assertEquals(
+            setOf(
+                "rock_medium_1", "rock_medium_2", "rock_medium_3",
+                "pebble_round_1", "pebble_square_1",
+                "rock_path_round_small_1", "rock_path_square_small_2", "rock_path_square_wide"
+            ),
+            rockIds
         )
 
         val stairsAndWalls = FarmLifeCatalog.propsForDecorCategory("house", "structure").map { it.id }.toSet()

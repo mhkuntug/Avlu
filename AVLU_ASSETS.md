@@ -1,7 +1,7 @@
 # Avlu — Varlık, Lisans ve Entegrasyon Kaydı
 
 **Başlangıç:** 26 Aralık 2026  
-**Güncelleme:** 28 Aralık 2026 (G2+G4 doğa dokuları: `Ultimate_Stylized_Nature` CC0 paketinden 5 doku eklendi -> toplam 16 WebP, `Doğa Dokuları` düzenleme kategorisi)  
+**Güncelleme:** 29 Aralık 2026 (G4 Part 2b: `Ultimate_Crops` CC0 paketinden 42 büyüme/hasat aşama GLB'si entegre edildi -> toplam 72 GLB, `7.092.276 B`)  
 **Referanslar:** [Görsel gelişim rehberi](AVLU_GORSEL_GELISTIRME_README.md) · [İlerleme ve devir kaydı](AVLU_PROGRESS.md) · [G2 teknik kaydı](docs/AVLU-G2-TEXTURES.md) · [G3 teknik kaydı](docs/AVLU-G3-GLTF.md) · [G4 teknik kaydı](docs/AVLU-G4-NATURE.md)
 
 Bu dosya AI Studio, Antigravity ve GPT/Codex'in aynı varlıkları yanlışlıkla yeniden indirmesini veya farklı lisans/formatlarla tekrar eklemesini önlemek için ortak envanterdir. Proje içindeki gerçek dosyalar, güncel katalog ve lisans metinleri esas alınır.
@@ -145,9 +145,9 @@ Tüm dosyalar **256×256, 8-bit nötr gri, tam opak (alpha=255), kayıpsız WebP
 
 **Kaynakta bulunup kullanılmayan diğer adaylar:** `Bricks_004` (yosunlu taş, dikiş oranı 1,89/8,65 → uyumsuz), `Stone_Wall_002_height` (height map, albedo değil), `Roof_Tiles_002` / `Stone_Column_001` / `Tiles_003` / `Wood_Tiles_001` / `Wood_Shingles_002` (mavi/yeşil tonlu, stil olarak daha uzak; nötr griye çevrilse bile `roof`/`tile` için seçilen adaylardan zayıf), `Crate_001` / `Wood_Fence_001` (sahne propu/çit paneli, tekrarlanamaz düzen), `Bricks_005` / `Substance_graph_basecolor` (alternatif tuğla; `Bricks_001` tercih edildi), `Grass_001/003`, `Ground_002`, `Stone_Floor_001–011` (çoğu `flagstone`/`stone` alternatifi olarak incelendi; `flagstone` için `Stone_Floor_005`, `stone` için `Stone_Wall_001` seçildi).
 
-### 4.4 Harici 3D modeller (G3 + G4) — `app/src/main/assets/avlu_models/` (8 dosya, 796.280 B)
+### 4.4 Harici 3D modeller (G3 + G4) — `app/src/main/assets/avlu_models/` (30 dosya, 4.412.948 B ≈ 4,21 MiB)
 
-Harici glTF 2.0 / GLB 2.0 modellerin konumu `app/src/main/assets/avlu_models/` klasörüdür (`Farm3DModelCatalog` üzerinden yönetilir). Ham kaynaklar `model_sources/` altında tutulur ve APK'ya girmez.
+Harici glTF 2.0 / GLB 2.0 modellerin konumu `app/src/main/assets/avlu_models/` klasörüdür (`Farm3DModelCatalog` üzerinden yönetilir). İlk 8 model (G3 + G4 Part 1, `796.280 B`) aşağıda listelenmiştir; **G4 Part 2a (`3.616.668 B`, 22 MegaKit modeli)** ek tablo halinde `4.5` altındadır. Ham kaynaklar `model_sources/` altında tutulur ve APK'ya girmez.
 
 | Dosya / Model ID | Türkçe Ad | Boyut / Geometri | Gömülü Doku | Ölçek / Pivot | Lisans / Kaynak | Durum |
 |---|---|---|---|---|---|---|
@@ -183,25 +183,43 @@ Harici glTF 2.0 / GLB 2.0 modellerin konumu `app/src/main/assets/avlu_models/` k
 | 27.12.2026 | **G3 GLTF/GLB Altyapısı + İlk Örnek Model** | `app/src/main/assets/avlu_models/anadolu_amphora.glb` | Sıfır dış kütüphaneyle saf Kotlin GLB 2.0 / glTF 2.0 yükleyici, CPU LRU + GPU VBO önbelleği ve CC0 örnek Anadolu Testisi (24,1 KiB, 880 üçgen, `64×64` doku) eklendi. Ayrıntı: `docs/AVLU-G3-GLTF.md`. |
 | 28.12.2026 | **G4 Çevresel 3D Asset Pack** | `model_sources/Ultimate_Stylized_Nature/` (CC0 1.0) → `app/src/main/assets/avlu_models/*.glb` (7 dosya) | Quaternius Ultimate Stylized Nature paketinden 7 model (`maple_tree`, `birch_tree`, `dead_tree`, `flowering_bush`, `leafy_bush`, `wildflower_clump`, `grass_tuft`; toplam 754 KiB) normal map'ler çıkarılıp doku bütçelerine küçültülüp `MASK` alfa kesmeyle paketlendi; dekor katalogları, özelleştirme, çarpışma, fallback ve testler eklendi. Kaya glTF'i pakette yok. Ayrıntı: `docs/AVLU-G4-NATURE.md`. |
 | 28.12.2026 | **CC0 Doğa Dokuları + Düzenle Kategorisi** | `model_sources/Ultimate_Stylized_Nature/.../*.jpg` (CC0 1.0) → `app/src/main/assets/avlu_textures/{rock,birch_bark,pine_bark,palm_bark,maple_bark}.webp` | 5 dikişsiz nötr-gri WebP (toplam 125,4 KiB) 4×4 (4 MiB VRAM) atlas içine sığacak şekilde eklendi; LUT 32→64; `Düzenle -> Ekle -> Doğa Dokuları` (10 yüzey + `Temizle`) eklendi. Yerel masaüstü `texture_sources/` klasörü konteynerde olmadığı için eklenmedi. |
+| 29.12.2026 | **G4 Part 2a — MegaKit Doğa/Kaya Paketi** | `model_sources/prepared_g4/` (`Stylized_Nature_MegaKit`, CC0 1.0) → `app/src/main/assets/avlu_models/` (22 seçili GLB) | 4 ağaç (`common_tree_3`, `pine_tree_1`, `pine_tree_5`, `twisted_tree_3`), 8 çalı/yer örtüsü, 5 kaya/çakıl, 3 kaya yolu ve 2 mantar (`3.616.668 B` = `3,45 MiB`); `Doğa -> Kaya & Taş` alt kategorisi, çarpışmalar, fallback, `48 MiB` CPU önbelleği ve `Farm3DG4Part2NatureTest` eklendi. `prepared_g4/` APK dışı tutuldu. |
+| 29.12.2026 | **G4 Part 2b — Ultimate Crops Ekin/Meyve Ağacı Yaşam Döngüsü** | `model_sources/prepared_g4/crops/` (`Ultimate_Crops`, CC0 1.0) → `app/src/main/assets/avlu_models/` (42 seçili GLB) | 8 tarla ekini × 4 büyüme aşaması (`corn`, `wheat`, `rice`, `tomato`, `pumpkin`, `lettuce`, `watermelon`, `bush_berries`) + 2 meyve ağacı × 5 durum (`apple`/`orange` `_1.._4`, `_harvested`; toplam `2.679.328 B` = `2,56 MiB`). Genel toplam: **72 GLB (`7.092.276 B` ≈ `6,76 MiB`)**. 7 yeni tohum, `tree_orange`, 4 yeni mutfak tarifi, kuraklık tint/eğilme, kaydırılabilir tohum seçici ve `Farm3DG4Part2CropsTest` (4/4) eklendi. |
 
 
 ---
 
-## 7. G4 Part 2 — MegaKit + Ultimate Crops hazır model envanteri (29.12.2026)
+## 7. G4 Part 2 — MegaKit + Ultimate Crops envanteri ve Part 2a entegrasyonu (29.12.2026)
 
-OpenCode'ın kotası dolmadan önce tamamladığı dönüşümler denetlendi, normalleştirildi ve teslim edildi. Oyun kodu/render/mekanik değişikliği yapılmadı; entegrasyon AI Studio'ya bırakıldı.
-
-- **Kapsam:** `Stylized Nature MegaKit[Standard]` (Quaternius, CC0) ve `Ultimate Crops` (Quaternius, CC0) paketlerinden 170 optimize GLB (102 ekin/ağaç modeli + 68 doğa modeli), toplam 20042364 bayt.
-- **Depo konumu:** hazır modeller `model_sources/prepared_g4/` (APK'ya girmez; AI Studio seçtiklerini `app/src/main/assets/avlu_models/` altına katalog/test entegrasyonuyla alır). Ham kaynak yığını son depo temizliğiyle main'den çıkarıldı; paket klasörlerinde yalnızca `License.txt` dosyaları korunur. Dönüşüm betik zinciri main'de değildir; `codex/avlu-g4-part2-megakit-crops` dalındaki `tools/g4/` klasöründe ve katılıcının diskindeki `%TEMP%\opencode\g4prep` çalışma klasöründe durur.
-- **Manifest ve kanıt:** `model_sources/prepared_g4/manifest.json` (kaynak model, kategori, üçgen/sürü sayısı, sınırlar, gömülü dokular, decimation oranı) ve `model_sources/prepared_g4/VERIFY_REPORT.txt` (bütçe/struct/doğrulama raporu). Okunabilir model listesi: [docs/AVLU-G4-PART2-MODELS.md](docs/AVLU-G4-PART2-MODELS.md).
-- **Optimizasyon özeti:** normal map'ler çıkarıldı; yalnız baseColor dokuları kategori bütçesine küçültülerek gömüldü (512 px ağaç/kaya/prop, 256 px yaprak/çiçek/yer örtüsü); 7 MegaKit modeli üçgen bütçesine decimate edildi; ekinler düz renkli `OPAQUE`, yaprak/çiçek `MASK` + `alphaCutoff=0.2` (kaynak değeri); tüm prepared GLB'lere `COLOR_0` garantili tek-node/tek-mesh normalizasyonu uygulandı.
-- **Kategori dağılımı:** ağaçlar `TREE`, yer örtüsü/çiçek/çalı `FOLIAGE`, kaya/çakıl `ROCK`, ekin ve mantar/kaya-yolu aksesuarları `PROP`. Katalog kimlikleri, çarpışma kutuları, prosedürel fallback'ler, tester tohumu ve testler AI Studio tarafından `manifest.json` verisiyle eşleştirilecek.
-- **Ekin modeli notu:** büyüme (`1–4/crop`) ve `harvested` aşamaları ayrı GLB'ler olarak hazırlandı; dikilebilir ekin döngüsüne bağlanıp bağlanmayacağı AI Studio kararıdır (dekor olarak da kullanılabilir).
-- **Kaynak ve lisans:** ham ZIP/FBX/Blend arşivleri katılıcının masaüstündeki `Avlu ham/model` klasöründe korunur; main'de yalnızca doğrulanmış prepared GLB'ler, `manifest.json`, doğrulama raporu ve paket başına tek `License.txt` tutulur. Lisans metinlerinde CC0 doğrulaması yapılmıştır.
+- **Hazırlanan havuz (`model_sources/prepared_g4/`, APK dışı):** `Stylized Nature MegaKit[Standard]` (68 model) ve `Ultimate Crops` (102 model) toplam 170 optimize GLB (`20.042.364 B`), `manifest.json` ve `VERIFY_REPORT.txt` (`ERRORS: 0`).
+- **Part 2a APK'ya alınan alt küme (`app/src/main/assets/avlu_models/`, +22 model, +3.616.668 B = 3,45 MiB; toplam 30 GLB = 4.412.948 B):**
+  - **Ağaçlar (4, `TREE`/`ORIGIN`):** `common_tree_3` (387.980 B, 3.505 ▲), `pine_tree_1` (319.020 B, 3.947 ▲), `pine_tree_5` (164.504 B, 1.646 ▲), `twisted_tree_3` (668.656 B, 6.350 ▲)
+  - **Çalı & Yer Örtüsü (8, `FOLIAGE`/`BOTTOM_CENTER`):** `bush_common` (110.076 B, 900 ▲), `bush_common_flowers` (214.848 B, 1.368 ▲), `flower_3_group` (180.200 B, 755 ▲), `flower_4_group` (207.940 B, 1.450 ▲), `clover_1` (98.824 B, 379 ▲), `fern_1` (97.304 B, 288 ▲), `grass_wispy_tall` (34.908 B, 622 ▲), `plant_1` (91.372 B, 120 ▲)
+  - **Kaya & Çakıl (5, `ROCK`/`BOTTOM_CENTER`):** `rock_medium_1` (60.688 B, 342 ▲), `rock_medium_2` (55.200 B, 244 ▲), `rock_medium_3` (70.412 B, 522 ▲), `pebble_round_1` (53.556 B, 136 ▲), `pebble_square_1` (49.716 B, 104 ▲)
+  - **Kaya Yolu & Mantar (5, `PROP`/`BOTTOM_CENTER`):** `rock_path_round_small_1` (142.464 B, 998 ▲), `rock_path_square_small_2` (98.024 B, 559 ▲), `rock_path_square_wide` (278.464 B, 2.256 ▲), `mushroom_common` (79.216 B, 880 ▲), `mushroom_laetiporus` (153.296 B, 3.216 ▲)
+- **Alfa eşiği ve renk kararı:** Part 1 (`0.5`) ve MegaKit (`0.2`) kaynak `alphaCutoff` değerleri korundu; `Farm3DGltfGpuStore` primitif başına materyalin gerçek `alphaCutoff` değerini `uAlphaCutoff`'a aktarır.
+- **Part 2b APK'ya alınan alt küme (`app/src/main/assets/avlu_models/`, +42 model, +2.679.328 B = 2,56 MiB; genel toplam 72 GLB = 7.092.276 B ≈ 6,76 MiB):**
+  - **8 tarla ekini × 4 aşama (`_1.._4`, `PROP`/`BOTTOM_CENTER`, 32 GLB):** `corn` (mevcut), `wheat`, `rice`, `tomato`, `pumpkin`, `lettuce`, `watermelon`, `bush_berries` (gömülü doku yok, vertex rengi `COLOR_0`, `OPAQUE`).
+  - **2 meyve ağacı × 5 durum (`_1.._4`, `_harvested`, `TREE`/`ORIGIN`, 10 GLB):** `apple` (`tree_apple` / `apple_tree`) ve `orange` (yeni `tree_orange`).
+  - **Geriye dönük uyumluluk:** Eski prosedürel ekinler (`lavender`, `daisy`, `strawberry`, `succulent`, `cherry_blossom`, `rosemary`, `sunflower`, `bonsai`) ve diğer ağaçlar (`tree_cherry`, `tree_lemon`, `tree_peach`, `cypress_tree`) ile mevcut Firestore kayıtları değişmeden korunur.
 
 ### 7.1 Paket adaylığı güncellemesi
 
 | ID | Tür | Kaynak | Lisans | Durum |
 |---|---|---|---|---|
-| ENV-02 | Çevresel 3D modeller (part 2) | `model_sources/prepared_g4/` (kaynak paket: Stylized Nature MegaKit) | CC0 1.0 (`Stylized_Nature_MegaKit/License.txt`) | **Hazır (prepared)** — 68 model doğrulandı; entegrasyon bekliyor |
-| ENV-03 | Ekin/ağaç modelleri | `model_sources/prepared_g4/` (kaynak paket: Ultimate Crops) | CC0 1.0 (`Ultimate_Crops/License.txt`) | **Hazır (prepared)** — 102 model doğrulandı; entegrasyon bekliyor |
+| ENV-02 | Çevresel 3D modeller (part 2) | `model_sources/Stylized_Nature_MegaKit/` | CC0 1.0 (`License.txt`) | **Part 2a Entegre (22/68 seçili GLB)** · Test edildi · Emülatör kontrolü bekliyor |
+| ENV-03 | Ekin/ağaç modelleri | `model_sources/Ultimate_Crops/` | CC0 1.0 (`License.txt`) | **Part 2b Entegre (42/102 seçili GLB)** · Test edildi (195/195) · Emülatör kontrolü bekliyor |
+
+
+---
+
+## 8. G4 Part 2 birleşik kayıt — hazır paket teslimi + AI Studio entegrasyonu (29.12.2026)
+
+Bu bölüm, Kiro'nun Part 2 hazırlık teslimi ile AI Studio'nun Part 2a/2b entegrasyonunu tek noktada kaydeder.
+
+- **Hazırlık teslimi (Kiro):** Quaternius CC0 paketlerinden (`Stylized Nature MegaKit`, `Ultimate Crops`) 170 doğrulanmış prepared GLB (20.042.364 bayt) `model_sources/prepared_g4/` altında; `manifest.json` ve `VERIFY_REPORT.txt` ile birlikte. Ham kaynak yığını main'de tutulmaz; paket klasörlerinde yalnız `License.txt` korunur. Dönüşüm betik zinciri `codex/avlu-g4-part2-megakit-crops` dalındaki `tools/g4/` altındadır.
+- **Part 2a entegrasyonu (AI Studio):** MegaKit'ten seçilen 22 doğa modeli `app/src/main/assets/avlu_models/` altına alındı (4 ağaç, 8 çalı/yer örtüsü, 5 kaya/çakıl, 5 mantar/kaya-yolu). Katalog, özelleştirme (`UNIFORM_ONLY`), çarpışma (gövde/kaya dar iz, yer örtüsü geçilebilir), prosedürel fallback ve `Farm3DG4Part2NatureTest` bağlandı; 30 modelle tüm katalog CPU/LRU bütçe testi korundu.
+- **Part 2b entegrasyonu (AI Studio):** Ekin/ürün ağacı yaşam döngüsü mevcut ekim-büyüme-hasat akışına bağlandı. Satır ekinleri (`corn`, `wheat`, `rice`, `tomato`, `pumpkin`, `lettuce`, `watermelon`, `bush_berries`) 1–4 aşama GLB'leriyle; `tree_apple`/`tree_orange` 4 büyüme aşaması + `harvested` durumlarıyla çözülür (`Farm3DModelCatalog.cropSpecForPlot` / `decorSpecForState`). Eski prosedürel ekinler (`lavender`, `daisy` vb.) bilinçli olarak GLB'ye bağlanmadı; kayıtlı eski bahçeler ve fallback'ler bozulmaz. Mutfak tarifleri/ingredient etiketleri yeni ekinlerle eşlendi.
+- **Varlık bütünlüğü düzeltmesi (Kiro, birleştirme sırasında):** AI Studio ZIP'i 42 ekin/ürün-ağacı GLB'sini içermiyordu; bu dosyalar main'deki doğrulanmış `prepared_g4` kaynağından birebir kimlik adlarıyla `avlu_models/` altına tamamlandı. Birleşme sonrası APK içi model sayısı: 72 (8 G3/Part1 + 22 Part2a + 42 Part2b).
+- **Doğrulama:** AI Studio yerel ortamında `compile_applet` ve 195/195 birim testi geçti (kanıt AI Studio oturumunda). Birleşik main'de Android CI'nin aynı testleri ve APK üretimini teyit etmesi gerekir. `alphaCutoff` yeniden paketlenmedi; ayrıştırıcı materyal başına 0.5/0.2 değerlerini okur.
+- **Cihaz kabulü:** Bekliyor — Part 2a kontrol listesi (yaprak MASK kesimleri, kaya gölgeleri, seçim halkası, rüzgâr salınımı) ve Part 2b ekim→büyüme→hasat→tekrar ekim döngüsü, eski kayıtlı bahçe uyumu ve mutfak akışı gerçek/emülatör cihazda doğrulanmalı.

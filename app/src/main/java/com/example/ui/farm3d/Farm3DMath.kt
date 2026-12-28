@@ -1339,8 +1339,12 @@ object Farm3DWorld {
                 "wall_art_botanical", "wall_art_landscape", "bathroom_mirror",
                 "shower_head", "towel_shelf", "upper_cabinet", "range_hood", "light_switch", "curtain",
                 "straight_stairs", "u_turn_stairs", "climb_ladder",
-                // G4 nature ground cover: walkable, no solid collision box
-                "wildflower_clump", "grass_tuft"
+                // G4 nature ground cover, paths, pebbles, mushrooms: walkable, no solid collision box
+                "wildflower_clump", "grass_tuft",
+                "flower_3_group", "flower_4_group", "clover_1", "fern_1", "grass_wispy_tall", "plant_1",
+                "pebble_round_1", "pebble_square_1",
+                "rock_path_round_small_1", "rock_path_square_small_2", "rock_path_square_wide",
+                "mushroom_common", "mushroom_laetiporus"
             )
         ) return null
         val lvl = decor.level.toInt().coerceIn(1, 3)
@@ -1384,12 +1388,18 @@ object Farm3DWorld {
                     "lantern", "lamp_post", "fence_lamp", "ceramic_pot", "anadolu_amphora" -> 0.28f to 0.28f
                     "fence" -> 0.88f to 0.20f
                     "blossom_bush", "garden_planter" -> 0.56f to 0.42f
-                    "tree_apple", "tree_cherry", "tree_lemon", "tree_peach",
+                    "tree_apple", "tree_orange", "tree_cherry", "tree_lemon", "tree_peach",
                     "oak_tree", "apple_tree", "cypress_tree" -> 0.34f to 0.34f
                     "maple_tree", "birch_tree" -> 0.34f to 0.34f
                     "dead_tree" -> 0.30f to 0.30f
+                    "common_tree_3", "pine_tree_1", "pine_tree_5" -> 0.36f to 0.36f
+                    "twisted_tree_3" -> 0.42f to 0.42f
                     "flowering_bush" -> 0.64f to 0.64f
                     "leafy_bush" -> 0.80f to 0.34f
+                    "bush_common", "bush_common_flowers" -> 0.58f to 0.58f
+                    "rock_medium_1" -> 0.72f to 0.66f
+                    "rock_medium_2" -> 0.68f to 0.56f
+                    "rock_medium_3" -> 0.80f to 0.82f
                     else -> 0.44f to 0.44f
                 }
                 (baseHW * s * ws) to (baseHD * s * ds)

@@ -91,3 +91,33 @@ Her kaynak glTF, `glb` olarak yeniden paketlendi (üretim script'i bu oturumda g
 - **Vertex rüzgâr salınımı (`Farm3DShaders.kt`, `Farm3DModelCatalog.kt`, `Farm3DGltfGpuStore.kt`, `Farm3DRenderer.kt`):** `uWindSway`/`uWindTime` eklendi (`maple_tree` 0,055; `birch_tree` 0,060; `flowering_bush` 0,040; `leafy_bush` 0,035; `wildflower_clump` 0,070; `grass_tuft` 0,085; `dead_tree` 0). `Farm3DQualityProfile.enableWindSway` kapalıyken (`LOW`/yazılım GL) devre dışı kalır.
 - **Görünüm elemesi & gölge ayarı (`Farm3DRenderer.kt`):** Uzun ağaçların kenarda kaybolmasını önlemek için taban/orta/tepe + `maxDrawDistanceMeters` kontrolü eklendi; yer örtüsündeki (`wildflower_clump`, `grass_tuft`) koyu yuvarlak gölge kaldırıldı ve ağaç/çalı gölgeleri orantılandı.
 - **Doğrulama:** `compile_applet` başarılı + `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` → **180/180 geçti (23 suite, 0 hata, 0 atlanan)**. Canlı görsel/FPS doğrulaması streaming emülatörde bekleniyor.
+
+## 8. G4 Part 2a — Stylized Nature MegaKit (22 Model, 29.12.2026)
+
+- **Kaynak ve Kapsam:** `model_sources/prepared_g4/` (`Stylized_Nature_MegaKit`, CC0 1.0) havuzundaki 68 doğa/kaya/mantar modelinden APK bütçesini koruyan **22 seçili GLB** (`3.616.668 B` = `3,45 MiB`) `app/src/main/assets/avlu_models/` altına alındı (toplam **30 GLB = 4.412.948 B / 4,21 MiB**; `prepared_g4/` APK'ya girmez).
+  - **Ağaçlar (4, `TREE`/`ORIGIN`):** `common_tree_3` (`4.10 m`), `pine_tree_1` (`3.90 m`), `pine_tree_5` (`4.30 m`), `twisted_tree_3` (`4.40 m`).
+  - **Çalı & Yer Örtüsü (8, `FOLIAGE`/`BOTTOM_CENTER`):** `bush_common` (`1.00 m`), `bush_common_flowers` (`1.04 m`), `flower_3_group` (`0.56 m`), `flower_4_group` (`0.62 m`), `clover_1` (`0.46 m`), `fern_1` (`0.38 m`), `grass_wispy_tall` (`0.54 m`), `plant_1` (`0.52 m`).
+  - **Kaya & Çakıl (5, `ROCK`/`BOTTOM_CENTER`):** `rock_medium_1` (`1.05 m`), `rock_medium_2` (`0.90 m`), `rock_medium_3` (`1.15 m`), `pebble_round_1` (`0.12 m`), `pebble_square_1` (`0.14 m`).
+  - **Kaya Yolu & Mantar (5, `PROP`/`BOTTOM_CENTER`):** `rock_path_round_small_1` (`0.11 m`), `rock_path_square_small_2` (`0.14 m`), `rock_path_square_wide` (`0.16 m`), `mushroom_common` (`0.36 m`), `mushroom_laetiporus` (`0.48 m`).
+- **`alphaCutoff` ve Renk Koruma:** Part 1 (`0.5`) ve MegaKit (`0.2`) kaynak alfa kesme eşikleri değiştirilmeden korundu; `Farm3DGltfGpuStore` her primitifin kendi `alphaCutoff` değerini `uAlphaCutoff`'a geçirir. `allowMaterialTint = false`, tüm doğa/kaya öğelerinde `uniformOnly` özelleştirme aktif.
+- **Katalog, Çarpışma ve Fallback:**
+  - `FarmLifeCatalog` altında **Doğa → Kaya & Taş (`rocks`)** alt kategorisi açıldı (8 öğe).
+  - `Farm3DMath.decorCollisionBox`: ağaç gövdeleri (`0,36–0,42 m`), çalılar (`0,58 m`), büyük kayalar (`rock_medium_1..3` döndürme uyumlu katı kutu); yer örtüsü, çakıllar, kaya yolları ve mantarlar içinden geçilebilir (`null`).
+  - `Farm3DPropModels`: 22 modelin tümü için dört mevsim uyumlu prosedürel fallback'ler eklendi; `Farm3DRenderer` pencere yüksekliği ve tema bazlı blob gölgeler güncellendi (`TesterGardenSeed` 22 modelle genişletildi).
+- **Önbellek ve Kalite Profili:** `Farm3DGltfCache.DEFAULT_MAX_MEMORY_BYTES` `16 MiB → 48 MiB` yükseltildi; `Farm3DQualityProfile` CPU/GPU bütçeleri `LOW (16/20 MiB)`, `BALANCED & AUTO (32/36 MiB)`, `HIGH (48/56 MiB)` olarak ölçeklendi; `Farm3DRenderer` sahnede yer alan aktif modelleri hash'leyerek gereksiz yeniden yapılandırmayı önler.
+- **Doğrulama:** `compile_applet` başarılı + `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` → **191/191 geçti (25 suite, 0 hata, 0 atlanan)** (`Farm3DG4Part2NatureTest` 7/7, `NatureTextureCatalogTest`, `Farm3DG4NaturePackTest` 8/8 dahil). Streaming emülatörde Part 2a görsel kontrolü + ardından Part 2b (`Ultimate_Crops`) sırada.
+
+## 9. G4 Part 2b — Ultimate Crops Ekin ve Meyve Ağacı Yaşam Döngüsü (42 Model, 29.12.2026)
+
+- **Kaynak ve Kapsam:** `model_sources/prepared_g4/crops/` (`Ultimate_Crops`, CC0 1.0) havuzundan **42 seçili GLB** (`2.679.328 B` = `2,56 MiB`) `app/src/main/assets/avlu_models/` altına alındı (genel toplam **72 GLB = 7.092.276 B ≈ 6,76 MiB**; `prepared_g4/` APK dışı).
+  - **8 tarla ekini × 4 büyüme aşaması (`_1.._4`, `PROP`/`BOTTOM_CENTER`, 32 GLB):** `corn`, `wheat`, `rice`, `tomato`, `pumpkin`, `lettuce`, `watermelon`, `bush_berries` (gömülü doku yok, vertex rengi `COLOR_0`, `OPAQUE`).
+  - **2 meyve ağacı × 5 durum (`_1.._4`, `_harvested`, `TREE`/`ORIGIN`, 10 GLB):** `apple` (`tree_apple` / `apple_tree`) ve `orange` (yeni `tree_orange`).
+- **Oynanış ve Görsel Bağlantı:**
+  - `Farm3DModelCatalog`: `cropSpecForPlot(speciesId, stage)`, `cropClusterOffsets(speciesId, slotSeed)` (tahıl/mısır/pirinç/domates kümeleşmesi) ve `decorSpecForState(accessoryId, treeStage, treeHasFruit)` eklendi.
+  - `Farm3DRenderer`: `activeCropGltfInstances` ile parsel ekin GLB'lerini çizer, `GardenClockEngine.evaluatePlotHealth` kuraklık doygunluğuna göre sıcak kahverengi tint ve hafif `scaleY` eğilmesi uygular, `trimUnused` öncesinde hem dekor hem ekin modellerini aktif listede tutar.
+  - `Farm3DWorldModels` / `Farm3DPropModels`: Yalnızca aktif GLB yokken prosedürel ekin/ağaç çizilir; `tomato`, `pumpkin`, `watermelon`, `wheat`, `rice`, `lettuce`, `bush_berries` ve `tree_orange` için prosedürel fallback'ler korunur.
+  - `GardenCatalog` / `FarmLifeCatalog`: 7 yeni tohum (`tomato`, `pumpkin`, `wheat`, `lettuce`, `watermelon`, `rice`, `bush_berries`), `tree_orange` ve 4 yeni mutfak tarifi (`tomato_soup`, `village_salad`, `orange_juice`, `pumpkin_dessert`) eklendi.
+  - `FarmSpriteManager` ve UI: `tree_orange` ve 7 yeni ekin için 2D ikonlar eklendi, `spriteCol/Row < 0` güvenli işlenir; `FarmSeedPickerSheet` ve `SeedPickerDialog` `48.dp` dokunma hedefli ve dikey kaydırılabilir yapıldı.
+  - `TesterGardenSeed`: `test_tree_orange`, yeni mutfak kileri malzemeleri ve 4 GLB ekin parseli (`slot_152` `corn`, `slot_154` `tomato`, `slot_155` `pumpkin`, `slot_161` `wheat`) eklendi.
+- **Doğrulama:** `compile_applet` başarılı + `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` → **195/195 geçti (26 suite, 0 hata, 0 atlanan)** (`Farm3DG4Part2CropsTest` 4/4, `Farm3DG4Part2NatureTest` 7/7, `NatureTextureCatalogTest`, `Farm3DG4NaturePackTest` 8/8 dahil). Streaming emülatörde görsel kontrol bekleniyor.
+

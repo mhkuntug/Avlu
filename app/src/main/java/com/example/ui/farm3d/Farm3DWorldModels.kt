@@ -1077,7 +1077,8 @@ object Farm3DWorldModels {
         b: Farm3DMeshBuilder,
         plots: List<GardenPlot>,
         nowMs: Long,
-        @Suppress("UNUSED_PARAMETER") animTime: Float
+        @Suppress("UNUSED_PARAMETER") animTime: Float,
+        hasExternalCropModel: (slotIndex: Int, speciesId: String, stage: Int) -> Boolean = { _, _, _ -> false }
     ) {
         val ps = Farm3DWorld.PLOT_SIZE
         for (plot in plots) {
@@ -1120,21 +1121,24 @@ object Farm3DWorldModels {
                 }
             }
 
-            // Render 3D crop model if planted
+            // Render procedural 3D crop model only when no external GLB stage asset is active
             if (plot.species.isNotBlank()) {
-                val sat = health?.state?.saturation ?: 1f
-                val wiltDeg = health?.state?.wiltDegrees ?: 0f
-                build3DCrop(
-                    b = b,
-                    cx = cx,
-                    baseY = 0.23f,
-                    cz = cz,
-                    speciesId = plot.species,
-                    stage = plot.stage.toInt().coerceIn(0, 3),
-                    saturation = sat,
-                    wiltDeg = wiltDeg,
-                    sway = 0f
-                )
+                val stage = plot.stage.toInt().coerceIn(0, 3)
+                if (!hasExternalCropModel(slot, plot.species, stage)) {
+                    val sat = health?.state?.saturation ?: 1f
+                    val wiltDeg = health?.state?.wiltDegrees ?: 0f
+                    build3DCrop(
+                        b = b,
+                        cx = cx,
+                        baseY = 0.23f,
+                        cz = cz,
+                        speciesId = plot.species,
+                        stage = stage,
+                        saturation = sat,
+                        wiltDeg = wiltDeg,
+                        sway = 0f
+                    )
+                }
             }
         }
     }
@@ -1245,6 +1249,40 @@ object Farm3DWorldModels {
                         }
                         if (stage >= 3) {
                             b.addCone(ox, stalkH, oz, 0.08f, 0.18f, tint(Rgba.fromHex(0xDFC88A)), 6)
+                        }
+                    }
+                }
+                "tomato" -> {
+                    addLeafRosette(b, 5, 0.34f, 0.09f, 0.14f, leaf)
+                    b.addCylinder(0f, 0f, 0f, 0.04f, 0.025f, 0.72f, leaf.shade(0.9f), 6)
+                    if (stage >= 2) {
+                        val fruitC = tint(Rgba.fromHex(0xDC3E32))
+                        listOf(-0.16f to 0.38f, 0.16f to 0.52f).forEach { (ox, oy) ->
+                            b.addEllipsoid(ox, oy, 0.06f, 0.08f, 0.08f, 0.08f, fruitC, 4, 6)
+                        }
+                    }
+                }
+                "pumpkin", "watermelon" -> {
+                    addLeafRosette(b, 6, 0.44f, 0.12f, 0.10f, leaf.shade(0.9f))
+                    val fruitC = if (speciesId == "pumpkin") tint(Rgba.fromHex(0xE07D2B)) else tint(Rgba.fromHex(0x3B7D3E))
+                    if (stage >= 2) {
+                        b.addEllipsoid(0f, 0.20f, 0f, 0.26f, 0.20f, 0.26f, fruitC, 5, 8)
+                    }
+                }
+                "wheat", "rice" -> {
+                    val stalkC = if (speciesId == "wheat" && stage >= 3) tint(Rgba.fromHex(0xE2BE56)) else leaf
+                    for (ox in listOf(-0.22f, 0f, 0.22f)) {
+                        b.addCylinder(ox, 0f, -0.08f, 0.025f, 0.018f, 0.62f, stalkC, 5)
+                        b.addCylinder(ox + 0.06f, 0f, 0.12f, 0.025f, 0.018f, 0.58f, stalkC, 5)
+                    }
+                }
+                "lettuce", "bush_berries" -> {
+                    val foliageC = if (speciesId == "lettuce") tint(Rgba.fromHex(0x7EC262)) else leaf
+                    b.addEllipsoid(0f, 0.20f, 0f, 0.34f, 0.22f, 0.34f, foliageC, 4, 7)
+                    if (speciesId == "bush_berries" && stage >= 2) {
+                        val berryC = tint(Rgba.fromHex(0x5B489E))
+                        listOf(-0.18f to 0.18f, 0.18f to -0.16f, 0.04f to 0.24f).forEach { (ox, oz) ->
+                            b.addEllipsoid(ox, 0.32f, oz, 0.06f, 0.06f, 0.06f, berryC, 3, 5)
                         }
                     }
                 }

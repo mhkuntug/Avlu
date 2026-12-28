@@ -140,6 +140,29 @@ object Farm3DPropModels {
             "leafy_bush" -> buildLeafyBushFallback(b, season)
             "wildflower_clump" -> buildWildflowerClumpFallback(b, season)
             "grass_tuft" -> buildGrassTuftFallback(b, season)
+            // G4 Part 2: Stylized Nature MegaKit procedural fallbacks (only used when GLB fails to load)
+            "common_tree_3" -> buildCommonTreeFallback(b, season)
+            "pine_tree_1" -> buildPineTreeFallback(b, season, tiers = 4, heightScale = 1.0f)
+            "pine_tree_5" -> buildPineTreeFallback(b, season, tiers = 5, heightScale = 1.12f)
+            "twisted_tree_3" -> buildTwistedTreeFallback(b, season)
+            "bush_common" -> buildBushCommonFallback(b, season, withFlowers = false)
+            "bush_common_flowers" -> buildBushCommonFallback(b, season, withFlowers = true)
+            "flower_3_group" -> buildFlowerGroupFallback(b, season, warmPalette = false)
+            "flower_4_group" -> buildFlowerGroupFallback(b, season, warmPalette = true)
+            "clover_1" -> buildCloverFallback(b, season)
+            "fern_1" -> buildFernFallback(b, season)
+            "grass_wispy_tall" -> buildGrassTuftFallback(b, season)
+            "plant_1" -> buildPlantFallback(b, season)
+            "rock_medium_1" -> buildBoulderFallback(b, season, rx = 0.72f, ry = 0.56f, rz = 0.68f, seed = 1)
+            "rock_medium_2" -> buildBoulderFallback(b, season, rx = 0.68f, ry = 0.48f, rz = 0.56f, seed = 2)
+            "rock_medium_3" -> buildBoulderFallback(b, season, rx = 0.82f, ry = 0.62f, rz = 0.82f, seed = 3)
+            "pebble_round_1" -> buildPebbleFallback(b, season, rounded = true)
+            "pebble_square_1" -> buildPebbleFallback(b, season, rounded = false)
+            "rock_path_round_small_1" -> buildRockPathFallback(b, season, rounded = true, wide = false)
+            "rock_path_square_small_2" -> buildRockPathFallback(b, season, rounded = false, wide = false)
+            "rock_path_square_wide" -> buildRockPathFallback(b, season, rounded = false, wide = true)
+            "mushroom_common" -> buildMushroomFallback(b, shelfVariant = false)
+            "mushroom_laetiporus" -> buildMushroomFallback(b, shelfVariant = true)
             "wishing_well" -> buildWishingWell(b, waterB ?: b, includeDynamicBucket = includeDynamicFx, hs = hs)
             "wheelbarrow" -> buildWheelbarrowStatic(b, carriedLogs = parkedWheelbarrowLogs)
             "woodshed" -> buildWoodshed(b, woodshedLogCount)
@@ -157,6 +180,7 @@ object Farm3DPropModels {
             "tree_cherry" -> buildTree(b, "cherry", season, treeStage, treeHasFruit, animTime, treeGrowth01)
             "tree_lemon" -> buildTree(b, "lemon", season, treeStage, treeHasFruit, animTime, treeGrowth01)
             "tree_peach" -> buildTree(b, "peach", season, treeStage, treeHasFruit, animTime, treeGrowth01)
+            "tree_orange" -> buildTree(b, "orange", season, treeStage, treeHasFruit, animTime, treeGrowth01)
             "cypress_tree" -> buildCypressTree(b, treeStage, animTime, treeGrowth01)
             "rug_living" -> buildAreaRugProp(b, 3.65f * ws, 2.40f * ds, Rgba.fromHex(0xB86D56), Rgba.fromHex(0xE8D4B8), Rgba.fromHex(0x88A38E), withFringe = true)
             "rug_bedroom" -> buildAreaRugProp(b, 2.95f * ws, 1.85f * ds, Rgba.fromHex(0x7F9882), CREAM, Rgba.fromHex(0x5F7862), withFringe = true)
@@ -1300,6 +1324,257 @@ object Farm3DPropModels {
         b.addGrassTuft(0.15f, 0f, -0.07f, 0.36f, 0.28f, base.shade(1.06f), tip, yawDeg = 70f, snowMask = 0.38f)
     }
 
+    // --- G4 Part 2 MegaKit procedural fallbacks ---
+
+    private fun buildCommonTreeFallback(b: Farm3DMeshBuilder, season: FarmSeason) {
+        val bark = Rgba.fromHex(0x6E503B)
+        b.setMaterial(Farm3DMaterial.WOOD)
+        b.addCylinder(0f, 0f, 0f, 0.24f, 0.14f, 1.55f, bark, 8)
+        val leaf = when (season) {
+            FarmSeason.AUTUMN -> Rgba.fromHex(0xCD7A38)
+            FarmSeason.WINTER -> Rgba.fromHex(0x739182)
+            FarmSeason.SPRING -> Rgba.fromHex(0x52A44B)
+            FarmSeason.SUMMER -> Rgba.fromHex(0x3F8B42)
+        }
+        b.setMaterial(Farm3DMaterial.FOLIAGE)
+        b.addStylizedCluster(0f, 2.35f, 0f, 0.92f, 0.78f, 0.92f, leaf, segments = 8, snowMask = 0.90f)
+        b.addStylizedCluster(-0.46f, 2.00f, 0.28f, 0.56f, 0.48f, 0.54f, leaf.shade(0.92f), segments = 7, snowMask = 0.85f)
+        b.addStylizedCluster(0.48f, 2.08f, -0.24f, 0.54f, 0.46f, 0.54f, leaf.shade(1.06f), segments = 7, snowMask = 0.85f)
+        b.addStylizedCluster(0f, 3.05f, 0f, 0.62f, 0.55f, 0.62f, leaf.shade(1.12f), segments = 7, snowMask = 0.95f)
+    }
+
+    private fun buildPineTreeFallback(
+        b: Farm3DMeshBuilder,
+        season: FarmSeason,
+        tiers: Int,
+        heightScale: Float
+    ) {
+        val bark = Rgba.fromHex(0x5E4130)
+        b.setMaterial(Farm3DMaterial.WOOD)
+        b.addCylinder(0f, 0f, 0f, 0.22f, 0.10f, 1.35f * heightScale, bark, 8)
+        val needle = when (season) {
+            FarmSeason.AUTUMN -> Rgba.fromHex(0x396844)
+            FarmSeason.WINTER -> Rgba.fromHex(0x476C5D)
+            else -> Rgba.fromHex(0x2E6E46)
+        }
+        b.setMaterial(Farm3DMaterial.FOLIAGE)
+        for (i in 0 until tiers) {
+            val t = i.toFloat() / tiers.toFloat()
+            val y = (0.95f + i * 0.64f) * heightScale
+            val r = (1.28f - t * 0.68f) * heightScale
+            val h = (1.05f - t * 0.22f) * heightScale
+            b.addCone(0f, y, 0f, r, h, needle.shade(0.90f + t * 0.22f), segments = 8, snowMask = 0.92f)
+        }
+    }
+
+    private fun buildTwistedTreeFallback(b: Farm3DMeshBuilder, season: FarmSeason) {
+        val bark = Rgba.fromHex(0x5B4739)
+        b.setMaterial(Farm3DMaterial.WOOD)
+        b.addCylinder(0f, 0f, 0f, 0.28f, 0.18f, 1.05f, bark, 8)
+        b.push()
+        b.translate(0f, 0.95f, 0f)
+        b.rotateZ(14f)
+        b.addCylinder(0f, 0f, 0f, 0.18f, 0.11f, 1.05f, bark.shade(0.96f), 8)
+        b.pop()
+        val leaf = when (season) {
+            FarmSeason.AUTUMN -> Rgba.fromHex(0xC26836)
+            FarmSeason.WINTER -> Rgba.fromHex(0x6D8C7D)
+            else -> Rgba.fromHex(0x4B8B46)
+        }
+        b.setMaterial(Farm3DMaterial.FOLIAGE)
+        b.addStylizedCluster(-0.35f, 2.35f, 0.15f, 0.88f, 0.66f, 0.85f, leaf, segments = 8, snowMask = 0.88f)
+        b.addStylizedCluster(0.58f, 2.70f, -0.20f, 0.72f, 0.56f, 0.70f, leaf.shade(1.08f), segments = 7, snowMask = 0.92f)
+        b.addStylizedCluster(-0.08f, 3.25f, 0f, 0.66f, 0.52f, 0.66f, leaf.shade(1.14f), segments = 7, snowMask = 0.96f)
+    }
+
+    private fun buildBushCommonFallback(
+        b: Farm3DMeshBuilder,
+        season: FarmSeason,
+        withFlowers: Boolean
+    ) {
+        val base = when (season) {
+            FarmSeason.AUTUMN -> Rgba.fromHex(0xB87E3C)
+            FarmSeason.WINTER -> Rgba.fromHex(0x6F8C7E)
+            else -> Rgba.fromHex(0x458A42)
+        }
+        b.setMaterial(Farm3DMaterial.FOLIAGE)
+        b.addStylizedCluster(0f, 0.36f, 0f, 0.52f, 0.34f, 0.50f, base, segments = 8, snowMask = 0.86f)
+        b.addStylizedCluster(-0.30f, 0.30f, 0.16f, 0.30f, 0.24f, 0.28f, base.shade(0.92f), segments = 7, snowMask = 0.80f)
+        b.addStylizedCluster(0.32f, 0.32f, -0.10f, 0.28f, 0.22f, 0.28f, base.shade(1.06f), segments = 7, snowMask = 0.80f)
+        b.addStylizedCluster(0f, 0.58f, 0f, 0.32f, 0.24f, 0.32f, base.shade(1.14f), segments = 7, snowMask = 0.92f)
+        if (withFlowers && season != FarmSeason.WINTER) {
+            val blossoms = listOf(
+                Triple(-0.28f, 0.48f, 0.22f) to Rgba.fromHex(0xFFF3B8),
+                Triple(0.28f, 0.48f, 0.18f) to Rgba.fromHex(0xF696AF),
+                Triple(0.02f, 0.78f, 0.06f) to Rgba.fromHex(0xFFF8F0),
+                Triple(-0.18f, 0.62f, -0.18f) to Rgba.fromHex(0xA4CCF6)
+            )
+            blossoms.forEach { (pos, c) ->
+                b.addStylizedCluster(pos.first, pos.second, pos.third, 0.08f, 0.055f, 0.08f, c, segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+            }
+        }
+    }
+
+    private fun buildFlowerGroupFallback(
+        b: Farm3DMeshBuilder,
+        season: FarmSeason,
+        warmPalette: Boolean
+    ) {
+        val leaf = when (season) {
+            FarmSeason.AUTUMN -> Rgba.fromHex(0xA48540)
+            FarmSeason.WINTER -> Rgba.fromHex(0x7C9488)
+            else -> Rgba.fromHex(0x529248)
+        }
+        b.setMaterial(Farm3DMaterial.FOLIAGE)
+        b.addStylizedCluster(0f, 0.11f, 0f, 0.16f, 0.11f, 0.15f, leaf, segments = 6, snowMask = 0.42f)
+        if (season == FarmSeason.WINTER) return
+        val palette = if (warmPalette) {
+            listOf(Rgba.fromHex(0xF68E5F), Rgba.fromHex(0xF9D55C), Rgba.fromHex(0xEC6C82), Rgba.fromHex(0xFFF5DE))
+        } else {
+            listOf(Rgba.fromHex(0xB48CE2), Rgba.fromHex(0x88BCEE), Rgba.fromHex(0xF48CA8), Rgba.fromHex(0xFFF7E8))
+        }
+        val offsets = listOf(
+            Triple(-0.11f, 0.40f, 0.08f),
+            Triple(0.11f, 0.36f, -0.06f),
+            Triple(0f, 0.46f, 0.02f),
+            Triple(-0.04f, 0.32f, -0.10f)
+        )
+        offsets.forEachIndexed { idx, (x, y, z) ->
+            b.addCylinder(x, 0.10f, z, 0.013f, 0.009f, y - 0.10f, leaf.shade(0.86f), 6, matId = Farm3DMaterial.FOLIAGE)
+            b.addStylizedCluster(x, y, z, 0.06f, 0.045f, 0.06f, palette[idx % palette.size], segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
+        }
+    }
+
+    private fun buildCloverFallback(b: Farm3DMeshBuilder, season: FarmSeason) {
+        val c = when (season) {
+            FarmSeason.AUTUMN -> Rgba.fromHex(0x7E9448)
+            FarmSeason.WINTER -> Rgba.fromHex(0x84988A)
+            else -> Rgba.fromHex(0x4E994B)
+        }
+        b.setMaterial(Farm3DMaterial.FOLIAGE)
+        val stems = listOf(0f to 0.06f, 95f to 0.05f, 200f to -0.05f, 300f to 0.04f)
+        for ((yaw, offZ) in stems) {
+            b.push()
+            b.rotateY(yaw)
+            b.addCylinder(0f, 0f, offZ, 0.012f, 0.009f, 0.24f, c.shade(0.85f), 6)
+            for (leafIdx in 0 until 3) {
+                b.push()
+                b.translate(0f, 0.24f, offZ)
+                b.rotateY(leafIdx * 120f)
+                b.addLeafBlade(0.09f, 0.055f, 0.025f, c.shade(0.95f + leafIdx * 0.06f), snowMask = 0.35f)
+                b.pop()
+            }
+            b.pop()
+        }
+    }
+
+    private fun buildFernFallback(b: Farm3DMeshBuilder, season: FarmSeason) {
+        val c = when (season) {
+            FarmSeason.AUTUMN -> Rgba.fromHex(0x9C893D)
+            FarmSeason.WINTER -> Rgba.fromHex(0x6D8C7D)
+            else -> Rgba.fromHex(0x408844)
+        }
+        b.setMaterial(Farm3DMaterial.FOLIAGE)
+        for (i in 0 until 7) {
+            b.push()
+            b.rotateY(i * (360f / 7f) + (i % 2) * 14f)
+            b.rotateX(if (i % 2 == 0) 20f else 32f)
+            b.addLeafBlade(0.56f, 0.13f, 0.14f, c.shade(0.92f + (i % 3) * 0.08f), snowMask = 0.45f)
+            b.pop()
+        }
+    }
+
+    private fun buildPlantFallback(b: Farm3DMeshBuilder, season: FarmSeason) {
+        val c = when (season) {
+            FarmSeason.AUTUMN -> Rgba.fromHex(0x998744)
+            FarmSeason.WINTER -> Rgba.fromHex(0x6F8C7F)
+            else -> Rgba.fromHex(0x49964D)
+        }
+        b.setMaterial(Farm3DMaterial.FOLIAGE)
+        for (i in 0 until 6) {
+            b.push()
+            b.rotateY(i * 60f)
+            b.rotateX(24f)
+            b.addLeafBlade(0.38f, 0.14f, 0.11f, c.shade(0.90f + (i % 2) * 0.12f), snowMask = 0.45f)
+            b.pop()
+        }
+    }
+
+    private fun buildBoulderFallback(
+        b: Farm3DMeshBuilder,
+        season: FarmSeason,
+        rx: Float,
+        ry: Float,
+        rz: Float,
+        seed: Int
+    ) {
+        val stone = Rgba.fromHex(0x88847E)
+        val snow = if (season == FarmSeason.WINTER) 0.85f else 0.55f
+        b.setMaterial(Farm3DMaterial.ROCK)
+        b.addEllipsoid(0f, ry * 0.65f, 0f, rx, ry, rz, stone, stacks = 5, slices = 8, snowMask = snow)
+        b.addEllipsoid(-rx * 0.42f, ry * 0.42f, rz * 0.25f, rx * 0.52f, ry * 0.55f, rz * 0.48f, stone.shade(0.90f), stacks = 5, slices = 8, snowMask = snow)
+        if (seed % 2 == 1) {
+            b.addEllipsoid(rx * 0.36f, ry * 0.48f, -rz * 0.24f, rx * 0.45f, ry * 0.62f, rz * 0.42f, stone.shade(1.08f), stacks = 5, slices = 8, snowMask = snow)
+        }
+    }
+
+    private fun buildPebbleFallback(b: Farm3DMeshBuilder, season: FarmSeason, rounded: Boolean) {
+        val stone = Rgba.fromHex(0x9A958D)
+        val snow = if (season == FarmSeason.WINTER) 0.7f else 0.35f
+        b.setMaterial(Farm3DMaterial.STONE)
+        val offsets = listOf(Triple(-0.14f, 0.045f, 0.08f), Triple(0.12f, 0.040f, -0.06f), Triple(0.02f, 0.035f, 0.14f))
+        offsets.forEachIndexed { idx, (x, y, z) ->
+            val c = stone.shade(0.92f + idx * 0.07f)
+            if (rounded) {
+                b.addEllipsoid(x, y, z, 0.11f, 0.055f, 0.09f, c, stacks = 5, slices = 8, snowMask = snow)
+            } else {
+                b.addRoundedBoxFromBase(x, 0f, z, 0.20f, 0.10f, 0.18f, c, bevel = 0.02f, snowMask = snow)
+            }
+        }
+    }
+
+    private fun buildRockPathFallback(
+        b: Farm3DMeshBuilder,
+        season: FarmSeason,
+        rounded: Boolean,
+        wide: Boolean
+    ) {
+        val stone = Rgba.fromHex(0x918B82)
+        val snow = if (season == FarmSeason.WINTER) 0.7f else 0.40f
+        b.setMaterial(Farm3DMaterial.FLAGSTONE)
+        val spanX = if (wide) 0.65f else 0.32f
+        val spanZ = if (wide) 0.62f else 0.36f
+        val stones = listOf(
+            Triple(-spanX, 0f, -spanZ),
+            Triple(spanX, 0f, -spanZ * 0.5f),
+            Triple(-spanX * 0.4f, 0f, spanZ * 0.7f),
+            Triple(spanX * 0.75f, 0f, spanZ)
+        )
+        stones.forEachIndexed { idx, (x, _, z) ->
+            val c = stone.shade(0.90f + idx * 0.06f)
+            if (rounded) {
+                b.addEllipsoid(x, 0.04f, z, 0.26f, 0.055f, 0.22f, c, stacks = 5, slices = 8, snowMask = snow)
+            } else {
+                b.addRoundedBoxFromBase(x, 0f, z, 0.52f, 0.11f, 0.46f, c, bevel = 0.02f, snowMask = snow)
+            }
+        }
+    }
+
+    private fun buildMushroomFallback(b: Farm3DMeshBuilder, shelfVariant: Boolean) {
+        val stem = Rgba.fromHex(0xEDE4D0)
+        val cap = if (shelfVariant) Rgba.fromHex(0xE89238) else Rgba.fromHex(0xD45A48)
+        b.setMaterial(Farm3DMaterial.PLAIN)
+        val specs = listOf(
+            Triple(0f, 0.24f, 0f),
+            Triple(-0.14f, 0.18f, 0.10f),
+            Triple(0.15f, 0.16f, -0.09f)
+        )
+        specs.forEachIndexed { idx, (x, h, z) ->
+            b.addCylinder(x, 0f, z, 0.036f, 0.028f, h, stem, 8)
+            b.addCone(x, h - 0.02f, z, if (idx == 0) 0.14f else 0.10f, 0.10f, cap.shade(0.95f + idx * 0.06f), segments = 8, snowMask = 0.35f)
+        }
+    }
+
     private fun buildWishingWell(
         b: Farm3DMeshBuilder,
         waterB: Farm3DMeshBuilder,
@@ -1949,11 +2224,12 @@ object Farm3DPropModels {
         b.addStylizedCluster(0.02f, trunkH + 1.44f, 0.04f, 0.42f, 0.26f, 0.38f, canopy.shade(1.22f), segments = 6, snowMask = 1.0f)
 
         // Bright distinct ripe fruits nestled beneath outer sunlit leaf fans
-        if (hasFruit && stage >= 2 && kind in listOf("apple", "cherry", "lemon", "peach")) {
+        if (hasFruit && stage >= 2 && kind in listOf("apple", "cherry", "lemon", "peach", "orange")) {
             val fruitC = when (kind) {
                 "apple" -> Rgba.fromHex(0xE83E3E)
                 "cherry" -> Rgba.fromHex(0xD42246)
                 "lemon" -> Rgba.fromHex(0xFFDF3E)
+                "orange" -> Rgba.fromHex(0xF57C1F)
                 else -> Rgba.fromHex(0xFF9F66)
             }
             val pts = listOf(
