@@ -44,6 +44,61 @@ class Farm3DGltfRigAndSkinningTest {
     }
 
     @Test
+    fun parseRigFromBundledCharacterAndAnimationGlbsExtracts65JointCanonicalRigs() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        
+        // 1. Base female body: 65 joints, 0 clips
+        val bodyBytes = context.assets.open("avlu_models/characters/body/body_female.glb").use { it.readBytes() }
+        val bodyRig = Farm3DGltfRigParser.parseRigFromBytes(bodyBytes)
+        assertNotNull("body_female.glb must parse rig", bodyRig)
+        assertEquals(65, bodyRig!!.joints.size)
+        assertEquals("root", bodyRig.joints[0].name.lowercase())
+        assertEquals(-1, bodyRig.joints[0].parentIndex)
+        assertTrue(bodyRig.findJointIndex("head") >= 0)
+        assertTrue(bodyRig.findJointIndex("hand_r", "righthand") >= 0)
+
+        // 2. UAL1 animation library: 65 joints, 43 clips
+        val ual1Bytes = context.assets.open("avlu_models/animations/ual1_standard.glb").use { it.readBytes() }
+        val ual1Rig = Farm3DGltfRigParser.parseRigFromBytes(ual1Bytes)
+        assertNotNull("ual1_standard.glb must parse rig", ual1Rig)
+        assertEquals(65, ual1Rig!!.joints.size)
+        assertEquals(43, ual1Rig.clips.size)
+        assertNotNull("UAL1 must contain Idle_Loop", ual1Rig.findClip("Idle_Loop"))
+        assertNotNull("UAL1 must contain Walk_Loop", ual1Rig.findClip("Walk_Loop"))
+        assertNotNull("UAL1 must resolve idle role", ual1Rig.resolveClipByRole("idle"))
+        assertNotNull("UAL1 must resolve walk role", ual1Rig.resolveClipByRole("walk"))
+
+        // 3. UAL2 animation library: 65 joints, 43 clips (farming/actions)
+        val ual2Bytes = context.assets.open("avlu_models/animations/ual2_standard.glb").use { it.readBytes() }
+        val ual2Rig = Farm3DGltfRigParser.parseRigFromBytes(ual2Bytes)
+        assertNotNull("ual2_standard.glb must parse rig", ual2Rig)
+        assertEquals(65, ual2Rig!!.joints.size)
+        assertEquals(43, ual2Rig.clips.size)
+        assertNotNull("UAL2 must contain Farm_Harvest", ual2Rig.findClip("Farm_Harvest"))
+        assertNotNull("UAL2 must contain Farm_PlantSeed", ual2Rig.findClip("Farm_PlantSeed"))
+        assertNotNull("UAL2 must contain Farm_Watering", ual2Rig.findClip("Farm_Watering"))
+
+        // 4. Animated animal (Alpaca): 46 joints, 13 clips
+        val alpacaBytes = context.assets.open("avlu_models/animals/animated/alpaca.glb").use { it.readBytes() }
+        val alpacaRig = Farm3DGltfRigParser.parseRigFromBytes(alpacaBytes)
+        assertNotNull("alpaca.glb must parse rig", alpacaRig)
+        assertEquals(46, alpacaRig!!.joints.size)
+        assertEquals(13, alpacaRig.clips.size)
+        assertNotNull("Alpaca must contain Idle", alpacaRig.findClip("Idle"))
+        assertNotNull("Alpaca must contain Walk", alpacaRig.findClip("Walk"))
+        assertNotNull("Alpaca must contain Gallop", alpacaRig.findClip("Gallop"))
+
+        // 5. Farm animal (Cow): 28 joints, 6 clips
+        val cowBytes = context.assets.open("avlu_models/animals/farm/cow.glb").use { it.readBytes() }
+        val cowRig = Farm3DGltfRigParser.parseRigFromBytes(cowBytes)
+        assertNotNull("farm cow.glb must parse rig", cowRig)
+        assertEquals(28, cowRig!!.joints.size)
+        assertEquals(6, cowRig.clips.size)
+        assertNotNull("Farm cow must contain Idle", cowRig.findClip("Idle"))
+        assertNotNull("Farm cow must contain Run", cowRig.findClip("Run"))
+    }
+
+    @Test
     fun animationPlayerCrossfadesAndSkinsVerticesAccurately() {
         val rig = Farm3DGltfRigParser.parseRigFromBytes(buildTwoBoneRiggedGlb())!!
         val player = Farm3DSkinning.AnimationPlayer(rig)

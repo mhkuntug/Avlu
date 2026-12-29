@@ -131,7 +131,8 @@ class PreparedGltfPrimitive(
     val vertices15: FloatArray,
     val pickPoints: FloatArray,
     val vertexCount: Int,
-    val material: GltfPbrMaterial
+    val material: GltfPbrMaterial,
+    val skinnedData: Farm3DSkinning.SkinnedVertexData? = null
 ) {
     companion object {
         const val FLOATS_PER_VERTEX = 15
@@ -159,7 +160,8 @@ class PreparedGltfAsset(
     val textures: List<PreparedGltfTexture>,
     val normalizedBounds: GltfBounds,
     val appliedScale: Float,
-    val rigMetadata: GltfRigMetadata = GltfRigMetadata()
+    val rigMetadata: GltfRigMetadata = GltfRigMetadata(),
+    val rig: PreparedGltfRig? = null
 ) {
     val totalVertices: Int = primitives.sumOf { it.vertexCount }
     val totalTriangles: Int = primitives.sumOf { it.triangleCount }

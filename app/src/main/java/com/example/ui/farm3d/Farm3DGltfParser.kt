@@ -199,7 +199,8 @@ object Farm3DGltfParser {
                             bufferViews = bufferViews,
                             buffers = buffers,
                             materials = parsedMaterials,
-                            defaultMaterial = defaultMaterial
+                            defaultMaterial = defaultMaterial,
+                            rigJointCount = rigMetadata.jointCount
                         )
                         if (built != null) rawPrimitives.add(built)
                     }
@@ -243,7 +244,8 @@ object Farm3DGltfParser {
                         bufferViews = bufferViews,
                         buffers = buffers,
                         materials = parsedMaterials,
-                        defaultMaterial = defaultMaterial
+                        defaultMaterial = defaultMaterial,
+                        rigJointCount = rigMetadata.jointCount
                     )
                     if (built != null) rawPrimitives.add(built)
                 }
@@ -368,12 +370,16 @@ object Farm3DGltfParser {
                     vertices15 = verts,
                     pickPoints = picks,
                     vertexCount = vCount,
-                    material = mat
+                    material = mat,
+                    skinnedData = rp.skinnedData
                 )
             )
         }
 
         val normBounds = GltfBounds(nMinX, nMinY, nMinZ, nMaxX, nMaxY, nMaxZ)
+        val parsedRig = if (rigMetadata.hasSkinning) {
+            Farm3DGltfRigParser.parseRigFromBytes(rawBytes, externalResolver)
+        } else null
         return PreparedGltfAsset(
             modelId = spec.modelId,
             assetPath = spec.assetPath,
@@ -381,7 +387,8 @@ object Farm3DGltfParser {
             textures = decodedTextures,
             normalizedBounds = normBounds,
             appliedScale = targetScale,
-            rigMetadata = rigMetadata
+            rigMetadata = rigMetadata,
+            rig = parsedRig
         )
     }
 
@@ -422,7 +429,8 @@ object Farm3DGltfParser {
         val colors: FloatArray,
         val uvs: FloatArray,
         val vertexCount: Int,
-        val material: GltfPbrMaterial
+        val material: GltfPbrMaterial,
+        val skinnedData: Farm3DSkinning.SkinnedVertexData? = null
     )
 
     private fun buildRawPrimitive(
@@ -433,7 +441,8 @@ object Farm3DGltfParser {
         bufferViews: JSONArray?,
         buffers: List<ByteArray>,
         materials: List<GltfPbrMaterial>,
-        defaultMaterial: GltfPbrMaterial
+        defaultMaterial: GltfPbrMaterial,
+        rigJointCount: Int = 0
     ): RawPrimitive? {
         val mode = primObj.optInt("mode", PRIMITIVE_TRIANGLES)
         if (mode != PRIMITIVE_TRIANGLES) return null
@@ -465,6 +474,18 @@ object Farm3DGltfParser {
         val rawColors = if (colorAccessorIdx >= 0) {
             readNormalizedOrFloatAccessor(colorAccessorIdx, colorComponents, accessors, bufferViews, buffers)
         } else null
+
+        val jointsAccessorIdx = attrs.optInt("JOINTS_0", -1)
+        val weightsAccessorIdx = attrs.optInt("WEIGHTS_0", -1)
+        val rawJoints = if (jointsAccessorIdx >= 0) {
+            readIntVec4Accessor(jointsAccessorIdx, accessors, bufferViews, buffers)
+        } else null
+        val rawWeights = if (weightsAccessorIdx >= 0) {
+            readNormalizedOrFloatAccessor(weightsAccessorIdx, 4, accessors, bufferViews, buffers)
+        } else null
+        val hasSkinning = rawJoints != null && rawWeights != null
+        val outJoints = if (hasSkinning) IntArray(usableCount * 4) else null
+        val outWeights = if (hasSkinning) FloatArray(usableCount * 4) else null
 
         val outPos = FloatArray(usableCount * 3)
         val outNorm = FloatArray(usableCount * 3)
@@ -528,6 +549,21 @@ object Farm3DGltfParser {
             } else {
                 outUv[dstU] = 0f; outUv[dstU + 1] = 0f
             }
+
+            if (hasSkinning && outJoints != null && outWeights != null) {
+                val jSrc = vIdx * 4
+                val dstJ = i * 4
+                if (jSrc + 3 < rawJoints!!.size && jSrc + 3 < rawWeights!!.size) {
+                    outJoints[dstJ] = rawJoints[jSrc]
+                    outJoints[dstJ + 1] = rawJoints[jSrc + 1]
+                    outJoints[dstJ + 2] = rawJoints[jSrc + 2]
+                    outJoints[dstJ + 3] = rawJoints[jSrc + 3]
+                    outWeights[dstJ] = rawWeights[jSrc]
+                    outWeights[dstJ + 1] = rawWeights[jSrc + 1]
+                    outWeights[dstJ + 2] = rawWeights[jSrc + 2]
+                    outWeights[dstJ + 3] = rawWeights[jSrc + 3]
+                }
+            }
         }
 
         // Preserve outward triangle winding on mirrored nodes (negative 3x3 determinant)
@@ -539,6 +575,8 @@ object Farm3DGltfParser {
                 if (rawNormals != null) swapFloats(outNorm, i1 * 3, i2 * 3, 3)
                 swapFloats(outCol, i1 * 4, i2 * 4, 4)
                 swapFloats(outUv, i1 * 2, i2 * 2, 2)
+                if (outJoints != null) swapInts(outJoints, i1 * 4, i2 * 4, 4)
+                if (outWeights != null) swapFloats(outWeights, i1 * 4, i2 * 4, 4)
             }
         }
 
@@ -567,7 +605,16 @@ object Farm3DGltfParser {
 
         val matIdx = primObj.optInt("material", -1)
         val mat = if (matIdx in materials.indices) materials[matIdx] else defaultMaterial
-        return RawPrimitive(outPos, outNorm, outCol, outUv, usableCount, mat)
+        val skinnedData = if (hasSkinning && outJoints != null && outWeights != null) {
+            Farm3DSkinning.SkinnedVertexData.create(
+                restPositions = outPos,
+                restNormals = outNorm,
+                joints4 = outJoints,
+                weights4 = outWeights,
+                jointCount = maxOf(1, rigJointCount)
+            )
+        } else null
+        return RawPrimitive(outPos, outNorm, outCol, outUv, usableCount, mat, skinnedData)
     }
 
     private fun swapFloats(arr: FloatArray, aBase: Int, bBase: Int, count: Int) {
@@ -576,6 +623,53 @@ object Farm3DGltfParser {
             arr[aBase + c] = arr[bBase + c]
             arr[bBase + c] = tmp
         }
+    }
+
+    private fun swapInts(arr: IntArray, aBase: Int, bBase: Int, count: Int) {
+        for (c in 0 until count) {
+            val tmp = arr[aBase + c]
+            arr[aBase + c] = arr[bBase + c]
+            arr[bBase + c] = tmp
+        }
+    }
+
+    private fun readIntVec4Accessor(
+        accessorIdx: Int,
+        accessors: JSONArray?,
+        bufferViews: JSONArray?,
+        buffers: List<ByteArray>
+    ): IntArray? {
+        if (accessors == null || bufferViews == null || accessorIdx !in 0 until accessors.length()) return null
+        val acc = accessors.optJSONObject(accessorIdx) ?: return null
+        val bvIdx = acc.optInt("bufferView", -1)
+        if (bvIdx !in 0 until bufferViews.length()) return null
+        val bv = bufferViews.optJSONObject(bvIdx) ?: return null
+        val buf = buffers.getOrNull(bv.optInt("buffer", 0)) ?: return null
+        val count = acc.optInt("count", 0)
+        if (count <= 0) return null
+        val compType = acc.optInt("componentType", COMPONENT_UNSIGNED_BYTE)
+        val cSize = componentSize(compType)
+        if (cSize <= 0) return null
+        val stride = max(4 * cSize, bv.optInt("byteStride", 0))
+        val baseOffset = bv.optInt("byteOffset", 0) + acc.optInt("byteOffset", 0)
+        if (baseOffset < 0 || baseOffset + (count - 1) * stride + 4 * cSize > buf.size) return null
+
+        val bb = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN)
+        val out = IntArray(count * 4)
+        var dst = 0
+        for (i in 0 until count) {
+            val row = baseOffset + i * stride
+            for (c in 0 until 4) {
+                val p = row + c * cSize
+                out[dst++] = when (compType) {
+                    COMPONENT_UNSIGNED_BYTE -> buf[p].toInt() and 0xFF
+                    COMPONENT_UNSIGNED_SHORT -> bb.getShort(p).toInt() and 0xFFFF
+                    COMPONENT_UNSIGNED_INT -> bb.getInt(p)
+                    else -> 0
+                }
+            }
+        }
+        return out
     }
 
     private fun upperDet3x3(m: FloatArray): Float {

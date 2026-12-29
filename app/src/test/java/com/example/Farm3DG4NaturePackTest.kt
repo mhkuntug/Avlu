@@ -307,7 +307,8 @@ class Farm3DG4NaturePackTest {
         val cache = Farm3DGltfCache(externalExecutor = Executors.newSingleThreadExecutor())
         try {
             var totalNatureBytes = 0
-            for (spec in Farm3DModelCatalog.allSpecs()) {
+            val sceneSpecs = Farm3DModelCatalog.staticSceneSpecs()
+            for (spec in sceneSpecs) {
                 val prepared = cache.getOrLoadSync(spec) {
                     Farm3DGltfParser.parseFromAssets(context.assets, spec)
                 }
@@ -319,13 +320,13 @@ class Farm3DG4NaturePackTest {
                 assertEquals("${spec.modelId} triangle count", prepared!!.totalTriangles, diag.triangleCount)
                 if (spec.modelId in natureModels.keys) totalNatureBytes += prepared.cpuMemoryBytes
             }
-            assertEquals(Farm3DModelCatalog.allSpecs().size, cache.cachedModelCount())
+            assertEquals(sceneSpecs.size, cache.cachedModelCount())
             assertTrue(cache.totalCachedBytes() <= cache.maxMemoryBytes)
             assertTrue(
                 "G4 nature pack CPU footprint too large: ${totalNatureBytes / 1024} KiB",
                 totalNatureBytes <= 8 * 1024 * 1024
             )
-            assertTrue(cache.cacheMisses == Farm3DModelCatalog.allSpecs().size)
+            assertTrue(cache.cacheMisses == sceneSpecs.size)
             assertTrue(cache.cacheHits == 0)
         } finally {
             cache.shutdown()

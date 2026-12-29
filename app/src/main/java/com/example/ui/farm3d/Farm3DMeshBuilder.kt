@@ -254,6 +254,50 @@ class Farm3DMeshBuilder(initialCapacityVertices: Int = 8192) {
         emitVertex(cx, cy, cz, cnx, cny, cnz, color, snowMask, gloss, matId)
     }
 
+    /**
+     * Emits transformed vertices from a CPU-skinned mesh directly into the mesh builder batch.
+     * Rotates by yawDeg around Y, scales by scale, and translates to (worldX, worldY, worldZ).
+     */
+    fun addSkinnedMesh(
+        positions: FloatArray,
+        normals: FloatArray,
+        vertexCount: Int,
+        worldX: Float,
+        worldY: Float,
+        worldZ: Float,
+        yawDeg: Float,
+        scale: Float = 1.0f,
+        color: Rgba,
+        snowMask: Float = 0f,
+        gloss: Float = 0.2f,
+        matId: Float = currentMatId
+    ) {
+        val usable = (vertexCount / 3) * 3
+        if (usable <= 0) return
+        ensureCapacity(usable)
+        val rad = yawDeg * (kotlin.math.PI.toFloat() / 180f)
+        val cosR = kotlin.math.cos(rad)
+        val sinR = kotlin.math.sin(rad)
+        for (i in 0 until usable) {
+            val p = i * 3
+            val lx = positions[p] * scale
+            val ly = positions[p + 1] * scale
+            val lz = positions[p + 2] * scale
+            val wx = worldX + (lx * cosR + lz * sinR)
+            val wy = worldY + ly
+            val wz = worldZ + (-lx * sinR + lz * cosR)
+
+            val lnx = normals[p]
+            val lny = normals[p + 1]
+            val lnz = normals[p + 2]
+            val wnx = lnx * cosR + lnz * sinR
+            val wny = lny
+            val wnz = -lnx * sinR + lnz * cosR
+
+            emitVertex(wx, wy, wz, wnx, wny, wnz, color, snowMask, gloss, matId)
+        }
+    }
+
     fun addTri(
         ax: Float, ay: Float, az: Float,
         bx: Float, by: Float, bz: Float,

@@ -9,7 +9,7 @@ package com.example.ui.farm3d
  */
 object Farm3DModelCatalog {
 
-    val entries: Map<String, ExternalModelSpec> = listOf(
+    val entries: Map<String, ExternalModelSpec> = (listOf(
         ExternalModelSpec(
             modelId = "anadolu_amphora",
             assetPath = "avlu_models/anadolu_amphora.glb",
@@ -518,7 +518,7 @@ object Farm3DModelCatalog {
         fruitTreeSpec("orange_3", 2.45f, 1.06f, 1.29f, sway = 0.044f, snow = 0.58f),
         fruitTreeSpec("orange_4", 3.25f, 2.19f, 1.86f, sway = 0.050f, snow = 0.62f),
         fruitTreeSpec("orange_harvested", 3.25f, 2.12f, 1.86f, sway = 0.050f, snow = 0.62f)
-    ).associateBy { it.modelId }
+    ) + Farm3DActorCatalog.allSpecs).associateBy { it.modelId }
 
     private fun cropSpec(
         id: String,
@@ -639,6 +639,11 @@ object Farm3DModelCatalog {
     fun isSymmetric(modelId: String): Boolean = entries[modelId]?.symmetricFootprint == true
 
     fun allSpecs(): List<ExternalModelSpec> = entries.values.toList()
+
+    /** Static G3/G4 nature, crop, and prop specs (excluding on-demand G5-G7 skeletal actors). */
+    fun staticSceneSpecs(): List<ExternalModelSpec> = entries.values.filter {
+        it.category != ModelCategory.CHARACTER && it.category != ModelCategory.ANIMAL
+    }
 
     /**
      * Sanity-checks catalog entries for duplicate paths, invalid dimensions/scales, or traversal

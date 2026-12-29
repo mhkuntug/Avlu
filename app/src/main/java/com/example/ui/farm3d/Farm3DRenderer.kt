@@ -261,6 +261,7 @@ class Farm3DRenderer(
 
     private val gltfCache = Farm3DGltfCache()
     private val gltfGpuStore = Farm3DGltfGpuStore()
+    private val skinnedActorRenderer = Farm3DSkinnedActorRenderer(gltfCache)
     private val activeModelIdsScratch = HashSet<String>(32)
     private val activeSceneSpecsScratch = LinkedHashSet<ExternalModelSpec>(32)
     private val activeCropSpecsScratch = LinkedHashSet<ExternalModelSpec>(32)
@@ -303,7 +304,7 @@ class Farm3DRenderer(
 
     private fun startGltfPreloadIfNeeded() {
         val assets = textureAssets ?: return
-        gltfCache.preloadAll(Farm3DModelCatalog.allSpecs(), assets) {
+        gltfCache.preloadAll(Farm3DModelCatalog.staticSceneSpecs() + Farm3DActorCatalog.corePreloadSpecs, assets) {
             boostFps(0.8f)
         }
     }
@@ -532,6 +533,7 @@ class Farm3DRenderer(
     fun releaseGpuResources() {
         preparedAtlasFuture?.cancel(false)
         preparedAtlasFuture = null
+        skinnedActorRenderer.clear()
         gltfCache.shutdown()
         gltfGpuStore.releaseAll()
         val texToDelete = intArrayOf(materialAtlasTexture, materialLutTexture).filter { it != 0 }.toIntArray()
@@ -3395,28 +3397,66 @@ class Farm3DRenderer(
             else -> snap.selfAction
         }
         val effectiveSelfPhase = if (showDoorReach) (1f - doorReachTimer / 0.55f).coerceIn(0f, 1f) else snap.selfActionPhase01
-        Farm3DActorModels.buildAvatar(
+        val selfWy = fySelf + if (!selfMoving && !isRiding) furniturePoseLift(snap.decorItems, selfCurX, selfCurZ, effectiveSelfAction) else 0f
+        val selfHasSpecialPropOrPose = isRiding ||
+            snap.isPushingWheelbarrow ||
+            snap.hasWaterBucket ||
+            snap.carriedLogsCount > 0 ||
+            snap.isShivering ||
+            selfActiveStairAction != null ||
+            (snap.tvRemoteHolderUid == snap.selfUid && snap.selfUid.isNotBlank())
+        val selfGender = if (snap.selfAvatarId.endsWith("_girl")) "female" else "male"
+        val selfHairModel = when (snap.selfAvatarId) {
+            "cow_girl" -> "hair_long"
+            "farm_girl", "messy_girl" -> "hair_buns"
+            "cow_boy" -> "hair_buzzed"
+            else -> if (selfGender == "female") "hair_buns" else "hair_simple_parted"
+        }
+        val selfOutfitModel = when {
+            snap.selfAvatarId.startsWith("cow_") && selfGender == "female" -> "female_ranger"
+            snap.selfAvatarId.startsWith("cow_") -> "male_ranger"
+            selfGender == "female" -> "female_peasant"
+            else -> "male_peasant"
+        }
+        val selfSkinnedRendered = !selfHasSpecialPropOrPose && skinnedActorRenderer.renderSkinnedAvatar(
             b = dynamicActorsBatch,
+            actorId = snap.selfUid.ifBlank { "self" },
             wx = selfCurX,
-            wy = fySelf + if (!selfMoving && !isRiding) furniturePoseLift(snap.decorItems, selfCurX, selfCurZ, effectiveSelfAction) else 0f,
+            wy = selfWy,
             wz = selfCurZ,
             yawDeg = selfYawDeg,
-            avatarId = snap.selfAvatarId,
-            action = effectiveSelfAction,
-            animTime = animTime,
-            isMoving = selfMoving,
-            outfitTop = snap.selfOutfitTop,
-            outfitBottom = snap.selfOutfitBottom,
-            outfitHat = snap.selfOutfitHat,
-            outfitShoes = snap.selfOutfitShoes,
-            isShivering = snap.isShivering,
-            isRidingHorse = isRiding,
-            hasTvRemote = snap.tvRemoteHolderUid == snap.selfUid && snap.selfUid.isNotBlank(),
-            isPushingWheelbarrow = snap.isPushingWheelbarrow && !isRiding,
-            carriedLogsCount = snap.carriedLogsCount,
-            hasWaterBucket = snap.hasWaterBucket,
-            actionPhase01 = effectiveSelfPhase
+            gender = selfGender,
+            action = if (selfMoving && effectiveSelfAction == "idle") "walk" else effectiveSelfAction,
+            dtSec = dt,
+            hairStyle = selfHairModel,
+            outfitId = selfOutfitModel,
+            assets = textureAssets,
+            onAssetLoaded = { boostFps(0.8f) }
         )
+        if (!selfSkinnedRendered) {
+            Farm3DActorModels.buildAvatar(
+                b = dynamicActorsBatch,
+                wx = selfCurX,
+                wy = selfWy,
+                wz = selfCurZ,
+                yawDeg = selfYawDeg,
+                avatarId = snap.selfAvatarId,
+                action = effectiveSelfAction,
+                animTime = animTime,
+                isMoving = selfMoving,
+                outfitTop = snap.selfOutfitTop,
+                outfitBottom = snap.selfOutfitBottom,
+                outfitHat = snap.selfOutfitHat,
+                outfitShoes = snap.selfOutfitShoes,
+                isShivering = snap.isShivering,
+                isRidingHorse = isRiding,
+                hasTvRemote = snap.tvRemoteHolderUid == snap.selfUid && snap.selfUid.isNotBlank(),
+                isPushingWheelbarrow = snap.isPushingWheelbarrow && !isRiding,
+                carriedLogsCount = snap.carriedLogsCount,
+                hasWaterBucket = snap.hasWaterBucket,
+                actionPhase01 = effectiveSelfPhase
+            )
+        }
         if (!isRiding) {
             val selfIndoor = fySelf >= 1.8f ||
                 Farm3DWorld.isInsideHouse(selfCurX, selfCurZ, snap.houseOffsetX, snap.houseOffsetZ) ||
@@ -3433,26 +3473,50 @@ class Farm3DRenderer(
             val ox = Farm3DWorld.normToWorldX(other.posX)
             val oz = Farm3DWorld.normToWorldZ(other.posY)
             val oy = Farm3DWorld.floorYAt(ox, oz)
+            val otherWy = oy + furniturePoseLift(snap.decorItems, ox, oz, other.activeAction)
             val fallbackYaw = if (other.facingLeft) -90f else 90f
             val yaw = inferYawForAvatar(ox, oz, other.activeAction, snap.decorItems, fallbackYaw)
-            Farm3DActorModels.buildAvatar(
+            val otherHasSpecialProp = other.ridingHorse ||
+                other.waterBucketCharges > 0L ||
+                (snap.tvRemoteHolderUid == other.userId && other.userId.isNotBlank())
+            val otherGender = if (other.avatarId.endsWith("_girl")) "female" else "male"
+            val otherHairModel = if (otherGender == "female") "hair_buns" else "hair_simple_parted"
+            val otherOutfitModel = if (otherGender == "female") "female_peasant" else "male_peasant"
+            val otherSkinnedRendered = !otherHasSpecialProp && skinnedActorRenderer.renderSkinnedAvatar(
                 b = dynamicActorsBatch,
+                actorId = other.userId.ifBlank { "other_${other.avatarId}" },
                 wx = ox,
-                wy = oy + furniturePoseLift(snap.decorItems, ox, oz, other.activeAction),
+                wy = otherWy,
                 wz = oz,
                 yawDeg = yaw,
-                avatarId = other.avatarId,
+                gender = otherGender,
                 action = other.activeAction,
-                animTime = animTime + 0.7f,
-                isMoving = other.activeAction == "walk",
-                outfitTop = other.outfitTop,
-                outfitBottom = other.outfitBottom,
-                outfitHat = other.outfitHat,
-                outfitShoes = other.outfitShoes,
-                isRidingHorse = other.ridingHorse,
-                hasWaterBucket = other.waterBucketCharges > 0L,
-                hasTvRemote = snap.tvRemoteHolderUid == other.userId && other.userId.isNotBlank()
+                dtSec = dt,
+                hairStyle = otherHairModel,
+                outfitId = otherOutfitModel,
+                assets = textureAssets,
+                onAssetLoaded = { boostFps(0.8f) }
             )
+            if (!otherSkinnedRendered) {
+                Farm3DActorModels.buildAvatar(
+                    b = dynamicActorsBatch,
+                    wx = ox,
+                    wy = otherWy,
+                    wz = oz,
+                    yawDeg = yaw,
+                    avatarId = other.avatarId,
+                    action = other.activeAction,
+                    animTime = animTime + 0.7f,
+                    isMoving = other.activeAction == "walk",
+                    outfitTop = other.outfitTop,
+                    outfitBottom = other.outfitBottom,
+                    outfitHat = other.outfitHat,
+                    outfitShoes = other.outfitShoes,
+                    isRidingHorse = other.ridingHorse,
+                    hasWaterBucket = other.waterBucketCharges > 0L,
+                    hasTvRemote = snap.tvRemoteHolderUid == other.userId && other.userId.isNotBlank()
+                )
+            }
             val otherIndoor = Farm3DWorld.isInsideHouse(ox, oz, snap.houseOffsetX, snap.houseOffsetZ) ||
                 Farm3DWorld.isInsideBarn(ox, oz, snap.barnOffsetX, snap.barnOffsetZ)
             blobShadowBatch.addProjectedShadow(
@@ -3475,18 +3539,35 @@ class Farm3DRenderer(
             }
             val isPaused = if (isMountedHorse) !selfMoving else (snap.activePetId == pet.id || (petAtTarget[pet.id] == true))
             val isPetted = (snap.activePetId == pet.id) && !selfMoving && snap.selfAction in listOf("pet_animal", "feed_animal")
-            Farm3DActorModels.buildPet(
+            val petCoat = Rgba.fromCompose(com.example.data.model.FarmLifeCatalog.petColorById(pet.species, pet.colorVariant).swatch)
+            val petSkinnedRendered = !isMountedHorse && skinnedActorRenderer.renderSkinnedPet(
                 b = dynamicActorsBatch,
                 pet = pet,
-                wx = px,
-                wy = py,
-                wz = pz,
+                px = px,
+                py = py,
+                pz = pz,
                 yawDeg = yaw,
                 isMoving = !isPaused,
-                animTime = animTime,
-                isBeingPetted = isPetted,
-                showHorseSaddle = isMountedHorse
+                isPaused = isPaused,
+                dtSec = dt,
+                color = petCoat,
+                assets = textureAssets,
+                onAssetLoaded = { boostFps(0.8f) }
             )
+            if (!petSkinnedRendered) {
+                Farm3DActorModels.buildPet(
+                    b = dynamicActorsBatch,
+                    pet = pet,
+                    wx = px,
+                    wy = py,
+                    wz = pz,
+                    yawDeg = yaw,
+                    isMoving = !isPaused,
+                    animTime = animTime,
+                    isBeingPetted = isPetted,
+                    showHorseSaddle = isMountedHorse
+                )
+            }
             if (pet.needsClean) {
                 Farm3DActorModels.buildPetMess(dynamicActorsBatch, dynamicWaterBatch, pet, animTime)
             }

@@ -67,6 +67,14 @@ class Farm3DGltfCache(
     }
 
     /**
+     * Read-only cache lookup that returns a loaded [PreparedGltfAsset] immediately or `null`
+     * without triggering background I/O or mutating LRU hit/miss counters.
+     */
+    fun get(modelId: String): PreparedGltfAsset? = synchronized(lock) {
+        lru[modelId]
+    }
+
+    /**
      * Returns a cached [PreparedGltfAsset] immediately if available. If not yet cached, triggers
      * deduplicated background loading (if [assets] is provided and no failure was recorded) and
      * returns `null` so callers can render the safe fallback without stalling the GL frame.

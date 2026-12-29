@@ -90,8 +90,8 @@ class Farm3DG4Part2NatureTest {
             Farm3DModelCatalog.validate().isEmpty()
         )
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val bundled = context.assets.list("avlu_models").orEmpty().map { "avlu_models/$it" }.toSet()
-        assertEquals(72, bundled.size)
+        val bundled = context.assets.list("avlu_models").orEmpty().filter { it.endsWith(".glb") }.map { "avlu_models/$it" }.toSet()
+        assertTrue("Expected at least 72 models, found ${bundled.size}", bundled.size >= 72)
         assertTrue(Farm3DGltfManifest.findMissingAssets(bundled).isEmpty())
         for (id in megaKitModels.keys) {
             assertTrue("$id must be registered in Farm3DModelCatalog", Farm3DModelCatalog.hasExternalModel(id))
@@ -264,7 +264,8 @@ class Farm3DG4Part2NatureTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val cache = Farm3DGltfCache(externalExecutor = Executors.newSingleThreadExecutor())
         try {
-            for (spec in Farm3DModelCatalog.allSpecs()) {
+            val sceneSpecs = Farm3DModelCatalog.staticSceneSpecs()
+            for (spec in sceneSpecs) {
                 val prepared = cache.getOrLoadSync(spec) {
                     Farm3DGltfParser.parseFromAssets(context.assets, spec)
                 }
@@ -273,7 +274,7 @@ class Farm3DG4Part2NatureTest {
                 assertEquals(GltfLoadStatus.LOADED, diag.status)
                 assertFalse(diag.fallbackActive)
             }
-            assertEquals(Farm3DModelCatalog.allSpecs().size, cache.cachedModelCount())
+            assertEquals(sceneSpecs.size, cache.cachedModelCount())
             assertEquals(0, cache.evictions)
             assertTrue(
                 "Total CPU bytes ${cache.totalCachedBytes()} exceeded budget ${cache.maxMemoryBytes}",
