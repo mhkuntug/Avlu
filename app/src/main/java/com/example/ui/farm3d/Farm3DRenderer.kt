@@ -1658,7 +1658,7 @@ class Farm3DRenderer(
     private fun furniturePoseLift(items: List<com.example.data.model.GardenDecor>, x: Float, z: Float, action: String): Float {
         val types = when (action) {
             "sit_sofa", "cozy_tv", "pull_blanket" -> setOf("cozy_sofa")
-            "sit_bench" -> setOf("bench", "kitchen_chair")
+            "sit_bench" -> setOf("bench", "kitchen_chair", "kitchen_bar")
             "sit_patio" -> setOf("patio_sofa_set", "lounge_set")
             "sleep", "pull_quilt" -> setOf("double_bed")
             "bath" -> setOf("bathtub")
@@ -1676,7 +1676,7 @@ class Farm3DRenderer(
         val distance = kotlin.math.hypot(Farm3DWorld.normToWorldX(item.posX)-x, Farm3DWorld.normToWorldZ(item.posY)-z)
         val colBox = Farm3DWorld.decorCollisionBox(item)
         val maxReach = if (colBox != null) {
-            kotlin.math.hypot(colBox.maxX - colBox.minX, colBox.maxZ - colBox.minZ) * 0.55f + 0.45f
+            kotlin.math.hypot(colBox.maxX - colBox.minX, colBox.maxZ - colBox.minZ) * 0.55f + 0.55f
         } else {
             maxOf(cap.refWidth * spec.widthScale, cap.refDepth * spec.depthScale) * scale * 0.65f + 0.5f
         }
@@ -1684,6 +1684,11 @@ class Farm3DRenderer(
         val (surface, originalHip) = when (item.accessoryId) {
             "cozy_sofa" -> (0.59f + 0.18f*(ls-1f) + 0.055f) to 0.57f
             "kitchen_chair" -> (0.46f*ls + 0.10f + 0.055f) to 0.54f
+            "kitchen_bar" -> {
+                val baseH = 0.94f * spec.heightScale
+                val stoolH = (baseH - 0.28f).coerceAtLeast(0.34f)
+                (stoolH + 0.065f) to 0.54f
+            }
             "bench" -> (0.46f*ls + 0.07f + 0.055f) to 0.54f
             "patio_sofa_set" -> (0.51f + 0.06f*(ls-1f) + 0.055f) to 0.54f
             "lounge_set" -> ((0.32f + 0.34f*(ls-1f)).coerceAtLeast(0.18f) + 0.20f + 0.055f) to 0.54f
@@ -1703,7 +1708,7 @@ class Farm3DRenderer(
     ): Float {
         val targetTypes = when (action) {
             "cozy_tv", "sit_sofa" -> listOf("cozy_sofa", "bench", "lounge_set", "patio_sofa_set")
-            "sit_bench" -> listOf("bench", "lounge_set", "kitchen_chair")
+            "sit_bench" -> listOf("bench", "lounge_set", "kitchen_chair", "kitchen_bar")
             "sit_gazebo" -> listOf("gazebo")
             "sit_patio" -> listOf("patio_sofa_set")
             "watch_tv" -> listOf("tv_stand")
@@ -1892,8 +1897,8 @@ class Farm3DRenderer(
                     "sleep", "get_up_bed", "pull_quilt" -> listOf("double_bed", "sleep_mat")
                     "bath", "step_out_tub" -> listOf("bathtub")
                     "sit_toilet" -> listOf("toilet")
-                    "cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo", "stand_up_seat", "pull_blanket" -> listOf("cozy_sofa", "bench", "kitchen_chair", "lounge_set", "patio_sofa_set", "toilet", "gazebo")
-                    "sit_bench" -> listOf("bench", "lounge_set", "kitchen_chair")
+                    "cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo", "stand_up_seat", "pull_blanket" -> listOf("cozy_sofa", "bench", "kitchen_chair", "kitchen_bar", "lounge_set", "patio_sofa_set", "toilet", "gazebo")
+                    "sit_bench" -> listOf("bench", "lounge_set", "kitchen_chair", "kitchen_bar")
                     "sit_gazebo" -> listOf("gazebo")
                     "sit_patio" -> listOf("patio_sofa_set")
                     else -> emptyList()
@@ -2825,6 +2830,7 @@ class Farm3DRenderer(
             cachedSprinklers.clear()
             val nextPickMeshes = mutableListOf<DecorPick>()
             val nextGltfInstances = mutableListOf<ExternalGltfInstance>()
+            val counterJoins = Farm3DKitchenGeometry.solveCounterJoins(snap.decorItems)
             for (rawDecor in snap.decorItems) {
                 if (rawDecor.floorLevel >= 2 && !showFloor2) continue
                 val decor = resolveWallDecor(rawDecor, decorAnchorWalls) ?: continue
@@ -2944,6 +2950,7 @@ class Farm3DRenderer(
                     sprinklerOn = decor.id !in snap.sprinklerOffIds,
                     readyMealsCount = snap.readyMealsCount,
                     servedMeals = snap.servedMeals,
+                    counterJoin = if (decor.accessoryId == "kitchen_counter") counterJoins[decor.id] else null,
                     onPickGeometryStart = { pickStart = staticPropsBatch.vertexCount }
                 )
                 staticPropsBatch.pickMesh(pickStart)?.let { nextPickMeshes.add(DecorPick(decor.id, it)) }
@@ -3325,6 +3332,48 @@ class Farm3DRenderer(
                 activeWallEditHandles = emptyList()
                 activeWallEditHandleKind = null
                 activeWallHandlePreviewDelta = 0f
+            }
+            val selRoof = snap.selectedRoofId?.let { rid ->
+                snap.houseRoofs.firstOrNull { it.id == rid && it.style != "none" }
+            }
+            if (selRoof != null) {
+                val isBase = selRoof.id == com.example.data.model.BASE_HOUSE_ROOF_ID
+                val isFloor2 = selRoof.floor >= 2 || snap.floorOverrides.any {
+                    it.floor >= 2 && it.styleId != com.example.data.model.REMOVED_FLOOR_STYLE &&
+                        (it.gx + 0.5f) in (selRoof.minX - 0.3f)..(selRoof.maxX + 0.3f) &&
+                        (it.gz + 0.5f) in (selRoof.minZ - 0.3f)..(selRoof.maxZ + 0.3f)
+                }
+                val guideY = Farm3DWorld.roofBaseYForRect(
+                    minX = selRoof.minX,
+                    minZ = selRoof.minZ,
+                    maxX = selRoof.maxX,
+                    maxZ = selRoof.maxZ,
+                    isBaseHouse = isBase,
+                    isFloor2 = isFloor2
+                ) + 0.08f
+                val contourEdges = FarmRoofPolygon.computeContourEdges(selRoof)
+                customizeGizmoBatch.setMaterial(Farm3DMaterial.PLAIN)
+                for (edge in contourEdges) {
+                    val col = when {
+                        edge.isConcave -> Rgba(0.18f, 0.94f, 0.62f, 0.95f)
+                        edge.isManualExtension -> Rgba(0.28f, 0.78f, 1.0f, 0.92f)
+                        else -> Rgba(1.0f, 0.86f, 0.28f, 0.85f)
+                    }
+                    val isNS = edge.side == FarmRoofPolygon.EdgeSide.NORTH || edge.side == FarmRoofPolygon.EdgeSide.SOUTH
+                    val sx = if (isNS) edge.length.coerceAtLeast(0.25f) else 0.14f
+                    val sz = if (isNS) 0.14f else edge.length.coerceAtLeast(0.25f)
+                    customizeGizmoBatch.addRoundedBoxFromBase(
+                        edge.midX,
+                        guideY,
+                        edge.midZ,
+                        sx,
+                        0.11f,
+                        sz,
+                        col,
+                        bevel = 0.02f,
+                        snowMask = 0f
+                    )
+                }
             }
         }
 
@@ -3793,7 +3842,14 @@ class Farm3DRenderer(
 
         // --- Project ready-meal round ball indicator directly over the kitchen stove ---
         val stoveDecor = if (snap.readyMealsCount > 0) {
-            snap.decorItems.firstOrNull { it.accessoryId == "kitchen_counter" }
+            snap.decorItems.firstOrNull { d ->
+                if (d.accessoryId != "kitchen_counter") return@firstOrNull false
+                val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor("kitchen_counter")
+                val cSpec = com.example.data.model.ModelCustomSpec.decode(d.customSpec).clampedTo(cap)
+                com.example.data.model.ModularKitchenRules.resolveCounterAppliances(
+                    cSpec.kitchenSpec, d.level.toInt(), cSpec.widthScale
+                ).any { it.kind == com.example.data.model.KitchenApplianceKind.STOVE }
+            } ?: snap.decorItems.firstOrNull { it.accessoryId == "kitchen_counter" }
         } else null
         if (stoveDecor == null) {
             if (lastProjectedStoveVisible == true) {
@@ -3809,7 +3865,10 @@ class Farm3DRenderer(
             val cSpec = com.example.data.model.ModelCustomSpec.decode(stoveDecor.customSpec).clampedTo(cap)
             val sc = stoveDecor.scale.toFloat().coerceIn(0.45f, 2.0f)
             val lvl = stoveDecor.level.toInt().coerceIn(1, 3)
-            val stoveX = Farm3DWorld.kitchenCounterStoveOffsetX(lvl, cSpec.widthScale)
+            val appliances = com.example.data.model.ModularKitchenRules.resolveCounterAppliances(
+                cSpec.kitchenSpec, lvl, cSpec.widthScale
+            )
+            val stoveX = appliances.firstOrNull { it.kind == com.example.data.model.KitchenApplianceKind.STOVE }?.offsetX ?: 0f
             val localX = (if (stoveDecor.flipX) -1f else 1f) * (stoveX * sc)
             val localZ = 0.06f * sc
             val yawRad = stoveDecor.rotationDeg.toFloat() * (Math.PI.toFloat() / 180f)

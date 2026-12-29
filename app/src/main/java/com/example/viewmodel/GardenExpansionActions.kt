@@ -2154,7 +2154,7 @@ fun GardenViewModel.addCustomRoofAt(
     return spec
 }
 
-fun GardenViewModel.moveCustomRoofBy(chat: ChatRoom, roofId: String, dx: Float, dz: Float) {
+fun GardenViewModel.moveCustomRoofBy(chat: ChatRoom, roofId: String, dx: Float, dz: Float): CustomRoofSpec? {
     val decoded = chat.houseRoofsData.mapNotNull { CustomRoofSpec.decode(it) }.toMutableList()
     if (roofId == com.example.data.model.BASE_HOUSE_ROOF_ID && decoded.none { it.id == roofId }) {
         decoded.add(Farm3DWorld.defaultHouseRoof(chat.houseOffsetX.toFloat(), chat.houseOffsetZ.toFloat()))
@@ -2162,26 +2162,56 @@ fun GardenViewModel.moveCustomRoofBy(chat: ChatRoom, roofId: String, dx: Float, 
     val idx = decoded.indexOfFirst { it.id == roofId }
     if (idx < 0) {
         _gardenMessage.value = "Seçilen çatı bulunamadı."
-        return
+        return null
     }
-    val r = decoded[idx]
-    val nx0 = r.minX + dx; val nx1 = r.maxX + dx
-    val nz0 = r.minZ + dz; val nz1 = r.maxZ + dz
-    if (nx0 < -14.2f || nx1 > 14.2f || nz0 < -13.2f || nz1 > 13.2f) {
+    val shifted = decoded[idx].translated(dx, dz)
+    val outOfBounds = shifted.effectiveRects.any { rect ->
+        rect.minX < -14.2f || rect.maxX > 14.2f || rect.minZ < -13.2f || rect.maxZ > 13.2f
+    }
+    if (outOfBounds) {
         _gardenMessage.value = "Çatı bahçe sınırlarının dışına taşınamaz."
-        return
+        return null
     }
-    decoded[idx] = r.copy(minX = nx0, maxX = nx1, minZ = nz0, maxZ = nz1)
+    decoded[idx] = shifted
     val nextRaw = decoded.map { it.encode() }
     if (isTesterMode) {
         mutateTrackedStructure { it.copy(houseRoofsData = nextRaw) }
         _gardenMessage.value = "Çatı taşındı."
-        return
+        return shifted
     }
     viewModelScope.launch {
         updateTrackedStructure(chat, mapOf("houseRoofsData" to nextRaw))
             ?.onSuccess { _gardenMessage.value = "Çatı taşındı." }
     }
+    return shifted
+}
+
+fun GardenViewModel.setCustomRoofStyleAndColor(
+    chat: ChatRoom,
+    roofId: String,
+    style: String,
+    colorId: String
+): CustomRoofSpec? {
+    if (style !in CustomRoofSpec.VALID_STYLES || style == "none") return null
+    val decoded = chat.houseRoofsData.mapNotNull { CustomRoofSpec.decode(it) }.toMutableList()
+    if (roofId == com.example.data.model.BASE_HOUSE_ROOF_ID && decoded.none { it.id == roofId }) {
+        decoded.add(Farm3DWorld.defaultHouseRoof(chat.houseOffsetX.toFloat(), chat.houseOffsetZ.toFloat()))
+    }
+    val idx = decoded.indexOfFirst { it.id == roofId }
+    if (idx < 0) return null
+    val updated = decoded[idx].copy(style = style, colorId = colorId)
+    decoded[idx] = updated
+    val nextRaw = decoded.map { it.encode() }
+    if (isTesterMode) {
+        mutateTrackedStructure { it.copy(houseRoofsData = nextRaw) }
+        _gardenMessage.value = "Çatı güncellendi."
+        return updated
+    }
+    viewModelScope.launch {
+        updateTrackedStructure(chat, mapOf("houseRoofsData" to nextRaw))
+            ?.onSuccess { _gardenMessage.value = "Çatı güncellendi." }
+    }
+    return updated
 }
 
 /**
@@ -2193,26 +2223,30 @@ fun GardenViewModel.extendCustomRoofEdge(
     roofId: String,
     edge: com.example.ui.farm3d.FarmRoofPolygon.RoofContourEdge,
     deltaM: Float
-) {
+): CustomRoofSpec? {
     val decoded = chat.houseRoofsData.mapNotNull { CustomRoofSpec.decode(it) }.toMutableList()
     if (roofId == com.example.data.model.BASE_HOUSE_ROOF_ID && decoded.none { it.id == roofId }) {
         decoded.add(Farm3DWorld.defaultHouseRoof(chat.houseOffsetX.toFloat(), chat.houseOffsetZ.toFloat()))
     }
     val idx = decoded.indexOfFirst { it.id == roofId }
-    if (idx < 0) return
+    if (idx < 0) return null
     val updated = com.example.ui.farm3d.FarmRoofPolygon.extendRoofEdge(decoded[idx], edge, deltaM)
-    if (updated == decoded[idx]) return
+    if (updated == decoded[idx]) {
+        _gardenMessage.value = "Çatı bu yönde daha fazla uzatılamıyor."
+        return null
+    }
     decoded[idx] = updated
     val nextRaw = decoded.map { it.encode() }
     if (isTesterMode) {
         mutateTrackedStructure { it.copy(houseRoofsData = nextRaw) }
         _gardenMessage.value = "Çatı veranda uzantısı güncellendi."
-        return
+        return updated
     }
     viewModelScope.launch {
         updateTrackedStructure(chat, mapOf("houseRoofsData" to nextRaw))
             ?.onSuccess { _gardenMessage.value = "Çatı veranda uzantısı güncellendi." }
     }
+    return updated
 }
 
 /**
@@ -2326,8 +2360,7 @@ fun GardenViewModel.moveHouseBy(
     val nextRoofs = chat.houseRoofsData.map { raw ->
         val roof = CustomRoofSpec.decode(raw)
         if (roof?.id == com.example.data.model.BASE_HOUSE_ROOF_ID)
-            roof.copy(minX = roof.minX + actDx, maxX = roof.maxX + actDx,
-                minZ = roof.minZ + actDz, maxZ = roof.maxZ + actDz).encode()
+            roof.translated(actDx, actDz).encode()
         else raw
     }
     val nextFloors = chat.houseFloorsData.toMutableMap()

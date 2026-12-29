@@ -572,7 +572,8 @@ private fun MaterialSwatchPreviewCanvas(
 fun CustomizeSectionTabs(
     selectedTab: Int,
     onSelectTab: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    firstTabLabel: String = "Model"
 ) {
     Row(
         modifier = modifier
@@ -582,7 +583,7 @@ fun CustomizeSectionTabs(
             .padding(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        val labels = listOf("Model" to "customize_tab_model", "Malzeme" to "customize_tab_material")
+        val labels = listOf(firstTabLabel to "customize_tab_model", "Malzeme" to "customize_tab_material")
         labels.forEachIndexed { idx, (label, tag) ->
             val selected = selectedTab == idx
             Surface(

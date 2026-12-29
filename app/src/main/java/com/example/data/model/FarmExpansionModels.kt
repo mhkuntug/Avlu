@@ -39,6 +39,7 @@ enum class BuildToolMode(val id: String, val label: String) {
     SECOND_FLOOR("second_floor", "2. Kat Zemini"),
     STAIRS("stairs", "Merdiven"),
     ROOF("roof", "Çatı Ekle"),
+    HIP_ROOF("hip_roof", "Kırma Çatı"),
     FLAT_ROOF("flat_roof", "Düz Dam"),
     REMOVE_ROOF("remove_roof", "Çatı Sil"),
     REMOVE_FLOOR("remove_floor", "Zemin Sil"),
@@ -253,9 +254,10 @@ fun resolveSingleBubbleActionKey(
                 val count = servedMealsByTarget["dining_table"].orEmpty().sumOf { it.servings }
                 if (count > 0) listOf("eat_dining_table") else emptyList()
             }
-            "kitchen_bar" -> {
+            "kitchen_bar" -> buildList {
+                add("bar_sit")
                 val count = servedMealsByTarget["kitchen_bar"].orEmpty().sumOf { it.servings }
-                if (count > 0) listOf("eat_kitchen_bar") else emptyList()
+                if (count > 0) add("eat_kitchen_bar")
             }
             "hay_bale" -> listOf("hay_restock")
             "wheelbarrow" -> listOf(if (isPushingWheelbarrow) "wb_drop" else "wb_take")
@@ -603,6 +605,15 @@ data class CustomRoofSpec(
         } else {
             listOf(RoofRect(minOf(minX, maxX), maxOf(minX, maxX), minOf(minZ, maxZ), maxOf(minZ, maxZ)))
         }
+
+    fun translated(dx: Float, dz: Float): CustomRoofSpec = copy(
+        minX = minX + dx,
+        maxX = maxX + dx,
+        minZ = minZ + dz,
+        maxZ = maxZ + dz,
+        footprintRects = footprintRects.map { RoofRect(it.minX + dx, it.maxX + dx, it.minZ + dz, it.maxZ + dz) },
+        manualExtensionRects = manualExtensionRects.map { RoofRect(it.minX + dx, it.maxX + dx, it.minZ + dz, it.maxZ + dz) }
+    )
 
     fun encode(): String {
         val safeFloor = floor.coerceIn(1, 2)

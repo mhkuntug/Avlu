@@ -438,7 +438,7 @@ fun Farm3DWorldView(
                             }
                             return true
                         }
-                        if (tool == BuildToolMode.ROOF || tool == BuildToolMode.FLAT_ROOF) {
+                        if (tool == BuildToolMode.ROOF || tool == BuildToolMode.HIP_ROOF || tool == BuildToolMode.FLAT_ROOF) {
                             val roof = renderer.rayCastCustomRoof(e.x, e.y, includeHidden = true)
                             val gHit = renderer.rayCastGroundOnly(e.x, e.y)
                             if (roof != null) {
@@ -592,7 +592,7 @@ fun Farm3DWorldView(
                                 }
                                 return
                             }
-                            val roof = if (tool in listOf(BuildToolMode.ROOF, BuildToolMode.FLAT_ROOF, BuildToolMode.REMOVE_ROOF, BuildToolMode.DEMOLISH)) renderer.rayCastCustomRoof(e.x, e.y, includeHidden = tool != BuildToolMode.DEMOLISH) else null
+                            val roof = if (tool in listOf(BuildToolMode.ROOF, BuildToolMode.HIP_ROOF, BuildToolMode.FLAT_ROOF, BuildToolMode.REMOVE_ROOF, BuildToolMode.DEMOLISH)) renderer.rayCastCustomRoof(e.x, e.y, includeHidden = tool != BuildToolMode.DEMOLISH) else null
                             val wallHit = if (tool == BuildToolMode.DEMOLISH) {
                                 renderer.rayCastOpeningHit(e.x, e.y, includeCutaway = true) ?: renderer.rayCastWallHit(e.x, e.y)
                             } else null

@@ -702,7 +702,12 @@ object Farm3DWorld {
      */
     fun facingYawForDecorAction(decor: com.example.data.model.GardenDecor, action: String): Float =
         when (action) {
-            "cozy_tv", "sit_sofa", "sit_bench", "sit_gazebo", "sit_patio", "sit_toilet", "sleep" -> normalizeYawDeg(decor.rotationDeg.toFloat())
+            "sit_bench" -> if (decor.accessoryId == "kitchen_bar") {
+                normalizeYawDeg(decor.rotationDeg.toFloat() + 180f)
+            } else {
+                normalizeYawDeg(decor.rotationDeg.toFloat())
+            }
+            "cozy_tv", "sit_sofa", "sit_gazebo", "sit_patio", "sit_toilet", "sleep" -> normalizeYawDeg(decor.rotationDeg.toFloat())
             "bath" -> normalizeYawDeg(decor.rotationDeg.toFloat() + 90f)
             "warm_fire", "cook", "wash", "tea", "harvest_tree", "watch_tv",
             "draw_water", "tend_prop", "watch_birds", "inspect_prop",
@@ -1149,6 +1154,8 @@ object Farm3DWorld {
     ): List<WallBox> {
         val out = ArrayList<WallBox>(customWalls.size * 2)
         val halfT = WALL_THICKNESS * 0.5f
+        val topoByFloor = HashMap<Int, FarmWallTopology.FloorTopologyResult>(2)
+        val includeSeedF1 = customWalls.none { it.id.startsWith("hw_") }
         for (w in customWalls) {
             val isHoriz = kotlin.math.abs(w.x1 - w.x0) >= kotlin.math.abs(w.z1 - w.z0)
             val reversed = if (isHoriz) w.x0 > w.x1 else w.z0 > w.z1
@@ -1173,6 +1180,15 @@ object Farm3DWorld {
                 }
             }
             if (openWindowKeys.isNotEmpty() && len >= 1.25f) {
+                val fl = w.floor.coerceIn(1, 2)
+                val topo = topoByFloor.getOrPut(fl) {
+                    FarmWallTopology.classifyFloor(
+                        walls = customWalls,
+                        floor = fl,
+                        includeBaseHouseSeed = fl == 1 && includeSeedF1
+                    )
+                }
+                val wallCls = topo.classificationFor(w.id)
                 for ((wIdx, op) in windows.withIndex()) {
                     val dims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(op, wallLength = total)
                     if (op.sillHeight > com.example.data.model.ModularWindowGeometry.MAX_WALKABLE_SILL_M ||
@@ -1180,6 +1196,7 @@ object Farm3DWorld {
                     ) continue
                     val winSpec = com.example.data.model.ModelCustomSpec.decode(op.customSpec).windowSpec
                     val baseKey = com.example.data.model.ModularWindowGeometry.windowBaseKey(w.id, op, wIdx)
+                    val wallIsExt = FarmWallTopology.isOpeningExterior(w, op.offset, wallCls)
                     val layout = com.example.data.model.ModularWindowGeometry.computeLayoutForOpenKeys(
                         outerWidth = dims.width,
                         outerHeight = dims.height,
@@ -1187,7 +1204,7 @@ object Farm3DWorld {
                         spec = winSpec,
                         openWindowKeys = openWindowKeys,
                         baseKey = baseKey,
-                        isExteriorWall = w.isExterior
+                        isExteriorWall = wallIsExt
                     )
                     val spans = com.example.data.model.ModularWindowGeometry.passableOpeningSpans(layout)
                     if (spans.isNotEmpty()) {
@@ -1336,6 +1353,7 @@ object Farm3DWorld {
             "patio_sofa_set" -> ((patioSofaLayout(ws).totalWidth * 0.5f + 0.36f) * s) to (0.78f * ds * s)
             "lounge_set" -> ((0.92f * ws + 0.34f) * s) to (0.72f * ds * s)
             "kitchen_counter" -> ((2.48f + (lvl - 1) * 0.24f) * 0.5f * ws * s) to (0.43f * ds * s)
+            "kitchen_bar" -> (1.06f * ws * s) to (0.39f * ds * s)
             "bathtub" -> ((1.94f + (lvl - 1) * 0.14f) * 0.5f * ws * s) to (0.49f * ds * s)
             "bench" -> ((1.72f + (lvl - 1) * 0.20f) * 0.5f * ws * s) to (0.28f * ds * s)
             else -> {
@@ -1346,7 +1364,6 @@ object Farm3DWorld {
                     "dining_table" -> 0.96f to 0.54f
                     "study_desk" -> 0.74f to 0.39f
                     "sleep_mat" -> 0.525f to 0.99f
-                    "kitchen_bar" -> 1.05f to 0.36f
                     "nightstand" -> 0.30f to 0.26f
                     "fireplace" -> 0.84f to 0.46f
                     "tv_stand" -> 0.78f to 0.30f

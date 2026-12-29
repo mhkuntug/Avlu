@@ -73,6 +73,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import com.example.ui.farm3d.FarmRoofPolygon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -443,14 +445,19 @@ fun FloatingAnchoredBubbleOverlay(
                                 }
                             }
                             "kitchen_bar" -> {
+                                BubbleActionPill(
+                                    "Otur",
+                                    Icons.Rounded.Check,
+                                    Modifier.fillMaxWidth().testTag("bubble_bar_sit")
+                                ) {
+                                    onAction("bar_sit")
+                                }
                                 val meals = servedMealsByTarget["kitchen_bar"].orEmpty()
                                 val count = meals.sumOf { it.servings }
                                 if (count > 0) {
                                     BubbleActionPill("Ye ($count)", Icons.Rounded.Restaurant, Modifier.fillMaxWidth()) {
                                         onAction("eat_kitchen_bar")
                                     }
-                                } else {
-                                    Text("Barda hazır yemek yok.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                             "hay_bale" -> {
@@ -791,7 +798,7 @@ fun BuildToolsOverlayBar(
                 activeMode == BuildToolMode.STAIRS -> BuildCategory.STAIRS
                 activeMode.isOpeningTool -> BuildCategory.OPENINGS
                 activeMode in listOf(BuildToolMode.FLOOR, BuildToolMode.SECOND_FLOOR, BuildToolMode.REMOVE_FLOOR) -> BuildCategory.FLOOR
-                activeMode in listOf(BuildToolMode.ROOF, BuildToolMode.FLAT_ROOF, BuildToolMode.REMOVE_ROOF) -> BuildCategory.ROOF
+                activeMode in listOf(BuildToolMode.ROOF, BuildToolMode.HIP_ROOF, BuildToolMode.FLAT_ROOF, BuildToolMode.REMOVE_ROOF) -> BuildCategory.ROOF
                 activeMode.isBuildingTool || activeMode == BuildToolMode.DEMOLISH -> BuildCategory.BUILDING
                 else -> BuildCategory.STRUCTURE
             }
@@ -803,7 +810,7 @@ fun BuildToolsOverlayBar(
             activeMode in listOf(BuildToolMode.FLOOR, BuildToolMode.SECOND_FLOOR, BuildToolMode.REMOVE_FLOOR) -> activeCategory = BuildCategory.FLOOR
             activeMode == BuildToolMode.STAIRS -> activeCategory = BuildCategory.STAIRS
             activeMode.isOpeningTool -> activeCategory = BuildCategory.OPENINGS
-            activeMode in listOf(BuildToolMode.ROOF, BuildToolMode.FLAT_ROOF, BuildToolMode.REMOVE_ROOF) -> activeCategory = BuildCategory.ROOF
+            activeMode in listOf(BuildToolMode.ROOF, BuildToolMode.HIP_ROOF, BuildToolMode.FLAT_ROOF, BuildToolMode.REMOVE_ROOF) -> activeCategory = BuildCategory.ROOF
             activeMode.isBuildingTool || activeMode == BuildToolMode.DEMOLISH -> activeCategory = BuildCategory.BUILDING
         }
     }
@@ -930,9 +937,10 @@ fun BuildToolsOverlayBar(
                         item { BuildChip("Pencere Ekle", Icons.Rounded.Window, activeMode == BuildToolMode.ADD_WINDOW) { onSelectMode(BuildToolMode.ADD_WINDOW) } }
                     }
                     BuildCategory.ROOF -> {
-                        item { BuildChip("Çatı Ekle", Icons.Rounded.Roofing, activeMode == BuildToolMode.ROOF) { onSelectMode(BuildToolMode.ROOF) } }
-                        item { BuildChip("Düz Dam", Icons.Rounded.Roofing, activeMode == BuildToolMode.FLAT_ROOF) { onSelectMode(BuildToolMode.FLAT_ROOF) } }
-                        item { BuildChip("Çatı Sil", Icons.Rounded.DeleteOutline, activeMode == BuildToolMode.REMOVE_ROOF) { onSelectMode(BuildToolMode.REMOVE_ROOF) } }
+                        item { BuildChip("Çatı Ekle", Icons.Rounded.Roofing, activeMode == BuildToolMode.ROOF, testTag = "build_gable_roof_chip") { onSelectMode(BuildToolMode.ROOF) } }
+                        item { BuildChip("Kırma Çatı", Icons.Rounded.Roofing, activeMode == BuildToolMode.HIP_ROOF, testTag = "build_hip_roof_chip") { onSelectMode(BuildToolMode.HIP_ROOF) } }
+                        item { BuildChip("Düz Dam", Icons.Rounded.Roofing, activeMode == BuildToolMode.FLAT_ROOF, testTag = "build_flat_roof_chip") { onSelectMode(BuildToolMode.FLAT_ROOF) } }
+                        item { BuildChip("Çatı Sil", Icons.Rounded.DeleteOutline, activeMode == BuildToolMode.REMOVE_ROOF, testTag = "build_remove_roof_chip") { onSelectMode(BuildToolMode.REMOVE_ROOF) } }
                     }
                     BuildCategory.BUILDING -> {
                         item { BuildChip("Oda Seç", Icons.Rounded.GridOn, activeMode == BuildToolMode.SELECT_ROOM, testTag = "build_select_room_chip") { onSelectMode(BuildToolMode.SELECT_ROOM) } }
@@ -959,7 +967,7 @@ fun BuildToolsOverlayBar(
                 BuildToolMode.FLOOR -> "Zemin desenini seçip döşemek istediğin hücreye dokun."
                 BuildToolMode.SECOND_FLOOR -> "Ana eve veya kapalı bir binaya dokunarak boş 2. kat zemini ekle (${com.example.data.model.SECOND_FLOOR_SLAB_COST} Parıltı)."
                 BuildToolMode.STAIRS -> "Merdiven türünü seçip yerleştirmek istediğin zemine dokun."
-                BuildToolMode.ROOF, BuildToolMode.FLAT_ROOF -> "Çatıya dokunarak türünü değiştir veya boş alana yeni çatı ekle."
+                BuildToolMode.ROOF, BuildToolMode.HIP_ROOF, BuildToolMode.FLAT_ROOF -> "Çatıya dokunarak türünü değiştir, basılı tutup veranda uzat veya boş alana ekle."
                 BuildToolMode.REMOVE_ROOF -> "Çatıyı seçmek için dokun, ardından üstteki çöp kutusuna bas."
                 BuildToolMode.REMOVE_FLOOR -> "Zemini seçmek için dokun, ardından üstteki çöp kutusuna bas."
                 BuildToolMode.ADD_DOOR -> "Kapı eklemek istediğin duvarın tam o noktasına dokun (aynı duvarda birden fazla olabilir)."
@@ -1017,6 +1025,12 @@ fun StructureEditTransformBar(
     onCycleOpening: () -> Unit = {},
     onNudge: (dx: Float, dz: Float) -> Unit = { _, _ -> },
     onPromoteWholeBuilding: () -> Unit = {},
+    roofStyleId: String? = null,
+    roofColorId: String? = null,
+    roofContourEdges: List<FarmRoofPolygon.RoofContourEdge> = emptyList(),
+    onSelectRoofStyle: (String) -> Unit = {},
+    onSelectRoofColor: (String) -> Unit = {},
+    onExtendRoofEdge: (FarmRoofPolygon.RoofContourEdge) -> Unit = {},
     onDelete: () -> Unit = {},
     onDone: () -> Unit
 ) {
@@ -1132,6 +1146,72 @@ fun StructureEditTransformBar(
                 if (canPromoteWholeBuilding) {
                     item {
                         BuildChip("Tüm Bina", Icons.Rounded.OpenWith, false, onClick = onPromoteWholeBuilding)
+                    }
+                }
+            }
+            if (roofStyleId != null) {
+                val roofStyles = listOf(
+                    "gable_x" to "Beşik X",
+                    "gable_z" to "Beşik Z",
+                    "hip" to "Kırma",
+                    "flat" to "Düz Dam"
+                )
+                val roofColors = listOf(
+                    Triple("brick", "Kiremit", MaterialTheme.colorScheme.error),
+                    Triple("slate", "Arduvaz", MaterialTheme.colorScheme.outline),
+                    Triple("wood", "Ahşap", MaterialTheme.colorScheme.tertiary),
+                    Triple("moss", "Yosun", MaterialTheme.colorScheme.secondary)
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    items(roofStyles, key = { it.first }) { (styleId, label) ->
+                        CompactOptionPill(
+                            label = label,
+                            selected = roofStyleId == styleId,
+                            icon = Icons.Rounded.Roofing,
+                            testTag = "roof_style_$styleId",
+                            onClick = { onSelectRoofStyle(styleId) }
+                        )
+                    }
+                    items(roofColors, key = { it.first }) { (colId, label, dot) ->
+                        CompactOptionPill(
+                            label = label,
+                            selected = roofColorId == colId,
+                            leadingDotColor = dot,
+                            testTag = "roof_color_$colId",
+                            onClick = { onSelectRoofColor(colId) }
+                        )
+                    }
+                }
+                if (roofContourEdges.isNotEmpty()) {
+                    val sortedEdges = remember(roofContourEdges) {
+                        roofContourEdges.sortedWith(
+                            compareByDescending<FarmRoofPolygon.RoofContourEdge> { it.isConcave }
+                                .thenByDescending { it.isManualExtension }
+                                .thenByDescending { it.length }
+                        )
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        items(sortedEdges.size, key = { i -> "${i}_${sortedEdges[i].side}_${sortedEdges[i].coord}_${sortedEdges[i].span0}" }) { idx ->
+                            val edge = sortedEdges[idx]
+                            val sideLabel = when (edge.side) {
+                                FarmRoofPolygon.EdgeSide.NORTH -> "Kuzey"
+                                FarmRoofPolygon.EdgeSide.SOUTH -> "Güney"
+                                FarmRoofPolygon.EdgeSide.WEST -> "Batı"
+                                FarmRoofPolygon.EdgeSide.EAST -> "Doğu"
+                            }
+                            val chipLabel = when {
+                                edge.isConcave -> "İç Veranda $sideLabel +1m"
+                                edge.isManualExtension -> "Veranda $sideLabel +1m"
+                                else -> "$sideLabel Uzat +1m"
+                            }
+                            CompactOptionPill(
+                                label = chipLabel,
+                                selected = edge.isConcave,
+                                icon = Icons.Rounded.Add,
+                                testTag = "roof_extend_${edge.side.name.lowercase()}_$idx",
+                                onClick = { onExtendRoofEdge(edge) }
+                            )
+                        }
                     }
                 }
             }
@@ -1438,6 +1518,7 @@ internal fun CompactOptionPill(
         color = bgColor,
         shape = shape,
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .clip(shape)
             .border(
                 width = if (selected) 1.3.dp else 0.dp,

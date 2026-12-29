@@ -170,9 +170,13 @@ object ModularKitchenRules {
     ): List<KitchenApplianceSlot> {
         if (spec.appliancesConfigured || spec.appliances.isNotEmpty()) return spec.appliances
         val w = counterWidthFor(level, widthScale)
-        val sinkX = (w * 0.28f).coerceIn(-w * 0.2f, w * 0.5f - 0.48f)
+        val sinkMinX = -w * 0.2f
+        val sinkMaxX = max(sinkMinX, w * 0.5f - 0.48f)
+        val sinkX = (w * 0.28f).coerceIn(sinkMinX, sinkMaxX)
         val sinkW = 0.70f.coerceAtMost(w * 0.38f)
-        val stoveX = (-w * 0.25f).coerceIn(-w * 0.5f + 0.46f, sinkX - sinkW * 0.5f - 0.48f)
+        val stoveMinX = -w * 0.5f + 0.46f
+        val stoveMaxX = max(stoveMinX, sinkX - sinkW * 0.5f - 0.48f)
+        val stoveX = (-w * 0.25f).coerceIn(stoveMinX, stoveMaxX)
         return listOf(
             KitchenApplianceSlot("legacy_stove", KitchenApplianceKind.STOVE, stoveX),
             KitchenApplianceSlot("legacy_sink", KitchenApplianceKind.SINK, sinkX)
@@ -450,6 +454,48 @@ object ModularKitchenRules {
         val next = current.toMutableList()
         next[idx] = next[idx].copy(offsetX = targetX)
         return BarStoolMutationResult.Ok(next.sortedBy { it.offsetX })
+    }
+
+    fun addBarStool(
+        spec: KitchenCustomSpec,
+        barWidth: Float
+    ): BarStoolMutationResult {
+        val current = resolveBarStools(spec, barWidth)
+        if (current.size >= MAX_BAR_STOOLS) {
+            return BarStoolMutationResult.Rejected("Amerikan barda en fazla $MAX_BAR_STOOLS tabure olabilir.")
+        }
+        val half = (barWidth * 0.5f - 0.28f).coerceAtLeast(0.32f)
+        val xs = current.map { it.offsetX }.sorted()
+        val candidates = mutableListOf<Pair<Float, Float>>()
+        if (xs.isEmpty()) {
+            candidates.add(0f to (half * 2f))
+        } else {
+            val leftGap = xs.first() - (-half)
+            if (leftGap >= STOOL_MIN_SPACING_M) {
+                val leftLimit = xs.first() - STOOL_MIN_SPACING_M
+                candidates.add(((-half + leftLimit) * 0.5f).coerceIn(-half, leftLimit) to leftGap)
+            }
+            for (i in 0 until xs.size - 1) {
+                val gap = xs[i + 1] - xs[i]
+                if (gap >= STOOL_MIN_SPACING_M * 1.9f) {
+                    candidates.add(((xs[i] + xs[i + 1]) * 0.5f) to (gap * 0.5f))
+                }
+            }
+            val rightGap = half - xs.last()
+            if (rightGap >= STOOL_MIN_SPACING_M) {
+                val rightLimit = xs.last() + STOOL_MIN_SPACING_M
+                candidates.add(((half + rightLimit) * 0.5f).coerceIn(rightLimit, half) to rightGap)
+            }
+        }
+        val best = candidates.maxByOrNull { it.second }
+            ?: return BarStoolMutationResult.Rejected("Bu bar genişliğine daha fazla tabure sığmıyor.")
+        var seq = current.size + 1
+        val existingIds = current.map { it.id }.toSet()
+        while ("st_$seq" in existingIds) seq++
+        val defaultStyle = current.lastOrNull()?.style ?: BarStoolStyle.WOOD_ROUND
+        val next = (current + BarStoolSpec("st_$seq", defaultStyle, best.first.coerceIn(-half, half)))
+            .sortedBy { it.offsetX }
+        return BarStoolMutationResult.Ok(next)
     }
 
     fun removeBarStool(
