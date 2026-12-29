@@ -248,7 +248,7 @@ class Farm3DRenderer(
     private var mUMVP = 0; private var mUModel = 0; private var mUNormalMat = -1
     private var mAPos = 0; private var mANormal = 0; private var mAColor = 0; private var mASnowMask = 0; private var mAGloss = -1; private var mAMatId = -1; private var mATexCoord = -1
     private var mUModelTex = -1; private var mUHasModelTex = -1; private var mUModelTint = -1; private var mUAlphaCutoff = -1
-    private var mUWindSway = -1; private var mUWindTime = -1
+    private var mUWindSway = -1; private var mUWindTime = -1; private var mUVpMat = -1; private var mUPlayerBend = -1
     private var mUMaterialAtlas = -1; private var mUMaterialLut = -1; private var mUAtlasGrid = -1
     private var mUSunDir = 0; private var mUSunColor = 0; private var mUAmbientSky = 0; private var mUAmbientGround = 0
     private var mUFogColor = 0; private var mUFogStart = 0; private var mUFogEnd = 0; private var mUSnowCover = 0; private var mUWetness = -1
@@ -490,6 +490,8 @@ class Farm3DRenderer(
         mUWetness = -1
         mUWindSway = -1
         mUWindTime = -1
+        mUVpMat = -1
+        mUPlayerBend = -1
         worldCacheKey = null
         propsCacheKey = null
         staticWorldBatch.invalidateVbo()
@@ -529,6 +531,8 @@ class Farm3DRenderer(
         mUWetness = -1
         mUWindSway = -1
         mUWindTime = -1
+        mUVpMat = -1
+        mUPlayerBend = -1
         if (litProgram != 0) {
             GLES20.glDeleteProgram(litProgram)
             litProgram = 0
@@ -653,6 +657,8 @@ class Farm3DRenderer(
             mUAlphaCutoff = GLES20.glGetUniformLocation(modelLitProgram, "uAlphaCutoff")
             mUWindSway = GLES20.glGetUniformLocation(modelLitProgram, "uWindSway")
             mUWindTime = GLES20.glGetUniformLocation(modelLitProgram, "uWindTime")
+            mUVpMat = GLES20.glGetUniformLocation(modelLitProgram, "uVP")
+            mUPlayerBend = GLES20.glGetUniformLocation(modelLitProgram, "uPlayerBend")
             if (materialAtlasTexture != 0 && materialLutTexture != 0) {
                 mUMaterialAtlas = GLES20.glGetUniformLocation(modelLitProgram, "uMaterialAtlas")
                 mUMaterialLut = GLES20.glGetUniformLocation(modelLitProgram, "uMaterialLut")
@@ -2882,6 +2888,7 @@ class Farm3DRenderer(
         dynamicActorsBatch.reset()
         dynamicWaterBatch.reset()
         blobShadowBatch.reset()
+        val shadowProj = Farm3DEnvironment.resolveShadowProjection(sunX, sunY, sunZ, isNight, snap.weatherId)
         val liveDoors = mutableSetOf<String>()
         val liveWindows = mutableSetOf<String>()
         val houseMidX = Farm3DWorld.HOUSE_MID_X + snap.houseOffsetX
@@ -3097,6 +3104,7 @@ class Farm3DRenderer(
             }
             if (decor.accessoryId == "fairy_lights" ||
                 decor.accessoryId.startsWith("rug_") ||
+                decor.accessoryId == "sleep_mat" ||
                 decor.accessoryId == "wildflower_clump" ||
                 decor.accessoryId == "grass_tuft" ||
                 decor.accessoryId == "flower_3_group" ||
@@ -3134,7 +3142,7 @@ class Farm3DRenderer(
                 decor.accessoryId == "rock_medium_2" -> Triple(0.74f * ds, 0.62f * ds, 0.22f)
                 decor.accessoryId == "rock_medium_3" -> Triple(0.88f * ds, 0.88f * ds, 0.23f)
                 decor.accessoryId == "mushroom_laetiporus" -> Triple(0.42f * ds, 0.36f * ds, 0.16f)
-                decor.accessoryId in listOf("double_bed", "cozy_sofa", "bathtub", "kitchen_counter", "fireplace", "lounge_set", "patio_sofa_set", "dining_table", "kitchen_bar") ->
+                decor.accessoryId in listOf("double_bed", "cozy_sofa", "bathtub", "kitchen_counter", "fireplace", "lounge_set", "patio_sofa_set", "dining_table", "kitchen_bar", "study_desk") ->
                     Triple((dDims.width * 0.54f).coerceAtLeast(0.45f), (dDims.depth * 0.56f).coerceAtLeast(0.38f), 0.19f)
                 decor.accessoryId == "gazebo" ->
                     Triple(1.65f * ds, 1.45f * ds, 0.22f)
@@ -3144,7 +3152,23 @@ class Farm3DRenderer(
                     Triple((dDims.width * 0.55f).coerceAtLeast(0.36f), (dDims.depth * 0.55f).coerceAtLeast(0.32f), 0.20f)
                 else -> Triple((dDims.width * 0.62f).coerceAtLeast(0.34f), (dDims.depth * 0.62f).coerceAtLeast(0.34f), 0.18f)
             }
-            blobShadowBatch.addBlobShadow(dwx, dfy, dwz, rx, rz, alpha, segments = 8)
+            val isIndoorDecor = decor.floorLevel >= 2 ||
+                Farm3DWorld.isInsideHouse(dwx, dwz, snap.houseOffsetX, snap.houseOffsetZ) ||
+                Farm3DWorld.isInsideBarn(dwx, dwz, snap.barnOffsetX, snap.barnOffsetZ)
+            val shadowHeight = when {
+                isIndoorDecor -> 0f
+                decor.accessoryId.startsWith("tree_") || decor.accessoryId in listOf(
+                    "oak_tree", "apple_tree", "cypress_tree", "maple_tree", "birch_tree",
+                    "common_tree_3", "pine_tree_1", "pine_tree_5", "twisted_tree_3", "dead_tree", "gazebo"
+                ) -> 1.15f
+                decor.accessoryId in listOf("rock_medium_1", "rock_medium_2", "rock_medium_3", "mushroom_laetiporus") -> 0.45f
+                else -> 0.72f
+            }
+            blobShadowBatch.addProjectedShadow(
+                cx = dwx, groundY = dfy, cz = dwz,
+                rx = rx, rz = rz, alpha = alpha,
+                proj = shadowProj, heightScale = shadowHeight, segments = 10
+            )
         }
 
         // Rebuild 3D customize gizmo frame & grab handles (or selected wall edit arrows)
@@ -3254,7 +3278,14 @@ class Farm3DRenderer(
             actionPhase01 = effectiveSelfPhase
         )
         if (!isRiding) {
-            blobShadowBatch.addBlobShadow(selfCurX, fySelf, selfCurZ, 0.42f, 0.42f, 0.24f, segments = 10)
+            val selfIndoor = fySelf >= 1.8f ||
+                Farm3DWorld.isInsideHouse(selfCurX, selfCurZ, snap.houseOffsetX, snap.houseOffsetZ) ||
+                Farm3DWorld.isInsideBarn(selfCurX, selfCurZ, snap.barnOffsetX, snap.barnOffsetZ)
+            blobShadowBatch.addProjectedShadow(
+                cx = selfCurX, groundY = fySelf, cz = selfCurZ,
+                rx = 0.42f, rz = 0.42f, alpha = 0.25f,
+                proj = shadowProj, heightScale = if (selfIndoor) 0f else 1.0f, segments = 10
+            )
         }
 
         // Partner/friend synced 3D avatars
@@ -3282,7 +3313,13 @@ class Farm3DRenderer(
                 hasWaterBucket = other.waterBucketCharges > 0L,
                 hasTvRemote = snap.tvRemoteHolderUid == other.userId && other.userId.isNotBlank()
             )
-            blobShadowBatch.addBlobShadow(ox, oy, oz, 0.42f, 0.42f, 0.22f, segments = 10)
+            val otherIndoor = Farm3DWorld.isInsideHouse(ox, oz, snap.houseOffsetX, snap.houseOffsetZ) ||
+                Farm3DWorld.isInsideBarn(ox, oz, snap.barnOffsetX, snap.barnOffsetZ)
+            blobShadowBatch.addProjectedShadow(
+                cx = ox, groundY = oy, cz = oz,
+                rx = 0.42f, rz = 0.42f, alpha = 0.23f,
+                proj = shadowProj, heightScale = if (otherIndoor) 0f else 1.0f, segments = 10
+            )
         }
 
         // Articulated 3D pets (5 species; horse moves under rider & reveals saddle ONLY when mounted!)
@@ -3320,7 +3357,13 @@ class Farm3DRenderer(
                 "cat" -> 0.34f to 0.30f
                 else -> 0.24f to 0.22f
             }
-            blobShadowBatch.addBlobShadow(px, py, pz, prx, prz, 0.22f, segments = 8)
+            val petIndoor = Farm3DWorld.isInsideHouse(px, pz, snap.houseOffsetX, snap.houseOffsetZ) ||
+                Farm3DWorld.isInsideBarn(px, pz, snap.barnOffsetX, snap.barnOffsetZ)
+            blobShadowBatch.addProjectedShadow(
+                cx = px, groundY = py, cz = pz,
+                rx = prx, rz = prz, alpha = 0.22f,
+                proj = shadowProj, heightScale = if (petIndoor) 0f else 0.7f, segments = 8
+            )
         }
 
         // Crisp golden focus markers over every door & window opening when in Kapı/Pencere Düzenle mode
@@ -3407,7 +3450,7 @@ class Farm3DRenderer(
         }
 
         // Flickering fireplace point light (Point Light 1 — off when wood empty!)
-        val flicker = 0.88f + 0.22f * sin(animTime * 11.2f)
+        val flicker = Farm3DEnvironment.hearthFlicker(animTime)
         if (fireplaceLightPos != null) {
             GLES20.glUniform3f(uPointLight1Pos, fireplaceLightPos.x, fireplaceLightPos.y, fireplaceLightPos.z)
             GLES20.glUniform3f(uPointLight1Color, 1.0f, 0.62f, 0.28f)
@@ -3418,16 +3461,24 @@ class Farm3DRenderer(
             GLES20.glUniform1f(uPointLight1Strength, 0f)
         }
 
-        // Night outdoor lamp glow (Point Light 2 — now includes fairy_lights)
+        // Dusk / storm / night outdoor lamp glow (Point Light 2 — smooth ramp + fairy_lights shimmer)
         val lampDecor = Farm3DEnvironment.pickExteriorLamp(snap.decorItems)
         val lampX = lampDecor?.let { Farm3DWorld.normToWorldX(it.posX) } ?: -1.8f
         val lampZ = lampDecor?.let { Farm3DWorld.normToWorldZ(it.posY) } ?: -0.5f
         val lampBaseY = lampDecor?.let { Farm3DWorld.decorFloorY(it, snap.houseOffsetX, snap.houseOffsetZ) }
             ?: Farm3DWorld.floorYAt(lampX, lampZ)
         val lampY = lampBaseY + Farm3DEnvironment.lampEmitterHeight(lampDecor?.accessoryId)
+        val extLampStrength = Farm3DEnvironment.exteriorLampStrength(
+            progress = progress,
+            isNight = isNight,
+            weatherId = snap.weatherId,
+            hasCustomLamp = lampDecor != null,
+            animTime = animTime,
+            isFairyLights = lampDecor?.accessoryId == "fairy_lights"
+        )
         GLES20.glUniform3f(uPointLight2Pos, lampX, lampY, lampZ)
         GLES20.glUniform3f(uPointLight2Color, 1.0f, 0.84f, 0.48f)
-        GLES20.glUniform1f(uPointLight2Strength, if (isNight) (if (lampDecor != null) 2.15f else 1.55f) else 0.0f)
+        GLES20.glUniform1f(uPointLight2Strength, extLampStrength)
 
         // Warm interior house ceiling light controlled by wall light switch (Point Light 3)
         val houseLightX = snap.houseOffsetX - 3.2f
@@ -3489,9 +3540,10 @@ class Farm3DRenderer(
                 GLES20.glUniform3f(mUPointLight1Color, 0f, 0f, 0f)
                 GLES20.glUniform1f(mUPointLight1Strength, 0f)
             }
+            if (mUVpMat >= 0) GLES20.glUniformMatrix4fv(mUVpMat, 1, false, vpMatrix, 0)
             GLES20.glUniform3f(mUPointLight2Pos, lampX, lampY, lampZ)
             GLES20.glUniform3f(mUPointLight2Color, 1.0f, 0.84f, 0.48f)
-            GLES20.glUniform1f(mUPointLight2Strength, if (isNight) (if (lampDecor != null) 2.15f else 1.55f) else 0.0f)
+            GLES20.glUniform1f(mUPointLight2Strength, extLampStrength)
             GLES20.glUniform3f(mUPointLight3Pos, houseLightX, 2.85f, houseLightZ)
             GLES20.glUniform3f(mUPointLight3Color, 1.0f, 0.90f, 0.68f)
             GLES20.glUniform1f(mUPointLight3Strength, if (snap.houseLightsOn) (if (isNight) 2.45f else 0.92f) else 0.0f)
@@ -3538,7 +3590,16 @@ class Farm3DRenderer(
                         uModelTint = mUModelTint,
                         uAlphaCutoff = mUAlphaCutoff,
                         uWindSway = mUWindSway,
-                        windSwayStrength = if (qualityProfile.enableWindSway) inst.windSwayStrength * weatherWindScale else 0f
+                        windSwayStrength = if (qualityProfile.enableWindSway) inst.windSwayStrength * weatherWindScale else 0f,
+                        uPlayerBend = mUPlayerBend,
+                        playerX = selfCurX,
+                        playerY = fySelf,
+                        playerZ = selfCurZ,
+                        playerBendRadius = Farm3DEnvironment.foliageBendRadius(
+                            heightMeters = inst.heightMeters,
+                            windSwayStrength = inst.windSwayStrength,
+                            enableWindSway = qualityProfile.enableWindSway
+                        )
                     )
                 }
             }

@@ -224,7 +224,12 @@ class Farm3DGltfGpuStore {
         uModelTint: Int,
         uAlphaCutoff: Int = -1,
         uWindSway: Int = -1,
-        windSwayStrength: Float = 0f
+        windSwayStrength: Float = 0f,
+        uPlayerBend: Int = -1,
+        playerX: Float = 0f,
+        playerY: Float = 0f,
+        playerZ: Float = 0f,
+        playerBendRadius: Float = 0f
     ): Boolean {
         val gpu = uploaded[modelId] ?: return false
         Matrix.setIdentityM(tmpModel, 0)
@@ -232,15 +237,18 @@ class Farm3DGltfGpuStore {
         if (rotationDeg != 0f) Matrix.rotateM(tmpModel, 0, rotationDeg, 0f, 1f, 0f)
         val effSx = if (flipX) -scaleX else scaleX
         Matrix.scaleM(tmpModel, 0, effSx, scaleY, scaleZ)
-        Matrix.multiplyMM(tmpMvp, 0, vpMatrix, 0, tmpModel, 0)
+        if (uMVP >= 0) {
+            Matrix.multiplyMM(tmpMvp, 0, vpMatrix, 0, tmpModel, 0)
+            GLES20.glUniformMatrix4fv(uMVP, 1, false, tmpMvp, 0)
+        }
 
         computeUpperInverseTranspose3x3(tmpModel, tmpNormalMat)
 
-        GLES20.glUniformMatrix4fv(uMVP, 1, false, tmpMvp, 0)
         GLES20.glUniformMatrix4fv(uModel, 1, false, tmpModel, 0)
         if (uNormalMat >= 0) GLES20.glUniformMatrix3fv(uNormalMat, 1, false, tmpNormalMat, 0)
         if (uModelTint >= 0) GLES20.glUniform4f(uModelTint, tint.r, tint.g, tint.b, tint.a)
         if (uWindSway >= 0) GLES20.glUniform1f(uWindSway, windSwayStrength)
+        if (uPlayerBend >= 0) GLES20.glUniform4f(uPlayerBend, playerX, playerY, playerZ, playerBendRadius)
 
         val stride = PreparedGltfPrimitive.BYTES_PER_VERTEX
         try {

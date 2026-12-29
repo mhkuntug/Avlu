@@ -896,20 +896,91 @@ class Farm3DMeshBuilder(initialCapacityVertices: Int = 8192) {
         rx: Float,
         rz: Float,
         alpha: Float = 0.26f,
-        segments: Int = 10
+        segments: Int = 10,
+        tintR: Float = 0.08f,
+        tintG: Float = 0.11f,
+        tintB: Float = 0.16f
     ) {
         val seg = segments.coerceIn(6, 14)
         val step = (2.0 * PI / seg).toFloat()
         val y = groundY + 0.026f
-        val c = Rgba(0.08f, 0.09f, 0.12f, alpha)
+        val cCenter = Rgba(tintR, tintG, tintB, (alpha * 1.18f).coerceIn(0f, 0.42f))
+        val cRim = Rgba(tintR, tintG, tintB, 0f)
+        ensureCapacity(seg * 3)
         for (i in 0 until seg) {
             val a0 = i * step
             val a1 = (i + 1) * step
-            addTri(
-                cx, y, cz,
-                cx + cos(a0) * rx, y, cz + sin(a0) * rz,
-                cx + cos(a1) * rx, y, cz + sin(a1) * rz,
-                c, 0f, 0f, Farm3DMaterial.PLAIN
+            emitVertex(cx, y, cz, 0f, 1f, 0f, cCenter, 0f, 0f, Farm3DMaterial.PLAIN)
+            emitVertex(cx + cos(a0) * rx, y, cz + sin(a0) * rz, 0f, 1f, 0f, cRim, 0f, 0f, Farm3DMaterial.PLAIN)
+            emitVertex(cx + cos(a1) * rx, y, cz + sin(a1) * rz, 0f, 1f, 0f, cRim, 0f, 0f, Farm3DMaterial.PLAIN)
+        }
+    }
+
+    /**
+     * Soft radial shadow shifted and elongated opposite the sun direction.
+     * Passing [heightScale] = 0 keeps indoor furniture grounded right underneath itself.
+     */
+    fun addProjectedShadow(
+        cx: Float,
+        groundY: Float,
+        cz: Float,
+        rx: Float,
+        rz: Float,
+        alpha: Float,
+        proj: Farm3DEnvironment.ShadowProjection,
+        heightScale: Float = 1f,
+        segments: Int = 10
+    ) {
+        val effAlpha = (alpha * proj.alphaScale).coerceIn(0f, 0.36f)
+        if (effAlpha <= 0.01f) return
+        val h = heightScale.coerceIn(0f, 1.5f)
+        val stretch = proj.stretch * h
+        if (stretch <= 0.02f) {
+            addBlobShadow(
+                cx = cx,
+                groundY = groundY,
+                cz = cz,
+                rx = rx,
+                rz = rz,
+                alpha = effAlpha,
+                segments = segments,
+                tintR = proj.tint.r,
+                tintG = proj.tint.g,
+                tintB = proj.tint.b
+            )
+            return
+        }
+        val baseR = ((rx + rz) * 0.5f).coerceAtLeast(0.18f)
+        val shift = baseR * proj.shiftFactor * h
+        val scx = cx + proj.dirX * shift
+        val scz = cz + proj.dirZ * shift
+        val majorR = maxOf(rx, rz) * (1f + stretch * 0.65f)
+        val minorR = minOf(rx, rz) * (1f + stretch * 0.08f)
+        val ux = proj.dirX
+        val uz = proj.dirZ
+        val vx = -uz
+        val vz = ux
+        val seg = segments.coerceIn(6, 14)
+        val step = (2.0 * PI / seg).toFloat()
+        val y = groundY + 0.026f
+        val cCenter = Rgba(proj.tint.r, proj.tint.g, proj.tint.b, (effAlpha * 1.18f).coerceIn(0f, 0.42f))
+        val cRim = Rgba(proj.tint.r, proj.tint.g, proj.tint.b, 0f)
+        ensureCapacity(seg * 3)
+        for (i in 0 until seg) {
+            val a0 = i * step
+            val a1 = (i + 1) * step
+            val c0 = cos(a0); val s0 = sin(a0)
+            val c1 = cos(a1); val s1 = sin(a1)
+            emitVertex(scx, y, scz, 0f, 1f, 0f, cCenter, 0f, 0f, Farm3DMaterial.PLAIN)
+            emitVertex(
+                scx + ux * (c0 * majorR) + vx * (s0 * minorR), y,
+                scz + uz * (c0 * majorR) + vz * (s0 * minorR),
+                0f, 1f, 0f, cRim, 0f, 0f, Farm3DMaterial.PLAIN
+            )
+            emitVertex(
+                scx + ux * (c1 * majorR) + vx * (s1 * minorR), y,
+                scz + uz * (c1 * majorR) + vz * (s1 * minorR),
+                0f, 1f, 0f, cRim, 0f, 0f, Farm3DMaterial.PLAIN
             )
         }
     }

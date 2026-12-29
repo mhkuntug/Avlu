@@ -82,9 +82,11 @@ object Farm3DShaders {
         uniform mat4 uMVP;
         uniform mat4 uModel;
         #ifdef AVLU_MODEL_UV_TEX
+        uniform mat4 uVP;
         uniform mat3 uNormalMat;
         uniform float uWindSway;
         uniform float uWindTime;
+        uniform vec4 uPlayerBend;
         attribute vec2 aTexCoord;
         varying vec2 vTexCoord;
         #endif
@@ -112,6 +114,22 @@ object Farm3DShaders {
             }
             #endif
             vec4 worldPos = uModel * vec4(animPos, 1.0);
+            #ifdef AVLU_MODEL_UV_TEX
+            if (uPlayerBend.w > 0.01 && uWindSway > 0.001 && aPos.y > 0.02 && aPos.y < 2.2) {
+                vec2 away = worldPos.xz - uPlayerBend.xz;
+                float distSq = dot(away, away);
+                float rad = uPlayerBend.w;
+                if (distSq < rad * rad && distSq > 0.0001) {
+                    float dist = sqrt(distSq);
+                    float yGate = 1.0 - smoothstep(1.2, 2.2, abs(worldPos.y - uPlayerBend.y));
+                    float falloff = 1.0 - dist / rad;
+                    falloff = falloff * falloff * yGate * clamp(aPos.y * 1.2, 0.0, 1.0);
+                    vec2 pushDir = away / dist;
+                    worldPos.xz += pushDir * (falloff * 0.42);
+                    worldPos.y -= falloff * 0.14;
+                }
+            }
+            #endif
             vWorldPos = worldPos.xyz;
             #ifdef AVLU_MODEL_UV_TEX
             vNormal = normalize(uNormalMat * aNormal);
@@ -123,7 +141,11 @@ object Farm3DShaders {
             vSnowMask = aSnowMask;
             vGloss = aGloss;
             vMatId = aMatId;
+            #ifdef AVLU_MODEL_UV_TEX
+            gl_Position = uVP * worldPos;
+            #else
             gl_Position = uMVP * vec4(animPos, 1.0);
+            #endif
         }
     """
 
@@ -213,7 +235,7 @@ object Farm3DShaders {
 
         void main() {
             if (uIsShadowPass > 0.5) {
-                gl_FragColor = vec4(0.08, 0.11, 0.16, vColor.a);
+                gl_FragColor = vec4(vColor.rgb, vColor.a);
                 return;
             }
             vec3 n = normalize(vNormal);

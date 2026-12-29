@@ -400,6 +400,15 @@ object ModelCustomizationCatalog {
         "birdbath" -> ModelCapability(accessoryId, "Kuş Banyosu", false, 0.92f, 1.18f, 0.92f, 0.60f, uniformOnly, listOf(MaterialRegion.STONE))
         "hay_bale" -> ModelCapability(accessoryId, "Saman Balyası", false, 1.35f, 0.76f, 0.92f, 0.38f, uniformOnly, listOf(MaterialRegion.SURFACE))
         "fence" -> ModelCapability(accessoryId, "Ahşap Çit", false, 1.6f, 1.05f, 0.25f, 0.52f, setOf(CustomizeAxis.WIDTH, CustomizeAxis.HEIGHT), listOf(MaterialRegion.WOOD))
+        "study_desk" -> ModelCapability(accessoryId, "Çalışma Masası", false, 1.48f, 1.24f, 0.78f, 0.62f, tableWDL, listOf(MaterialRegion.WOOD, MaterialRegion.FABRIC, MaterialRegion.METAL))
+        "sleep_mat" -> ModelCapability(accessoryId, "Uyku Minderi", true, 1.05f, 0.22f, 1.98f, 0.11f, setOf(CustomizeAxis.WIDTH, CustomizeAxis.DEPTH), listOf(MaterialRegion.FABRIC))
+        "blossom_bush" -> ModelCapability(accessoryId, "Çiçekli Çalı", false, 1.35f, 1.05f, 1.35f, 0.52f, uniformOnly, listOf(MaterialRegion.SURFACE))
+        "sprinkler" -> ModelCapability(accessoryId, "Fıskiye", false, 0.58f, 0.65f, 0.58f, 0.32f, heightOnly, listOf(MaterialRegion.METAL))
+        "corner_feed_bowl" -> ModelCapability(accessoryId, "Mama Kabı", false, 0.62f, 0.26f, 0.62f, 0.13f, uniformOnly, listOf(MaterialRegion.CERAMIC))
+        "corner_water_bowl" -> ModelCapability(accessoryId, "Su Kabı", false, 0.62f, 0.26f, 0.62f, 0.13f, uniformOnly, listOf(MaterialRegion.CERAMIC))
+        "tree_cherry" -> ModelCapability(accessoryId, "Kiraz Ağacı", false, 2.25f, 3.35f, 2.25f, 1.65f, uniformOnly, listOf(MaterialRegion.WOOD))
+        "tree_lemon" -> ModelCapability(accessoryId, "Limon Ağacı", false, 2.10f, 3.05f, 2.10f, 1.52f, uniformOnly, listOf(MaterialRegion.WOOD))
+        "tree_peach" -> ModelCapability(accessoryId, "Şeftali Ağacı", false, 2.20f, 3.25f, 2.20f, 1.62f, uniformOnly, listOf(MaterialRegion.WOOD))
 
         // G4 nature pack (CC0 3D models) — uniform-only scale, natural textures preserved
         "maple_tree" -> ModelCapability(accessoryId, "Kızıl Akçaağaç", false, 3.56f, 3.8f, 2.80f, 1.9f, uniformOnly, listOf(MaterialRegion.WOOD))
@@ -460,6 +469,7 @@ object ModelCustomizationCatalog {
         "lounge_set", "patio_sofa_set" -> 0.22f / 0.96f
         "double_bed" -> 0.28f / 1.26f
         "bathtub" -> 0.16f / 0.70f
+        "study_desk" -> 0.72f / 1.24f
         else -> 0f
     }
 

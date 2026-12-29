@@ -19,7 +19,7 @@ Bu dosya AI Studio, Antigravity, GPT/Codex ve diğer geliştiriciler arasında b
   - **Part 1 (7 model, 754 KiB):** `maple_tree`, `birch_tree`, `dead_tree`, `flowering_bush`, `leafy_bush`, `wildflower_clump`, `grass_tuft`.
   - **Part 2a (22 MegaKit modeli, 3.616.668 B = 3,45 MiB):** `Stylized_Nature_MegaKit` (CC0) paketinden 4 ağaç, 8 çalı/yer örtüsü, 5 kaya/çakıl, 3 kaya yolu ve 2 mantar.
   - **Part 2b (42 Ultimate_Crops modeli, 2.679.328 B = 2,56 MiB):** 8 tarla ekini × 4 büyüme aşaması (`corn`, `wheat`, `rice`, `tomato`, `pumpkin`, `lettuce`, `watermelon`, `bush_berries`) + 2 meyve ağacı × 5 durum (`apple`, `orange` `_1.._4`, `_harvested`) gerçek parsel ve ağaç yaşam döngüsüne bağlandı (toplam **72 GLB / 7.092.276 B**; `prepared_g4/` APK dışında).
-- **En son derleme / test kanıtı:** **G2 Part 2 (28.12.2026, AI Studio):** `compile_applet` -> **Build succeeded**, `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` -> **BUILD SUCCESSFUL**, **199/199 test geçti (27 suite, 0 hata, 0 atlanan)**; `Farm3DTextureAtlasTest` (27 tile, `8×4`) ve `Farm3DEnvironmentTest` (4/4) dahil.
+- **En son derleme / test kanıtı:** **G8 Katalog Denetimi (28.12.2026, AI Studio):** `compile_applet` -> **Build succeeded**, `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` -> **BUILD SUCCESSFUL**, **210/210 test geçti (29 suite, 0 hata, 0 atlanan)**; `G8CatalogAuditTest` (3/3) dahil.
 - **Bilinen engeller:** İlk 11 G2 dokusu ile son eklenen 11 `texture_sources/` dokusunun (toplam 22 WebP + 25 arşivli ham doku) lisansı doğrulanmadı (dış dağıtım öncesi teyit zorunlu); 3 Tier 3 yüzey (`wood_cathedral`, `wood_pine`, `plastic`) eksik; G2/G4/G9/G10 görsel/FPS doğrulaması ADB/emülatör erişimi olmadığı için streaming emülatörde kullanıcıya bırakıldı.
 
 ### Durum işaretleri
@@ -42,12 +42,12 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 | G2 | Texture Pack entegrasyonu | AI Studio / Antigravity | Devam ediyor (27/30 tile; lisans teyidi bekliyor) | İlk 11 G2 + 5 CC0 doğa + 11 G2 Part 2 dokusu entegre edildi (**27 dosya, `8×4` = 8 MiB VRAM**, 199/199 test geçti; §16). Kalan: **22 dokunun lisans teyidi**, 3 eksik slot (`wood_cathedral`, `wood_pine`, `plastic`) ve emülatör görsel kontrolü. |
 | G3 | GLTF/GLB yükleme ve önbellek | AI Studio / Antigravity | Test bekliyor (görsel) | GLB 2.0 / glTF 2.0 ayrıştırıcı, 48 MiB CPU LRU + GPU VBO/doku önbelleği, `AVLU_MODEL_UV_TEX` shader (`uAlphaCutoff` + `depthMask`), `FarmPickMesh` seçimi, EGL lifecycle/thread shutdown, hata/NaN/mirror sertleştirmesi, G4/G5 hazırlığı, CC0 `anadolu_amphora.glb` ve birim testleri geçti; canlı emülatör görsel doğrulaması bekleniyor (§10). |
 | G4 | Çevresel 3D Asset Pack | AI Studio / Antigravity | Test bekliyor (görsel) | **Part 1 (7 GLB)** + **Part 2a (22 MegaKit GLB)** + **Part 2b (42 Ultimate_Crops GLB: 8 ekin × 4 aşama + elma/portakal ağacı × 5 durum)** entegre edildi (`avlu_models/` = **72 GLB, 6,76 MiB**). **195/195 birim testi geçti.** Streaming emülatör görsel kontrolü bekleniyor. |
-| G5 | İskelet, skinning, animasyon, IK | Antigravity / GPT | Hazırlık yapıldı | `Farm3DSkeleton` (SLERP, klip/crossfade, topolojik `world * inverseBind`, boy/en ölçekli soket, 2 kemik IK) hazır ve birim testli; rigged `.glb` bekleniyor (§10.4). |
+| G5 | İskelet, skinning, animasyon, IK | Antigravity / GPT / AI Studio | Hazır (`.glb` bekliyor) | `Farm3DSkeleton` + **`Farm3DGltfRigParser`** (`skins`, `inverseBindMatrices`, animasyon klipleri, rol eşleme) + **`Farm3DSkinning`** (4-kemik LBS CPU skinning, `AnimationPlayer` crossfade, boy/en ölçekli soket) eklendi ve sentetik 2 kemikli GLB ile test edildi (§10.4, §19; 207/207 test). Rigged `.glb` bekleniyor. |
 | G6 | Character Pack ve özelleştirme | Antigravity / AI Studio | İncelenecek | Onaylı stil, modüler kıyafetler, yüz ve vücut özellikleri. |
 | G7 | Animation Pack ve fiziksel etkileşim | AI Studio / Antigravity | İncelenecek | Çalışma, hareket, oturma, yatma ve eşya tutma. |
-| G8 | Mobilya ve dekor modellerinin iyileştirilmesi | AI Studio / Antigravity | İncelenecek | İyi modelleri koru; ölçü, modüler tekrar ve fiziksel işlevleri doğrula. |
-| G9 | Işıklandırma ve gölgeler | AI Studio / Antigravity | Test bekliyor (görsel) | Sıcak şafak/gün batımı altın saat geçişleri, mevsimsel gökyüzü/güneş tonları ve `fairy_lights` dâhil dış lamba seçici eklendi (§15; 199/199 test geçti). Kalan: dinamik gölge/mum efektleri ve emülatör görsel kontrolü. |
-| G10 | Mevsim, doğa hareketi, hava efektleri | AI Studio / Antigravity | Test bekliyor (görsel) | Yağmurda dış mekân ıslaklığı/su birikintisi (`uWetness`), fırtına/rüzgâr hızına bağlı 3D salınım (tüm 72 GLB), dinamik sis ve ilkbahar/sonbahar yaprak-taçyaprağı parçacıkları eklendi (§15). Kalan: karakter geçerken çimen eğilmesi ve emülatör görsel kontrolü. |
+| G8 | Mobilya ve dekor modellerinin iyileştirilmesi | AI Studio / Antigravity | Test bekliyor (görsel) | Katalog denetiminde meşe ağacı fallback'ine düşen `study_desk` ve `sleep_mat` için özel 3D modeller eklendi; eksik 9 `ModelCustomizationCatalog` kaydı (`study_desk`, `sleep_mat`, `blossom_bush`, `sprinkler`, `corner_feed_bowl`, `corner_water_bowl`, `tree_cherry`, `tree_lemon`, `tree_peach`) ve gölge ayarları tamamlandı (`G8CatalogAuditTest` 3/3; §20). |
+| G9 | Işıklandırma ve gölgeler | AI Studio / Antigravity | Test bekliyor (görsel) | Altın saat/mevsimsel gökyüzü-güneş geçişleri, `fairy_lights` dâhil dış lamba seçici, çok harmonikli şömine titremesi, alacakaranlık/fırtına yumuşak dış lamba rampası ve **yumuşak kenarlı güneşe göre yönlü/uzayan gölgeler (`addProjectedShadow`)** eklendi (§15, §17, §18; 203/203 test geçti). Kalan: emülatör görsel kontrolü. |
+| G10 | Mevsim, doğa hareketi, hava efektleri | AI Studio / Antigravity | Test bekliyor (görsel) | Yağmurda dış mekân ıslaklığı/su birikintisi (`uWetness`), fırtına/rüzgâr hızına bağlı 3D salınım, dinamik sis, ilkbahar/sonbahar yaprak-taçyaprağı parçacıkları ve **oyuncu yürürken alçak çimen/çiçek/çalı/ekinlerin dünya uzayında yana eğilmesi (`uPlayerBend`)** eklendi (§15, §17). Kalan: emülatör görsel kontrolü. |
 | G11 | UI / GUI Pack | AI Studio | İncelenecek | Krem/yeşil cottagecore tema; sevilen mevcut menü biçimini koru. |
 | G12 | Icon Pack | AI Studio / Antigravity | İncelenecek | Renkli çizim simgeleri, katalog bütünlüğü. |
 | G13 | Grafik seçenekleri ve kapsamlı optimizasyon | Tüm ortamlar | Kısmi (altyapı hazır) | `Farm3DQualityProfile` oluşturuldu ve `Farm3DRenderer` içine bağlandı (FPS, fast shader, sis mesafesi, yazılım GL otomatik düşürme ve glTF GPU bellek bütçesi); cihaz ölçümleri bekleniyor (§10.4). |
@@ -65,15 +65,15 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 
 | Alan | Son bilgi |
 |---|---|
-| Tarih ve çalışan ortam | 28.12.2026 / AI Studio (G2 Part 2 — 11 Yeni Tier 2/3 Dokusunun Entegrasyonu) |
-| Aşama ve alt görev | G2 Part 2 — `texture_sources/` içinden eksik 14 slottan 11'inin nötr gri kayıpsız WebP olarak atlasa eklenmesi (§16) |
+| Tarih ve çalışan ortam | 28.12.2026 / AI Studio (G8 Katalog Denetimi — Eksik Mobilya Modelleri ve Ölçü Kayıtları) |
+| Aşama ve alt görev | G8 — 38 `GardenCatalog` aksesuarı ve 110 `FarmLifeCatalog` öğesinin 3D model, ölçü ve özelleştirme bütünlük denetimi (§20) |
 | Dal / commit | Yerel AI Studio çalışma alanı (bu ortamda `.git` CLI yok; `main` referansı `35e8af9` üzerinden dal push edilmeyi bekliyor) |
-| Uygulanan işler | (1) `texture_sources/` altından en uygun 11 kaynak (`Fabric087`, `metal_plate`, `PaintedWood008A`, `rounded_square_tiled_wall`, `granular_concrete`, `fabric_pattern_07_col_1`, `brown_leather`, `velour_velvet`, `Marble016`, `Metal009`, `Metal011`) `256×256` merkez kırpımlı kare, BT.709 nötr gri, `seam=0/0`, soft-knee normalizasyon (`0,865–0,920` / `0,032–0,048`) ve kayıpsız WebP (`maxAbsErr=0`) olarak `app/src/main/assets/avlu_textures/` altına eklendi (`+421.948 B` → toplam **27 dosya / 1.068.130 B**, `8×4` = **8 MiB VRAM**); (2) `Farm3DTextureAtlasTest` 27 tile ve `8×4` (`2048×1024`) olarak güncellendi; (3) `AVLU_ASSETS.md`, `texture_sources/README.md`, `docs/AVLU-G2-TEXTURES.md` §9 ve bu dosya güncellendi (**tüm yeni dokular `unverified` bırakıldı**). |
-| Kalan işler | (1) 22 `unverified` dokunun lisans belgesi/teyidinin sağlanması; (2) kalan 3 eksik slot (`wood_cathedral`, `wood_pine`, `plastic`) için CC0 kaynak seçimi; (3) streaming emülatörde G2 (27 doku), G4 (72 GLB) ve G9/G10 görsel/FPS kontrolü; (4) G5/G6/G7 için iskeletli `.glb` temini. |
-| Derleme ve birim testleri | **G2 Part 2 (28.12.2026, AI Studio):** `compile_applet` -> **Build succeeded**, `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` -> **BUILD SUCCESSFUL**, **199/199 test geçti (27 suite, 0 hata, 0 atlanan)** (`Farm3DTextureAtlasTest` 27 tile native WebP decode dahil). |
+| Uygulanan işler | (1) `Farm3DPropModels.kt`: meşe ağacı fallback'ine düşen `study_desk` (çekmeceli, kitaplı, kalemlikli ve gece parlayan lambalı çalışma masası) ve `sleep_mat` (kapitone adaçayı yeşili uyku minderi, yastık ve katlı battaniye) için gerçek 3D modeller eklendi; (2) `ModelCustomizationCatalog.kt`: `study_desk`, `sleep_mat`, `blossom_bush`, `sprinkler`, `corner_feed_bowl`, `corner_water_bowl`, `tree_cherry`, `tree_lemon`, `tree_peach` için açık ölçü, eksen, malzeme bölgesi ve Türkçe etiketler + `study_desk` bacak oranı eklendi; (3) `Farm3DRenderer.kt`: `sleep_mat` yüksek gölgeden muaf tutuldu ve `study_desk` masa gölgesine bağlandı; (4) `G8CatalogAuditTest.kt` (3 test) eklendi. |
+| Kalan işler | (1) G5/G6/G7 için iskeletli `.glb` karakter/kıyafet varlıkları; (2) 22 `unverified` dokunun lisans teyidi; (3) kalan 3 eksik doku slotu (`wood_cathedral`, `wood_pine`, `plastic`); (4) streaming emülatörde G2 (27 doku), G4 (72 GLB), G8 (`study_desk`/`sleep_mat`) ve G9/G10 görsel kontrolü. |
+| Derleme ve birim testleri | **G8 Katalog Denetimi (28.12.2026, AI Studio):** `compile_applet` -> **Build succeeded**, `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` -> **BUILD SUCCESSFUL**, **210/210 test geçti (29 suite, 0 hata, 0 atlanan)**. |
 | Emülatör / gerçek cihaz kontrolü | ADB/emülatör erişimi olmadığı için yapılamadı; kullanıcı streaming emülatörde doğrulayacak. |
 | Bilinen hata veya engel | Bilinen derleme/test hatası yok. **Lisans engeli:** ilk 11 G2 dokusu + yeni 11 `texture_sources/` dokusu (`licenseState: unverified`) dış dağıtım öncesi lisans teyidi gerektirir. |
-| Sonraki somut adım | Bu değişiklikleri GitHub panelinden ayrı dala push edip `main` CI sonucunu teyit etmek; ardından emülatörde yeni yüzeylerin (kumaş/metal/mermer/kadife/deri/beton/boyalı ahşap/seramik/duvar kâğıdı) ve G9/G10 efektlerinin görsel kontrolünü yapmak. |
+| Sonraki somut adım | Eksik varlıklar (rigged `.glb`, kalan 3 doku) ve lisans teyitleri gelene kadar bu değişiklikleri GitHub panelinden ayrı dala push edip emülatör görsel kontrolünü tamamlamak. |
 
 ## 5. Kısa değişiklik geçmişi
 
@@ -94,6 +94,10 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 | 29.12.2026 | G4 Part 2b (Ultimate Crops) | AI Studio | `Ultimate_Crops` (CC0) paketinden 42 büyüme/hasat GLB'si (`2,56 MiB`; 8 tarla ekini × 4 aşama + `apple`/`orange` ağacı × 5 durum) parsel ve ağaç döngüsüne bağlandı; 7 yeni tohum, `tree_orange`, 4 yeni tarif, kuraklık tint/eğilme, kaydırılabilir tohum seçici ve `Farm3DG4Part2CropsTest` (4/4) eklendi (eski kayıtlar/prosedürel fallback korundu). | `compile_applet` OK, `testDebugUnitTest` 195/195 geçti |
 | 28.12.2026 | G9 / G10 (Atmosfer, Islaklık, Rüzgâr) | AI Studio | `Farm3DEnvironment.kt`, `uWetness` dış mekân ıslaklığı/su birikintisi, rüzgâr/fırtına hızına bağlı 3D salınım, altın saat ışık/sis geçişleri, `fairy_lights` dış lamba seçimi, sonbahar/ilkbahar yaprak-taçyaprağı parçacıkları ve `Farm3DEnvironmentTest` (4/4) eklendi (§15). | `compile_applet` OK, `testDebugUnitTest` 199/199 geçti |
 | 28.12.2026 | G2 Part 2 (11 Tier 2/3 Dokusu) | AI Studio | `texture_sources/` içinden 11 eksik slot (`fabric`, `metal`, `painted_wood`, `ceramic`, `concrete`, `wallpaper`, `leather`, `velvet`, `marble`, `metal_matte`, `metal_polished`) 256×256 nötr gri dikişsiz kayıpsız WebP olarak eklendi (27 dosya, `8×4` = 8 MiB VRAM; `unverified` lisans korundu; §16). | `compile_applet` OK, `testDebugUnitTest` 199/199 geçti |
+| 28.12.2026 | G9 / G10 Part 2 (Çimen Eğilmesi & Işık) | AI Studio | Dünya uzayında oyuncu yaklaşınca eğilen alçak bitki/ekinler (`uPlayerBend`), çok harmonikli `hearthFlicker`, alacakaranlık/fırtına yumuşak dış lamba rampası (`exteriorLampStrength` + `fairy_lights` parıltısı) ve 3 yeni birim testi eklendi (§17). | `compile_applet` OK, `testDebugUnitTest` 202/202 geçti |
+| 28.12.2026 | G9 Part 3 (Yönlü Yumuşak Gölgeler) | AI Studio | Radyal yumuşatılmış (`alpha→0` kenar) ve güneş yönünün tersine kayıp gün batımında uzayan gölgeler (`addProjectedShadow`, ev/ahır içi ve 2. kat sabit) eklendi (§18). | `compile_applet` OK, `testDebugUnitTest` 203/203 geçti |
+| 28.12.2026 | G5 Ön Hazırlık (Rig Parser & Skinning) | AI Studio | `Farm3DGltfRigParser` (`skins`/`inverseBindMatrices`/animasyon/rol eşleme), `Farm3DSkinning` (4-kemik LBS CPU skinning, SLERP crossfade `AnimationPlayer`, soketler) ve sentetik 2 kemikli GLB testi eklendi (§19). | `compile_applet` OK, `testDebugUnitTest` 207/207 geçti |
+| 28.12.2026 | G8 Katalog Denetimi & Mobilya Modelleri | AI Studio | Meşe ağacına düşen `study_desk` ve `sleep_mat` için özel 3D modeller, 9 eksik `ModelCustomizationCatalog` kaydı, gölge ayarları ve `G8CatalogAuditTest` (3/3) eklendi (§20). | `compile_applet` OK, `testDebugUnitTest` 210/210 geçti |
 
 ## 6. Açık kararlar ve engeller
 
@@ -306,3 +310,63 @@ Teknik ayrıntı ve doğrulama listesi: [docs/AVLU-G4-NATURE.md](docs/AVLU-G4-NA
 | Emülatör / gerçek cihaz | ADB/emülatör erişimi olmadığı için yapılmadı; streaming emülatörde yeni 11 malzemenin görünümü, `8×4` atlas bellek/FPS etkisi ve renk tint uyumu kontrol edilmelidir. |
 | Bilinen engel | **Lisans teyidi eksik:** Eklenen 11 dokunun tamamı (ilk 11 G2 dokusuyla birlikte toplam 22 WebP + 25 arşivli ham kaynak) **`licenseState: unverified`** durumundadır; dış dağıtım öncesi lisans belgesi/teyidi zorunludur. 3 slot (`wood_cathedral`, `wood_pine`, `plastic`) kaynakta uygun doku olmadığı için eksik bırakıldı. |
 | Sonraki somut adım | GitHub panelinden push edip `main` CI sonucunu teyit etmek; ardından emülatörde G2 (27 doku) + G4 (72 GLB) + G9/G10 görsel kabulünü yapmak ve lisans teyitlerini tamamlamak. |
+
+---
+
+## 17. G9 / G10 Part 2 — Etkileşimli Çimen/Ekin Eğilmesi, Şömine Titremesi ve Alacakaranlık Dış Lamba Rampası (28.12.2026, AI Studio)
+
+| Alan | Son bilgi |
+|---|---|
+| Tarih ve ortam | 28.12.2026 / AI Studio |
+| Aşama | G9 (sıcak ışıklandırma) + G10 (karakter etkileşimli doğa hareketi) |
+| Dal / commit | Yerel AI Studio çalışma alanı (`.git` CLI yok; `main` referansı `35e8af9`, GitHub paneli üzerinden dal push edilmeyi bekliyor) |
+| Uygulanan işler | (1) `Farm3DEnvironment.kt`: çok harmonikli `hearthFlicker`, gün batımı/şafak/fırtına yumuşak dış lamba rampası `exteriorLampStrength` (`fairy_lights` hafif parıltısı dahil) ve `foliageBendRadius` (`≤ 2,35 m`, yüksek ağaç/kaya/LOW kalitede kapalı) eklendi; (2) `Farm3DShaders.kt` (`AVLU_MODEL_UV_TEX`): `uVP` ve `uPlayerBend` uniformları ile oyuncu yürürken çimen, çiçek, alçak çalı ve ekinlerin dünya uzayında yana eğilip hafifçe basılması eklendi (2. kat yükseklik kapısı dahil); (3) `Farm3DGltfGpuStore.kt` ve `Farm3DRenderer.kt` bağlantıları, `onContextLost`/`releaseGpuResources` temizliği ve `Farm3DEnvironmentTest.kt` (4→7 test) güncellendi. Yeni varlık/lisans eklenmedi (`AVLU_ASSETS.md` değişikliği gerekmedi). |
+| Derleme ve testler | `compile_applet` -> **Build succeeded**; `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` -> **BUILD SUCCESSFUL**, **202/202 test geçti (27 suite, 0 hata, 0 atlanan)** (`Farm3DEnvironmentTest` 7/7 dahil). |
+| Emülatör / gerçek cihaz | ADB/emülatör erişimi olmadığı için yapılmadı; streaming emülatörde çimen/ekinlerden geçerken eğilme, gün batımında yumuşak yanan dış lambalar ve şömine titremesi kontrol edilmelidir. |
+| Bilinen engel | Bilinen derleme/test hatası yok; 22 dokunun lisans teyidi eksik; G5/G6/G7 iskeletli `.glb` bekliyor. |
+| Sonraki somut adım | GitHub panelinden push edip `main` CI sonucunu teyit etmek; ardından emülatörde G2 (27 doku), G4 (72 GLB) ve G9/G10 görsel kabulünü tamamlamak. |
+
+---
+
+## 18. G9 Part 3 — Yumuşak Kenarlı Güneş Yönlü Gölgeler (28.12.2026, AI Studio)
+
+| Alan | Son bilgi |
+|---|---|
+| Tarih ve ortam | 28.12.2026 / AI Studio |
+| Aşama | G9 (dinamik yönlü gölge projeksiyonu — ek framebuffer/VRAM maliyeti yok) |
+| Dal / commit | Yerel AI Studio çalışma alanı (`.git` CLI yok; `main` referansı `35e8af9`, GitHub paneli üzerinden dal push edilmeyi bekliyor) |
+| Uygulanan işler | (1) `Farm3DEnvironment.kt`: `ShadowProjection` ve `resolveShadowProjection` (güneşin tersine yön, altın saatte uzama, fırtına/gecede yumuşama, saatlik hafif gölge tonu); (2) `Farm3DShaders.kt`: `uIsShadowPass` içinde `vColor.rgb` gölge tonu desteği; (3) `Farm3DMeshBuilder.kt`: radyal yumuşatılmış (`alpha→0`) `addBlobShadow` ve yönlü elips `addProjectedShadow`; (4) `Farm3DRenderer.kt`: ağaç/kaya/dekor, oyuncu, partner ve evcil hayvan gölgeleri (ev/ahır içi ve 2. kat `heightScale = 0f`); (5) `Farm3DEnvironmentTest.kt` (7→8 test). Yeni varlık/lisans eklenmedi (`AVLU_ASSETS.md` değişikliği gerekmedi). |
+| Derleme ve testler | `compile_applet` -> **Build succeeded**; `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` -> **BUILD SUCCESSFUL**, **203/203 test geçti (27 suite, 0 hata, 0 atlanan)** (`Farm3DEnvironmentTest` 8/8 dahil). |
+| Emülatör / gerçek cihaz | ADB/emülatör erişimi olmadığı için yapılmadı; streaming emülatörde gün ortası vs gün batımı gölge uzaması, yumuşak kenarlar ve ev/ahır içi temas gölgeleri kontrol edilmelidir. |
+| Bilinen engel | Bilinen derleme/test hatası yok; 22 dokunun lisans teyidi eksik; G5/G6/G7 iskeletli `.glb` bekliyor. |
+| Sonraki somut adım | GitHub panelinden push edip `main` CI sonucunu teyit etmek; ardından emülatörde G2 (27 doku), G4 (72 GLB) ve G9/G10 görsel kabulünü yapmak. |
+
+---
+
+## 19. G5 Ön Hazırlık — glTF/GLB 2.0 İskelet/Animasyon Ayrıştırıcı ve CPU Skinning Katmanı (28.12.2026, AI Studio)
+
+| Alan | Son bilgi |
+|---|---|
+| Tarih ve ortam | 28.12.2026 / AI Studio |
+| Aşama | G5 (rigged `.glb` karakterler gelmeden önce çalışma zamanı iskelet, skinning ve crossfade altyapısı) |
+| Dal / commit | Yerel AI Studio çalışma alanı (`.git` CLI yok; `main` referansı `35e8af9`, GitHub paneli üzerinden dal push edilmeyi bekliyor) |
+| Uygulanan işler | (1) `Farm3DGltfRigParser.kt`: `skins[0]`, ebeveyn hiyerarşisi, `inverseBindMatrices`, rest TRS ve `animations[]` (`translation`/`rotation`/`scale`) ayrıştırması, NaN/bozuk veri koruması, rol eşleme (`idle`/`walk`/`run`/`sit`/`sleep`/`work`/`wave`/`hold`) ve ortak eklem adı arama (`RightHand`, `Hand_R` vb.); (2) `Farm3DSkinning.kt`: GLES 2.0 güvenli 4-kemik LBS CPU skinning (`SkinnedVertexData` ağırlık normalizasyonu + eklem indeksi sınırlama), `AnimationPlayer` SLERP crossfade oynatıcısı ve boy/en ölçekli soket çözümleyici; (3) `Farm3DGltfRigAndSkinningTest.kt`: sentetik 2 kemikli GLB 2.0 ile 4 uçtan uca Robolectric testi. Mevcut statik `Farm3DGltfParser` ve `Farm3DRenderer` akışlarına dokunulmadı. Yeni varlık/lisans eklenmedi (`AVLU_ASSETS.md` değişikliği gerekmedi). |
+| Derleme ve testler | `compile_applet` -> **Build succeeded**; `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` -> **BUILD SUCCESSFUL**, **207/207 test geçti (28 suite, 0 hata, 0 atlanan)**. |
+| Emülatör / gerçek cihaz | Yeni kod saf çalışma zamanı hazırlığıdır; ilk gerçek rigged karakter `.glb` dosyası eklendiğinde emülatörde animasyon/soket doğrulaması yapılacaktır. |
+| Bilinen engel | Bilinen derleme/test hatası yok; G5–G7 için iskeletli `.glb` karakterler, kalan 3 doku ve 22 dokunun lisans teyidi bekleniyor. |
+| Sonraki somut adım | Rigged `.glb` karakterleri eklendiğinde `Farm3DGltfRigParser` + `Farm3DSkinning` katmanını karakter çizimine bağlamak; bu arada mevcut değişiklikleri GitHub panelinden push edip emülatör kabul testini yürütmek. |
+
+---
+
+## 20. G8 — Mobilya/Dekor Katalog Denetimi ve Eksik Modeller (`study_desk`, `sleep_mat`) (28.12.2026, AI Studio)
+
+| Alan | Son bilgi |
+|---|---|
+| Tarih ve ortam | 28.12.2026 / AI Studio |
+| Aşama | G8 (mobilya ve dekor ölçü/model/özelleştirme bütünlük denetimi) |
+| Dal / commit | Yerel AI Studio çalışma alanı (`.git` CLI yok; `main` referansı `35e8af9`, GitHub paneli üzerinden dal push edilmeyi bekliyor) |
+| Uygulanan işler | (1) `GardenCatalog.accessories` (38 öğe) ve `FarmLifeCatalog.placeableProps` (110 öğe) tarandı; `study_desk` ve `sleep_mat` eşyalarının `Farm3DPropModels`'de `else -> buildTree("oak")` fallback'ine düştüğü tespit edildi; (2) `Farm3DPropModels.kt`: çekmeceli, kitaplı, kalemlikli ve gece parlayan lambalı `buildStudyDesk` ile adaçayı yeşili kapitone yastıklı/battaniyeli `buildSleepMat` eklendi; (3) `ModelCustomizationCatalog.kt`: `study_desk`, `sleep_mat`, `blossom_bush`, `sprinkler`, `corner_feed_bowl`, `corner_water_bowl`, `tree_cherry`, `tree_lemon`, `tree_peach` için açık ölçü/eksen/etiket + `study_desk` bacak oranı eklendi; (4) `Farm3DRenderer.kt`: `sleep_mat` yüksek gölgeden muaf tutuldu ve `study_desk` masa gölgesine bağlandı; (5) `G8CatalogAuditTest.kt` (3 test) eklendi. Yeni varlık/lisans eklenmedi (`AVLU_ASSETS.md` değişikliği gerekmedi). |
+| Derleme ve testler | `compile_applet` -> **Build succeeded**; `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` -> **BUILD SUCCESSFUL**, **210/210 test geçti (29 suite, 0 hata, 0 atlanan)** (`G8CatalogAuditTest` 3/3 dahil). |
+| Emülatör / gerçek cihaz | ADB/emülatör erişimi olmadığı için yapılmadı; streaming emülatörde `study_desk` (gündüz/gece lamba) ve `sleep_mat` yerleşimi kontrol edilmelidir. |
+| Bilinen engel | Bilinen derleme/test hatası yok; G5–G7 için rigged `.glb` karakterler, kalan 3 doku ve 22 dokunun lisans teyidi bekleniyor. |
+| Sonraki somut adım | Eksik dış varlıklar/lisans teyitleri gelene kadar bu değişiklikleri GitHub panelinden ayrı dala push edip emülatör görsel testini yürütmek. |

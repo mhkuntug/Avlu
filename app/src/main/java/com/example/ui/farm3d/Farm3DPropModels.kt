@@ -203,6 +203,8 @@ object Farm3DPropModels {
             "straight_stairs" -> buildStraightStairs(b, ws, ds)
             "u_turn_stairs" -> buildUTurnStairs(b, ws, ds)
             "climb_ladder" -> buildClimbLadder(b, ws)
+            "study_desk" -> buildStudyDesk(b, isNight, ws, ds, ls)
+            "sleep_mat" -> buildSleepMat(b, ws, ds)
             else -> buildTree(b, "oak", season, treeStage, false, animTime, treeGrowth01)
         }
 
@@ -2893,5 +2895,79 @@ object Farm3DPropModels {
             if (ry > Farm3DWorld.WALL_HEIGHT + 0.10f) break
             b.addRoundedBoxFromBase(0f, ry, 0.02f, ladderW - 0.08f, 0.055f, 0.065f, WOOD_LIGHT, bevel = 0.014f, snowMask = 0f)
         }
+    }
+
+    /** Cottagecore wooden study desk with drawer, stacked books, notebook, pencil cup, and warm night lamp. */
+    private fun buildStudyDesk(
+        b: Farm3DMeshBuilder,
+        isNight: Boolean,
+        ws: Float = 1f,
+        ds: Float = 1f,
+        ls: Float = 1f
+    ) {
+        val w = 1.48f * ws
+        val d = 0.78f * ds
+        val legH = (0.72f * ls).coerceIn(0.45f, 1.05f)
+        val topY = legH
+        val legOffX = w * 0.5f - 0.11f
+        val legOffZ = d * 0.5f - 0.10f
+
+        b.setMaterial(Farm3DMaterial.WOOD)
+        for (sx in floatArrayOf(-legOffX, legOffX)) {
+            for (sz in floatArrayOf(-legOffZ, legOffZ)) {
+                b.addRoundedBoxFromBase(sx, 0f, sz, 0.08f, legH, 0.08f, WOOD_DARK, bevel = 0.014f, snowMask = 0f)
+            }
+        }
+        // Modesty back rail & side drawer box
+        b.addBoxFromBase(0f, legH - 0.22f, -legOffZ + 0.02f, w - 0.22f, 0.18f, 0.04f, WOOD_DARK.shade(0.95f), snowMask = 0f)
+        b.addRoundedBoxFromBase(0f, legH - 0.16f, 0.02f, w - 0.24f, 0.14f, d - 0.16f, WOOD_LIGHT.shade(0.90f), bevel = 0.012f, snowMask = 0f)
+        // Brass drawer pulls
+        b.addRoundedBoxFromBase(-w * 0.22f, legH - 0.10f, d * 0.5f - 0.07f, 0.12f, 0.03f, 0.04f, GOLD, bevel = 0.008f, snowMask = 0f, matId = Farm3DMaterial.METAL_POLISHED)
+        b.addRoundedBoxFromBase(w * 0.22f, legH - 0.10f, d * 0.5f - 0.07f, 0.12f, 0.03f, 0.04f, GOLD, bevel = 0.008f, snowMask = 0f, matId = Farm3DMaterial.METAL_POLISHED)
+
+        // Beveled tabletop
+        b.addRoundedBoxFromBase(0f, topY, 0f, w, 0.06f, d, WOOD_LIGHT, bevel = 0.016f, snowMask = 0f)
+        val surfaceY = topY + 0.06f
+
+        // Open cream notebook
+        b.addBoxFromBase(-0.08f, surfaceY, 0.08f, 0.38f, 0.018f, 0.28f, CREAM, snowMask = 0f, matId = Farm3DMaterial.FABRIC)
+        b.addBoxFromBase(-0.08f, surfaceY + 0.018f, 0.08f, 0.015f, 0.006f, 0.28f, WOOD_DARK.shade(0.85f), snowMask = 0f)
+
+        // Stacked books on right corner
+        b.addRoundedBoxFromBase(w * 0.30f, surfaceY, -0.06f, 0.28f, 0.05f, 0.20f, Rgba.fromHex(0x6D8C75), bevel = 0.008f, snowMask = 0f, matId = Farm3DMaterial.FABRIC)
+        b.addRoundedBoxFromBase(w * 0.29f, surfaceY + 0.05f, -0.05f, 0.25f, 0.045f, 0.18f, Rgba.fromHex(0xB86D56), bevel = 0.008f, snowMask = 0f, matId = Farm3DMaterial.FABRIC)
+
+        // Ceramic pencil cup
+        b.addCylinder(w * 0.20f, surfaceY, -0.22f, 0.052f, 0.048f, 0.11f, CREAM.shade(0.95f), segments = 10, snowMask = 0f, matId = Farm3DMaterial.CERAMIC)
+
+        // Desk lamp on left corner (warm cream/gold shade glows softly at night)
+        val lampX = -w * 0.33f
+        val lampZ = -0.14f
+        b.addCylinder(lampX, surfaceY, lampZ, 0.095f, 0.08f, 0.03f, GOLD, segments = 10, snowMask = 0f, matId = Farm3DMaterial.METAL_MATTE)
+        b.addCylinder(lampX, surfaceY + 0.03f, lampZ, 0.018f, 0.015f, 0.34f, GOLD, segments = 8, snowMask = 0f, matId = Farm3DMaterial.METAL_POLISHED)
+        val shadeColor = if (isNight) Rgba.fromHex(0xFFE7A3) else CREAM.shade(0.96f)
+        b.addCylinder(lampX, surfaceY + 0.31f, lampZ, 0.14f, 0.065f, 0.16f, shadeColor, segments = 12, snowMask = 0f, matId = Farm3DMaterial.FABRIC)
+    }
+
+    /** Low quilted sage-green sleep mat with cream top pad, plump pillow, and rolled blanket. */
+    private fun buildSleepMat(
+        b: Farm3DMeshBuilder,
+        ws: Float = 1f,
+        ds: Float = 1f
+    ) {
+        val w = 1.05f * ws
+        val d = 1.98f * ds
+        val sage = Rgba.fromHex(0x8AA184)
+        val sageTrim = Rgba.fromHex(0x6D8368)
+        val blanket = Rgba.fromHex(0xC98D72)
+
+        // Outer stitched sage mat base
+        b.addRoundedBoxFromBase(0f, 0f, 0f, w, 0.085f, d, sageTrim, bevel = 0.025f, snowMask = 0f, matId = Farm3DMaterial.FABRIC)
+        // Quilted softer top cushion
+        b.addRoundedBoxFromBase(0f, 0.068f, 0f, w - 0.10f, 0.045f, d - 0.10f, sage, bevel = 0.02f, snowMask = 0f, matId = Farm3DMaterial.FABRIC)
+        // Cream plump pillow at head end
+        b.addRoundedBoxFromBase(0f, 0.105f, -d * 0.34f, w * 0.68f, 0.115f, 0.38f, CREAM, bevel = 0.04f, snowMask = 0f, matId = Farm3DMaterial.FABRIC)
+        // Folded warm terracotta blanket at foot end
+        b.addRoundedBoxFromBase(0f, 0.105f, d * 0.25f, w * 0.90f, 0.06f, d * 0.38f, blanket, bevel = 0.022f, snowMask = 0f, matId = Farm3DMaterial.VELVET)
     }
 }

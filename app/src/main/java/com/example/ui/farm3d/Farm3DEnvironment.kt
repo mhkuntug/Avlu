@@ -19,6 +19,15 @@ object Farm3DEnvironment {
         val fogEndScale: Float
     )
 
+    data class ShadowProjection(
+        val dirX: Float,
+        val dirZ: Float,
+        val stretch: Float,
+        val shiftFactor: Float,
+        val alphaScale: Float,
+        val tint: LightRgb
+    )
+
     private val RAIN_WEATHER_IDS = setOf("rain", "heavy_rain", "storm")
     private val EXTERIOR_LAMP_PRIORITY = listOf(
         "lamp_post",
@@ -144,6 +153,109 @@ object Farm3DEnvironment {
         "fence_lamp" -> 1.15f
         "lantern" -> 0.72f
         else -> 1.80f
+    }
+
+    /**
+     * Multi-harmonic warm flicker for the fireplace/hearth (bounded safely in [0.76, 1.18]).
+     */
+    fun hearthFlicker(timeSec: Float): Float {
+        val wave = 0.56f * kotlin.math.sin(timeSec * 8.7f) +
+            0.29f * kotlin.math.sin(timeSec * 15.3f + 1.4f) +
+            0.15f * kotlin.math.sin(timeSec * 23.1f + 2.8f)
+        return (0.97f + 0.17f * wave).coerceIn(0.76f, 1.18f)
+    }
+
+    /**
+     * Smoothly ramps exterior garden lamps through sunset, twilight, storms, and night
+     * instead of snapping abruptly from 0 to full brightness.
+     */
+    fun exteriorLampStrength(
+        progress: Float,
+        isNight: Boolean,
+        weatherId: String,
+        hasCustomLamp: Boolean,
+        animTime: Float,
+        isFairyLights: Boolean = false
+    ): Float {
+        val base = if (hasCustomLamp) 2.15f else 1.55f
+        val p = progress.coerceIn(0f, 1f)
+        val factor = when {
+            isNight -> 1.0f
+            p in 0.52f..0.64f -> smoothstep01((p - 0.52f) / 0.12f) * 0.92f
+            p in 0.0f..0.11f -> (1.0f - smoothstep01(p / 0.11f)) * 0.72f
+            weatherId == "storm" -> 0.65f
+            weatherId == "heavy_rain" -> 0.40f
+            else -> 0.0f
+        }
+        if (factor <= 0.001f) return 0.0f
+        val shimmer = if (isFairyLights) {
+            0.91f + 0.09f * kotlin.math.sin(animTime * 2.8f) * kotlin.math.cos(animTime * 1.15f)
+        } else {
+            1.0f
+        }
+        return (base * factor * shimmer).coerceAtLeast(0f)
+    }
+
+    /**
+     * Radius (meters) within which the player gently parts low external GLB foliage
+     * (grass tufts, wildflowers, bushes, crops). Tall trees and static props return 0.
+     */
+    fun foliageBendRadius(
+        heightMeters: Float,
+        windSwayStrength: Float,
+        enableWindSway: Boolean
+    ): Float {
+        if (!enableWindSway || windSwayStrength <= 0.001f) return 0f
+        return if (heightMeters <= 2.35f) 1.15f else 0f
+    }
+
+    /**
+     * Projects ground contact shadows softly opposite the active sun/moon direction,
+     * lengthening them at dawn/dusk and softening them during storms or night.
+     */
+    fun resolveShadowProjection(
+        sunX: Float,
+        sunY: Float,
+        sunZ: Float,
+        isNight: Boolean,
+        weatherId: String
+    ): ShadowProjection {
+        val horizLen = kotlin.math.sqrt(sunX * sunX + sunZ * sunZ)
+        val dirX = if (horizLen > 0.001f) -sunX / horizLen else 0.7071f
+        val dirZ = if (horizLen > 0.001f) -sunZ / horizLen else 0.7071f
+        val clampedY = sunY.coerceIn(0.18f, 1.0f)
+        val elevationStretch = ((0.85f - clampedY) / 0.67f).coerceIn(0f, 1f) * 0.95f
+        val weatherStretchScale = when (weatherId) {
+            "storm", "heavy_rain" -> 0.25f
+            "rain", "snow", "cloudy" -> 0.45f
+            else -> 1.0f
+        }
+        val stretch = if (isNight) 0.18f else elevationStretch * weatherStretchScale
+        val alphaScale = when {
+            isNight -> 0.42f
+            weatherId == "storm" -> 0.40f
+            weatherId == "heavy_rain" -> 0.50f
+            weatherId == "rain" || weatherId == "snow" || weatherId == "cloudy" -> 0.64f
+            else -> 1.0f
+        }
+        val tint = when {
+            isNight -> LightRgb(0.05f, 0.07f, 0.14f)
+            clampedY < 0.42f -> LightRgb(0.11f, 0.09f, 0.14f)
+            else -> LightRgb(0.08f, 0.11f, 0.16f)
+        }
+        return ShadowProjection(
+            dirX = dirX,
+            dirZ = dirZ,
+            stretch = stretch,
+            shiftFactor = 0.42f * stretch.coerceIn(0f, 1.15f),
+            alphaScale = alphaScale,
+            tint = tint
+        )
+    }
+
+    private fun smoothstep01(x: Float): Float {
+        val c = x.coerceIn(0f, 1f)
+        return c * c * (3f - 2f * c)
     }
 
     private fun smoothPeak(x: Float): Float {
