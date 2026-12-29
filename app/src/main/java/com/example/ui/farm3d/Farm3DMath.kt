@@ -408,55 +408,21 @@ object Farm3DWorld {
             val base = cutawayWallHeight(wall.id, mode, yaw)
             heights[wall.id] = if (base >= WALL_HEIGHT - 0.05f) wall.height.coerceIn(1.2f, 4.6f) else base
         }
-        val hMinX = HOUSE_MIN_X + activeHouseOffsetX
-        val hMaxX = HOUSE_MAX_X + activeHouseOffsetX
-        val hMinZ = HOUSE_MIN_Z + activeHouseOffsetZ
-        val hMaxZ = HOUSE_MAX_Z + activeHouseOffsetZ
         for (floorLevel in intArrayOf(1, 2)) {
-            val custom = walls.filter { !it.id.startsWith("hw_") && it.floor.coerceIn(1, 2) == floorLevel }
-            val remaining = custom.map { it.id }.toMutableSet()
-            while (remaining.isNotEmpty()) {
-                val ids = findConnectedWallClusterIds(custom, remaining.first())
-                remaining.removeAll(ids)
-                val bounds = connectedComponentBounds(custom, ids) ?: continue
-                val cx = (bounds.minX + bounds.maxX) * 0.5f
-                val cz = (bounds.minZ + bounds.maxZ) * 0.5f
-                val clusterWalls = custom.filter { it.id in ids }
-                for (wall in clusterWalls) {
-                    val fullH = wall.height.coerceIn(1.2f, 4.6f)
-                    val horizontal = kotlin.math.abs(wall.x1 - wall.x0) >= kotlin.math.abs(wall.z1 - wall.z0)
-                    val midCoord = if (horizontal) (wall.z0 + wall.z1) * 0.5f else (wall.x0 + wall.x1) * 0.5f
-                    val span = if (horizontal) bounds.maxZ - bounds.minZ else bounds.maxX - bounds.minX
-                    val offset = midCoord - (if (horizontal) cz else cx)
-                    // Standalone / single-line wall (or Floor 2 wall sitting inside house bounds):
-                    // keep full height in cutaway mode instead of vanishing from BOTH sides when rotating!
-                    if (span < 0.55f) {
-                        val onHouseOuter = floorLevel >= 2 && (
-                            (horizontal && (abs(midCoord - hMaxZ) <= 0.45f || abs(midCoord - hMinZ) <= 0.45f)) ||
-                                (!horizontal && (abs(midCoord - hMaxX) <= 0.45f || abs(midCoord - hMinX) <= 0.45f))
-                            )
-                        if (onHouseOuter) {
-                            val outwardSign = if (horizontal) {
-                                if (abs(midCoord - hMaxZ) <= 0.45f) 1f else -1f
-                            } else {
-                                if (abs(midCoord - hMaxX) <= 0.45f) 1f else -1f
-                            }
-                            val front = sectionFacing(if (horizontal) 0f else outwardSign, if (horizontal) outwardSign else 0f, yaw)
-                            heights[wall.id] = if (front) 0.18f else fullH
-                        } else {
-                            // Never hide a single interior/standalone wall from both sides
-                            heights[wall.id] = fullH
-                        }
-                        continue
-                    }
-                    val normal = if (offset < 0f) -1f else 1f
-                    val isInterior = kotlin.math.abs(offset) < span * 0.28f
-                    val front = sectionFacing(if (horizontal) 0f else normal, if (horizontal) normal else 0f, yaw)
-                    heights[wall.id] = when {
-                        isInterior -> if (floorLevel >= 2) fullH.coerceAtMost(1.85f) else 0.65f
-                        front -> 0.18f
-                        else -> fullH
-                    }
+            val allOnFloor = walls.filter { it.floor.coerceIn(1, 2) == floorLevel }
+            if (allOnFloor.none { !it.id.startsWith("hw_") }) continue
+            val includeSeed = floorLevel == 1 && allOnFloor.none { it.id.startsWith("hw_") }
+            val topoHeights = FarmWallTopology.cutawayHeightsForFloor(
+                walls = allOnFloor,
+                floor = floorLevel,
+                yaw = yaw,
+                includeBaseHouseSeed = includeSeed,
+                hox = activeHouseOffsetX,
+                hoz = activeHouseOffsetZ
+            )
+            for (wall in allOnFloor) {
+                if (!wall.id.startsWith("hw_")) {
+                    topoHeights[wall.id]?.let { heights[wall.id] = it }
                 }
             }
         }

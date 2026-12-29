@@ -542,23 +542,84 @@ data class HouseWallSegment(
     }
 }
 
+data class RoofRect(
+    val minX: Float,
+    val maxX: Float,
+    val minZ: Float,
+    val maxZ: Float
+) {
+    val width: Float get() = (maxX - minX).coerceAtLeast(0f)
+    val depth: Float get() = (maxZ - minZ).coerceAtLeast(0f)
+    val area: Float get() = width * depth
+    val centerX: Float get() = (minX + maxX) * 0.5f
+    val centerZ: Float get() = (minZ + maxZ) * 0.5f
+
+    fun normalized(): RoofRect = RoofRect(
+        minX = minOf(minX, maxX),
+        maxX = maxOf(minX, maxX),
+        minZ = minOf(minZ, maxZ),
+        maxZ = maxOf(minZ, maxZ)
+    )
+
+    fun containsPoint(x: Float, z: Float, eps: Float = 0.01f): Boolean =
+        x in (minX - eps)..(maxX + eps) && z in (minZ - eps)..(maxZ + eps)
+
+    fun overlaps(other: RoofRect, eps: Float = 0.01f): Boolean =
+        maxX > other.minX + eps && minX < other.maxX - eps &&
+            maxZ > other.minZ + eps && minZ < other.maxZ - eps
+
+    fun encode(): String = "$minX,$maxX,$minZ,$maxZ"
+
+    companion object {
+        fun decode(raw: String): RoofRect? {
+            val c = raw.split(",")
+            if (c.size != 4) return null
+            val x0 = c[0].toFloatOrNull()?.takeIf { it.isFinite() } ?: return null
+            val x1 = c[1].toFloatOrNull()?.takeIf { it.isFinite() } ?: return null
+            val z0 = c[2].toFloatOrNull()?.takeIf { it.isFinite() } ?: return null
+            val z1 = c[3].toFloatOrNull()?.takeIf { it.isFinite() } ?: return null
+            return RoofRect(minOf(x0, x1), maxOf(x0, x1), minOf(z0, z1), maxOf(z0, z1))
+        }
+    }
+}
+
 data class CustomRoofSpec(
     val id: String,
     val minX: Float,
     val maxX: Float,
     val minZ: Float,
     val maxZ: Float,
-    val style: String = "gable_x", // "gable_x", "gable_z", "flat"
+    val style: String = "gable_x", // "gable_x", "gable_z", "hip", "flat", "none"
     val colorId: String = "brick",
-    val floor: Int = 1
+    val floor: Int = 1,
+    val isAutoContour: Boolean = false,
+    val footprintRects: List<RoofRect> = emptyList(),
+    val manualExtensionRects: List<RoofRect> = emptyList()
 ) {
+    /** Returns all active rectangles covering this roof (auto contour + manual veranda extensions, or base rect). */
+    val effectiveRects: List<RoofRect>
+        get() = if (footprintRects.isNotEmpty() || manualExtensionRects.isNotEmpty()) {
+            footprintRects + manualExtensionRects
+        } else {
+            listOf(RoofRect(minOf(minX, maxX), maxOf(minX, maxX), minOf(minZ, maxZ), maxOf(minZ, maxZ)))
+        }
+
     fun encode(): String {
         val safeFloor = floor.coerceIn(1, 2)
+        val hasExtended = isAutoContour || footprintRects.isNotEmpty() || manualExtensionRects.isNotEmpty()
         val base = "$id|$minX|$maxX|$minZ|$maxZ|$style|$colorId"
-        return if (safeFloor > 1) "$base|$safeFloor" else base
+        if (!hasExtended) {
+            return if (safeFloor > 1) "$base|$safeFloor" else base
+        }
+        val fp = footprintRects.joinToString(";") { it.encode() }
+        val ext = manualExtensionRects.joinToString(";") { it.encode() }
+        val autoFlag = if (isAutoContour) "1" else "0"
+        return "$base|$safeFloor|$autoFlag|$fp|$ext"
     }
 
     companion object {
+        val VALID_STYLES = setOf("gable_x", "gable_z", "hip", "flat", "none")
+
         fun decode(raw: String): CustomRoofSpec? {
             val p = raw.split("|")
             if (p.size < 5) return null
@@ -566,15 +627,22 @@ data class CustomRoofSpec(
             val x1 = p[2].toFloatOrNull() ?: return null
             val z0 = p[3].toFloatOrNull() ?: return null
             val z1 = p[4].toFloatOrNull() ?: return null
+            val fp = p.getOrNull(9)?.takeIf { it.isNotBlank() }
+                ?.split(";")?.mapNotNull { RoofRect.decode(it) } ?: emptyList()
+            val ext = p.getOrNull(10)?.takeIf { it.isNotBlank() }
+                ?.split(";")?.mapNotNull { RoofRect.decode(it) } ?: emptyList()
             return CustomRoofSpec(
                 id = p[0],
                 minX = minOf(x0, x1),
                 maxX = maxOf(x0, x1),
                 minZ = minOf(z0, z1),
                 maxZ = maxOf(z0, z1),
-                style = p.getOrNull(5)?.takeIf { it in listOf("gable_x", "gable_z", "flat", "none") } ?: "gable_x",
+                style = p.getOrNull(5)?.takeIf { it in VALID_STYLES } ?: "gable_x",
                 colorId = p.getOrNull(6)?.ifBlank { "brick" } ?: "brick",
-                floor = p.getOrNull(7)?.toIntOrNull()?.coerceIn(1, 2) ?: 1
+                floor = p.getOrNull(7)?.toIntOrNull()?.coerceIn(1, 2) ?: 1,
+                isAutoContour = p.getOrNull(8) == "1",
+                footprintRects = fp,
+                manualExtensionRects = ext
             )
         }
     }

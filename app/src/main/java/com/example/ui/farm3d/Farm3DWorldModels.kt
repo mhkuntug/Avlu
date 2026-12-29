@@ -801,7 +801,9 @@ object Farm3DWorldModels {
         windowHeights: List<Float> = emptyList(),
         windowSpecs: List<com.example.data.model.WindowSpec> = emptyList(),
         windowCustomSpecs: List<String> = emptyList(),
-        isExteriorWall: Boolean = true
+        isExteriorWall: Boolean = true,
+        windowExteriorFlags: List<Boolean> = emptyList(),
+        windowOutwardSigns: List<Float> = emptyList()
     ) {
         val dx = x1 - x0
         val dz = z1 - z0
@@ -914,7 +916,9 @@ object Farm3DWorldModels {
                 val wx = if (isHorizontal) alongC else cx
                 val wz = if (isHorizontal) cz else alongC
                 val wSpec = windowSpecs.getOrElse(index) { com.example.data.model.WindowSpec.DEFAULT }
-                val outward = Farm3DModularWindowRenderer.outwardSignForOpening(wx, wz, isHorizontal)
+                val fallbackOut = Farm3DModularWindowRenderer.outwardSignForOpening(wx, wz, isHorizontal)
+                val outward = windowOutwardSigns.getOrElse(index) { fallbackOut }
+                val winExt = windowExteriorFlags.getOrElse(index) { isExteriorWall }
                 val layout = com.example.data.model.ModularWindowGeometry.computeLayout(
                     outerWidth = winW,
                     outerHeight = winH,
@@ -922,7 +926,7 @@ object Farm3DWorldModels {
                     spec = wSpec,
                     outwardSign = outward,
                     baseY = baseY,
-                    isExteriorWall = isExteriorWall
+                    isExteriorWall = winExt
                 )
                 Farm3DModularWindowRenderer.buildWindowStaticStructure(
                     b = b,
@@ -1795,6 +1799,14 @@ object Farm3DWorldModels {
             Farm3DWorld.houseConnectedFloor1WallIds(activeWalls, hox, hoz)
         } else emptySet()
         val sectionHeights = Farm3DWorld.customCutawayHeights(activeWalls, roofMode, cameraYaw)
+        val topologyFloor = if (floorFilter <= 1) 1 else 2
+        val wallTopology = FarmWallTopology.classifyFloor(
+            walls = activeWalls,
+            floor = topologyFloor,
+            includeBaseHouseSeed = topologyFloor == 1 && activeWalls.none { it.id.startsWith("hw_") },
+            hox = hox,
+            hoz = hoz
+        ).classifications
         for (w in activeWalls) {
             val isHoriz = kotlin.math.abs(w.x1 - w.x0) >= kotlin.math.abs(w.z1 - w.z0)
             val len = kotlin.math.hypot(w.x1 - w.x0, w.z1 - w.z0)
@@ -1924,7 +1936,13 @@ object Farm3DWorldModels {
                                 windowHeights = spanWins.map { it.height },
                                 windowSpecs = spanWins.map { it.spec },
                                 windowCustomSpecs = spanWins.map { it.customSpec },
-                                isExteriorWall = w.isExterior)
+                                isExteriorWall = FarmWallTopology.isOpeningExterior(w, spanWins.firstOrNull()?.alongWorld?.let { (it - loAxis) / totalAxis } ?: 0.5f, wallTopology[w.id]),
+                                windowExteriorFlags = spanWins.map { FarmWallTopology.isOpeningExterior(w, (it.alongWorld - loAxis) / totalAxis, wallTopology[w.id]) },
+                                windowOutwardSigns = spanWins.map {
+                                    val t = (it.alongWorld - loAxis) / totalAxis
+                                    val fb = Farm3DModularWindowRenderer.outwardSignForOpening(it.alongWorld, cz, true)
+                                    wallTopology[w.id]?.outwardSignAtOffset(t, true, fb) ?: fb
+                                })
                         }
                         val dFrameOv = if (!isSel) {
                             Farm3DMaterialOverrides.doorFrameOverride(com.example.data.model.ModelCustomSpec.decode(dOp.customSpec))
@@ -1961,7 +1979,13 @@ object Farm3DWorldModels {
                             windowHeights = spanWins.map { it.height },
                             windowSpecs = spanWins.map { it.spec },
                             windowCustomSpecs = spanWins.map { it.customSpec },
-                            isExteriorWall = w.isExterior)
+                            isExteriorWall = FarmWallTopology.isOpeningExterior(w, spanWins.firstOrNull()?.alongWorld?.let { (it - loAxis) / totalAxis } ?: 0.5f, wallTopology[w.id]),
+                            windowExteriorFlags = spanWins.map { FarmWallTopology.isOpeningExterior(w, (it.alongWorld - loAxis) / totalAxis, wallTopology[w.id]) },
+                            windowOutwardSigns = spanWins.map {
+                                val t = (it.alongWorld - loAxis) / totalAxis
+                                val fb = Farm3DModularWindowRenderer.outwardSignForOpening(it.alongWorld, cz, true)
+                                wallTopology[w.id]?.outwardSignAtOffset(t, true, fb) ?: fb
+                            })
                     }
                 } else {
                     val zMin = loAxis
@@ -1983,7 +2007,13 @@ object Farm3DWorldModels {
                                 windowHeights = spanWins.map { it.height },
                                 windowSpecs = spanWins.map { it.spec },
                                 windowCustomSpecs = spanWins.map { it.customSpec },
-                                isExteriorWall = w.isExterior)
+                                isExteriorWall = FarmWallTopology.isOpeningExterior(w, spanWins.firstOrNull()?.alongWorld?.let { (it - loAxis) / totalAxis } ?: 0.5f, wallTopology[w.id]),
+                                windowExteriorFlags = spanWins.map { FarmWallTopology.isOpeningExterior(w, (it.alongWorld - loAxis) / totalAxis, wallTopology[w.id]) },
+                                windowOutwardSigns = spanWins.map {
+                                    val t = (it.alongWorld - loAxis) / totalAxis
+                                    val fb = Farm3DModularWindowRenderer.outwardSignForOpening(cx, it.alongWorld, false)
+                                    wallTopology[w.id]?.outwardSignAtOffset(t, false, fb) ?: fb
+                                })
                         }
                         val dFrameOv = if (!isSel) {
                             Farm3DMaterialOverrides.doorFrameOverride(com.example.data.model.ModelCustomSpec.decode(dOp.customSpec))
@@ -2020,7 +2050,13 @@ object Farm3DWorldModels {
                             windowHeights = spanWins.map { it.height },
                             windowSpecs = spanWins.map { it.spec },
                             windowCustomSpecs = spanWins.map { it.customSpec },
-                            isExteriorWall = w.isExterior)
+                            isExteriorWall = FarmWallTopology.isOpeningExterior(w, spanWins.firstOrNull()?.alongWorld?.let { (it - loAxis) / totalAxis } ?: 0.5f, wallTopology[w.id]),
+                            windowExteriorFlags = spanWins.map { FarmWallTopology.isOpeningExterior(w, (it.alongWorld - loAxis) / totalAxis, wallTopology[w.id]) },
+                            windowOutwardSigns = spanWins.map {
+                                val t = (it.alongWorld - loAxis) / totalAxis
+                                val fb = Farm3DModularWindowRenderer.outwardSignForOpening(cx, it.alongWorld, false)
+                                wallTopology[w.id]?.outwardSignAtOffset(t, false, fb) ?: fb
+                            })
                     }
                 }
             } else {
@@ -2043,7 +2079,14 @@ object Farm3DWorldModels {
                     windowHeights = winDims.map { it.height },
                     windowSpecs = windowOpenings.map { com.example.data.model.ModelCustomSpec.decode(it.customSpec).windowSpec },
                     windowCustomSpecs = windowOpenings.map { it.customSpec },
-                    isExteriorWall = w.isExterior
+                    isExteriorWall = FarmWallTopology.isOpeningExterior(w, windowOpenings.firstOrNull()?.offset ?: 0.5f, wallTopology[w.id]),
+                    windowExteriorFlags = windowOpenings.map { FarmWallTopology.isOpeningExterior(w, it.offset, wallTopology[w.id]) },
+                    windowOutwardSigns = windowOpenings.map {
+                        val wx = if (isHoriz) w.x0 + (w.x1 - w.x0) * it.offset else cx
+                        val wz = if (isHoriz) cz else w.z0 + (w.z1 - w.z0) * it.offset
+                        val fb = Farm3DModularWindowRenderer.outwardSignForOpening(wx, wz, isHoriz)
+                        wallTopology[w.id]?.outwardSignAtOffset(it.offset, isHoriz, fb) ?: fb
+                    }
                 )
             }
         }
@@ -2104,8 +2147,8 @@ object Farm3DWorldModels {
             val isSel = roof.id == selectedRoofId
             if (roofMode == "cutaway" && !isSel) continue
             val roofPickStart = b.vertexCount
-            val w = (roof.maxX - roof.minX).coerceAtLeast(1.2f)
-            val d = (roof.maxZ - roof.minZ).coerceAtLeast(1.2f)
+            val rects = roof.effectiveRects
+            val isMultiRect = rects.size > 1
             val roofColor = when (roof.colorId) {
                 "slate" -> Rgba.fromHex(0x4F5964)
                 "wood" -> WOOD_WARM
@@ -2113,20 +2156,39 @@ object Farm3DWorldModels {
                 else -> ROOF_TERRA
             }
             val finalColor = if (isSel) Rgba.lerp(roofColor, GOLD, 0.42f) else roofColor
-            when (roof.style) {
-                "flat" -> {
-                    b.setMaterial(Farm3DMaterial.STONE)
-                    b.addBoxFromBase(cx, y, cz, w + 0.5f, 0.24f, d + 0.5f, finalColor, snowMask = 1.0f)
-                }
-                "gable_z" -> {
-                    b.push()
-                    b.translate(cx, y, cz)
-                    b.rotateY(90f)
-                    b.addGabledRoof(0f, 0f, 0f, d + overhang, w + overhang, ridgeH = ridge, roofColor = finalColor, gableColor = EXTERIOR_PLASTER, snowMask = 1.0f)
-                    b.pop()
-                }
-                else -> {
-                    b.addGabledRoof(cx, y, cz, w + overhang, d + overhang, ridgeH = ridge, roofColor = finalColor, gableColor = EXTERIOR_PLASTER, snowMask = 1.0f)
+            val halfOver = overhang * 0.5f
+            for (rect in rects) {
+                val eWest = if (!isMultiRect || FarmRoofPolygon.edgeIsExposed(rect, FarmRoofPolygon.EdgeSide.WEST, rects)) halfOver else 0.08f
+                val eEast = if (!isMultiRect || FarmRoofPolygon.edgeIsExposed(rect, FarmRoofPolygon.EdgeSide.EAST, rects)) halfOver else 0.08f
+                val eNorth = if (!isMultiRect || FarmRoofPolygon.edgeIsExposed(rect, FarmRoofPolygon.EdgeSide.NORTH, rects)) halfOver else 0.08f
+                val eSouth = if (!isMultiRect || FarmRoofPolygon.edgeIsExposed(rect, FarmRoofPolygon.EdgeSide.SOUTH, rects)) halfOver else 0.08f
+                val rMinX = rect.minX - eWest
+                val rMaxX = rect.maxX + eEast
+                val rMinZ = rect.minZ - eNorth
+                val rMaxZ = rect.maxZ + eSouth
+                val rCx = (rMinX + rMaxX) * 0.5f
+                val rCz = (rMinZ + rMaxZ) * 0.5f
+                val rW = (rMaxX - rMinX).coerceAtLeast(1.2f)
+                val rD = (rMaxZ - rMinZ).coerceAtLeast(1.2f)
+                val rRidge = if (isMultiRect) FarmRoofPolygon.adaptiveRidgeHeight(rect, isBase) else ridge
+                when (roof.style) {
+                    "flat" -> {
+                        b.setMaterial(Farm3DMaterial.STONE)
+                        b.addBoxFromBase(rCx, y, rCz, if (isMultiRect) rW else (rect.width.coerceAtLeast(1.2f) + 0.5f), 0.24f, if (isMultiRect) rD else (rect.depth.coerceAtLeast(1.2f) + 0.5f), finalColor, snowMask = 1.0f)
+                    }
+                    "hip" -> {
+                        b.addHipRoof(rCx, y, rCz, rW, rD, ridgeH = rRidge, roofColor = finalColor, snowMask = 1.0f)
+                    }
+                    "gable_z" -> {
+                        b.push()
+                        b.translate(rCx, y, rCz)
+                        b.rotateY(90f)
+                        b.addGabledRoof(0f, 0f, 0f, rD, rW, ridgeH = rRidge, roofColor = finalColor, gableColor = EXTERIOR_PLASTER, snowMask = 1.0f)
+                        b.pop()
+                    }
+                    else -> {
+                        b.addGabledRoof(rCx, y, rCz, rW, rD, ridgeH = rRidge, roofColor = finalColor, gableColor = EXTERIOR_PLASTER, snowMask = 1.0f)
+                    }
                 }
             }
             if (onPickMesh != null) b.pickMesh(roofPickStart)?.let { onPickMesh(roof, it) }

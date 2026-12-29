@@ -585,6 +585,51 @@ class Farm3DMeshBuilder(initialCapacityVertices: Int = 8192) {
     }
 
     /**
+     * Sloped hip/pyramid roof whose apex or ridge automatically adapts to `widthX` vs `depthZ`:
+     * - Square footprint -> 4-sided centered pyramid meeting at `(cx, baseY + ridgeH, cz)`.
+     * - Rectangular footprint -> ridge runs parallel to the longer axis with centered hip triangles.
+     */
+    fun addHipRoof(
+        cx: Float, baseY: Float, cz: Float,
+        widthX: Float, depthZ: Float, ridgeH: Float,
+        roofColor: Rgba,
+        snowMask: Float = 1.0f
+    ) {
+        val hx = widthX * 0.5f
+        val hz = depthZ * 0.5f
+        val x0 = cx - hx; val x1 = cx + hx
+        val z0 = cz - hz; val z1 = cz + hz
+        val yTop = baseY + ridgeH
+        val diff = kotlin.math.abs(widthX - depthZ)
+        if (diff <= 0.18f) {
+            // Centered pyramid roof
+            addTri(x0, baseY, z1, x1, baseY, z1, cx, yTop, cz, roofColor.shade(1.04f), snowMask, 0.06f, Farm3DMaterial.ROOF)
+            addTri(x1, baseY, z0, x0, baseY, z0, cx, yTop, cz, roofColor.shade(0.90f), snowMask, 0.06f, Farm3DMaterial.ROOF)
+            addTri(x0, baseY, z0, x0, baseY, z1, cx, yTop, cz, roofColor.shade(0.97f), snowMask, 0.06f, Farm3DMaterial.ROOF)
+            addTri(x1, baseY, z1, x1, baseY, z0, cx, yTop, cz, roofColor.shade(0.94f), snowMask, 0.06f, Farm3DMaterial.ROOF)
+            addRoundedBoxFromBase(cx, yTop - 0.06f, cz, 0.24f, 0.16f, 0.24f, roofColor.shade(0.76f), bevel = 0.05f, snowMask = snowMask, matId = Farm3DMaterial.ROOF)
+        } else if (widthX > depthZ) {
+            val rHalf = (widthX - depthZ) * 0.5f
+            val rx0 = cx - rHalf
+            val rx1 = cx + rHalf
+            addQuad(x0, baseY, z1, x1, baseY, z1, rx1, yTop, cz, rx0, yTop, cz, roofColor.shade(1.04f), snowMask, 0.06f, Farm3DMaterial.ROOF)
+            addQuad(x1, baseY, z0, x0, baseY, z0, rx0, yTop, cz, rx1, yTop, cz, roofColor.shade(0.90f), snowMask, 0.06f, Farm3DMaterial.ROOF)
+            addTri(x0, baseY, z0, x0, baseY, z1, rx0, yTop, cz, roofColor.shade(0.97f), snowMask, 0.06f, Farm3DMaterial.ROOF)
+            addTri(x1, baseY, z1, x1, baseY, z0, rx1, yTop, cz, roofColor.shade(0.94f), snowMask, 0.06f, Farm3DMaterial.ROOF)
+            addRoundedBoxFromBase(cx, yTop - 0.08f, cz, rHalf * 2f + 0.18f, 0.17f, 0.22f, roofColor.shade(0.76f), bevel = 0.05f, snowMask = snowMask, matId = Farm3DMaterial.ROOF)
+        } else {
+            val rHalf = (depthZ - widthX) * 0.5f
+            val rz0 = cz - rHalf
+            val rz1 = cz + rHalf
+            addQuad(x0, baseY, z0, x0, baseY, z1, cx, yTop, rz1, cx, yTop, rz0, roofColor.shade(0.97f), snowMask, 0.06f, Farm3DMaterial.ROOF)
+            addQuad(x1, baseY, z1, x1, baseY, z0, cx, yTop, rz0, cx, yTop, rz1, roofColor.shade(0.94f), snowMask, 0.06f, Farm3DMaterial.ROOF)
+            addTri(x0, baseY, z1, x1, baseY, z1, cx, yTop, rz1, roofColor.shade(1.04f), snowMask, 0.06f, Farm3DMaterial.ROOF)
+            addTri(x1, baseY, z0, x0, baseY, z0, cx, yTop, rz0, roofColor.shade(0.90f), snowMask, 0.06f, Farm3DMaterial.ROOF)
+            addRoundedBoxFromBase(cx, yTop - 0.08f, cz, 0.22f, 0.17f, rHalf * 2f + 0.18f, roofColor.shade(0.76f), bevel = 0.05f, snowMask = snowMask, matId = Farm3DMaterial.ROOF)
+        }
+    }
+
+    /**
      * Lightweight double-sided 3D grass tuft made of 4 fanned tapered blades.
      * Uses upward-biased normals so blades catch soft meadow sunlight cleanly without harsh dark backs.
      */

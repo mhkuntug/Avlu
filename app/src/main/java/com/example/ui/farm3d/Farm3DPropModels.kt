@@ -117,7 +117,7 @@ object Farm3DPropModels {
             "coffee_table" -> buildCoffeeTable(b, lvl, coffeeTableItems, ws, ds, ls)
             "double_bed" -> buildDoubleBed(b, lvl, bedQuiltProgress, coverOccupancy, ws, ds, ls)
             "wardrobe" -> buildWardrobe(b, wardrobeOpenAmount, ws, hs, ds)
-            "kitchen_counter" -> buildKitchenCounter(b, lvl, animTime, waterB ?: b, servedMeals.filter { it.target == "kitchen_counter" }, ws, hs, ds)
+            "kitchen_counter" -> buildKitchenCounter(b, lvl, animTime, waterB ?: b, servedMeals.filter { it.target == "kitchen_counter" }, ws, hs, ds, cSpec.kitchenSpec)
             "kitchen_water_barrel" -> buildKitchenWaterBarrel(b, waterB ?: b, kitchenBarrelWater)
             "garden_water_barrel" -> buildKitchenWaterBarrel(b, waterB ?: b, gardenBarrelWater, isGardenBarrel = true)
             "bathroom_sink" -> buildBathroomSink(b, lvl, waterB ?: b)
@@ -199,7 +199,7 @@ object Farm3DPropModels {
             "light_switch" -> buildLightSwitch(b, houseLightsOn)
             "curtain" -> buildCurtainProp(b, decor.customSpec, ws, hs)
             "dining_table" -> buildDiningTableProp(b, servedMeals.filter { it.target == "dining_table" }, ws, ds, ls)
-            "kitchen_bar" -> buildKitchenBarProp(b, servedMeals.filter { it.target == "kitchen_bar" }, ws, hs, ds)
+            "kitchen_bar" -> buildKitchenBarProp(b, servedMeals.filter { it.target == "kitchen_bar" }, ws, hs, ds, cSpec.kitchenSpec)
             "straight_stairs" -> buildStraightStairs(b, ws, ds, Farm3DWorld.storyHeight(1, Farm3DWorld.isPointOnHouseFloor2(wx, wz) || decor.zone == "house", wx, wz))
             "u_turn_stairs" -> buildUTurnStairs(b, ws, ds, Farm3DWorld.storyHeight(1, Farm3DWorld.isPointOnHouseFloor2(wx, wz) || decor.zone == "house", wx, wz))
             "climb_ladder" -> buildClimbLadder(b, ws, Farm3DWorld.storyHeight(1, Farm3DWorld.isPointOnHouseFloor2(wx, wz) || decor.zone == "house", wx, wz))
@@ -661,76 +661,126 @@ object Farm3DPropModels {
         servedMeals: List<com.example.data.model.ServedMeal> = emptyList(),
         ws: Float = 1f,
         hs: Float = 1f,
-        ds: Float = 1f
+        ds: Float = 1f,
+        kitchenSpec: com.example.data.model.KitchenCustomSpec = com.example.data.model.KitchenCustomSpec.EMPTY
     ) {
         val w = (2.48f + (lvl - 1) * 0.24f) * ws
         val baseH = 0.88f * hs
         val baseD = 0.80f * ds
         val cDepth = 0.86f * ds
+        val appliances = com.example.data.model.ModularKitchenRules.resolveCounterAppliances(kitchenSpec, lvl, ws)
+        val sinkSlot = appliances.firstOrNull { it.kind == com.example.data.model.KitchenApplianceKind.SINK }
+        val stoveSlot = appliances.firstOrNull { it.kind == com.example.data.model.KitchenApplianceKind.STOVE }
+        val underSlots = appliances.filter {
+            it.kind == com.example.data.model.KitchenApplianceKind.OVEN ||
+                it.kind == com.example.data.model.KitchenApplianceKind.DISHWASHER ||
+                it.kind == com.example.data.model.KitchenApplianceKind.WASHER
+        }
         val doorCount = (w / 0.82f).roundToInt().coerceIn(2, 6)
         val doorStep = w / doorCount
         val doorW = (doorStep - 0.12f).coerceAtLeast(0.28f)
         val cab = if (lvl >= 2) Rgba.fromHex(0x7DA086) else WOOD_LIGHT
         b.setMaterial(if (lvl >= 2) Farm3DMaterial.PAINTED_WOOD else Farm3DMaterial.WOOD)
         b.addRoundedBoxFromBase(0f, 0f, 0f, w, baseH, baseD, cab, bevel = 0.04f)
+        // Render cabinet doors only where no under-counter appliance occupies the front bay
         for (i in 0 until doorCount) {
             val dx = -w * 0.5f + doorStep * (i + 0.5f)
+            val blockedByAppliance = underSlots.any { kotlin.math.abs(it.offsetX - dx) < (it.kind.widthM + doorW) * 0.42f }
+            if (blockedByAppliance) continue
             b.addRoundedBoxFromBase(dx, 0.12f, baseD * 0.5f + 0.005f, doorW, (baseH - 0.24f).coerceAtLeast(0.25f), 0.03f, cab.shade(0.93f), bevel = 0.015f)
             b.addRoundedBoxFromBase(dx, (baseH - 0.26f).coerceAtLeast(0.24f), baseD * 0.5f + 0.03f, 0.16f.coerceAtMost(doorW * 0.65f), 0.04f, 0.04f, GOLD, bevel = 0.015f, gloss = 0.72f, matId = Farm3DMaterial.METAL)
         }
-        // Countertop split cleanly around the right-side recessed sink basin!
-        val sinkX = (w * 0.28f).coerceIn(-w * 0.2f, w * 0.5f - 0.48f)
-        val sinkW = 0.70f.coerceAtMost(w * 0.38f)
-        val sinkD = 0.52f.coerceAtMost(cDepth - 0.22f)
+        // Built-in under-counter appliances (Oven, Dishwasher, Washer)
+        for (slot in underSlots) {
+            val ax = slot.offsetX.coerceIn(-w * 0.5f + 0.34f, w * 0.5f - 0.34f)
+            val aw = slot.kind.widthM.coerceAtMost(w * 0.45f)
+            val frontZ = baseD * 0.5f + 0.012f
+            val bodyH = (baseH - 0.12f).coerceAtLeast(0.36f)
+            when (slot.kind) {
+                com.example.data.model.KitchenApplianceKind.OVEN -> {
+                    b.setMaterial(Farm3DMaterial.METAL)
+                    b.addRoundedBoxFromBase(ax, 0.08f, frontZ, aw, bodyH, 0.04f, Rgba.fromHex(0x2F343A), bevel = 0.012f, gloss = 0.65f)
+                    b.addBoxFromBase(ax, 0.20f, frontZ + 0.022f, aw * 0.76f, (bodyH - 0.30f).coerceAtLeast(0.18f), 0.018f, Rgba.fromHex(0x161B20), gloss = 0.85f)
+                    b.addBoxFromBase(ax, bodyH - 0.06f, frontZ + 0.040f, aw * 0.72f, 0.03f, 0.03f, CHROME, gloss = 0.86f)
+                    for (ki in -1..1) {
+                        b.addCylinder(ax + ki * 0.14f, bodyH + 0.01f, frontZ + 0.028f, 0.026f, 0.026f, 0.028f, GOLD, 8, gloss = 0.75f)
+                    }
+                }
+                com.example.data.model.KitchenApplianceKind.DISHWASHER -> {
+                    b.setMaterial(Farm3DMaterial.METAL)
+                    b.addRoundedBoxFromBase(ax, 0.08f, frontZ, aw, bodyH, 0.04f, Rgba.fromHex(0xC5CDD3), bevel = 0.012f, gloss = 0.72f)
+                    b.addBoxFromBase(ax, bodyH - 0.08f, frontZ + 0.024f, aw * 0.90f, 0.10f, 0.02f, Rgba.fromHex(0x3D444C), gloss = 0.60f)
+                    b.addBoxFromBase(ax, bodyH - 0.14f, frontZ + 0.034f, aw * 0.60f, 0.028f, 0.026f, CHROME, gloss = 0.86f)
+                }
+                com.example.data.model.KitchenApplianceKind.WASHER -> {
+                    b.setMaterial(Farm3DMaterial.CERAMIC)
+                    b.addRoundedBoxFromBase(ax, 0.08f, frontZ, aw, bodyH, 0.04f, PORCELAIN, bevel = 0.012f, gloss = 0.72f)
+                    b.addCylinder(ax, 0.24f, frontZ + 0.025f, aw * 0.28f, aw * 0.28f, 0.035f, Rgba.fromHex(0x4E5861), 12, gloss = 0.75f, matId = Farm3DMaterial.METAL)
+                    b.addCylinder(ax, 0.24f, frontZ + 0.038f, aw * 0.21f, aw * 0.21f, 0.022f, Rgba.fromHex(0x284759), 12, gloss = 0.88f, matId = Farm3DMaterial.METAL)
+                    b.addBoxFromBase(ax, bodyH - 0.08f, frontZ + 0.024f, aw * 0.84f, 0.10f, 0.022f, Rgba.fromHex(0xDCE4E8), matId = Farm3DMaterial.METAL)
+                    b.addCylinder(ax + aw * 0.22f, bodyH - 0.03f, frontZ + 0.040f, 0.030f, 0.030f, 0.025f, CHROME, 8, gloss = 0.85f, matId = Farm3DMaterial.METAL)
+                }
+                else -> {}
+            }
+        }
         val leftEdge = -w * 0.5f - 0.05f
         val rightEdge = w * 0.5f + 0.05f
-        val leftSpan = ((sinkX - sinkW * 0.5f) - leftEdge).coerceAtLeast(0.08f)
-        val leftCx = leftEdge + leftSpan * 0.5f
-        b.addRoundedBoxFromBase(leftCx, baseH, 0f, leftSpan, 0.09f, cDepth, PORCELAIN, bevel = 0.03f, gloss = 0.65f, matId = Farm3DMaterial.CERAMIC)
-        val rightSpan = (rightEdge - (sinkX + sinkW * 0.5f)).coerceAtLeast(0.08f)
-        b.addRoundedBoxFromBase(sinkX + sinkW * 0.5f + rightSpan * 0.5f, baseH, 0f, rightSpan, 0.09f, cDepth, PORCELAIN, bevel = 0.03f, gloss = 0.65f, matId = Farm3DMaterial.CERAMIC)
-        val railD = ((cDepth - sinkD) * 0.5f).coerceAtLeast(0.09f)
-        b.addRoundedBoxFromBase(sinkX, baseH, -cDepth * 0.5f + railD * 0.5f, sinkW, 0.09f, railD, PORCELAIN, bevel = 0.02f, gloss = 0.65f, matId = Farm3DMaterial.CERAMIC)
-        b.addRoundedBoxFromBase(sinkX, baseH, cDepth * 0.5f - railD * 0.5f, sinkW, 0.09f, railD, PORCELAIN, bevel = 0.02f, gloss = 0.65f, matId = Farm3DMaterial.CERAMIC)
-
-        // True recessed hollow sink basin + chrome drain + deep translucent water
-        b.addHollowRectBasin(
-            cx = sinkX, bottomY = baseH - 0.10f, cz = 0f,
-            outerX = sinkW, height = 0.19f, outerZ = sinkD,
-            wallThickness = 0.045f, floorThickness = 0.04f,
-            outerColor = Rgba.fromHex(0xDCE5EA), rimColor = Rgba.fromHex(0xE8EEF2),
-            innerColor = Rgba.fromHex(0xA8B8C2), bevel = 0.015f, gloss = 0.74f, matId = Farm3DMaterial.CERAMIC
-        )
-        b.addCylinder(sinkX, baseH - 0.058f, 0f, 0.045f, 0.045f, 0.008f, CHROME, 10, gloss = 0.86f, matId = Farm3DMaterial.METAL)
-        waterB.addWaterRect(
-            cx = sinkX, y = baseH + 0.025f, cz = 0f,
-            sx = sinkW - 0.10f, sz = sinkD - 0.10f,
-            centerColor = Rgba(0.28f, 0.66f, 0.80f, 0.70f),
-            edgeColor = Rgba(0.48f, 0.82f, 0.92f, 0.50f)
-        )
+        val sinkX = sinkSlot?.offsetX?.coerceIn(-w * 0.5f + 0.44f, w * 0.5f - 0.44f) ?: 0f
+        val sinkW = 0.70f.coerceAtMost(w * 0.38f)
+        val sinkD = 0.52f.coerceAtMost(cDepth - 0.22f)
+        if (sinkSlot != null) {
+            // Countertop split cleanly around the recessed sink basin!
+            val leftSpan = ((sinkX - sinkW * 0.5f) - leftEdge).coerceAtLeast(0.08f)
+            val leftCx = leftEdge + leftSpan * 0.5f
+            b.addRoundedBoxFromBase(leftCx, baseH, 0f, leftSpan, 0.09f, cDepth, PORCELAIN, bevel = 0.03f, gloss = 0.65f, matId = Farm3DMaterial.CERAMIC)
+            val rightSpan = (rightEdge - (sinkX + sinkW * 0.5f)).coerceAtLeast(0.08f)
+            b.addRoundedBoxFromBase(sinkX + sinkW * 0.5f + rightSpan * 0.5f, baseH, 0f, rightSpan, 0.09f, cDepth, PORCELAIN, bevel = 0.03f, gloss = 0.65f, matId = Farm3DMaterial.CERAMIC)
+            val railD = ((cDepth - sinkD) * 0.5f).coerceAtLeast(0.09f)
+            b.addRoundedBoxFromBase(sinkX, baseH, -cDepth * 0.5f + railD * 0.5f, sinkW, 0.09f, railD, PORCELAIN, bevel = 0.02f, gloss = 0.65f, matId = Farm3DMaterial.CERAMIC)
+            b.addRoundedBoxFromBase(sinkX, baseH, cDepth * 0.5f - railD * 0.5f, sinkW, 0.09f, railD, PORCELAIN, bevel = 0.02f, gloss = 0.65f, matId = Farm3DMaterial.CERAMIC)
+            // True recessed hollow sink basin + chrome drain + deep translucent water
+            b.addHollowRectBasin(
+                cx = sinkX, bottomY = baseH - 0.10f, cz = 0f,
+                outerX = sinkW, height = 0.19f, outerZ = sinkD,
+                wallThickness = 0.045f, floorThickness = 0.04f,
+                outerColor = Rgba.fromHex(0xDCE5EA), rimColor = Rgba.fromHex(0xE8EEF2),
+                innerColor = Rgba.fromHex(0xA8B8C2), bevel = 0.015f, gloss = 0.74f, matId = Farm3DMaterial.CERAMIC
+            )
+            b.addCylinder(sinkX, baseH - 0.058f, 0f, 0.045f, 0.045f, 0.008f, CHROME, 10, gloss = 0.86f, matId = Farm3DMaterial.METAL)
+            waterB.addWaterRect(
+                cx = sinkX, y = baseH + 0.025f, cz = 0f,
+                sx = sinkW - 0.10f, sz = sinkD - 0.10f,
+                centerColor = Rgba(0.28f, 0.66f, 0.80f, 0.70f),
+                edgeColor = Rgba(0.48f, 0.82f, 0.92f, 0.50f)
+            )
+        } else {
+            b.addRoundedBoxFromBase(0f, baseH, 0f, w + 0.10f, 0.09f, cDepth, PORCELAIN, bevel = 0.03f, gloss = 0.65f, matId = Farm3DMaterial.CERAMIC)
+        }
 
         val topY = baseH + 0.09f
-        val stoveX = Farm3DWorld.kitchenCounterStoveOffsetX(lvl, ws)
-        // Sleek black glass cooktop + 4 burner rings with raised cast-iron grates
-        b.setMaterial(Farm3DMaterial.METAL)
-        b.addRoundedBoxFromBase(stoveX, topY, 0f, 0.84f, 0.036f, 0.64f.coerceAtMost(cDepth - 0.14f), Rgba.fromHex(0x23272C), bevel = 0.012f, gloss = 0.78f)
-        listOf(-0.18f to 0.10f, 0.20f to 0.10f, -0.18f to -0.14f, 0.20f to -0.14f).forEach { (ox, bz) ->
-            val bx = stoveX + ox
-            b.addCylinder(bx, topY + 0.036f, bz, 0.115f, 0.115f, 0.008f, Rgba.fromHex(0x454B52), 12, gloss = 0.5f)
-            b.addBoxFromBase(bx, topY + 0.042f, bz, 0.24f, 0.014f, 0.022f, Rgba.fromHex(0x202428), snowMask = 0f, gloss = 0.4f)
-            b.addBoxFromBase(bx, topY + 0.042f, bz, 0.022f, 0.014f, 0.24f, Rgba.fromHex(0x202428), snowMask = 0f, gloss = 0.4f)
+        val stoveX = stoveSlot?.offsetX?.coerceIn(-w * 0.5f + 0.44f, w * 0.5f - 0.44f) ?: Farm3DWorld.kitchenCounterStoveOffsetX(lvl, ws)
+        if (stoveSlot != null) {
+            // Sleek black glass cooktop + 4 burner rings with raised cast-iron grates
+            b.setMaterial(Farm3DMaterial.METAL)
+            b.addRoundedBoxFromBase(stoveX, topY, 0f, 0.84f.coerceAtMost(w * 0.48f), 0.036f, 0.64f.coerceAtMost(cDepth - 0.14f), Rgba.fromHex(0x23272C), bevel = 0.012f, gloss = 0.78f)
+            listOf(-0.18f to 0.10f, 0.20f to 0.10f, -0.18f to -0.14f, 0.20f to -0.14f).forEach { (ox, bz) ->
+                val bx = stoveX + ox
+                b.addCylinder(bx, topY + 0.036f, bz, 0.115f, 0.115f, 0.008f, Rgba.fromHex(0x454B52), 12, gloss = 0.5f)
+                b.addBoxFromBase(bx, topY + 0.042f, bz, 0.24f, 0.014f, 0.022f, Rgba.fromHex(0x202428), snowMask = 0f, gloss = 0.4f)
+                b.addBoxFromBase(bx, topY + 0.042f, bz, 0.022f, 0.014f, 0.24f, Rgba.fromHex(0x202428), snowMask = 0f, gloss = 0.4f)
+            }
+            // Glazed ceramic pot with brass lid & steel skillet with wooden handle
+            b.addCylinder(stoveX - 0.18f, topY + 0.056f, 0.10f, 0.18f, 0.16f, 0.20f, TERRA, 14, gloss = 0.62f, matId = Farm3DMaterial.CERAMIC)
+            b.addCylinder(stoveX - 0.18f, topY + 0.256f + 0.01f * sin(t * 7f), 0.10f, 0.19f, 0.17f, 0.04f, GOLD, 14, gloss = 0.75f, matId = Farm3DMaterial.METAL)
+            b.addEllipsoid(stoveX - 0.18f, topY + 0.31f, 0.10f, 0.036f, 0.030f, 0.036f, GOLD, 4, 8, gloss = 0.80f, matId = Farm3DMaterial.METAL)
+            b.addCylinder(stoveX + 0.20f, topY + 0.056f, -0.14f, 0.14f, 0.16f, 0.05f, METAL, 12, gloss = 0.68f, matId = Farm3DMaterial.METAL)
+            b.addRoundedBoxFromBase(stoveX + 0.38f, topY + 0.076f, -0.14f, 0.22f, 0.03f, 0.05f, WOOD_DARK, bevel = 0.01f, matId = Farm3DMaterial.WOOD)
         }
         // Subtle ceramic backsplash tile strip along rear edge of counter
         b.addRoundedBoxFromBase(0f, topY, -baseD * 0.5f + 0.005f, w + 0.08f, 0.36f, 0.055f, Rgba.fromHex(0xEFF3F2), bevel = 0.01f, gloss = 0.58f, snowMask = 0f, matId = Farm3DMaterial.TILE)
-        // Glazed ceramic pot with brass lid & steel skillet with wooden handle
-        b.addCylinder(stoveX - 0.18f, topY + 0.056f, 0.10f, 0.18f, 0.16f, 0.20f, TERRA, 14, gloss = 0.62f, matId = Farm3DMaterial.CERAMIC)
-        b.addCylinder(stoveX - 0.18f, topY + 0.256f + 0.01f * sin(t * 7f), 0.10f, 0.19f, 0.17f, 0.04f, GOLD, 14, gloss = 0.75f, matId = Farm3DMaterial.METAL)
-        b.addEllipsoid(stoveX - 0.18f, topY + 0.31f, 0.10f, 0.036f, 0.030f, 0.036f, GOLD, 4, 8, gloss = 0.80f, matId = Farm3DMaterial.METAL)
-        b.addCylinder(stoveX + 0.20f, topY + 0.056f, -0.14f, 0.14f, 0.16f, 0.05f, METAL, 12, gloss = 0.68f, matId = Farm3DMaterial.METAL)
-        b.addRoundedBoxFromBase(stoveX + 0.38f, topY + 0.076f, -0.14f, 0.22f, 0.03f, 0.05f, WOOD_DARK, bevel = 0.01f, matId = Farm3DMaterial.WOOD)
         // Wooden cutting board + fresh chopped greens, tomato & resting chef knife
-        val prepX = (stoveX + sinkX) * 0.5f + 0.04f
-        b.addRoundedBoxFromBase(prepX, topY, 0.06f, 0.44f.coerceAtMost((sinkX - stoveX) * 0.55f).coerceAtLeast(0.26f), 0.035f, 0.36f, WOOD, bevel = 0.012f, matId = Farm3DMaterial.WOOD)
+        val prepX = if (sinkSlot != null && stoveSlot != null) ((stoveX + sinkX) * 0.5f + 0.04f) else 0f
+        b.addRoundedBoxFromBase(prepX, topY, 0.06f, 0.44f.coerceAtMost(w * 0.28f).coerceAtLeast(0.26f), 0.035f, 0.36f, WOOD, bevel = 0.012f, matId = Farm3DMaterial.WOOD)
         b.addEllipsoid(prepX - 0.07f, topY + 0.07f, 0.04f, 0.09f, 0.055f, 0.09f, LEAF, 5, 10, matId = Farm3DMaterial.FOLIAGE)
         b.addEllipsoid(prepX + 0.07f, topY + 0.065f, 0.09f, 0.055f, 0.046f, 0.055f, Rgba.fromHex(0xE04C42), 5, 8, gloss = 0.45f, matId = Farm3DMaterial.PLAIN)
         b.addRoundedBoxFromBase(prepX, topY + 0.042f, -0.04f, 0.20f, 0.014f, 0.042f, CHROME, bevel = 0.004f, gloss = 0.86f, matId = Farm3DMaterial.METAL)
@@ -741,10 +791,12 @@ object Farm3DPropModels {
             b.addCylinder(prepX + ox, topY, backZ, 0.034f, 0.034f, 0.11f, col, 8, gloss = 0.65f, matId = Farm3DMaterial.CERAMIC)
             b.addCylinder(prepX + ox, topY + 0.11f, backZ, 0.032f, 0.032f, 0.022f, WOOD_LIGHT, 8, matId = Farm3DMaterial.WOOD)
         }
-        // Chrome goose-neck faucet behind recessed sink
-        val faucetZ = -sinkD * 0.5f - 0.06f
-        b.addCylinder(sinkX, topY, faucetZ, 0.032f, 0.032f, 0.34f, CHROME, 10, gloss = 0.85f, matId = Farm3DMaterial.METAL)
-        b.addRoundedBoxFromBase(sinkX, topY + 0.32f, faucetZ + 0.12f, 0.055f, 0.05f, 0.26f, CHROME, bevel = 0.02f, gloss = 0.85f, matId = Farm3DMaterial.METAL)
+        if (sinkSlot != null) {
+            // Chrome goose-neck faucet behind recessed sink
+            val faucetZ = -sinkD * 0.5f - 0.06f
+            b.addCylinder(sinkX, topY, faucetZ, 0.032f, 0.032f, 0.34f, CHROME, 10, gloss = 0.85f, matId = Farm3DMaterial.METAL)
+            b.addRoundedBoxFromBase(sinkX, topY + 0.32f, faucetZ + 0.12f, 0.055f, 0.05f, 0.26f, CHROME, bevel = 0.02f, gloss = 0.85f, matId = Farm3DMaterial.METAL)
+        }
         if (lvl >= 2) {
             val shelfY = topY + 0.75f
             b.addRoundedBoxFromBase(0f, shelfY, -baseD * 0.5f + 0.12f, w * 0.82f, 0.08f, 0.28f, WOOD_DARK, bevel = 0.025f, matId = Farm3DMaterial.WOOD)
@@ -755,7 +807,11 @@ object Farm3DPropModels {
         // Plated meals served onto the amerikan mutfak tezgahı (positioned clear of sink & stove)
         val shownMeals = servedMeals.take(2)
         shownMeals.forEachIndexed { idx, _ ->
-            val mx = if (idx == 0) (prepX).coerceIn(stoveX + 0.42f, sinkX - sinkW * 0.5f - 0.18f) else (sinkX + sinkW * 0.5f + 0.20f).coerceAtMost(rightEdge - 0.18f)
+            val mx = if (idx == 0) {
+                prepX.coerceIn(-w * 0.5f + 0.22f, w * 0.5f - 0.22f)
+            } else {
+                (if (sinkSlot != null) sinkX + sinkW * 0.5f + 0.20f else w * 0.28f).coerceAtMost(rightEdge - 0.18f)
+            }
             val mz = if (idx == 0) 0.20f else 0.14f
             buildServedDish(b, mx, topY, mz)
         }
@@ -2649,26 +2705,49 @@ object Farm3DPropModels {
         meals: List<com.example.data.model.ServedMeal>,
         ws: Float = 1f,
         hs: Float = 1f,
-        ds: Float = 1f
+        ds: Float = 1f,
+        kitchenSpec: com.example.data.model.KitchenCustomSpec = com.example.data.model.KitchenCustomSpec.EMPTY
     ) {
         val w = 2.12f * ws
         val baseH = 0.94f * hs
         val topD = 0.78f * ds
         val baseD = (topD - 0.22f).coerceAtLeast(0.34f)
-        // American kitchen island bar with stone top & repeated bar stools
+        // American kitchen island bar with stone top & individually customizable bar stools
         b.setMaterial(Farm3DMaterial.WOOD)
         b.addRoundedBoxFromBase(0f, 0f, -0.08f * ds, (w - 0.08f).coerceAtLeast(0.65f), baseH, baseD, Rgba.fromHex(0xF0E6D6), bevel = 0.025f, snowMask = 0f)
         b.setMaterial(Farm3DMaterial.STONE)
         b.addRoundedBoxFromBase(0f, baseH, 0f, w, 0.09f, topD, Rgba.fromHex(0xDDD7CC), bevel = 0.025f, snowMask = 0f, gloss = 0.58f)
-        val stoolCount = (w / 0.85f).roundToInt().coerceIn(2, 6)
-        val stoolSpan = (w - 0.60f).coerceAtLeast(0.65f)
+        val stools = com.example.data.model.ModularKitchenRules.resolveBarStools(kitchenSpec, w)
         val stoolH = (baseH - 0.28f).coerceAtLeast(0.34f)
         val stoolZ = topD * 0.49f
-        for (i in 0 until stoolCount) {
-            val sx = if (stoolCount == 1) 0f else -stoolSpan * 0.5f + stoolSpan * (i.toFloat() / (stoolCount - 1))
-            b.setMaterial(Farm3DMaterial.WOOD)
-            b.addCylinder(sx, 0f, stoolZ, 0.16f, 0.18f, stoolH, WOOD_DARK, 8)
-            b.addCylinder(sx, stoolH, stoolZ, 0.20f, 0.20f, 0.06f, WOOD_LIGHT, 12)
+        val halfSpan = (w * 0.5f - 0.24f).coerceAtLeast(0.30f)
+        for (st in stools) {
+            val sx = st.offsetX.coerceIn(-halfSpan, halfSpan)
+            when (st.style) {
+                com.example.data.model.BarStoolStyle.INDUSTRIAL_METAL -> {
+                    b.setMaterial(Farm3DMaterial.METAL)
+                    b.addCylinder(sx, 0f, stoolZ, 0.14f, 0.16f, stoolH, Rgba.fromHex(0x40464D), 8, gloss = 0.65f)
+                    b.addCylinder(sx, stoolH, stoolZ, 0.19f, 0.19f, 0.055f, Rgba.fromHex(0x2F343A), 12, gloss = 0.62f)
+                }
+                com.example.data.model.BarStoolStyle.PADDED_BACK -> {
+                    b.setMaterial(Farm3DMaterial.WOOD)
+                    b.addCylinder(sx, 0f, stoolZ, 0.15f, 0.18f, stoolH, WOOD_DARK, 8)
+                    b.setMaterial(Farm3DMaterial.FABRIC)
+                    b.addCylinder(sx, stoolH, stoolZ, 0.21f, 0.21f, 0.07f, Rgba.fromHex(0xC8B6A1), 12)
+                    b.addRoundedBoxFromBase(sx, stoolH + 0.06f, stoolZ + 0.18f, 0.36f, 0.28f, 0.06f, Rgba.fromHex(0xBFA992), bevel = 0.02f)
+                }
+                com.example.data.model.BarStoolStyle.SAGE_CUSHION -> {
+                    b.setMaterial(Farm3DMaterial.WOOD)
+                    b.addCylinder(sx, 0f, stoolZ, 0.16f, 0.18f, stoolH, WOOD_DARK, 8)
+                    b.setMaterial(Farm3DMaterial.FABRIC)
+                    b.addCylinder(sx, stoolH, stoolZ, 0.21f, 0.21f, 0.075f, Rgba.fromHex(0x7DA086), 12)
+                }
+                com.example.data.model.BarStoolStyle.WOOD_ROUND -> {
+                    b.setMaterial(Farm3DMaterial.WOOD)
+                    b.addCylinder(sx, 0f, stoolZ, 0.16f, 0.18f, stoolH, WOOD_DARK, 8)
+                    b.addCylinder(sx, stoolH, stoolZ, 0.20f, 0.20f, 0.06f, WOOD_LIGHT, 12)
+                }
+            }
         }
         meals.take(3).forEachIndexed { i, _ ->
             val mx = (i - 1) * (w * 0.26f)

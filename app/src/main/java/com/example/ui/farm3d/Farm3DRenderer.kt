@@ -369,6 +369,21 @@ class Farm3DRenderer(
     private var wardrobeOpenAmount = 0f
     private var lastSectionKey: Triple<List<com.example.data.model.HouseWallSegment>, String, Float>? = null
     private var sectionHeights = emptyMap<String, Float>()
+    private var lastWallTopologyKey: Triple<List<com.example.data.model.HouseWallSegment>, Float, Float>? = null
+    private var cachedWallTopology: Map<String, FarmWallTopology.WallClassification> = emptyMap()
+    private fun wallTopologyFor(walls: List<com.example.data.model.HouseWallSegment>, hox: Float, hoz: Float): Map<String, FarmWallTopology.WallClassification> {
+        val key = Triple(walls, hox, hoz)
+        if (key != lastWallTopologyKey) {
+            cachedWallTopology = FarmWallTopology.classifyAllFloors(
+                walls = walls,
+                includeBaseHouseSeed = walls.none { it.id.startsWith("hw_") },
+                hox = hox,
+                hoz = hoz
+            )
+            lastWallTopologyKey = key
+        }
+        return cachedWallTopology
+    }
     private val doorProgress = mutableMapOf<String, Float>()
     private val windowProgress = mutableMapOf<String, Float>()
     private val curtainProgress = mutableMapOf<String, Float>()
@@ -1150,6 +1165,7 @@ class Farm3DRenderer(
             else -> allWalls.filter { it.floor >= 2 }
         }
         val heights = Farm3DWorld.customCutawayHeights(walls, effectiveMode, cameraYaw)
+        val winTopology = wallTopologyFor(walls, snap.houseOffsetX, snap.houseOffsetZ)
         var structureLimit = Float.MAX_VALUE
         for (mesh in structurePickMeshes) mesh.hit(ray, structureLimit)?.let { structureLimit = it }
         var best: WindowTapHit? = null
@@ -1163,12 +1179,14 @@ class Farm3DRenderer(
             val windows = seg.effectiveOpenings.filter { it.kind == "window" }.sortedBy { it.offset }
             if (windows.isEmpty()) continue
             val baseY = wallBaseY(seg)
+            val segCls = winTopology[seg.id]
             for ((wIdx, op) in windows.withIndex()) {
                 val p = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningPlacement(seg, op, baseY)
                 val winSpec = com.example.data.model.ModelCustomSpec.decode(op.customSpec).windowSpec
-                val outward = Farm3DModularWindowRenderer.outwardSignForOpening(
+                val fallbackOut = Farm3DModularWindowRenderer.outwardSignForOpening(
                     p.cx, p.cz, p.isHorizontal, snap.houseOffsetX, snap.houseOffsetZ
                 )
+                val outward = segCls?.outwardSignAtOffset(op.offset, p.isHorizontal, fallbackOut) ?: fallbackOut
                 val baseKey = com.example.data.model.ModularWindowGeometry.windowBaseKey(seg.id, op, wIdx)
                 val safeSwing = computeWindowSafeSwing(p, outward, winSpec)
                 val layout = com.example.data.model.ModularWindowGeometry.computeLayout(
@@ -1178,7 +1196,7 @@ class Farm3DRenderer(
                     spec = winSpec,
                     outwardSign = outward,
                     baseY = p.baseY,
-                    isExteriorWall = seg.isExterior,
+                    isExteriorWall = FarmWallTopology.isOpeningExterior(seg, op.offset, segCls),
                     groupProgress = { g ->
                         val gKey = com.example.data.model.ModularWindowGeometry.groupKey(baseKey, g)
                         windowProgress[gKey] ?: if (g == 0) windowProgress[baseKey] ?: 0f else 0f
@@ -2944,6 +2962,7 @@ class Farm3DRenderer(
         val liveWindows = mutableSetOf<String>()
         val houseMidX = Farm3DWorld.HOUSE_MID_X + snap.houseOffsetX
         val houseMidZ = Farm3DWorld.HOUSE_MID_Z + snap.houseOffsetZ
+        val doorWallsTopology = wallTopologyFor(doorWalls, snap.houseOffsetX, snap.houseOffsetZ)
         for (wall in doorWalls) {
             if (!showFloor2 && wall.floor >= 2) continue
             val wallRoofMode = if (wall.floor <= 1) floor1RoofModeEffective else worldRoofMode
@@ -3014,14 +3033,17 @@ class Farm3DRenderer(
             }
             val showWindowsOnWall = wallH > 2.35f && len >= 1.25f
             if (showWindowsOnWall) ensureWindowObstacleCache(snap)
+            val wallTopology = doorWallsTopology[wall.id]
             for ((wIdx, opening) in wall.effectiveOpenings.filter { it.kind == "window" }.sortedBy { it.offset }.withIndex()) {
                 val baseKey = com.example.data.model.ModularWindowGeometry.windowBaseKey(wall.id, opening, wIdx)
                 val winSpec = com.example.data.model.ModelCustomSpec.decode(opening.customSpec).windowSpec
                 val wallBase = wallBaseY(wall)
                 val p = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningPlacement(wall, opening, wallBase)
-                val outwardSign = Farm3DModularWindowRenderer.outwardSignForOpening(
+                val fallbackOut = Farm3DModularWindowRenderer.outwardSignForOpening(
                     p.cx, p.cz, p.isHorizontal, snap.houseOffsetX, snap.houseOffsetZ
                 )
+                val outwardSign = wallTopology?.outwardSignAtOffset(opening.offset, p.isHorizontal, fallbackOut) ?: fallbackOut
+                val isExtWin = FarmWallTopology.isOpeningExterior(wall, opening.offset, wallTopology)
                 val safeSwing = computeWindowSafeSwing(p, outwardSign, winSpec)
                 // First determine groupCount with zero-progress lookup, then update each group's animation progress
                 val probeLayout = com.example.data.model.ModularWindowGeometry.computeLayout(
@@ -3031,7 +3053,7 @@ class Farm3DRenderer(
                     spec = winSpec,
                     outwardSign = outwardSign,
                     baseY = p.baseY,
-                    isExteriorWall = wall.isExterior,
+                    isExteriorWall = isExtWin,
                     maxSwingFactor = safeSwing
                 )
                 val gCount = probeLayout.groupCount
@@ -3068,7 +3090,7 @@ class Farm3DRenderer(
                             spec = winSpec,
                             outwardSign = outwardSign,
                             baseY = p.baseY,
-                            isExteriorWall = wall.isExterior,
+                            isExteriorWall = isExtWin,
                             groupProgress = { g -> resolvedGroupProgress.getOrElse(g) { 0f } },
                             maxSwingFactor = safeSwing
                         )

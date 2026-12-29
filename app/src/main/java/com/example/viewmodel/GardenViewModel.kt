@@ -365,7 +365,18 @@ class GardenViewModel(
         transform: (ChatRoom) -> ChatRoom
     ) {
         val before = localChat?.value ?: return
-        mutateLocalChat(transform)
+        mutateLocalChat { cur ->
+            val next = transform(cur)
+            if (next.houseWallsData != cur.houseWallsData && next.houseRoofsData == cur.houseRoofsData) {
+                val decodedWalls = next.houseWallsData
+                    .filterNot { it == com.example.data.model.BASE_WALLS_INIT_MARKER }
+                    .mapNotNull { com.example.data.model.HouseWallSegment.decode(it) }
+                val reconciled = reconcileCustomRoofsForWalls(
+                    next.houseRoofsData, decodedWalls, next.houseOffsetX.toFloat(), next.houseOffsetZ.toFloat()
+                )
+                if (reconciled != next.houseRoofsData) next.copy(houseRoofsData = reconciled) else next
+            } else next
+        }
         val after = localChat?.value ?: return
         val computedDelta = sparkleDeltaOnUndo ?: (before.gardenSparkles - after.gardenSparkles)
         rememberStructureUndo(
@@ -378,13 +389,26 @@ class GardenViewModel(
     internal suspend fun updateTrackedStructure(chat: ChatRoom, fields: Map<String, Any>): Result<Unit>? {
         val sequence = beginTrackedEdit()
         try {
-            val before = structureFields(chat).filterKeys { it in fields }
-            val afterSparkles = (fields["gardenSparkles"] as? Number)?.toLong() ?: chat.gardenSparkles
+            val effectiveFields = if ("houseWallsData" in fields && "houseRoofsData" !in fields) {
+                @Suppress("UNCHECKED_CAST")
+                val rawWalls = fields["houseWallsData"] as? List<String>
+                if (rawWalls != null) {
+                    val decodedWalls = rawWalls
+                        .filterNot { it == com.example.data.model.BASE_WALLS_INIT_MARKER }
+                        .mapNotNull { com.example.data.model.HouseWallSegment.decode(it) }
+                    val reconciled = reconcileCustomRoofsForWalls(
+                        chat.houseRoofsData, decodedWalls, chat.houseOffsetX.toFloat(), chat.houseOffsetZ.toFloat()
+                    )
+                    if (reconciled != chat.houseRoofsData) fields + ("houseRoofsData" to reconciled) else fields
+                } else fields
+            } else fields
+            val before = structureFields(chat).filterKeys { it in effectiveFields }
+            val afterSparkles = (effectiveFields["gardenSparkles"] as? Number)?.toLong() ?: chat.gardenSparkles
             val delta = afterSparkles - chat.gardenSparkles
             val result = repository?.restoreExpansionIfUnchanged(chat.id, before,
-                fields.filterKeys { it != "gardenSparkles" }, sparkleDelta = delta)
+                effectiveFields.filterKeys { it != "gardenSparkles" }, sparkleDelta = delta)
             if (result?.isSuccess == true) {
-                rememberStructureUndo(before, fields, sequence, sparkleDeltaOnUndo = -delta)
+                rememberStructureUndo(before, effectiveFields, sequence, sparkleDeltaOnUndo = -delta)
             } else _gardenMessage.value = "Düzenleme kaydedilemedi; güncel yapı veya parıltı durumunu kontrol et."
             return result
         } finally { finishTrackedEdit(sequence) }

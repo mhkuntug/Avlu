@@ -2093,16 +2093,41 @@ fun GardenViewModel.addCustomRoofAt(
         _gardenMessage.value = "Çatı için $cost Parıltı gerekli."
         return null
     }
-    val spec = CustomRoofSpec(
-        id = "rf_${UUID.randomUUID().toString().take(8)}",
-        minX = bounds.minX,
-        maxX = bounds.maxX,
-        minZ = bounds.minZ,
-        maxZ = bounds.maxZ,
-        style = style,
-        colorId = colorId,
-        floor = roofFloor
+    val autoRects = com.example.ui.farm3d.FarmRoofPolygon.computeAutoRoofRectsAt(
+        walls = decodedWalls,
+        floor = roofFloor,
+        seedX = worldX,
+        seedZ = worldZ,
+        includeBaseHouseSeed = roofFloor == 1 && decodedWalls.none { it.id.startsWith("hw_") },
+        hox = hox,
+        hoz = hoz
     )
+    val autoBounds = com.example.ui.farm3d.FarmRoofPolygon.boundingRectOf(autoRects)
+    val spec = if (autoBounds != null && autoRects.isNotEmpty()) {
+        CustomRoofSpec(
+            id = "rf_${UUID.randomUUID().toString().take(8)}",
+            minX = autoBounds.minX,
+            maxX = autoBounds.maxX,
+            minZ = autoBounds.minZ,
+            maxZ = autoBounds.maxZ,
+            style = style,
+            colorId = colorId,
+            floor = roofFloor,
+            isAutoContour = true,
+            footprintRects = autoRects
+        )
+    } else {
+        CustomRoofSpec(
+            id = "rf_${UUID.randomUUID().toString().take(8)}",
+            minX = bounds.minX,
+            maxX = bounds.maxX,
+            minZ = bounds.minZ,
+            maxZ = bounds.maxZ,
+            style = style,
+            colorId = colorId,
+            floor = roofFloor
+        )
+    }
     val nextRoofs = (chat.houseRoofsData + spec.encode()).take(90)
     val isAlongWalls = decodedWalls.isNotEmpty()
     val successMsg = if (isAlongWalls) "Çatı duvarlara göre eklendi (-$cost Parıltı)!" else "Serbest çatı eklendi (-$cost Parıltı)!"
@@ -2156,6 +2181,62 @@ fun GardenViewModel.moveCustomRoofBy(chat: ChatRoom, roofId: String, dx: Float, 
     viewModelScope.launch {
         updateTrackedStructure(chat, mapOf("houseRoofsData" to nextRaw))
             ?.onSuccess { _gardenMessage.value = "Çatı taşındı." }
+    }
+}
+
+/**
+ * M4 Core: Extends a single roof edge (including concave veranda/terrace edges) in a single undo step,
+ * recording the newly covered area in `manualExtensionRects` so future wall changes preserve it.
+ */
+fun GardenViewModel.extendCustomRoofEdge(
+    chat: ChatRoom,
+    roofId: String,
+    edge: com.example.ui.farm3d.FarmRoofPolygon.RoofContourEdge,
+    deltaM: Float
+) {
+    val decoded = chat.houseRoofsData.mapNotNull { CustomRoofSpec.decode(it) }.toMutableList()
+    if (roofId == com.example.data.model.BASE_HOUSE_ROOF_ID && decoded.none { it.id == roofId }) {
+        decoded.add(Farm3DWorld.defaultHouseRoof(chat.houseOffsetX.toFloat(), chat.houseOffsetZ.toFloat()))
+    }
+    val idx = decoded.indexOfFirst { it.id == roofId }
+    if (idx < 0) return
+    val updated = com.example.ui.farm3d.FarmRoofPolygon.extendRoofEdge(decoded[idx], edge, deltaM)
+    if (updated == decoded[idx]) return
+    decoded[idx] = updated
+    val nextRaw = decoded.map { it.encode() }
+    if (isTesterMode) {
+        mutateTrackedStructure { it.copy(houseRoofsData = nextRaw) }
+        _gardenMessage.value = "Çatı veranda uzantısı güncellendi."
+        return
+    }
+    viewModelScope.launch {
+        updateTrackedStructure(chat, mapOf("houseRoofsData" to nextRaw))
+            ?.onSuccess { _gardenMessage.value = "Çatı veranda uzantısı güncellendi." }
+    }
+}
+
+/**
+ * M4 Core: Updates auto-contour roofs to match changed walls while preserving user's manual
+ * veranda/terrace extensions verbatim.
+ */
+fun reconcileCustomRoofsForWalls(
+    roofsRaw: List<String>,
+    walls: List<HouseWallSegment>,
+    hox: Float,
+    hoz: Float
+): List<String> {
+    if (roofsRaw.isEmpty()) return roofsRaw
+    val includeSeed = walls.none { it.id.startsWith("hw_") }
+    return roofsRaw.map { raw ->
+        val decoded = CustomRoofSpec.decode(raw) ?: return@map raw
+        if (!decoded.isAutoContour) return@map raw
+        com.example.ui.farm3d.FarmRoofPolygon.reconcileRoofWithWalls(
+            roof = decoded,
+            walls = walls,
+            includeBaseHouseSeed = includeSeed,
+            hox = hox,
+            hoz = hoz
+        ).encode()
     }
 }
 

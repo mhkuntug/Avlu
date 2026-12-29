@@ -45,7 +45,8 @@ data class ModelCustomSpec(
     val materials: Map<String, String> = emptyMap(),
     val windowSill: Float? = null,
     val windowSpec: WindowSpec = WindowSpec.DEFAULT,
-    val floor: Int = 1
+    val floor: Int = 1,
+    val kitchenSpec: KitchenCustomSpec = KitchenCustomSpec.EMPTY
 ) {
     val isDefault: Boolean
         get() = abs(widthScale - 1f) < EPS &&
@@ -54,7 +55,8 @@ data class ModelCustomSpec(
             abs(legHeightScale - 1f) < EPS &&
             materials.isEmpty() && windowSill == null &&
             windowSpec.isDefault &&
-            floor <= 1
+            floor <= 1 &&
+            kitchenSpec.isDefault
 
     fun clampedTo(cap: ModelCapability): ModelCustomSpec {
         val lo = cap.minScale
@@ -68,11 +70,13 @@ data class ModelCustomSpec(
             .filter { (k, v) -> k in allowedRegionIds && isSafeToken(v) }
             .toSortedMap()
         val cleanWin = if (cap.id == "opening_window") windowSpec.clamped() else WindowSpec.DEFAULT
+        val cleanKitchen = if (cap.id == "kitchen_counter" || cap.id == "kitchen_bar") kitchenSpec else KitchenCustomSpec.EMPTY
         return ModelCustomSpec(
             CURRENT_VERSION, w, h, d, leg, cleanMats,
             windowSill?.takeIf { cap.id == "opening_window" }?.coerceIn(0f, WallOpeningGeometry.MAX_OPENING_TOP_Y),
             cleanWin,
-            floor.coerceIn(1, 2)
+            floor.coerceIn(1, 2),
+            cleanKitchen
         )
     }
 
@@ -100,6 +104,7 @@ data class ModelCustomSpec(
         windowSill?.let { tokens.add("s=${fmt3(it)}") }
         if (floor >= 2) tokens.add("fl=${floor.coerceIn(1, 2)}")
         tokens.addAll(windowSpec.encodeTokens())
+        tokens.addAll(kitchenSpec.encodeTokens())
         for ((region, mat) in materials.toSortedMap()) {
             if (isSafeToken(region) && isSafeToken(mat)) {
                 tokens.add("m.$region=$mat")
@@ -130,6 +135,7 @@ data class ModelCustomSpec(
             var fl = 1
             val mats = mutableMapOf<String, String>()
             var win = WindowSpec.DEFAULT
+            var kitchen = KitchenCustomSpec.EMPTY
             for (part in raw.split(";")) {
                 val p = part.trim()
                 if (p.isEmpty()) continue
@@ -173,13 +179,16 @@ data class ModelCustomSpec(
                     )
                     key == "wfr" -> win = win.copy(hasFrenchBalcony = value == "1")
                     key == "wid" -> if (isSafeToken(value)) win = win.copy(stableId = value.take(16))
+                    key == "ka" -> kitchen = kitchen.copy(appliances = KitchenCustomSpec.parseAppliances(value), appliancesConfigured = true)
+                    key == "kba" -> kitchen = kitchen.copy(attachedCounterId = value.take(24))
+                    key == "kbs" -> kitchen = kitchen.copy(stools = KitchenCustomSpec.parseStools(value))
                     key.startsWith("m.") -> {
                         val region = key.removePrefix("m.")
                         if (isSafeToken(region) && isSafeToken(value)) mats[region] = value
                     }
                 }
             }
-            return ModelCustomSpec(version, w, h, d, l, mats.toSortedMap(), sill, win.clamped(), fl)
+            return ModelCustomSpec(version, w, h, d, l, mats.toSortedMap(), sill, win.clamped(), fl, kitchen)
         }
     }
 }

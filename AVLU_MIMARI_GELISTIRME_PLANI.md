@@ -2,7 +2,7 @@
 
 **Oluşturma:** 29.12.2026  
 **Referans:** `main@5d4c668` (merdiven ve dikey geçiş düzenlemeleri).  
-**Durum:** M1 ve M2 tamamlandı (derleme + JVM testleri geçti; emülatör görsel kontrolü bekliyor); sıradaki aşama M3 (Helium çekirdeği).
+**Durum:** M1 ve M2 tamamlandı; M3, M4 ve M5 çekirdekleri Helium tarafından tamamlandı (`232/232` test; emülatör görsel kontrolü bekliyor); sıradaki aşama Hydrogen (M3/M4/M5 kesit, ok/UI ve etkileşim akışları).
 
 Bu yol haritası görsel G1–G13 serisinden ve önceki oyun paketlerinden bağımsızdır; onları iptal etmez veya yeniden numaralandırmaz. Google AI Studio, GPT/Codex, Antigravity, Kiro, OpenCode veya başka bir geliştirici aynı dosyayı esas alarak sırayla devam edebilir. Amaç özgür ve tutarlı ev inşası/dekorasyonu, mevcut Kotlin/OpenGL motoru korunarak gerçekleştirilmesidir. Teknik yöntemler örnektir; güncel kaynak, testler ve daha verimli çözümler önceliklidir.
 
@@ -21,9 +21,9 @@ Bu yol haritası görsel G1–G13 serisinden ve önceki oyun paketlerinden bağ�
 |---|---|---|---|
 | M1 | Dinamik kat yüksekliği, duvar çekerken kenar kamera takibi | Mevcut çok kat sistemi | Tamamlandı (Helium çekirdeği ✓ + Hydrogen kenar kamera ✓) |
 | M2 | Tek kenardan boyutlandırma, modüler tekrar ve bağlantı | Mevcut özelleştirme, M1'in dikey referansları | Tamamlandı (Hydrogen ✓) |
-| M3 | Kat bazında iç/dış duvar sınıflandırması, pencere/kesit | M1; M2 ile uyum | Hazır (Helium çekirdek + Hydrogen kesit/UI) |
-| M4 | Duvar konturuna uyan otomatik çatı, düzenlenebilir veranda/teras örtüsü | M1, M3 | Hazır (Helium geometri + Hydrogen ok/UI) |
-| M5 | Modüler mutfak tezgâhı, cihazlar, Amerikan bar | M2; M1/M3 ile uyum | Hazır (Helium veri/geometri + Hydrogen UI/akış) |
+| M3 | Kat bazında iç/dış duvar sınıflandırması, pencere/kesit | M1; M2 ile uyum | Devam ediyor (Helium çekirdeği ✓; Hydrogen kesit/UI bekliyor) |
+| M4 | Duvar konturuna uyan otomatik çatı, düzenlenebilir veranda/teras örtüsü | M1, M3 | Devam ediyor (Helium geometri/veranda koruma ✓; Hydrogen ok/UI bekliyor) |
+| M5 | Modüler mutfak tezgâhı, cihazlar, Amerikan bar | M2; M1/M3 ile uyum | Devam ediyor (Helium veri/geometri/bar ✓; Hydrogen UI/akış bekliyor) |
 
 M1→M2→M3→M4→M5 önerilen sıradır. M5, M2 sonrasında M4'ten bağımsız ilerleyebilir; çakışan kaynaklarda aynı anda düzenleme yapılmamalıdır. Mevcut G serisine devam edilmesine engel değildir.
 
@@ -108,9 +108,12 @@ M1–M5'in oluşturulması ve yukarıda **kullanıcı beklentisi** olarak işare
 
 - **Helium (mimari çekirdek, geometri/koordinat matematiği, çok dosyalı değişmezler, birim testleri):**
   - **M1 Çekirdek (TAMAMLANDI — `217/217` test):** `Farm3DWorld` tek kaynak dinamik kat yüksekliği (`syncFloorHeights`, `storyHeight`, `floorBaseY`, `roofBaseYForRect`), tam boy vs yarım duvar ayrımı, bina bazlı bağımsız yükseklikler, `FarmWallGeometry.fitOpeningsToWallHeight`, merdiven/dik merdiven geometrisi ve tırmanma Y'si, 2. kat döşeme/duvar/dekor/çatı/ışık/kamera/raycast/cache digest bağlantıları, `M1DynamicFloorHeightTest` (5 test).
-  - **Sonraki Helium turu (SIRADAKİ):** M3 kapalı alan topolojisi ve iç/dış segment sınıflaması → M4 poligon/L-U akıllı çatı kontur ve mahya geometrisi → M5 modüler tezgâh L/U birleşim ve bar kapasitesi veri/geometri çekirdeği.
+  - **M3, M4 ve M5 Çekirdek (TAMAMLANDI — `232/232` test):**
+    - **M3 Topoloji:** `FarmWallTopology.kt` (0,5 m ızgara üzerinde kat bazlı kapalı alan BFS flood fill, L/U/içbükey köşe ve avlu ayrımı, karma iç+dış segmentler ve bağımsız 2. kat sınıflandırması), `Farm3DMath.customCutawayHeights` delegasyonu, `Farm3DWorldModels` (`windowExteriorFlags`/`windowOutwardSigns`) ve `Farm3DRenderer` önbellekli `wallTopologyFor` bağlantısı.
+    - **M4 Poligon/L-U Çatı & Veranda Koruma:** `RoofRect` + `"hip"` + geriye uyumlu `isAutoContour`/`footprintRects`/`manualExtensionRects` (`FarmExpansionModels.kt`), `Farm3DMeshBuilder.addHipRoof`, `FarmRoofPolygon.kt` (otomatik dikdörtgen ayrıştırma, içbükey kenar/veranda uzatma, duvar değişiminde manuel veranda uzantılarını koruyan `reconcileRoofWithWalls`), `buildCustomRoofs`, `GardenExpansionActions.extendCustomRoofEdge` ve `GardenViewModel` tek geri alma adımı entegrasyonu.
+    - **M5 Modüler Mutfak & Amerikan Bar:** `ModularKitchenModels.kt` (`KitchenApplianceKind`, `BarStoolStyle`, `BarStoolSpec`, `KitchenCustomSpec`, `ka`/`kba`/`kbs` kodlama, `OVEN`–`STOVE` dikey yığın, kısaltma engeli, min 2 / max 6 sandalye, dış kenar boşluğunu koruyan `syncBarStoolsForWidth`), `Farm3DKitchenGeometry.kt` (L/U köşe birleşim çözücü, dönüş/ölçek uyumlu `barStoolSeatAnchors`), `ModelCustomizationCatalog` bağlantısı ve `Farm3DPropModels` (`buildKitchenCounter`, `buildKitchenBarProp`). `M3M4M5ArchitectureCoreTest` (9/9 test).
 - **Hydrogen (dokunma/jest, kamera, Compose UI, görsel cilalama ve etkileşim akışları):**
   - **M1 Kamera/Jest (TAMAMLANDI — `223/223` test):** `FarmCustomizeHandles.EdgeAutoPanMath`, `Farm3DView.edgeAutoPanRunnable` (duvar çizimi, `START`/`END` yatay uzatma ve dekor sürükleme sırasında ekran kenarında yumuşak kamera kaydırması; 2-parmak zoom/yaw korunur; tek `ACTION_UP` geri alma adımı) ve `Farm3DRenderer` uç önizlemesi (`buildWallDragPreview`).
   - **M2 Tamamı (TAMAMLANDI — `223/223` test):** `ModelCustomizationCatalog`, `FarmCustomizeHandles` (`buildFrameForSession`, `applyDragDelta` ile karşı kenarı sabit tutan tek kenarlı boyutlandırma + duvar/açıklık kayması, `EdgeAutoPanMath`), `Farm3DView`, `Farm3DRenderer` (sürükleme sırasında `pendingCustomizeFraming` kamera donması + bırakmada büyük nesne sığdırma), `GardenExpansionActions` (`updateWallOpeningCustomSpec` atomik offset+spec), `GardenScreen` ve `Farm3DPropModels` modüler geometri (dolap çoklu kapakları, tablo paspartu/motifleri, havlu rafı katı, perde pileleri, uzun masa orta ayakları, bar tabure aralığı). `M1EdgeCameraAndM2SingleEdgeTest` (5 test) + güncellenen `FarmCustomizeHandlesTest` geçti.
-  - **Sonraki Hydrogen turları (Helium M3/M4/M5 çekirdeği sonrası):** M3 iç pencere çift yüz görünüm/kesit uyumu, M4 çatı veranda/içbükey uzatma okları, M5 cihaz sürükleme/bar sandalye stili-konumu UI ve yemek-oturma akışı.
+  - **Sonraki Hydrogen turu (SIRADAKİ):** M3 iç pencere çift yüz görünüm/kesit uyumu ve seçim cilası, M4 çatı veranda/içbükey uzatma okları ve düzenleme UI'ı, M5 cihaz ekleme/sürükleme, Amerikan bar tek tek sandalye stili/konumu UI ve yemek-oturma akışı.
 
