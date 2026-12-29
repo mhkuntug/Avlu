@@ -3,7 +3,7 @@
 **Tarih:** 29 Aralık 2026  
 **Kapsam:** G5 (iskelet, skinning, animasyon), G6 (karakter/kuyafet özelleştirme) ve G7 (animasyon paketi) için 6 CC0 1.0 paketinden üretilen 70 hazır GLB modeli.  
 **Durum:** Hazırlık, paketleme ve doğrulama tamamlandı; **oyun koduna/kataloglara entegre edilmedi** (entegrasyon AI Studio'ya aittir).  
-**Dal:** `codex/avlu-g5-g7-model-prep` (main'e merge/push yapılmadı; kullanıcı onayı bekliyor).  
+**Dal:** `codex/avlu-g5-g7-model-prep`; kullanıcı onayıyla `main`'e merge edildi (merge `141d137`, 29.12.2026).  
 **Kayıt:** `model_sources/prepared_g5_g7/manifest.json` (70 model), `VERIFY_REPORT.txt`, `README.md`, `licenses/` (6 metin).
 
 İlgili belgeler: [AVLU_PROGRESS.md](../AVLU_PROGRESS.md) · [AVLU_ASSETS.md](../AVLU_ASSETS.md) · [model_sources/README.md](../model_sources/README.md) · [tools/g5g7](../tools/g5g7) · G4 örneği: [AVLU-G4-PART2-MODELS.md](AVLU-G4-PART2-MODELS.md)
