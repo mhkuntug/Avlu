@@ -1,0 +1,20 @@
+Avlu G5-G7 prepared verification
+root: model_sources/prepared_g5_g7/
+GLBs: 70 expected, 70 found, 70 validated
+bytes: 24177040
+licenses: 6/6 CC0 1.0 texts under licenses/
+  animals/animated   12 models   6481164 B  maxTris= 3670  maxCpu=  792720  maxHeight=1.65
+  animals/farm        7 models   1486960 B  maxTris= 1354  maxCpu=  292464  maxHeight=1.75
+  animations          3 models   4266916 B  maxTris=11689  maxCpu= 2524824  maxHeight=1.83
+  characters/body     2 models   1055532 B  maxTris=11930  maxCpu= 4936176  maxHeight=1.82
+  characters/hair    16 models   1721136 B  maxTris= 3284  maxCpu= 1757920  maxHeight=0.28
+  outfits             4 models   3220700 B  maxTris=11804  maxCpu= 3598240  maxHeight=1.82
+  outfits/modular    26 models   5944632 B  maxTris= 7056  maxCpu= 2572672  maxHeight=0.72
+textures: 52 embedded JPEG maps across 48 models, 1797515 bytes (512px, T_Eye_Brown 256px)
+animations: 280 clips in 21 models, 224796 output keys (UAL1=43, UAL2=43, farm=7x6, animated=8x13+4x12)
+morphs: 28 models keep 'Size' (POSITION-only, weight 0); 2 Head_Hood modular parts morph-free (source has no Size key)
+skins: 43 assets on canonical 65-joint rig; 19 animals with 741 joints total
+bounds: 19 animal heights at target (0.32-1.75 m); raw rest minY -0.0194..0.0044 m; runtime BOTTOM_CENTER minY=0
+manifest: 70 records, packs {'base_characters': 18, 'outfits_fantasy': 30, 'anim_lib_1': 1, 'anim_lib_2': 2, 'farm_animals': 7, 'animated_animals': 12}, excluded legacyOutfits=24, rootMotionAnimationLibraries=2
+source cross-check: 70/70 models vs source (materials, joint order/rest TRS, counts, bake); animation channels checked=10144, dropped-rest=30490; origin0 baked transforms=2
+ERRORS: 0
