@@ -24,6 +24,7 @@ enum class GraphicsQuality(val id: String, val label: String, val shortHint: Str
 enum class BuildCategory(val id: String, val label: String) {
     STRUCTURE("structure", "Duvar"),
     FLOOR("floor", "Zemin"),
+    STAIRS("stairs", "Merdiven"),
     OPENINGS("openings", "Kapı/Pencere"),
     ROOF("roof", "Çatı"),
     BUILDING("building", "Bina")
@@ -36,6 +37,7 @@ enum class BuildToolMode(val id: String, val label: String) {
     WINDOW_WALL("window", "Pencereli Duvar"),
     FLOOR("floor", "Zemin Döşe"),
     SECOND_FLOOR("second_floor", "2. Kat Zemini"),
+    STAIRS("stairs", "Merdiven"),
     ROOF("roof", "Çatı Ekle"),
     FLAT_ROOF("flat_roof", "Düz Dam"),
     REMOVE_ROOF("remove_roof", "Çatı Sil"),

@@ -68,12 +68,13 @@ class NatureTextureCatalogTest {
         val collectedIds = propCats.flatMap { catId ->
             FarmLifeCatalog.propsForDecorCategory(catId, "all").map { it.id }
         }
+        val decorEligibleProps = FarmLifeCatalog.placeableProps.filterNot { com.example.data.model.isStairProp(it.id) }
         assertEquals(
-            "All placeableProps must appear in organized categories without duplicates",
-            FarmLifeCatalog.placeableProps.map { it.id }.toSet(),
+            "All non-stair placeableProps must appear in organized Dekor categories without duplicates",
+            decorEligibleProps.map { it.id }.toSet(),
             collectedIds.toSet()
         )
-        assertEquals(FarmLifeCatalog.placeableProps.size, collectedIds.size)
+        assertEquals(decorEligibleProps.size, collectedIds.size)
 
         // Sub-categories within nature, garden, house must partition their parent category cleanly
         for (cat in cats.filter { it.subCategories.isNotEmpty() }) {
@@ -117,8 +118,15 @@ class NatureTextureCatalogTest {
             rockIds
         )
 
-        val stairsAndWalls = FarmLifeCatalog.propsForDecorCategory("house", "structure").map { it.id }.toSet()
-        assertTrue(setOf("straight_stairs", "u_turn_stairs", "climb_ladder", "curtain").all { it in stairsAndWalls })
+        val wallDecor = FarmLifeCatalog.propsForDecorCategory("house", "structure").map { it.id }.toSet()
+        assertTrue("curtain" in wallDecor)
+        val allDecorHouse = FarmLifeCatalog.propsForDecorCategory("house", "all").map { it.id }.toSet()
+        assertTrue(setOf("straight_stairs", "u_turn_stairs", "climb_ladder").none { it in allDecorHouse })
+        assertTrue(
+            setOf("straight_stairs", "u_turn_stairs", "climb_ladder").all { id ->
+                FarmLifeCatalog.propById(id).sheet == "structure"
+            }
+        )
 
         val bareCats = FarmLifeCatalog.decorCategories(includeNatureTextures = false, includeOutfits = false).map { it.id }
         assertEquals(listOf("nature", "garden", "house", "barn"), bareCats)

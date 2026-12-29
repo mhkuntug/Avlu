@@ -781,11 +781,14 @@ fun BuildToolsOverlayBar(
     onDemolishLast: () -> Unit = {},
     isWallAddEnabled: Boolean = false,
     onToggleWallAdd: (Boolean) -> Unit = {},
-    onQuickAddSecondFloor: () -> Unit = {}
+    onQuickAddSecondFloor: () -> Unit = {},
+    selectedStairPropId: String = "straight_stairs",
+    onSelectStairProp: (String) -> Unit = {}
 ) {
     var activeCategory by remember {
         mutableStateOf(
             when {
+                activeMode == BuildToolMode.STAIRS -> BuildCategory.STAIRS
                 activeMode.isOpeningTool -> BuildCategory.OPENINGS
                 activeMode in listOf(BuildToolMode.FLOOR, BuildToolMode.SECOND_FLOOR, BuildToolMode.REMOVE_FLOOR) -> BuildCategory.FLOOR
                 activeMode in listOf(BuildToolMode.ROOF, BuildToolMode.FLAT_ROOF, BuildToolMode.REMOVE_ROOF) -> BuildCategory.ROOF
@@ -798,6 +801,7 @@ fun BuildToolsOverlayBar(
         when {
             activeMode.isWallTool -> activeCategory = BuildCategory.STRUCTURE
             activeMode in listOf(BuildToolMode.FLOOR, BuildToolMode.SECOND_FLOOR, BuildToolMode.REMOVE_FLOOR) -> activeCategory = BuildCategory.FLOOR
+            activeMode == BuildToolMode.STAIRS -> activeCategory = BuildCategory.STAIRS
             activeMode.isOpeningTool -> activeCategory = BuildCategory.OPENINGS
             activeMode in listOf(BuildToolMode.ROOF, BuildToolMode.FLAT_ROOF, BuildToolMode.REMOVE_ROOF) -> activeCategory = BuildCategory.ROOF
             activeMode.isBuildingTool || activeMode == BuildToolMode.DEMOLISH -> activeCategory = BuildCategory.BUILDING
@@ -851,6 +855,7 @@ fun BuildToolsOverlayBar(
                             val defaultTool = when (cat) {
                                 BuildCategory.STRUCTURE -> BuildToolMode.WALL
                                 BuildCategory.FLOOR -> BuildToolMode.FLOOR
+                                BuildCategory.STAIRS -> BuildToolMode.STAIRS
                                 BuildCategory.OPENINGS -> BuildToolMode.EDIT_OPENING
                                 BuildCategory.ROOF -> BuildToolMode.ROOF
                                 BuildCategory.BUILDING -> BuildToolMode.SELECT_BUILDING
@@ -896,6 +901,29 @@ fun BuildToolsOverlayBar(
                         item { BuildChip("2. Kat Zemini", Icons.Rounded.Layers, activeMode == BuildToolMode.SECOND_FLOOR, testTag = "build_second_floor_chip") { onSelectMode(BuildToolMode.SECOND_FLOOR) } }
                         item { BuildChip("Zemin Sil", Icons.Rounded.DeleteOutline, activeMode == BuildToolMode.REMOVE_FLOOR) { onSelectMode(BuildToolMode.REMOVE_FLOOR) } }
                     }
+                    BuildCategory.STAIRS -> {
+                        item {
+                            BuildChip(
+                                "Düz Merdiven", Icons.Rounded.ArrowUpward,
+                                activeMode == BuildToolMode.STAIRS && selectedStairPropId == "straight_stairs",
+                                testTag = "build_stair_straight_chip"
+                            ) { onSelectStairProp("straight_stairs") }
+                        }
+                        item {
+                            BuildChip(
+                                "Dönüşlü Merdiven", Icons.Rounded.SwapHoriz,
+                                activeMode == BuildToolMode.STAIRS && selectedStairPropId == "u_turn_stairs",
+                                testTag = "build_stair_uturn_chip"
+                            ) { onSelectStairProp("u_turn_stairs") }
+                        }
+                        item {
+                            BuildChip(
+                                "Tırmanma Merdiveni", Icons.Rounded.Layers,
+                                activeMode == BuildToolMode.STAIRS && selectedStairPropId == "climb_ladder",
+                                testTag = "build_stair_ladder_chip"
+                            ) { onSelectStairProp("climb_ladder") }
+                        }
+                    }
                     BuildCategory.OPENINGS -> {
                         item { BuildChip("Düzenle", Icons.Rounded.OpenWith, activeMode == BuildToolMode.EDIT_OPENING) { onSelectMode(BuildToolMode.EDIT_OPENING) } }
                         item { BuildChip("Kapı Ekle", Icons.Rounded.DoorFront, activeMode == BuildToolMode.ADD_DOOR) { onSelectMode(BuildToolMode.ADD_DOOR) } }
@@ -930,6 +958,7 @@ fun BuildToolsOverlayBar(
             val hintText = when (activeMode) {
                 BuildToolMode.FLOOR -> "Zemin desenini seçip döşemek istediğin hücreye dokun."
                 BuildToolMode.SECOND_FLOOR -> "Ana eve veya kapalı bir binaya dokunarak boş 2. kat zemini ekle (${com.example.data.model.SECOND_FLOOR_SLAB_COST} Parıltı)."
+                BuildToolMode.STAIRS -> "Merdiven türünü seçip yerleştirmek istediğin zemine dokun."
                 BuildToolMode.ROOF, BuildToolMode.FLAT_ROOF -> "Çatıya dokunarak türünü değiştir veya boş alana yeni çatı ekle."
                 BuildToolMode.REMOVE_ROOF -> "Çatıyı seçmek için dokun, ardından üstteki çöp kutusuna bas."
                 BuildToolMode.REMOVE_FLOOR -> "Zemini seçmek için dokun, ardından üstteki çöp kutusuna bas."

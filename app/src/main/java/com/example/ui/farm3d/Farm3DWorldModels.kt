@@ -1551,6 +1551,7 @@ object Farm3DWorldModels {
         wallStyles: Map<String, String> = emptyMap(),
         floorFilter: Int = 1,
         stairCutoutCells: Set<Pair<Int, Int>> = emptySet(),
+        ladderCutoutRects: List<Farm3DWorld.StairOpeningRect> = emptyList(),
         onFloorSlabPickMesh: ((FarmPickMesh) -> Unit)? = null
     ) {
         val fy = Farm3DWorld.HOUSE_FLOOR_Y
@@ -1715,19 +1716,61 @@ object Farm3DWorldModels {
                 tz0 = clippedF2[2]
                 tz1 = clippedF2[3]
                 if (tx1 <= tx0 + 0.02f || tz1 <= tz0 + 0.02f) continue
-                val wx = (tx0 + tx1) * 0.5f
-                val wz = (tz0 + tz1) * 0.5f
-                val tw = (tx1 - tx0) + 0.01f
-                val td = (tz1 - tz0) + 0.01f
                 val topY = Farm3DWorld.floorBaseY(2, isHouseElev)
                 val slabBaseY = topY - slabT
                 val style = FarmLifeCatalog.floorStyleById(ov.styleId)
                 val mat = floorMaterialForStyle(style.id)
                 val topColor = Rgba.fromCompose(if ((ov.gx + ov.gz) % 2 == 0) style.baseColor else style.altColor)
-                // Structural underside beam slab
-                b.addBoxFromBase(wx, slabBaseY, wz, tw, slabT - 0.04f, td, WOOD_DARK.shade(1.08f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
-                // Finished walkable top surface flush at topY
-                b.addBoxFromBase(wx, topY - 0.04f, wz, tw, 0.04f, td, topColor, snowMask = 0f, matId = mat)
+                val cellHoles = if (ladderCutoutRects.isEmpty()) emptyList() else {
+                    ladderCutoutRects.filter { h ->
+                        h.maxX > tx0 + 0.001f && h.minX < tx1 - 0.001f &&
+                            h.maxZ > tz0 + 0.001f && h.minZ < tz1 - 0.001f
+                    }
+                }
+                if (cellHoles.isEmpty()) {
+                    val wx = (tx0 + tx1) * 0.5f
+                    val wz = (tz0 + tz1) * 0.5f
+                    val tw = (tx1 - tx0) + 0.01f
+                    val td = (tz1 - tz0) + 0.01f
+                    // Structural underside beam slab
+                    b.addBoxFromBase(wx, slabBaseY, wz, tw, slabT - 0.04f, td, WOOD_DARK.shade(1.08f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                    // Finished walkable top surface flush at topY
+                    b.addBoxFromBase(wx, topY - 0.04f, wz, tw, 0.04f, td, topColor, snowMask = 0f, matId = mat)
+                } else {
+                    val pieces = Farm3DWorld.subtractRectsFromCell(tx0, tx1, tz0, tz1, cellHoles)
+                    for (p in pieces) {
+                        val px0 = p[0]; val px1 = p[1]; val pz0 = p[2]; val pz1 = p[3]
+                        val pwx = (px0 + px1) * 0.5f
+                        val pwz = (pz0 + pz1) * 0.5f
+                        val ptw = (px1 - px0) + 0.004f
+                        val ptd = (pz1 - pz0) + 0.004f
+                        b.addBoxFromBase(pwx, slabBaseY, pwz, ptw, slabT - 0.04f, ptd, WOOD_DARK.shade(1.08f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                        b.addBoxFromBase(pwx, topY - 0.04f, pwz, ptw, 0.04f, ptd, topColor, snowMask = 0f, matId = mat)
+                    }
+                    // Trim strictly along the clipped ladder hatch edges inside this cell
+                    for (h in cellHoles) {
+                        val ix0 = maxOf(tx0, h.minX); val ix1 = minOf(tx1, h.maxX)
+                        val iz0 = maxOf(tz0, h.minZ); val iz1 = minOf(tz1, h.maxZ)
+                        val ihw = ix1 - ix0; val ihd = iz1 - iz0
+                        val icx = (ix0 + ix1) * 0.5f; val icz = (iz0 + iz1) * 0.5f
+                        if (h.minX > tx0 + 0.02f && ihd > 0.02f) {
+                            b.addBoxFromBase(h.minX - 0.025f, slabBaseY - 0.01f, icz, 0.05f, slabT + 0.02f, ihd + 0.05f, WOOD_WARM, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                        }
+                        if (h.maxX < tx1 - 0.02f && ihd > 0.02f) {
+                            b.addBoxFromBase(h.maxX + 0.025f, slabBaseY - 0.01f, icz, 0.05f, slabT + 0.02f, ihd + 0.05f, WOOD_WARM, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                        }
+                        if (h.minZ > tz0 + 0.02f && ihw > 0.02f) {
+                            b.addBoxFromBase(icx, slabBaseY - 0.01f, h.minZ - 0.025f, ihw + 0.05f, slabT + 0.02f, 0.05f, WOOD_WARM, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                        }
+                        if (h.maxZ < tz1 - 0.02f && ihw > 0.02f) {
+                            b.addBoxFromBase(icx, slabBaseY - 0.01f, h.maxZ + 0.025f, ihw + 0.05f, slabT + 0.02f, 0.05f, WOOD_WARM, snowMask = 0f, matId = Farm3DMaterial.WOOD)
+                        }
+                    }
+                }
+                val wx = (tx0 + tx1) * 0.5f
+                val wz = (tz0 + tz1) * 0.5f
+                val tw = (tx1 - tx0) + 0.01f
+                val td = (tz1 - tz0) + 0.01f
                 // Perimeter edge trim along open edges (including stairwell openings!)
                 if (((ov.gx - 1) to ov.gz) !in cellMap) {
                     b.addBoxFromBase(tx0 + 0.03f, slabBaseY - 0.01f, wz, 0.06f, slabT + 0.02f, td + 0.01f, WOOD_WARM, snowMask = 0f, matId = Farm3DMaterial.WOOD)

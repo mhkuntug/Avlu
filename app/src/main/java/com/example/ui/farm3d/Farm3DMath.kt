@@ -2294,6 +2294,92 @@ object Farm3DWorld {
         return out
     }
 
+    data class StairOpeningRect(
+        val minX: Float,
+        val minZ: Float,
+        val maxX: Float,
+        val maxZ: Float
+    )
+
+    /**
+     * Returns exact world-space hatch rectangles carved from the Floor-2 slab for each Floor-1
+     * `climb_ladder`, matching the ladder's true position, width, hook depth, scale, and rotation
+     * instead of rounding to an integer grid cell.
+     */
+    fun stairLadderOpeningRects(
+        decorItems: List<com.example.data.model.GardenDecor>,
+        hox: Float = activeHouseOffsetX,
+        hoz: Float = activeHouseOffsetZ
+    ): List<StairOpeningRect> {
+        val out = ArrayList<StairOpeningRect>()
+        for (d in decorItems) {
+            if (d.accessoryId != "climb_ladder" || d.floorLevel != 1) continue
+            val ep = stairEndpoints(d, hox, hoz) ?: continue
+            val s = d.scale.toFloat().coerceIn(0.45f, 2.0f)
+            val halfW = ep.width * 0.5f + 0.12f * s
+            // Hooks sit at local z=-0.10 so the solid -Z rim supports them; +Z side clears the climber body.
+            val lzMin = -0.14f * s
+            val lzMax = 0.56f * s
+            val rad = Math.toRadians(ep.rotationDeg.toDouble())
+            val cosR = kotlin.math.cos(rad).toFloat()
+            val sinR = kotlin.math.sin(rad).toFloat()
+            var minX = Float.POSITIVE_INFINITY
+            var maxX = Float.NEGATIVE_INFINITY
+            var minZ = Float.POSITIVE_INFINITY
+            var maxZ = Float.NEGATIVE_INFINITY
+            for (lx in floatArrayOf(-halfW, halfW)) {
+                val sx = if (ep.flipX) -lx else lx
+                for (lz in floatArrayOf(lzMin, lzMax)) {
+                    val wx = ep.centerX + sx * cosR + lz * sinR
+                    val wz = ep.centerZ - sx * sinR + lz * cosR
+                    if (wx < minX) minX = wx
+                    if (wx > maxX) maxX = wx
+                    if (wz < minZ) minZ = wz
+                    if (wz > maxZ) maxZ = wz
+                }
+            }
+            out.add(StairOpeningRect(minX, minZ, maxX, maxZ))
+        }
+        return out
+    }
+
+    /** Subtracts axis-aligned opening rects from a Floor-2 slab cell, returning flush sub-rectangles. */
+    fun subtractRectsFromCell(
+        tx0: Float,
+        tx1: Float,
+        tz0: Float,
+        tz1: Float,
+        holes: List<StairOpeningRect>,
+        minPiece: Float = 0.03f
+    ): List<FloatArray> {
+        var pieces = listOf(floatArrayOf(tx0, tx1, tz0, tz1))
+        for (h in holes) {
+            if (pieces.isEmpty()) break
+            val next = ArrayList<FloatArray>(pieces.size + 3)
+            for (p in pieces) {
+                val px0 = p[0]; val px1 = p[1]; val pz0 = p[2]; val pz1 = p[3]
+                val ix0 = maxOf(px0, h.minX)
+                val ix1 = minOf(px1, h.maxX)
+                val iz0 = maxOf(pz0, h.minZ)
+                val iz1 = minOf(pz1, h.maxZ)
+                if (ix1 <= ix0 + 0.001f || iz1 <= iz0 + 0.001f) {
+                    next.add(p)
+                    continue
+                }
+                // Left strip
+                if (ix0 - px0 > minPiece) next.add(floatArrayOf(px0, ix0, pz0, pz1))
+                // Right strip
+                if (px1 - ix1 > minPiece) next.add(floatArrayOf(ix1, px1, pz0, pz1))
+                // Bottom/north strip between ix0..ix1
+                if (iz0 - pz0 > minPiece) next.add(floatArrayOf(ix0, ix1, pz0, iz0))
+                // Top/south strip between ix0..ix1
+                if (pz1 - iz1 > minPiece) next.add(floatArrayOf(ix0, ix1, iz1, pz1))
+            }
+            pieces = next
+        }
+        return pieces
+    }
+
     /** Returns exact world Y along a staircase if `(wx, wz)` lies inside its run or half-landing. */
     fun stairHeightAt(
         wx: Float,

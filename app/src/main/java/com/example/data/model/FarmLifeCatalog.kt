@@ -662,9 +662,9 @@ object FarmLifeCatalog {
         IsometricPropDef("curtain", "Perde", "furniture", 0, 0, "house", 18, 1, baseSizeDp = 64f, description = "Pencere üstüne yerleştirilen açılır kapanır kumaş perde"),
         IsometricPropDef("dining_table", "Yemek Masası", "furniture", 0, 0, "house", 48, 1, baseSizeDp = 78f, description = "Pişen yemekleri servis edebileceğin ahşap yemek masası"),
         IsometricPropDef("kitchen_bar", "Amerikan Bar", "furniture", 0, 0, "house", 54, 1, baseSizeDp = 78f, description = "Tabureli Amerikan mutfak barı ve servis tezgahı"),
-        IsometricPropDef("straight_stairs", "Düz Merdiven", "furniture", 0, 0, "house", 35, 1, baseSizeDp = 82f, description = "2. kata çıkan korkuluklu düz ahşap merdiven"),
-        IsometricPropDef("u_turn_stairs", "Dönüşlü Merdiven", "furniture", 0, 0, "house", 45, 1, baseSizeDp = 82f, description = "Yarım kat yükselip sahanlıktan dönerek 2. kata çıkan ahşap merdiven"),
-        IsometricPropDef("climb_ladder", "Tırmanma Merdiveni", "furniture", 0, 0, "house", 20, 1, baseSizeDp = 64f, description = "Dar alanlar ve özel yapılar için tırmanılabilir merdiven")
+        IsometricPropDef("straight_stairs", "Düz Merdiven", "structure", 0, 0, "house", 35, 1, baseSizeDp = 82f, description = "2. kata çıkan korkuluklu düz ahşap merdiven"),
+        IsometricPropDef("u_turn_stairs", "Dönüşlü Merdiven", "structure", 0, 0, "house", 45, 1, baseSizeDp = 82f, description = "Yarım kat yükselip sahanlıktan dönerek 2. kata çıkan ahşap merdiven"),
+        IsometricPropDef("climb_ladder", "Tırmanma Merdiveni", "structure", 0, 0, "house", 20, 1, baseSizeDp = 64f, description = "Dar alanlar ve özel yapılar için tırmanılabilir merdiven")
     )
 
     fun upgradeCostForLevel(currentLevel: Long): Int = when (currentLevel) {
@@ -716,7 +716,6 @@ object FarmLifeCatalog {
         "bathroom_mirror", "towel_shelf", "rug_bathroom"
     )
     private val houseStructurePropIds = setOf(
-        "straight_stairs", "u_turn_stairs", "climb_ladder",
         "curtain", "wall_art_botanical", "wall_art_landscape", "light_switch"
     )
 
@@ -777,7 +776,7 @@ object FarmLifeCatalog {
                     DecorSubCategoryDef("kitchen", "Mutfak"),
                     DecorSubCategoryDef("bedroom", "Yatak Odası"),
                     DecorSubCategoryDef("bathroom", "Banyo"),
-                    DecorSubCategoryDef("structure", "Merdiven & Duvar")
+                    DecorSubCategoryDef("structure", "Duvar Dekoru")
                 )
             )
         )
@@ -819,7 +818,7 @@ object FarmLifeCatalog {
     }
 
     fun propsForDecorCategory(categoryId: String, subCategoryId: String = "all"): List<IsometricPropDef> {
-        val catProps = placeableProps.filter { decorCategoryForProp(it.id) == categoryId }
+        val catProps = placeableProps.filter { !isStairProp(it.id) && decorCategoryForProp(it.id) == categoryId }
         val filtered = if (subCategoryId == "all") {
             catProps
         } else {

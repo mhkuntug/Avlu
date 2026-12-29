@@ -2353,7 +2353,16 @@ class Farm3DRenderer(
             }
             h
         } else 0
-        val stairCutoutCells = Farm3DWorld.stairOpeningCells(snap.decorItems, snap.houseOffsetX, snap.houseOffsetZ)
+        val stairCutoutCells = Farm3DWorld.stairOpeningCells(
+            snap.decorItems.filterNot { it.accessoryId == "climb_ladder" },
+            snap.houseOffsetX,
+            snap.houseOffsetZ
+        )
+        val ladderCutoutRects = Farm3DWorld.stairLadderOpeningRects(
+            snap.decorItems,
+            snap.houseOffsetX,
+            snap.houseOffsetZ
+        )
         val showingRoof = !hideRoofs && (
             snap.showRoofPreview ||
                 effectiveRoofMode == "closed" ||
@@ -2393,6 +2402,7 @@ class Farm3DRenderer(
             snap.selectedFloor,
             snap.showRoofPreview,
             stairCutoutCells.hashCode(),
+            ladderCutoutRects.hashCode(),
             effectiveFocusWallId,
             hideRoofsEffective,
             cutawayDigest,
@@ -2456,6 +2466,7 @@ class Farm3DRenderer(
                     focusWallId = if (snap.selectedFloor >= 2) effectiveFocusWallId else null, wallStyles = snap.wallStyles,
                     floorFilter = 2,
                     stairCutoutCells = stairCutoutCells,
+                    ladderCutoutRects = ladderCutoutRects,
                     onFloorSlabPickMesh = { nextFloor2SlabPickMesh = it }
                 )
             }
@@ -2911,12 +2922,14 @@ class Farm3DRenderer(
                 wallRoofMode == effectiveRoofMode -> sectionHeights[wall.id] ?: Farm3DWorld.cutawayWallHeight(wall.id, wallRoofMode, yaw)
                 else -> Farm3DWorld.cutawayWallHeight(wall.id, wallRoofMode, yaw)
             }
+            val wallFloor = if (wall.floor >= 2) 2 else 1
             for ((index, opening) in wall.effectiveOpenings.filter { it.kind == "door" }.sortedBy { it.offset }.withIndex()) {
                 val key = "${wall.id}:$index"
                 liveDoors.add(key)
                 val base = wallBaseY(wall)
                 val p = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningPlacement(wall, opening, base)
-                val near = shouldDoorOpenForPath(
+                val selfOnWallFloor = selfCurFloor == wallFloor
+                val near = (selfOnWallFloor && shouldDoorOpenForPath(
                     actorX = selfCurX,
                     actorZ = selfCurZ,
                     path = selfPath.toList(),
@@ -2924,7 +2937,7 @@ class Farm3DRenderer(
                     doorCz = p.cz,
                     doorWidth = p.width,
                     isHorizontal = p.isHorizontal
-                ) || snap.avatars.any {
+                )) || (wallFloor == 1 && snap.avatars.any {
                     it.userId != snap.selfUid && isActorInDoorThreshold(
                         actorX = Farm3DWorld.normToWorldX(it.posX),
                         actorZ = Farm3DWorld.normToWorldZ(it.posY),
@@ -2935,9 +2948,9 @@ class Farm3DRenderer(
                         thresholdDepth = 0.72f,
                         halfWidthMargin = 0.25f
                     )
-                }
+                })
                 val priorTarget = audioDoorTargets.put(key, near)
-                if (priorTarget != null && priorTarget != near) {
+                if (priorTarget != null && priorTarget != near && selfOnWallFloor) {
                     val distance = hypot(selfCurX-p.cx,selfCurZ-p.cz)
                     if (distance < 7f) onAudioCue("door",(.64f*(1f-distance/8f)).coerceAtLeast(.12f))
                     if (near && distance < 2.2f) doorReachTimer = 0.55f

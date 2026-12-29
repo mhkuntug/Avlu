@@ -359,5 +359,69 @@ class MultiFloorTest {
             Farm3DWorld.activeConcreteCells = prevConcrete
         }
     }
+
+    @Test
+    fun climbLadderCutoutRectAlignsWithTrueLadderCenterAndRotation() {
+        val boundaryLadder = GardenDecor(
+            id = "ld_edge",
+            accessoryId = "climb_ladder",
+            posX = Farm3DWorld.worldToNormX(-4.02f),
+            posY = Farm3DWorld.worldToNormY(-10.05f),
+            rotationDeg = 0.0,
+            zone = "house"
+        )
+        val rects = Farm3DWorld.stairLadderOpeningRects(listOf(boundaryLadder), hox = 0f, hoz = 0f)
+        assertEquals(1, rects.size)
+        val r = rects[0]
+        // Opening must be centered horizontally on the ladder (-4.02), spanning into both cell -5 and cell -4
+        assertEquals(-4.02f, (r.minX + r.maxX) * 0.5f, 0.02f)
+        assertTrue("Opening must extend left of x=-4.02", r.minX < -4.35f)
+        assertTrue("Opening must extend right of x=-4.02 into cell -4", r.maxX > -3.70f)
+        // Rear edge stops near mounting hooks while front edge clears climber body
+        assertTrue(r.minZ < -10.10f && r.minZ > -10.30f)
+        assertTrue(r.maxZ > -9.60f)
+
+        val piecesLeft = Farm3DWorld.subtractRectsFromCell(-5f, -4f, -11f, -10f, rects)
+        val piecesRight = Farm3DWorld.subtractRectsFromCell(-4f, -3f, -11f, -10f, rects)
+        assertTrue("Cell (-5,-11) must be split cleanly around ladder hatch", piecesLeft.isNotEmpty())
+        assertTrue("Cell (-4,-11) must also be trimmed where ladder overlaps", piecesRight.isNotEmpty())
+        for (p in piecesLeft + piecesRight) {
+            val ox = minOf(p[1], r.maxX) - maxOf(p[0], r.minX)
+            val oz = minOf(p[3], r.maxZ) - maxOf(p[2], r.minZ)
+            assertTrue("Remaining slab piece must not overlap ladder cutout", ox <= 0.002f || oz <= 0.002f)
+        }
+
+        val rotatedLadder = boundaryLadder.copy(id = "ld_rot", rotationDeg = 90.0)
+        val rr = Farm3DWorld.stairLadderOpeningRects(listOf(rotatedLadder), hox = 0f, hoz = 0f).single()
+        assertEquals(-10.05f, (rr.minZ + rr.maxZ) * 0.5f, 0.02f)
+        assertTrue("Rotated ladder should extend along +X", rr.maxX > -3.60f)
+    }
+
+    @Test
+    fun stairsBelongToBuildModeAndFloor2ToFloor1GardenRoutesThroughStairs() {
+        assertTrue(com.example.data.model.BuildCategory.entries.any { it == com.example.data.model.BuildCategory.STAIRS })
+        assertTrue(com.example.data.model.BuildToolMode.entries.any { it == com.example.data.model.BuildToolMode.STAIRS })
+        val allDecorHouseIds = FarmLifeCatalog.propsForDecorCategory("house", "all").map { it.id }.toSet()
+        assertTrue("straight_stairs" !in allDecorHouseIds)
+        assertTrue("u_turn_stairs" !in allDecorHouseIds)
+        assertTrue("climb_ladder" !in allDecorHouseIds)
+
+        val decor = TesterGardenSeed.createDecor()
+        val downToYard = Farm3DWorld.findPathTwoFloors(
+            startX = -5.5f, startZ = -6.0f, startFloor = 2,
+            endX = 3.0f, endZ = 4.0f, endFloor = 1,
+            floor1ExtraWalls = emptyList(),
+            floor2Walls = emptyList(),
+            decorItems = decor,
+            hox = 0f, hoz = 0f
+        )
+        assertNotNull("Floor 2 -> Floor 1 garden path must use stairs", downToYard)
+        val firstStairIdx = downToYard!!.indexOfFirst { it.stairKind != null }
+        assertTrue("Cross-floor path must traverse stair before walking on Floor 1", firstStairIdx >= 0)
+        assertTrue(downToYard.any { it.stairKind != null && !it.isClimbingUp && it.floor == 1 })
+        assertEquals(1, downToYard.last().floor)
+        assertEquals(3.0f, downToYard.last().x, 0.05f)
+        assertEquals(4.0f, downToYard.last().z, 0.05f)
+    }
 }
 
