@@ -748,9 +748,9 @@ object Farm3DWorldModels {
         if (p <= 0.01f) return
         val baseY = if (w.floor >= 2) {
             val cx = (w.x0 + w.x1) * 0.5f; val cz = (w.z0 + w.z1) * 0.5f
-            Farm3DWorld.floorBaseY(2, w.id.startsWith("hw_") || Farm3DWorld.isPointOnHouseFloor2(cx, cz))
+            Farm3DWorld.floorBaseY(2, w.id.startsWith("hw_") || Farm3DWorld.isPointOnHouseFloor2(cx, cz), cx, cz)
         } else if (w.id.startsWith("hw_")) Farm3DWorld.HOUSE_FLOOR_Y else 0f
-        val wallH = Farm3DWorld.WALL_HEIGHT - 0.12f
+        val wallH = FarmWallGeometry.clampWallHeight(w.height) - 0.12f
         val len = kotlin.math.hypot(w.x1 - w.x0, w.z1 - w.z0).coerceAtLeast(0.4f)
         val horiz = kotlin.math.abs(w.x1 - w.x0) >= kotlin.math.abs(w.z1 - w.z0)
         val thickness = if (w.id.startsWith("hw_mid_")) 0.25f else Farm3DWorld.WALL_THICKNESS + 0.04f
@@ -1716,7 +1716,7 @@ object Farm3DWorldModels {
                 tz0 = clippedF2[2]
                 tz1 = clippedF2[3]
                 if (tx1 <= tx0 + 0.02f || tz1 <= tz0 + 0.02f) continue
-                val topY = Farm3DWorld.floorBaseY(2, isHouseElev)
+                val topY = Farm3DWorld.floorBaseY(2, isHouseElev, (tx0 + tx1) * 0.5f, (tz0 + tz1) * 0.5f)
                 val slabBaseY = topY - slabT
                 val style = FarmLifeCatalog.floorStyleById(ov.styleId)
                 val mat = floorMaterialForStyle(style.id)
@@ -1805,7 +1805,7 @@ object Farm3DWorldModels {
             val cx = (w.x0 + w.x1) * 0.5f
             val cz = (w.z0 + w.z1) * 0.5f
             val baseY = if (w.floor >= 2) {
-                Farm3DWorld.floorBaseY(2, isBaseHouse || Farm3DWorld.isPointOnHouseFloor2(cx, cz, hox, hoz))
+                Farm3DWorld.floorBaseY(2, isBaseHouse || Farm3DWorld.isPointOnHouseFloor2(cx, cz, hox, hoz), cx, cz)
             } else if (isBaseHouse || isHouseWingWall) fy else 0f
             val thickness = if (isInteriorMid) 0.22f else Farm3DWorld.WALL_THICKNESS
             if (isHouseWingWall) {
@@ -2052,7 +2052,7 @@ object Farm3DWorldModels {
             val corners = FarmWallGeometry.computeCornerJoints(activeWalls, if (floorFilter <= 1) 1 else 2)
             for ((jx, jz, maxH) in corners) {
                 val postBaseY = if (floorFilter >= 2) {
-                    Farm3DWorld.floorBaseY(2, Farm3DWorld.isPointOnHouseFloor2(jx, jz, hox, hoz))
+                    Farm3DWorld.floorBaseY(2, Farm3DWorld.isPointOnHouseFloor2(jx, jz, hox, hoz), jx, jz)
                 } else if (Farm3DWorld.isInsideHouse(jx, jz, hox, hoz)) fy else 0f
                 val nearbyIds = activeWalls.filter { w ->
                     val minX = minOf(w.x0, w.x1) - 0.30f; val maxX = maxOf(w.x0, w.x1) + 0.30f
@@ -2085,16 +2085,20 @@ object Farm3DWorldModels {
         onPickMesh: ((com.example.data.model.CustomRoofSpec, FarmPickMesh) -> Unit)? = null
     ) {
         if (hideRoofs || customRoofs.isEmpty() || roofMode == "open" || roofMode == "full_cutaway") return
-        val baseY = Farm3DWorld.WALL_HEIGHT - 0.04f
         for (roof in customRoofs) {
             if (roof.style == "none") continue
             val isBase = roof.id == com.example.data.model.BASE_HOUSE_ROOF_ID
             val isFloor2 = roof.floor >= 2 || (elevatedRoofCheck?.invoke(roof) == true)
             val cx = (roof.minX + roof.maxX) * 0.5f
             val cz = (roof.minZ + roof.maxZ) * 0.5f
-            val onHouseLevel = isBase || Farm3DWorld.isPointOnHouseFloor2(cx, cz)
-            val floorBoost = if (isFloor2) Farm3DWorld.WALL_HEIGHT else 0f
-            val y = (if (onHouseLevel) Farm3DWorld.HOUSE_FLOOR_Y + Farm3DWorld.WALL_HEIGHT - 0.05f else baseY) + floorBoost
+            val y = Farm3DWorld.roofBaseYForRect(
+                minX = roof.minX,
+                minZ = roof.minZ,
+                maxX = roof.maxX,
+                maxZ = roof.maxZ,
+                isBaseHouse = isBase,
+                isFloor2 = isFloor2
+            )
             val overhang = if (isBase) 1.05f else 0.7f
             val ridge = if (isBase) 2.65f else 1.75f
             val isSel = roof.id == selectedRoofId

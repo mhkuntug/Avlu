@@ -1524,7 +1524,10 @@ fun GardenScreen(
             is CustomizeSession.Decor -> {
                 val draftDecor = session.original.copy(
                     customSpec = session.draftSpecRaw,
-                    scale = session.draftScale
+                    scale = session.draftScale,
+                    posX = session.draftPosX,
+                    posY = session.draftPosY,
+                    wallMount = session.draftWallMount
                 )
                 val resolved = if (isWallMountedDecor(draftDecor.accessoryId)) {
                     resolveWallDecor(draftDecor, allAnchorWalls) ?: draftDecor
@@ -1561,6 +1564,7 @@ fun GardenScreen(
             is CustomizeSession.Opening -> {
                 val wallSeg = allEditableWalls.firstOrNull { it.id == session.wallId } ?: return session
                 val baseOp = wallSeg.effectiveOpenings.minByOrNull { kotlin.math.abs(it.offset - session.openingOffset) }
+                    ?.copy(offset = session.draftOffset)
                     ?: return session
                 val appliedOp = ModelCustomizationCatalog.applyOpeningDraft(baseOp, session.draftSpecRaw)
                 val baseY = com.example.ui.farm3d.wallBaseY(wallSeg)
@@ -1605,14 +1609,17 @@ fun GardenScreen(
         val resetSession = when (session) {
             is CustomizeSession.Decor -> session.copy(
                 draftSpecRaw = "",
-                draftScale = 1.0
+                draftScale = 1.0,
+                draftPosX = session.original.posX,
+                draftPosY = session.original.posY,
+                draftWallMount = session.original.wallMount
             )
             is CustomizeSession.Opening -> {
                 val initWid = ModelCustomSpec.decode(session.initialSpecRaw).windowSpec.stableId
                 val resetSpec = if (initWid.isNotBlank()) {
                     ModelCustomSpec(windowSpec = com.example.data.model.WindowSpec(stableId = initWid)).encode()
                 } else ""
-                session.copy(draftSpecRaw = resetSpec)
+                session.copy(draftSpecRaw = resetSpec, draftOffset = session.openingOffset)
             }
         }
         customizeSession = recomputeCustomizeFraming(resetSession)
@@ -1640,7 +1647,10 @@ fun GardenScreen(
                     commitDecorTransform(
                         session.original.copy(
                             customSpec = normalized,
-                            scale = session.draftScale.coerceIn(0.45, 2.0)
+                            scale = session.draftScale.coerceIn(0.45, 2.0),
+                            posX = session.draftPosX,
+                            posY = session.draftPosY,
+                            wallMount = session.draftWallMount
                         )
                     )
                 }
@@ -1649,7 +1659,8 @@ fun GardenScreen(
                         chat = activeChat,
                         wallId = session.wallId,
                         selectedOffset = session.openingOffset,
-                        customSpec = normalized
+                        customSpec = normalized,
+                        newOffset = session.draftOffset
                     )
                 }
             }
@@ -3488,7 +3499,13 @@ fun GardenScreen(
         val liveDecorItems = if (cSess is CustomizeSession.Decor) {
             mergedDecorItems.map { item ->
                 if (item.id == cSess.original.id) {
-                    item.copy(customSpec = cSess.draftSpecRaw, scale = cSess.draftScale)
+                    item.copy(
+                        customSpec = cSess.draftSpecRaw,
+                        scale = cSess.draftScale,
+                        posX = cSess.draftPosX,
+                        posY = cSess.draftPosY,
+                        wallMount = cSess.draftWallMount
+                    )
                 } else item
             }
         } else {
@@ -3503,7 +3520,12 @@ fun GardenScreen(
                     val idx = ops.indices.minByOrNull { kotlin.math.abs(ops[it].offset - cSess.openingOffset) }
                     if (idx == null) seg else {
                         val updatedOps = ops.mapIndexed { i, op ->
-                            if (i == idx) ModelCustomizationCatalog.applyOpeningDraft(op, cSess.draftSpecRaw) else op
+                            if (i == idx) {
+                                ModelCustomizationCatalog.applyOpeningDraft(
+                                    op.copy(offset = cSess.draftOffset),
+                                    cSess.draftSpecRaw
+                                )
+                            } else op
                         }
                         seg.copy(openings = updatedOps)
                     }
@@ -3683,11 +3705,43 @@ fun GardenScreen(
                     customizeRestoreTick = customizeRestoreTick,
                     customizeDraftSpecRaw = customizeSession?.draftSpecRaw.orEmpty(),
                     customizeDraftScale = (customizeSession as? CustomizeSession.Decor)?.draftScale ?: 1.0,
-                    onCustomizeDraftChanged = { nextRaw, nextScale ->
+                    onCustomizeDraftChanged = { nextRaw, nextScale, nextPosX, nextPosY, nextWallMountOffset, nextOpeningOffset ->
                         val cur = customizeSession
                         val updated = when (cur) {
-                            is CustomizeSession.Decor -> cur.copy(draftSpecRaw = nextRaw, draftScale = nextScale)
-                            is CustomizeSession.Opening -> cur.copy(draftSpecRaw = nextRaw)
+                            is CustomizeSession.Decor -> {
+                                val draftCandidate = cur.original.copy(
+                                    customSpec = nextRaw,
+                                    scale = nextScale,
+                                    posX = nextPosX ?: cur.draftPosX,
+                                    posY = nextPosY ?: cur.draftPosY,
+                                    wallMount = cur.draftWallMount
+                                )
+                                val attachedWall = if (nextWallMountOffset != null) {
+                                    val mount = WallMount.decode(cur.draftWallMount.ifBlank { cur.original.wallMount })
+                                    val wall = mount?.let { m -> allAnchorWalls.firstOrNull { it.id == m.wallId } }
+                                    if (mount != null && wall != null) {
+                                        attachDecor(
+                                            draftCandidate,
+                                            wall,
+                                            nextWallMountOffset,
+                                            mount.side,
+                                            mount.bottom,
+                                            checkOpenings = false
+                                        )
+                                    } else null
+                                } else null
+                                cur.copy(
+                                    draftSpecRaw = nextRaw,
+                                    draftScale = nextScale,
+                                    draftPosX = attachedWall?.posX ?: nextPosX ?: cur.draftPosX,
+                                    draftPosY = attachedWall?.posY ?: nextPosY ?: cur.draftPosY,
+                                    draftWallMount = attachedWall?.wallMount ?: cur.draftWallMount
+                                )
+                            }
+                            is CustomizeSession.Opening -> cur.copy(
+                                draftSpecRaw = nextRaw,
+                                draftOffset = nextOpeningOffset ?: cur.draftOffset
+                            )
                             null -> null
                         }
                         customizeSession = updated?.let { recomputeCustomizeFraming(it) }
@@ -5581,9 +5635,10 @@ private fun GardenCustomizeBarHost(
     val openingApplied = (activeSession as? CustomizeSession.Opening)?.let { opSess ->
         val baseOpening = openingWall?.effectiveOpenings
             ?.minByOrNull { kotlin.math.abs(it.offset - opSess.openingOffset) }
+            ?.copy(offset = opSess.draftOffset)
             ?: com.example.data.model.WallOpening(
                 kind = opSess.openingKind,
-                offset = opSess.openingOffset,
+                offset = opSess.draftOffset,
                 sillHeight = opSess.initialSillHeight,
                 customSpec = opSess.initialSpecRaw
             )
@@ -5778,8 +5833,8 @@ private fun GardenStructureTransformHost(
             }
             val availFloors = allEditableWalls.filter { it.id in clusterIds }.map { it.floor.coerceIn(1, 2) }.distinct().sorted()
             val activeFloorsForHeight = selectedHeightFloors.filter { it in availFloors }.toSet().ifEmpty { availFloors.take(1).toSet() }
-            val refHeight = allEditableWalls.firstOrNull { it.id in clusterIds && it.floor.coerceIn(1, 2) in activeFloorsForHeight }?.height
-                ?: com.example.data.model.WallOpeningGeometry.WALL_HEIGHT
+            val refWalls = allEditableWalls.filter { it.id in clusterIds && it.floor.coerceIn(1, 2) in activeFloorsForHeight }
+            val refHeight = Farm3DWorld.storyHeightFromWalls(refWalls, com.example.data.model.WallOpeningGeometry.WALL_HEIGHT)
             val bName = when {
                 selectedBuildingKind == "house" -> "Ana Ev (Bütün Bina)"
                 isBarn -> "Ahır (Bütün Yapı)"

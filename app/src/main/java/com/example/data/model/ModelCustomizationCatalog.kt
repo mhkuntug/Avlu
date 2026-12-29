@@ -247,11 +247,18 @@ sealed class CustomizeSession {
         val initialScale: Double = original.scale,
         val draftScale: Double = original.scale,
         override val savedCamera: CameraPoseSnapshot,
-        override val framing: CustomizeFraming
+        override val framing: CustomizeFraming,
+        val draftPosX: Double = original.posX,
+        val draftPosY: Double = original.posY,
+        val draftWallMount: String = original.wallMount
     ) : CustomizeSession() {
         override val modeTitle: String = "Dekoru Özelleştir"
         override val hasChanges: Boolean
-            get() = super.hasChanges || abs(initialScale - draftScale) >= 1e-3
+            get() = super.hasChanges ||
+                abs(initialScale - draftScale) >= 1e-3 ||
+                abs(original.posX - draftPosX) >= 1e-5 ||
+                abs(original.posY - draftPosY) >= 1e-5 ||
+                original.wallMount != draftWallMount
     }
 
     data class Opening(
@@ -263,7 +270,8 @@ sealed class CustomizeSession {
         override val draftSpecRaw: String,
         override val savedCamera: CameraPoseSnapshot,
         override val framing: CustomizeFraming,
-        val initialSillHeight: Float = if (openingKind == "door") 0f else WallOpeningGeometry.DEFAULT_WINDOW_SILL
+        val initialSillHeight: Float = if (openingKind == "door") 0f else WallOpeningGeometry.DEFAULT_WINDOW_SILL,
+        val draftOffset: Float = openingOffset
     ) : CustomizeSession() {
         override val modeTitle: String = "Yapıyı Özelleştir"
         override val hasChanges: Boolean
@@ -277,7 +285,8 @@ sealed class CustomizeSession {
                 val normalizedInitial = ModelCustomizationCatalog.applyOpeningDraft(base, initialSpecRaw)
                 val normalizedDraft = ModelCustomizationCatalog.applyOpeningDraft(base, draftSpecRaw)
                 return abs(normalizedDraft.sillHeight - normalizedInitial.sillHeight) >= 1e-3f ||
-                    normalizedDraft.customSpec != normalizedInitial.customSpec
+                    normalizedDraft.customSpec != normalizedInitial.customSpec ||
+                    abs(draftOffset - openingOffset) >= 1e-4f
             }
     }
 }

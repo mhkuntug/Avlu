@@ -71,7 +71,7 @@ object Farm3DPropModels {
         val fy = WallMount.decode(decor.wallMount)?.let { mount ->
             mountBounds(decor.accessoryId)?.let { wallBaseY(mount.wallId, decor.floorLevel, wx, wz) + mount.bottom - it.low * decor.scale.toFloat() }
         } ?: if (decor.floorLevel >= 2) {
-            Farm3DWorld.floorBaseY(2, Farm3DWorld.isPointOnHouseFloor2(wx, wz) || decor.zone == "house")
+            Farm3DWorld.floorBaseY(2, Farm3DWorld.isPointOnHouseFloor2(wx, wz) || decor.zone == "house", wx, wz)
         } else {
             Farm3DWorld.floorYAt(wx, wz)
         }
@@ -200,9 +200,9 @@ object Farm3DPropModels {
             "curtain" -> buildCurtainProp(b, decor.customSpec, ws, hs)
             "dining_table" -> buildDiningTableProp(b, servedMeals.filter { it.target == "dining_table" }, ws, ds, ls)
             "kitchen_bar" -> buildKitchenBarProp(b, servedMeals.filter { it.target == "kitchen_bar" }, ws, hs, ds)
-            "straight_stairs" -> buildStraightStairs(b, ws, ds)
-            "u_turn_stairs" -> buildUTurnStairs(b, ws, ds)
-            "climb_ladder" -> buildClimbLadder(b, ws)
+            "straight_stairs" -> buildStraightStairs(b, ws, ds, Farm3DWorld.storyHeight(1, Farm3DWorld.isPointOnHouseFloor2(wx, wz) || decor.zone == "house", wx, wz))
+            "u_turn_stairs" -> buildUTurnStairs(b, ws, ds, Farm3DWorld.storyHeight(1, Farm3DWorld.isPointOnHouseFloor2(wx, wz) || decor.zone == "house", wx, wz))
+            "climb_ladder" -> buildClimbLadder(b, ws, Farm3DWorld.storyHeight(1, Farm3DWorld.isPointOnHouseFloor2(wx, wz) || decor.zone == "house", wx, wz))
             "study_desk" -> buildStudyDesk(b, isNight, ws, ds, ls)
             "sleep_mat" -> buildSleepMat(b, ws, ds)
             else -> buildTree(b, "oak", season, treeStage, false, animTime, treeGrowth01)
@@ -1685,26 +1685,29 @@ object Farm3DPropModels {
             val sx = -innerW * 0.5f + shirtStep * (idx + 0.5f)
             b.addBoxFromBase(sx, railY - shirtH - 0.06f, -0.04f, 0.16f.coerceAtMost(shirtStep * 0.82f), shirtH, (d * 0.48f).coerceAtLeast(0.20f), hangColors[idx % hangColors.size], snowMask = 0f)
         }
-        // Double hinged doors swinging outward based on openAmount (0..1)
+        // Proportional articulated doors swinging outward based on openAmount (0..1)
         val angle = openAmount.coerceIn(0f, 1f) * 85f
-        val doorW = (w - 0.14f) * 0.5f
+        val totalDoorSpan = (w - 0.14f).coerceAtLeast(0.40f)
+        val doorCount = if (w < 2.20f) 2 else (w / 0.78f).roundToInt().coerceIn(3, 6)
+        val doorW = totalDoorSpan / doorCount
         val doorH = (h - 0.24f).coerceAtLeast(0.55f)
         val doorZ = d * 0.5f - 0.04f
+        val startX = -totalDoorSpan * 0.5f
         b.setMaterial(Farm3DMaterial.WOOD)
-        // Left door hinged at (-w/2 + 0.07, doorZ)
-        b.push()
-        b.translate(-w * 0.5f + 0.07f, 0.14f, doorZ)
-        b.rotateY(-angle)
-        b.addBoxFromBase(doorW * 0.5f, 0f, 0f, doorW - 0.02f, doorH, 0.07f, WOOD_LIGHT, snowMask = 0f)
-        b.addEllipsoid(doorW - 0.12f, doorH * 0.48f, 0.07f, 0.04f, 0.04f, 0.04f, GOLD, 4, 6, matId = Farm3DMaterial.METAL)
-        b.pop()
-        // Right door hinged at (+w/2 - 0.07, doorZ)
-        b.push()
-        b.translate(w * 0.5f - 0.07f, 0.14f, doorZ)
-        b.rotateY(angle)
-        b.addBoxFromBase(-doorW * 0.5f, 0f, 0f, doorW - 0.02f, doorH, 0.07f, WOOD_LIGHT, snowMask = 0f)
-        b.addEllipsoid(-(doorW - 0.12f), doorH * 0.48f, 0.07f, 0.04f, 0.04f, 0.04f, GOLD, 4, 6, matId = Farm3DMaterial.METAL)
-        b.pop()
+        for (i in 0 until doorCount) {
+            val hingeLeft = (i % 2 == 0)
+            val hingeX = if (hingeLeft) startX + i * doorW else startX + (i + 1) * doorW
+            val swingSign = if (hingeLeft) -1f else 1f
+            val offsetCenterX = if (hingeLeft) doorW * 0.5f else -doorW * 0.5f
+            val handleX = if (hingeLeft) (doorW - 0.12f).coerceAtLeast(0.06f) else -(doorW - 0.12f).coerceAtLeast(0.06f)
+            val panelShade = if (i % 2 == 0) WOOD_LIGHT else WOOD_LIGHT.shade(0.97f)
+            b.push()
+            b.translate(hingeX, 0.14f, doorZ)
+            b.rotateY(swingSign * angle)
+            b.addBoxFromBase(offsetCenterX, 0f, 0f, (doorW - 0.02f).coerceAtLeast(0.14f), doorH, 0.07f, panelShade, snowMask = 0f)
+            b.addEllipsoid(handleX, doorH * 0.48f, 0.07f, 0.04f, 0.04f, 0.04f, GOLD, 4, 6, matId = Farm3DMaterial.METAL)
+            b.pop()
+        }
     }
 
     private fun buildKitchenWaterBarrel(
@@ -2335,14 +2338,31 @@ object Farm3DPropModels {
         canvasColor: Rgba,
         isGoldFrame: Boolean
     ) {
+        val baseY = 1.62f
+        val innerMatW = (width - 0.14f).coerceAtLeast(0.14f)
+        val innerMatH = (height - 0.14f).coerceAtLeast(0.14f)
+        val artW = (width - 0.26f).coerceAtLeast(0.10f)
+        val artH = (height - 0.26f).coerceAtLeast(0.10f)
         b.setMaterial(if (isGoldFrame) Farm3DMaterial.METAL else Farm3DMaterial.WOOD)
-        b.addBoxFromBase(0f, 1.62f, 0f, width, height, 0.07f, frameColor, snowMask = 0f)
-        b.addBoxFromBase(
-            0f, 1.70f, 0.04f,
-            (width - 0.16f).coerceAtLeast(0.12f),
-            (height - 0.16f).coerceAtLeast(0.12f),
-            0.03f, canvasColor, snowMask = 0f, matId = Farm3DMaterial.PLASTER
-        )
+        b.addBoxFromBase(0f, baseY, 0f, width, height, 0.07f, frameColor, snowMask = 0f)
+        b.addBoxFromBase(0f, baseY + 0.07f, 0.036f, innerMatW, innerMatH, 0.018f, CREAM.shade(0.98f), snowMask = 0f, matId = Farm3DMaterial.PLASTER)
+        val artBottom = baseY + 0.13f
+        b.addBoxFromBase(0f, artBottom, 0.046f, artW, artH, 0.018f, canvasColor, snowMask = 0f, matId = Farm3DMaterial.PLASTER)
+        val motifCount = (artW / 0.56f).roundToInt().coerceIn(1, 8)
+        val motifStep = artW / motifCount
+        for (i in 0 until motifCount) {
+            val mx = -artW * 0.5f + motifStep * (i + 0.5f)
+            if (isGoldFrame) {
+                b.addBoxFromBase(mx, artBottom + artH * 0.18f, 0.056f, motifStep * 0.72f, artH * 0.24f, 0.012f, Rgba.fromHex(0x6D9668), snowMask = 0f, matId = Farm3DMaterial.PLASTER)
+                if (i == motifCount / 2) {
+                    b.addEllipsoid(mx, artBottom + artH * 0.68f, 0.058f, 0.075f.coerceAtMost(artH * 0.16f), 0.075f.coerceAtMost(artH * 0.16f), 0.01f, Rgba.fromHex(0xE8B954), 4, 8, snowMask = 0f, matId = Farm3DMaterial.PLASTER)
+                }
+            } else {
+                b.addBoxFromBase(mx, artBottom + artH * 0.16f, 0.056f, 0.018f, artH * 0.58f, 0.01f, Rgba.fromHex(0x4E754A), snowMask = 0f, matId = Farm3DMaterial.FOLIAGE)
+                b.addEllipsoid(mx + 0.04f, artBottom + artH * 0.52f, 0.058f, 0.045f, 0.025f, 0.01f, Rgba.fromHex(0x6C9A63), 3, 6, snowMask = 0f, matId = Farm3DMaterial.FOLIAGE)
+                b.addEllipsoid(mx - 0.04f, artBottom + artH * 0.68f, 0.058f, 0.042f, 0.022f, 0.01f, Rgba.fromHex(0x7DA873), 3, 6, snowMask = 0f, matId = Farm3DMaterial.FOLIAGE)
+            }
+        }
     }
 
     private fun buildBathroomMirrorProp(b: Farm3DMeshBuilder, ws: Float = 1f, hs: Float = 1f) {
@@ -2364,15 +2384,27 @@ object Farm3DPropModels {
 
     private fun buildTowelShelfProp(b: Farm3DMeshBuilder, ws: Float = 1f, hs: Float = 1f) {
         val w = 0.95f * ws
-        val shelfY = 1.38f + (hs - 1f) * 0.25f
-        val towelCount = (w / 0.42f).roundToInt().coerceIn(2, 6)
+        val shelfY = 1.38f
+        val hasUpperTier = hs >= 1.28f
+        val towelCount = (w / 0.42f).roundToInt().coerceIn(2, 8)
         val step = w / towelCount
+        val towelH = if (hasUpperTier) 0.22f else 0.28f * hs.coerceIn(0.75f, 1.35f)
         b.setMaterial(Farm3DMaterial.WOOD)
         b.addRoundedBoxFromBase(0f, shelfY, 0f, w, 0.06f, 0.34f, WOOD_LIGHT, bevel = 0.02f, snowMask = 0f)
         for (i in 0 until towelCount) {
             val tx = -w * 0.5f + step * (i + 0.5f)
             val col = if (i % 2 == 0) CREAM else Rgba.fromHex(0x88B8C8)
-            b.addCylinder(tx, shelfY + 0.06f, 0.02f, 0.10f, 0.10f, 0.28f * hs.coerceIn(0.75f, 1.4f), col, 10, matId = Farm3DMaterial.FABRIC)
+            b.addCylinder(tx, shelfY + 0.06f, 0.02f, 0.10f, 0.10f, towelH, col, 10, matId = Farm3DMaterial.FABRIC)
+        }
+        if (hasUpperTier) {
+            val upperY = shelfY + 0.30f
+            b.setMaterial(Farm3DMaterial.WOOD)
+            b.addRoundedBoxFromBase(0f, upperY, 0f, w, 0.05f, 0.32f, WOOD_LIGHT, bevel = 0.02f, snowMask = 0f)
+            for (i in 0 until towelCount) {
+                val tx = -w * 0.5f + step * (i + 0.5f)
+                val col = if (i % 2 == 0) Rgba.fromHex(0x88B8C8) else CREAM
+                b.addCylinder(tx, upperY + 0.05f, 0.02f, 0.095f, 0.095f, 0.20f, col, 10, matId = Farm3DMaterial.FABRIC)
+            }
         }
     }
 
@@ -2548,7 +2580,7 @@ object Farm3DPropModels {
         val open = openProgress.coerceIn(0f, 1f)
         val totalSpan = 1.60f * ws
         val drapeH = 1.44f * hs
-        val panelW = (totalSpan * 0.50f) * (1f - open * 0.62f)
+        val panelW = ((totalSpan * 0.50f) * (1f - open * 0.62f)).coerceAtLeast(0.18f)
         val leftX = -totalSpan * 0.5f + panelW * 0.5f
         val rightX = totalSpan * 0.5f - panelW * 0.5f
         val rawMatId = com.example.data.model.ModelCustomSpec.decode(customSpec)
@@ -2558,14 +2590,24 @@ object Farm3DPropModels {
         val fabricC = resolvedFinish?.let { Rgba.fromHex(it.hexColor) } ?: Rgba.fromHex(0xE8D8C3L)
         val fabricMat = resolvedFinish?.let { Farm3DMaterial.fromSurfaceKind(it.surfaceKind) } ?: Farm3DMaterial.FABRIC
         val fabricGloss = resolvedFinish?.gloss ?: 0.04f
+        val pleatCount = (panelW / 0.14f).roundToInt().coerceIn(2, 14)
+        val pleatStep = panelW / pleatCount
         b.setMaterial(fabricMat)
-        b.addRoundedBoxFromBase(leftX, 0.98f, 0.08f, panelW, drapeH, 0.07f, fabricC, bevel = 0.02f, snowMask = 0f, gloss = fabricGloss)
-        b.addRoundedBoxFromBase(rightX, 0.98f, 0.08f, panelW, drapeH, 0.07f, fabricC.shade(0.97f), bevel = 0.02f, snowMask = 0f, gloss = fabricGloss)
+        for (side in intArrayOf(-1, 1)) {
+            val panelCenter = if (side < 0) leftX else rightX
+            val panelStart = panelCenter - panelW * 0.5f
+            for (i in 0 until pleatCount) {
+                val px = panelStart + pleatStep * (i + 0.5f)
+                val pz = 0.08f + if (i % 2 == 0) 0.014f else -0.012f
+                val pCol = if (i % 2 == 0) fabricC.shade(1.03f) else fabricC.shade(0.92f)
+                b.addRoundedBoxFromBase(px, 0.98f, pz, (pleatStep * 0.95f).coerceAtLeast(0.06f), drapeH, 0.055f, pCol, bevel = 0.014f, snowMask = 0f, gloss = fabricGloss)
+            }
+        }
         // Tie-back ribbons when drawn open
         if (open > 0.4f) {
             val tieY = 0.98f + drapeH * 0.30f
-            b.addBoxFromBase(leftX, tieY, 0.11f, panelW + 0.02f, 0.06f, 0.03f, GOLD, snowMask = 0f, matId = Farm3DMaterial.METAL, gloss = 0.65f)
-            b.addBoxFromBase(rightX, tieY, 0.11f, panelW + 0.02f, 0.06f, 0.03f, GOLD, snowMask = 0f, matId = Farm3DMaterial.METAL, gloss = 0.65f)
+            b.addBoxFromBase(leftX, tieY, 0.115f, panelW + 0.02f, 0.06f, 0.03f, GOLD, snowMask = 0f, matId = Farm3DMaterial.METAL, gloss = 0.65f)
+            b.addBoxFromBase(rightX, tieY, 0.115f, panelW + 0.02f, 0.06f, 0.03f, GOLD, snowMask = 0f, matId = Farm3DMaterial.METAL, gloss = 0.65f)
         }
     }
 
@@ -2583,7 +2625,8 @@ object Farm3DPropModels {
         val lxOff = (w * 0.5f - 0.16f).coerceAtLeast(0.24f)
         val lzOff = (d * 0.5f - 0.14f).coerceAtLeast(0.20f)
         b.setMaterial(Farm3DMaterial.WOOD)
-        for (lx in listOf(-lxOff, lxOff)) {
+        val legXs = if (w >= 2.65f) listOf(-lxOff, 0f, lxOff) else listOf(-lxOff, lxOff)
+        for (lx in legXs) {
             for (lz in listOf(-lzOff, lzOff)) {
                 b.addBoxFromBase(lx, 0f, lz, 0.09f, legH, 0.09f, WOOD_DARK, snowMask = 0f)
             }
@@ -2617,7 +2660,7 @@ object Farm3DPropModels {
         b.addRoundedBoxFromBase(0f, 0f, -0.08f * ds, (w - 0.08f).coerceAtLeast(0.65f), baseH, baseD, Rgba.fromHex(0xF0E6D6), bevel = 0.025f, snowMask = 0f)
         b.setMaterial(Farm3DMaterial.STONE)
         b.addRoundedBoxFromBase(0f, baseH, 0f, w, 0.09f, topD, Rgba.fromHex(0xDDD7CC), bevel = 0.025f, snowMask = 0f, gloss = 0.58f)
-        val stoolCount = (w / 1.0f).roundToInt().coerceIn(2, 5)
+        val stoolCount = (w / 0.85f).roundToInt().coerceIn(2, 6)
         val stoolSpan = (w - 0.60f).coerceAtLeast(0.65f)
         val stoolH = (baseH - 0.28f).coerceAtLeast(0.34f)
         val stoolZ = topD * 0.49f
@@ -2745,11 +2788,10 @@ object Farm3DPropModels {
     }
 
     /** Straight wooden staircase ascending from +Z (floor 1) toward -Z (floor 2 landing). */
-    private fun buildStraightStairs(b: Farm3DMeshBuilder, ws: Float = 1f, ds: Float = 1f) {
+    private fun buildStraightStairs(b: Farm3DMeshBuilder, ws: Float = 1f, ds: Float = 1f, totalH: Float = Farm3DWorld.WALL_HEIGHT) {
         val totalW = 1.08f * ws
         val totalRun = 3.10f * ds
-        val totalH = Farm3DWorld.WALL_HEIGHT
-        val stepCount = 12
+        val stepCount = (kotlin.math.round(totalH / 0.27f)).toInt().coerceIn(8, 18)
         val stepH = totalH / stepCount
         val stepD = totalRun / stepCount
         val zFront = totalRun * 0.5f
@@ -2791,10 +2833,9 @@ object Farm3DPropModels {
     }
 
     /** U-turn switchback wooden stairs: ascends half floor toward back landing, turns 180 degrees, and returns forward to Floor 2. */
-    private fun buildUTurnStairs(b: Farm3DMeshBuilder, ws: Float = 1f, ds: Float = 1f) {
+    private fun buildUTurnStairs(b: Farm3DMeshBuilder, ws: Float = 1f, ds: Float = 1f, totalH: Float = Farm3DWorld.WALL_HEIGHT) {
         val totalW = 1.54f * ws
         val totalRun = 2.30f * ds
-        val totalH = Farm3DWorld.WALL_HEIGHT
         val halfH = totalH * 0.5f
         val landingD = (totalRun * 0.33f).coerceIn(0.62f, 0.90f)
         val slopedRun = totalRun - landingD
@@ -2874,12 +2915,12 @@ object Farm3DPropModels {
     }
 
     /** Vertical wooden climbable ladder reaching from floor 1 up through a 1x1 floor-2 opening. */
-    private fun buildClimbLadder(b: Farm3DMeshBuilder, ws: Float = 1f) {
+    private fun buildClimbLadder(b: Farm3DMeshBuilder, ws: Float = 1f, storyH: Float = Farm3DWorld.WALL_HEIGHT) {
         val ladderW = 0.68f * ws
         val halfW = ladderW * 0.5f - 0.045f
-        val totalH = Farm3DWorld.WALL_HEIGHT + 0.62f // Grab rails extend comfortably above floor 2
-        val rungCount = 10
-        val rungStep = (Farm3DWorld.WALL_HEIGHT - 0.16f) / rungCount
+        val totalH = storyH + 0.62f // Grab rails extend comfortably above floor 2
+        val rungCount = (kotlin.math.round(storyH / 0.31f)).toInt().coerceIn(6, 16)
+        val rungStep = (storyH - 0.16f) / rungCount
 
         b.setMaterial(Farm3DMaterial.WOOD)
         // Side rails with subtle rubber/metal floor shoes
@@ -2887,12 +2928,12 @@ object Farm3DPropModels {
             b.addBoxFromBase(side, 0f, 0f, 0.095f, 0.08f, 0.12f, METAL, snowMask = 0f, matId = Farm3DMaterial.METAL)
             b.addRoundedBoxFromBase(side, 0.06f, 0f, 0.08f, totalH, 0.09f, WOOD_DARK, bevel = 0.018f, snowMask = 0f)
             // Upper steel mounting hook brackets near floor-2 lip
-            b.addBoxFromBase(side, Farm3DWorld.WALL_HEIGHT - 0.08f, -0.10f, 0.06f, 0.08f, 0.18f, METAL, snowMask = 0f, matId = Farm3DMaterial.METAL)
+            b.addBoxFromBase(side, storyH - 0.08f, -0.10f, 0.06f, 0.08f, 0.18f, METAL, snowMask = 0f, matId = Farm3DMaterial.METAL)
         }
         // Sturdy rounded wooden rungs
         for (i in 0..rungCount) {
             val ry = 0.30f + i * rungStep
-            if (ry > Farm3DWorld.WALL_HEIGHT + 0.10f) break
+            if (ry > storyH + 0.10f) break
             b.addRoundedBoxFromBase(0f, ry, 0.02f, ladderW - 0.08f, 0.055f, 0.065f, WOOD_LIGHT, bevel = 0.014f, snowMask = 0f)
         }
     }

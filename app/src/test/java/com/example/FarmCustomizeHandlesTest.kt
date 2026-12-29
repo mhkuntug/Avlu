@@ -273,7 +273,20 @@ class FarmCustomizeHandlesTest {
         assertEquals(op.sillHeight + dims.height, ModelCustomizationCatalog.resolvedOpeningDimensions(roundTrip).height, 0.02f)
         val wide = FarmCustomizeHandles.buildHandles(frame).first { it.kind == CustomizeHandleKind.WIDTH_POS }
         val stretched = FarmCustomizeHandles.applyDragDelta(wide, 0f, 10f, null, null, ModelCustomSpec.DEFAULT, 1.0, frame)
-        assertTrue(ModelCustomSpec.decode(stretched.nextSpec.encode()).widthScale > 5f)
+        assertTrue(ModelCustomSpec.decode(stretched.nextSpec.encode()).widthScale > 3.5f)
+        assertTrue((stretched.nextOpeningOffset ?: op.offset) > op.offset)
+        val widenedWall = wall.withOpenings(
+            listOf(ModelCustomizationCatalog.applyOpeningDraft(op.copy(offset = stretched.nextOpeningOffset ?: op.offset), stretched.nextSpec.encode()))
+        )
+        val frameAfterPos = FarmCustomizeHandles.buildFrameForSession(
+            session.copy(draftSpecRaw = stretched.nextSpec.encode(), draftOffset = stretched.nextOpeningOffset ?: op.offset),
+            listOf(widenedWall)
+        )!!
+        val wideNeg = FarmCustomizeHandles.buildHandles(frameAfterPos).first { it.kind == CustomizeHandleKind.WIDTH_NEG }
+        val stretchedFull = FarmCustomizeHandles.applyDragDelta(
+            wideNeg, 0f, 10f, null, null, stretched.nextSpec, 1.0, frameAfterPos
+        )
+        assertTrue(ModelCustomSpec.decode(stretchedFull.nextSpec.encode()).widthScale > 6f)
     }
 
     @Test
@@ -324,8 +337,8 @@ class FarmCustomizeHandlesTest {
         )!!
         val cornerWD = FarmCustomizeHandles.buildHandles(rugFrame).first { it.kind == CustomizeHandleKind.CORNER_WD }
         val draggedRug = FarmCustomizeHandles.applyDragDelta(
-            handle = cornerWD, startParam = 0f, currentParam = 0.5f,
-            startSecondaryParam = 0f, currentSecondaryParam = -0.3f,
+            handle = cornerWD, startParam = 0f, currentParam = 0.8f,
+            startSecondaryParam = 0f, currentSecondaryParam = -0.5f,
             startSpec = ModelCustomSpec.DEFAULT, startScale = 1.0, frame = rugFrame
         )
         assertTrue(draggedRug.nextSpec.widthScale > 1.15f)
@@ -472,8 +485,10 @@ class FarmCustomizeHandlesTest {
             initialSillHeight = 1.15f
         )
         val frame = FarmCustomizeHandles.buildFrameForSession(session, listOf(wall))!!
-        // Distance to neighbor at 0.7 is 1.6m; neighbor half-width is 0.62m + MIN_GAP_M(0.08m) -> max halfSpan = 0.90m -> maxW = 1.80m
-        assertEquals(1.80f, frame.maxWidthOverride!!, 0.02f)
+        // Right neighbor at 0.7 (5.6m, edge at 4.90m); left fixed edge at 3.38m -> max right-edge expansion width = 4.90 - 3.38 = 1.52m
+        assertEquals(1.52f, frame.maxWidthPosOverride!!, 0.02f)
+        // Left end of wall is free to EDGE_MARGIN_M = 0.06m; right fixed edge at 4.62m -> max left-edge expansion width = 4.62 - 0.06 - 0.006 = 4.554m
+        assertEquals(4.55f, frame.maxWidthNegOverride!!, 0.02f)
     }
 
     @Test

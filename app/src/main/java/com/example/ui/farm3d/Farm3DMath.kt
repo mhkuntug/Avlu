@@ -65,6 +65,17 @@ object Farm3DWorld {
     @Volatile var activeBarnOffsetX: Float = 0f
     @Volatile var activeBarnOffsetZ: Float = 0f
 
+    // Live per-building story heights (derived from full-height walls; defaults to WALL_HEIGHT)
+    const val MIN_FULL_STORY_HEIGHT = 2.0f
+    @Volatile var activeHouseFloor1Height: Float = WALL_HEIGHT
+    @Volatile var activeHouseFloor2Height: Float = WALL_HEIGHT
+    @Volatile var activeCustomFloor1Height: Float = WALL_HEIGHT
+    @Volatile var activeCustomFloor2Height: Float = WALL_HEIGHT
+    @Volatile var activeCustomFloor1HeightsByCell: Map<Pair<Int, Int>, Float> = emptyMap()
+    @Volatile var activeCustomFloor2HeightsByCell: Map<Pair<Int, Int>, Float> = emptyMap()
+    @Volatile var activeFloorHeightsDigest: Int = 0
+    @Volatile var activeWallsForHeightLookup: List<com.example.data.model.HouseWallSegment> = emptyList()
+
     // Full-yard farmable lawn grid (15x14 = 210 cells; house, barn, porch & stepping stones excluded)
     const val PLOT_SIZE = 1.84f
     const val FIELD_ORIGIN_X = -13.80f // spans -13.80 .. +13.80
@@ -342,7 +353,7 @@ object Farm3DWorld {
         val wx = normToWorldX(decor.posX)
         val wz = normToWorldZ(decor.posY)
         return if (decor.floorLevel >= 2) {
-            floorBaseY(2, isPointOnHouseFloor2(wx, wz, hox, hoz) || decor.zone == "house")
+            floorBaseY(2, isPointOnHouseFloor2(wx, wz, hox, hoz) || decor.zone == "house", wx, wz)
         } else {
             floorYAt(wx, wz, hox = hox, hoz = hoz)
         }
@@ -1367,6 +1378,8 @@ object Farm3DWorld {
                     "retro_fridge" -> 0.46f to 0.46f
                     "bookshelf" -> 0.48f to 0.25f
                     "dining_table" -> 0.96f to 0.54f
+                    "study_desk" -> 0.74f to 0.39f
+                    "sleep_mat" -> 0.525f to 0.99f
                     "kitchen_bar" -> 1.05f to 0.36f
                     "nightstand" -> 0.30f to 0.26f
                     "fireplace" -> 0.84f to 0.46f
@@ -2013,9 +2026,247 @@ object Farm3DWorld {
 
     const val FLOOR_2_SLAB_THICKNESS = 0.18f
 
-    fun floorBaseY(floor: Int, isHouse: Boolean = true): Float {
+    /** Clamp a story height within the supported wall height bounds, falling back safely for NaN/Inf. */
+    fun clampStoryHeight(h: Float): Float =
+        if (!h.isFinite()) WALL_HEIGHT else h.coerceIn(FarmWallGeometry.MIN_WALL_HEIGHT, FarmWallGeometry.MAX_WALL_HEIGHT)
+
+    /**
+     * Derives a building floor's story height from its wall segments.
+     * Full-height walls (`>= MIN_FULL_STORY_HEIGHT`) dominate so standalone half/decorative walls
+     * never pull the ceiling down; if every wall on the floor is low, their max height is honored.
+     */
+    fun storyHeightFromWalls(
+        walls: List<com.example.data.model.HouseWallSegment>,
+        fallback: Float = WALL_HEIGHT
+    ): Float {
+        if (walls.isEmpty()) return fallback
+        val valid = walls.filter { it.height.isFinite() }
+        if (valid.isEmpty()) return fallback
+        val full = valid.filter { it.height >= MIN_FULL_STORY_HEIGHT }
+        val pool = if (full.isNotEmpty()) full else valid
+        return pool.maxOf { clampStoryHeight(it.height) }
+    }
+
+    /**
+     * Recomputes dynamic story heights for the main house and every detached Floor-2 building
+     * component from current wall data. Call whenever walls, floor overrides, or building offsets change.
+     */
+    fun syncFloorHeights(
+        walls: List<com.example.data.model.HouseWallSegment>,
+        floorOverrides: List<com.example.data.model.HouseFloorOverride>,
+        hox: Float = activeHouseOffsetX,
+        hoz: Float = activeHouseOffsetZ
+    ) {
+        val houseF2Cells = houseElevatedFloor2Cells(floorOverrides, hox, hoz)
+        activeHouseF2Cells = houseF2Cells
+        activeWallsForHeightLookup = walls
+
+        val houseConnectedF1Ids = houseConnectedFloor1WallIds(walls, hox, hoz)
+        val houseF1Walls = walls.filter {
+            it.floor <= 1 && (it.id.startsWith("hw_") || it.id in houseConnectedF1Ids)
+        }
+        val h1 = storyHeightFromWalls(houseF1Walls, WALL_HEIGHT)
+
+        val hx0 = HOUSE_MIN_X + hox - 0.35f
+        val hx1 = HOUSE_MAX_X + hox + 0.35f
+        val hz0 = HOUSE_MIN_Z + hoz - 0.35f
+        val hz1 = HOUSE_MAX_Z + hoz + 0.35f
+        fun isHouseF2Wall(w: com.example.data.model.HouseWallSegment): Boolean {
+            if (w.id.startsWith("hw_")) return true
+            val cx = (w.x0 + w.x1) * 0.5f
+            val cz = (w.z0 + w.z1) * 0.5f
+            if (cx in hx0..hx1 && cz in hz0..hz1) return true
+            val cell = kotlin.math.floor(cx).toInt() to kotlin.math.floor(cz).toInt()
+            return cell in houseF2Cells
+        }
+        val houseF2Walls = walls.filter { it.floor >= 2 && isHouseF2Wall(it) }
+        val h2 = storyHeightFromWalls(houseF2Walls, WALL_HEIGHT)
+
+        val detachedF1Walls = walls.filter {
+            it.floor <= 1 && !it.id.startsWith("hw_") && !it.id.startsWith("bw_") && it.id !in houseConnectedF1Ids
+        }
+        val detachedF2Walls = walls.filter { it.floor >= 2 && !isHouseF2Wall(it) }
+
+        val detachedF2Cells = HashSet<Pair<Int, Int>>()
+        for (ov in floorOverrides) {
+            if (ov.floor >= 2 && ov.styleId != com.example.data.model.REMOVED_FLOOR_STYLE) {
+                val cell = ov.gx to ov.gz
+                if (cell !in houseF2Cells) detachedF2Cells.add(cell)
+            }
+        }
+
+        val cellH1 = HashMap<Pair<Int, Int>, Float>()
+        val cellH2 = HashMap<Pair<Int, Int>, Float>()
+        val visited = HashSet<Pair<Int, Int>>()
+        val dirs = arrayOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
+        for (start in detachedF2Cells) {
+            if (!visited.add(start)) continue
+            val comp = ArrayList<Pair<Int, Int>>()
+            val q = ArrayDeque<Pair<Int, Int>>()
+            q.add(start)
+            var minX = start.first.toFloat()
+            var maxX = start.first + 1f
+            var minZ = start.second.toFloat()
+            var maxZ = start.second + 1f
+            while (q.isNotEmpty()) {
+                val cur = q.removeFirst()
+                comp.add(cur)
+                if (cur.first < minX) minX = cur.first.toFloat()
+                if (cur.first + 1f > maxX) maxX = cur.first + 1f
+                if (cur.second < minZ) minZ = cur.second.toFloat()
+                if (cur.second + 1f > maxZ) maxZ = cur.second + 1f
+                for ((dx, dz) in dirs) {
+                    val nxt = (cur.first + dx) to (cur.second + dz)
+                    if (nxt in detachedF2Cells && visited.add(nxt)) q.add(nxt)
+                }
+            }
+            val supportF1 = detachedF1Walls.filter { w ->
+                maxOf(w.x0, w.x1) >= minX - 0.35f && minOf(w.x0, w.x1) <= maxX + 0.35f &&
+                    maxOf(w.z0, w.z1) >= minZ - 0.35f && minOf(w.z0, w.z1) <= maxZ + 0.35f
+            }
+            val supportF2 = detachedF2Walls.filter { w ->
+                maxOf(w.x0, w.x1) >= minX - 0.35f && minOf(w.x0, w.x1) <= maxX + 0.35f &&
+                    maxOf(w.z0, w.z1) >= minZ - 0.35f && minOf(w.z0, w.z1) <= maxZ + 0.35f
+            }
+            val ch1 = storyHeightFromWalls(supportF1, WALL_HEIGHT)
+            val ch2 = storyHeightFromWalls(supportF2, WALL_HEIGHT)
+            for (c in comp) {
+                cellH1[c] = ch1
+                cellH2[c] = ch2
+            }
+        }
+
+        val c1Default = if (cellH1.isNotEmpty()) {
+            cellH1.values.first()
+        } else {
+            storyHeightFromWalls(detachedF1Walls, WALL_HEIGHT)
+        }
+        val c2Default = if (cellH2.isNotEmpty()) {
+            cellH2.values.first()
+        } else {
+            storyHeightFromWalls(detachedF2Walls, WALL_HEIGHT)
+        }
+
+        activeHouseFloor1Height = h1
+        activeHouseFloor2Height = h2
+        activeCustomFloor1Height = c1Default
+        activeCustomFloor2Height = c2Default
+        activeCustomFloor1HeightsByCell = cellH1
+        activeCustomFloor2HeightsByCell = cellH2
+
+        var digest = 17
+        digest = 31 * digest + (h1 * 100f).toInt()
+        digest = 31 * digest + (h2 * 100f).toInt()
+        digest = 31 * digest + (c1Default * 100f).toInt()
+        digest = 31 * digest + (c2Default * 100f).toInt()
+        for ((cell, hv) in cellH1.entries.sortedWith(compareBy({ it.key.first }, { it.key.second }))) {
+            digest = 31 * digest + cell.first
+            digest = 31 * digest + cell.second
+            digest = 31 * digest + (hv * 100f).toInt()
+        }
+        activeFloorHeightsDigest = digest
+    }
+
+    /** Resets dynamic story heights back to default WALL_HEIGHT (useful for tests or clean resets). */
+    fun resetFloorHeightsToDefault() {
+        activeHouseFloor1Height = WALL_HEIGHT
+        activeHouseFloor2Height = WALL_HEIGHT
+        activeCustomFloor1Height = WALL_HEIGHT
+        activeCustomFloor2Height = WALL_HEIGHT
+        activeCustomFloor1HeightsByCell = emptyMap()
+        activeCustomFloor2HeightsByCell = emptyMap()
+        activeWallsForHeightLookup = emptyList()
+        activeFloorHeightsDigest = 0
+    }
+
+    /** Returns the active story height for `floor` (1 or 2) at an optional world position. */
+    fun storyHeight(
+        floor: Int,
+        isHouse: Boolean = true,
+        wx: Float? = null,
+        wz: Float? = null
+    ): Float {
+        if (isHouse) {
+            return if (floor <= 1) activeHouseFloor1Height else activeHouseFloor2Height
+        }
+        if (wx != null && wz != null) {
+            val map = if (floor <= 1) activeCustomFloor1HeightsByCell else activeCustomFloor2HeightsByCell
+            val cell = kotlin.math.floor(wx).toInt() to kotlin.math.floor(wz).toInt()
+            map[cell]?.let { return it }
+            // Check immediate neighbors for walls sitting directly on slab edges
+            for ((dx, dz) in arrayOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)) {
+                map[(cell.first + dx) to (cell.second + dz)]?.let { return it }
+            }
+            // Fallback for detached single-story buildings or rects not yet in Floor-2 cell map
+            val walls = activeWallsForHeightLookup
+            if (walls.isNotEmpty()) {
+                val targetFloor = floor.coerceIn(1, 2)
+                val matching = walls.filter { w ->
+                    w.floor.coerceIn(1, 2) == targetFloor &&
+                        !w.id.startsWith("hw_") && !w.id.startsWith("bw_") &&
+                        wx in (minOf(w.x0, w.x1) - 0.55f)..(maxOf(w.x0, w.x1) + 0.55f) &&
+                        wz in (minOf(w.z0, w.z1) - 0.55f)..(maxOf(w.z0, w.z1) + 0.55f)
+                }
+                if (matching.isNotEmpty()) return storyHeightFromWalls(matching, WALL_HEIGHT)
+            }
+        }
+        return if (floor <= 1) activeCustomFloor1Height else activeCustomFloor2Height
+    }
+
+    /** Single source of truth for the walkable top elevation of floor 1 or floor 2. */
+    fun floorBaseY(
+        floor: Int,
+        isHouse: Boolean = true,
+        wx: Float? = null,
+        wz: Float? = null
+    ): Float {
         val base = if (isHouse) HOUSE_FLOOR_Y else 0f
-        return if (floor >= 2) base + WALL_HEIGHT else base
+        return if (floor >= 2) base + storyHeight(1, isHouse, wx, wz) else base
+    }
+
+    /** Computes exact roof seating elevation matching the supporting building's floor 1 (+ floor 2) wall height. */
+    fun roofBaseYForRect(
+        minX: Float,
+        minZ: Float,
+        maxX: Float,
+        maxZ: Float,
+        isBaseHouse: Boolean,
+        isFloor2: Boolean,
+        walls: List<com.example.data.model.HouseWallSegment> = activeWallsForHeightLookup,
+        hox: Float = activeHouseOffsetX,
+        hoz: Float = activeHouseOffsetZ
+    ): Float {
+        val cx = (minX + maxX) * 0.5f
+        val cz = (minZ + maxZ) * 0.5f
+        val onHouseLevel = isBaseHouse || isPointOnHouseFloor2(cx, cz, hox, hoz)
+        if (onHouseLevel) {
+            val h1 = activeHouseFloor1Height
+            val h2 = if (isFloor2) activeHouseFloor2Height else 0f
+            return HOUSE_FLOOR_Y + h1 + h2 - 0.05f
+        }
+        val overlappingF1 = walls.filter { w ->
+            w.floor <= 1 && !w.id.startsWith("hw_") && !w.id.startsWith("bw_") &&
+                maxOf(w.x0, w.x1) >= minX - 0.40f && minOf(w.x0, w.x1) <= maxX + 0.40f &&
+                maxOf(w.z0, w.z1) >= minZ - 0.40f && minOf(w.z0, w.z1) <= maxZ + 0.40f
+        }
+        val h1 = if (overlappingF1.isNotEmpty()) {
+            storyHeightFromWalls(overlappingF1, WALL_HEIGHT)
+        } else {
+            storyHeight(1, false, cx, cz)
+        }
+        val h2 = if (isFloor2) {
+            val overlappingF2 = walls.filter { w ->
+                w.floor >= 2 && !w.id.startsWith("hw_") && !w.id.startsWith("bw_") &&
+                    maxOf(w.x0, w.x1) >= minX - 0.40f && minOf(w.x0, w.x1) <= maxX + 0.40f &&
+                    maxOf(w.z0, w.z1) >= minZ - 0.40f && minOf(w.z0, w.z1) <= maxZ + 0.40f
+            }
+            if (overlappingF2.isNotEmpty()) {
+                storyHeightFromWalls(overlappingF2, WALL_HEIGHT)
+            } else {
+                storyHeight(2, false, cx, cz)
+            }
+        } else 0f
+        return h1 + h2 - 0.04f
     }
 
     /**
@@ -2139,7 +2390,8 @@ object Farm3DWorld {
         val landingStartX: Float = centerX,
         val landingStartZ: Float = centerZ,
         val landingEndX: Float = centerX,
-        val landingEndZ: Float = centerZ
+        val landingEndZ: Float = centerZ,
+        val storyHeight: Float = WALL_HEIGHT
     )
 
     fun stairEndpoints(
@@ -2161,6 +2413,7 @@ object Farm3DWorld {
             return (cx + sx * cosR + lz * sinR) to (cz - sx * sinR + lz * cosR)
         }
         val inHouse = isPointOnHouseFloor2(cx, cz, hox, hoz) || decor.zone == "house"
+        val riseH = storyHeight(1, inHouse, cx, cz)
         return when (decor.accessoryId) {
             "straight_stairs" -> {
                 val w = 1.08f * spec.widthScale * s
@@ -2181,7 +2434,8 @@ object Farm3DWorld {
                     width = w, runLength = run,
                     rotationDeg = decor.rotationDeg.toFloat(),
                     isHouse = inHouse,
-                    flipX = decor.flipX
+                    flipX = decor.flipX,
+                    storyHeight = riseH
                 )
             }
             "u_turn_stairs" -> {
@@ -2213,7 +2467,8 @@ object Farm3DWorld {
                     isHouse = inHouse,
                     flipX = decor.flipX,
                     landingStartX = l0x, landingStartZ = l0z,
-                    landingEndX = l1x, landingEndZ = l1z
+                    landingEndX = l1x, landingEndZ = l1z,
+                    storyHeight = riseH
                 )
             }
             else -> {
@@ -2231,7 +2486,8 @@ object Farm3DWorld {
                     width = w, runLength = 0.50f * s,
                     rotationDeg = decor.rotationDeg.toFloat(),
                     isHouse = inHouse,
-                    flipX = decor.flipX
+                    flipX = decor.flipX,
+                    storyHeight = riseH
                 )
             }
         }
@@ -2400,8 +2656,8 @@ object Farm3DWorld {
                 val perp = abs((vx * (-dz) + vz * dx) / len)
                 if (perp <= ep.width * 0.55f) {
                     val t = (along / len).coerceIn(0f, 1f)
-                    val base1 = floorBaseY(1, ep.isHouse)
-                    return base1 + WALL_HEIGHT * t
+                    val base1 = floorBaseY(1, ep.isHouse, ep.centerX, ep.centerZ)
+                    return base1 + ep.storyHeight * t
                 }
             } else if (ep.kind == "u_turn_stairs") {
                 val rad = Math.toRadians(ep.rotationDeg.toDouble())
@@ -2414,17 +2670,17 @@ object Farm3DWorld {
                 val lz = dwx * sinR + dwz * cosR
                 val halfRun = ep.runLength * 0.5f
                 if (abs(lx) <= ep.width * 0.58f && lz in (-halfRun - 0.14f)..(halfRun + 0.14f)) {
-                    val base1 = floorBaseY(1, ep.isHouse)
+                    val base1 = floorBaseY(1, ep.isHouse, ep.centerX, ep.centerZ)
                     val landingD = (ep.runLength * 0.33f).coerceIn(0.62f, 0.90f)
                     val zLandingFront = -halfRun + landingD
                     if (lz <= zLandingFront) {
-                        return base1 + WALL_HEIGHT * 0.5f
+                        return base1 + ep.storyHeight * 0.5f
                     }
                     val t = ((halfRun - lz) / (halfRun - zLandingFront).coerceAtLeast(0.05f)).coerceIn(0f, 1f)
                     return if (lx < 0f) {
-                        base1 + WALL_HEIGHT * 0.5f * t
+                        base1 + ep.storyHeight * 0.5f * t
                     } else {
-                        base1 + WALL_HEIGHT * (1f - 0.5f * t)
+                        base1 + ep.storyHeight * (1f - 0.5f * t)
                     }
                 }
             }

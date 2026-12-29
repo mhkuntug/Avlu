@@ -95,7 +95,14 @@ fun Farm3DWorldView(
     customizeRestoreTick: Int = 0,
     customizeDraftSpecRaw: String = "",
     customizeDraftScale: Double = 1.0,
-    onCustomizeDraftChanged: (specRaw: String, scale: Double) -> Unit = { _, _ -> },
+    onCustomizeDraftChanged: (
+        specRaw: String,
+        scale: Double,
+        nextPosX: Double?,
+        nextPosY: Double?,
+        nextWallMountOffset: Float?,
+        nextOpeningOffset: Float?
+    ) -> Unit = { _, _, _, _, _, _ -> },
     onCustomizeActiveAxisChanged: (String?) -> Unit = {},
     onCapturePoseReady: ((() -> CameraPoseSnapshot) -> Unit)? = null,
     onSelfFloorChanged: (Int) -> Unit = {},
@@ -283,6 +290,28 @@ fun Farm3DWorldView(
                     renderer.rayCastGroundOnly(x,y)?.let { currentOnDragMove(it.worldX,it.worldZ,it.zone) }
                 }
             }
+            private fun updateWallDragAt(x: Float, y: Float) {
+                val gHit = renderer.rayCastGroundOnly(x, y) ?: return
+                val rawX = snapGrid(gHit.worldX)
+                val rawZ = snapGrid(gHit.worldZ)
+                if (kotlin.math.abs(rawX - wallStartX) >= kotlin.math.abs(rawZ - wallStartZ)) {
+                    wallEndX = rawX
+                    wallEndZ = wallStartZ
+                } else {
+                    wallEndX = wallStartX
+                    wallEndZ = rawZ
+                }
+                post { currentOnWallDragUpdate(wallStartX, wallStartZ, wallEndX, wallEndZ, true) }
+            }
+
+            private fun updateWallHandleAt(x: Float, y: Float) {
+                val wh = activeWallHandle ?: return
+                val ray = renderer.screenRay(x, y) ?: return
+                val tCur = FarmCustomizeHandles.closestAxisParam(ray, wh.anchorWorld, wh.dirWorld) ?: return
+                wallHandleLastParam = tCur
+                renderer.setActiveWallEditHandle(wh.kind, tCur - wallHandleStartParam)
+            }
+
             private var downOnSelectedDecor = false
             private var isDraggingWall = false
             private var wallStartX = 0f
@@ -295,39 +324,41 @@ fun Farm3DWorldView(
             private val edgeMarginPx = 62f * resources.displayMetrics.density
             private val maxEdgePanPx = 14f * resources.displayMetrics.density / 2.2f
 
+            private fun supportsEdgeAutoPan(): Boolean {
+                val wh = activeWallHandle
+                val wallHandlePan = wh != null && wh.kind != Farm3DRenderer.WallEditHandleKind.HEIGHT
+                return isDraggingDecor || isDraggingWall || wallHandlePan
+            }
+
             private val edgeAutoPanRunnable: Runnable = object : Runnable {
                 override fun run() {
-                    if (!isDraggingDecor || isScaling || width <= 0 || height <= 0) {
+                    if (!supportsEdgeAutoPan() || isScaling || isTwoFingerRotating || width <= 0 || height <= 0) {
                         edgeAutoPanRunning = false
                         return
                     }
-                    var panDx = 0f
-                    var panDy = 0f
-                    if (lastDragScreenX < edgeMarginPx) {
-                        val f = ((edgeMarginPx - lastDragScreenX) / edgeMarginPx).coerceIn(0f, 1f)
-                        panDx = maxEdgePanPx * f
-                    } else if (lastDragScreenX > width - edgeMarginPx) {
-                        val f = ((lastDragScreenX - (width - edgeMarginPx)) / edgeMarginPx).coerceIn(0f, 1f)
-                        panDx = -maxEdgePanPx * f
-                    }
-                    if (lastDragScreenY < edgeMarginPx) {
-                        val f = ((edgeMarginPx - lastDragScreenY) / edgeMarginPx).coerceIn(0f, 1f)
-                        panDy = maxEdgePanPx * f
-                    } else if (lastDragScreenY > height - edgeMarginPx) {
-                        val f = ((lastDragScreenY - (height - edgeMarginPx)) / edgeMarginPx).coerceIn(0f, 1f)
-                        panDy = -maxEdgePanPx * f
-                    }
-                    if (panDx != 0f || panDy != 0f) {
-                        renderer.panByScreenPixels(panDx, panDy)
+                    val step = EdgeAutoPanMath.computeStep(
+                        screenX = lastDragScreenX,
+                        screenY = lastDragScreenY,
+                        viewportWidth = width,
+                        viewportHeight = height,
+                        edgeMarginPx = edgeMarginPx,
+                        maxPanPx = maxEdgePanPx
+                    )
+                    if (step.isActive) {
+                        renderer.panByScreenPixels(step.panDx, step.panDy)
                         renderer.boostFps(1.0f)
-                        dragDecorAt(lastDragScreenX,lastDragScreenY)
+                        when {
+                            isDraggingDecor -> dragDecorAt(lastDragScreenX, lastDragScreenY)
+                            isDraggingWall -> updateWallDragAt(lastDragScreenX, lastDragScreenY)
+                            activeWallHandle != null -> updateWallHandleAt(lastDragScreenX, lastDragScreenY)
+                        }
                     }
                     postDelayed(this, 16L)
                 }
             }
 
             private fun startEdgeAutoPan() {
-                if (!edgeAutoPanRunning) {
+                if (!edgeAutoPanRunning && supportsEdgeAutoPan()) {
                     edgeAutoPanRunning = true
                     postDelayed(edgeAutoPanRunnable, 16L)
                 }
@@ -377,6 +408,9 @@ fun Farm3DWorldView(
                                 wallEndX = wallStartX
                                 wallEndZ = wallStartZ
                                 isDraggingWall = true
+                                lastDragScreenX = e.x
+                                lastDragScreenY = e.y
+                                startEdgeAutoPan()
                                 post { currentOnWallDragUpdate(wallStartX, wallStartZ, wallEndX, wallEndZ, true) }
                             }
                             return true
@@ -626,6 +660,7 @@ fun Farm3DWorldView(
                     finishCustomizeOrbit()
                     if (activeWallHandle != null) {
                         activeWallHandle = null
+                        stopEdgeAutoPan()
                         renderer.setActiveWallEditHandle(null)
                     }
                     if (activeHandle != null) {
@@ -645,6 +680,7 @@ fun Farm3DWorldView(
                     }
                     if (isDraggingWall) {
                         isDraggingWall = false
+                        stopEdgeAutoPan()
                         post { currentOnWallDragUpdate(0f, 0f, 0f, 0f, false) }
                     }
                 }
@@ -660,7 +696,10 @@ fun Farm3DWorldView(
                             activeWallHandle = wh
                             wallHandleStartParam = t0
                             wallHandleLastParam = t0
-                            renderer.setActiveWallEditHandle(wh.kind)
+                            lastDragScreenX = event.x
+                            lastDragScreenY = event.y
+                            renderer.setActiveWallEditHandle(wh.kind, 0f)
+                            startEdgeAutoPan()
                             performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                             return true
                         }
@@ -753,13 +792,10 @@ fun Farm3DWorldView(
                     MotionEvent.ACTION_MOVE -> {
                         val wh = activeWallHandle
                         if (wh != null && event.pointerCount == 1 && !isScaling && !isTwoFingerRotating) {
-                            val ray = renderer.screenRay(event.x, event.y)
-                            if (ray != null) {
-                                val tCur = FarmCustomizeHandles.closestAxisParam(ray, wh.anchorWorld, wh.dirWorld)
-                                if (tCur != null) {
-                                    wallHandleLastParam = tCur
-                                }
-                            }
+                            lastDragScreenX = event.x
+                            lastDragScreenY = event.y
+                            startEdgeAutoPan()
+                            updateWallHandleAt(event.x, event.y)
                             return true
                         }
                         if (currentIsCustomizeMode && customizeOrbitEligible &&
@@ -800,8 +836,24 @@ fun Farm3DWorldView(
                                     )
                                     val nextRaw = delta.nextSpec.encode()
                                     val nextScale = delta.nextScale
+                                    val isFloorShiftable = hFrame.openingStartOffset == null && hFrame.wallMountStartOffset == null
+                                    val nextPosX = if (isFloorShiftable) {
+                                        Farm3DWorld.worldToNormX(hFrame.centerX + delta.centerShiftX)
+                                    } else null
+                                    val nextPosY = if (isFloorShiftable) {
+                                        Farm3DWorld.worldToNormY(hFrame.centerZ + delta.centerShiftZ)
+                                    } else null
                                     renderer.boostFps(1.6f)
-                                    post { currentOnCustomizeDraftChanged(nextRaw, nextScale) }
+                                    post {
+                                        currentOnCustomizeDraftChanged(
+                                            nextRaw,
+                                            nextScale,
+                                            nextPosX,
+                                            nextPosY,
+                                            delta.nextWallMountOffset,
+                                            delta.nextOpeningOffset
+                                        )
+                                    }
                                 }
                             }
                             return true
@@ -815,20 +867,10 @@ fun Farm3DWorldView(
                                 currentOnOpeningPreview(opening.wall.id,op.offset,op.offset+point.offset-start.offset,op.sillHeight+point.height-start.height)
                             }
                         } else if (isDraggingWall && !isScaling && !isTwoFingerRotating) {
-                            val gHit = renderer.rayCastGroundOnly(event.x, event.y)
-                            if (gHit != null) {
-                                // Axis-lock straight wall lines along dominant drag direction
-                                val rawX = snapGrid(gHit.worldX)
-                                val rawZ = snapGrid(gHit.worldZ)
-                                if (kotlin.math.abs(rawX - wallStartX) >= kotlin.math.abs(rawZ - wallStartZ)) {
-                                    wallEndX = rawX
-                                    wallEndZ = wallStartZ
-                                } else {
-                                    wallEndX = wallStartX
-                                    wallEndZ = rawZ
-                                }
-                                post { currentOnWallDragUpdate(wallStartX, wallStartZ, wallEndX, wallEndZ, true) }
-                            }
+                            lastDragScreenX = event.x
+                            lastDragScreenY = event.y
+                            startEdgeAutoPan()
+                            updateWallDragAt(event.x, event.y)
                         } else if (isDraggingDecor && !isScaling && !isTwoFingerRotating) {
                             lastDragScreenX = event.x
                             lastDragScreenY = event.y
@@ -839,7 +881,11 @@ fun Farm3DWorldView(
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         val wh = activeWallHandle
                         if (wh != null) {
+                            if (event.actionMasked == MotionEvent.ACTION_UP) {
+                                updateWallHandleAt(event.x, event.y)
+                            }
                             activeWallHandle = null
+                            stopEdgeAutoPan()
                             renderer.setActiveWallEditHandle(null)
                             if (event.actionMasked == MotionEvent.ACTION_UP) {
                                 val delta = wallHandleLastParam - wallHandleStartParam
@@ -872,7 +918,11 @@ fun Farm3DWorldView(
                             }
                         }
                         if (isDraggingWall) {
+                            if (event.actionMasked == MotionEvent.ACTION_UP) {
+                                updateWallDragAt(event.x, event.y)
+                            }
                             isDraggingWall = false
+                            stopEdgeAutoPan()
                             val sx = wallStartX; val sz = wallStartZ
                             val ex = wallEndX; val ez = wallEndZ
                             post {

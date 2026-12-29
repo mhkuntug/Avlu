@@ -1521,6 +1521,7 @@ fun GardenViewModel.updateWallOpeningCustomSpec(
     wallId: String,
     selectedOffset: Float,
     customSpec: String,
+    newOffset: Float? = null,
     onSaved: () -> Unit = {}
 ) {
     val list = editableWallList(chat)
@@ -1535,7 +1536,7 @@ fun GardenViewModel.updateWallOpeningCustomSpec(
     val chosen = com.example.ui.farm3d.selectedOpeningIndex(openings, selectedOffset) ?: return
     val current = openings[chosen]
     val appliedDraft = com.example.data.model.ModelCustomizationCatalog.applyOpeningDraft(current, customSpec)
-    val candidate = if (current.kind == "window") {
+    val baseCandidate = if (current.kind == "window") {
         val currentWid = com.example.data.model.ModelCustomSpec.decode(current.customSpec).windowSpec.stableId
         val draftParsed = com.example.data.model.ModelCustomSpec.decode(appliedDraft.customSpec)
         val preservedWid = com.example.data.model.ModularWindowGeometry.ensureStableWindowId(
@@ -1549,6 +1550,15 @@ fun GardenViewModel.updateWallOpeningCustomSpec(
     } else {
         appliedDraft
     }
+    val others = openings.filterIndexed { i, _ -> i != chosen }
+    val validatedOffset = if (newOffset != null && newOffset.isFinite()) {
+        com.example.ui.farm3d.validOpeningOffset(seg.wallLength, newOffset, others, baseCandidate)
+            ?: com.example.ui.farm3d.validOpeningOffset(seg.wallLength, current.offset, others, baseCandidate)
+            ?: baseCandidate.offset
+    } else {
+        baseCandidate.offset
+    }
+    val candidate = baseCandidate.copy(offset = validatedOffset)
     var prunedKeys = migratedKeys
     if (candidate.kind == "window") {
         val cSpec = com.example.data.model.ModelCustomSpec.decode(candidate.customSpec).windowSpec
@@ -1722,10 +1732,19 @@ fun GardenViewModel.setWallHeight(
         return
     }
     val clamped = com.example.ui.farm3d.FarmWallGeometry.clampWallHeight(newHeight)
-    val nextWalls = listOf(BASE_WALLS_INIT_MARKER) + decoded.map {
-        if (it.id == wallId) it.copy(height = clamped).encode() else it.encode()
+    val fit = com.example.ui.farm3d.FarmWallGeometry.fitOpeningsToWallHeight(target, clamped)
+    if (fit.blockedReason != null) {
+        _gardenMessage.value = fit.blockedReason
+        return
     }
-    val msg = "Duvar yüksekliği: ${"%.1f".format(clamped)} m"
+    val nextWalls = listOf(BASE_WALLS_INIT_MARKER) + decoded.map {
+        if (it.id == wallId) fit.wall.encode() else it.encode()
+    }
+    val msg = if (fit.adjustedCount > 0) {
+        "Duvar yüksekliği: ${"%.1f".format(clamped)} m (${fit.adjustedCount} açıklık hizalandı)"
+    } else {
+        "Duvar yüksekliği: ${"%.1f".format(clamped)} m"
+    }
     if (isTesterMode) {
         mutateTrackedStructure { it.copy(houseWallsData = nextWalls) }
         _gardenMessage.value = msg
@@ -1748,21 +1767,39 @@ fun GardenViewModel.setBuildingFloorWallsHeight(
     val list = editableWallList(chat)
     val decoded = list.filterNot { it == BASE_WALLS_INIT_MARKER }.mapNotNull { HouseWallSegment.decode(it) }
     val clamped = com.example.ui.farm3d.FarmWallGeometry.clampWallHeight(newHeight)
-    var updatedCount = 0
-    val nextWalls = listOf(BASE_WALLS_INIT_MARKER) + decoded.map { seg ->
-        if (seg.id in clusterIds && seg.floor.coerceIn(1, 2) in selectedFloors) {
-            updatedCount++
-            seg.copy(height = clamped).encode()
-        } else {
-            seg.encode()
-        }
+    val candidates = decoded.filter { seg ->
+        seg.id in clusterIds && seg.floor.coerceIn(1, 2) in selectedFloors
     }
-    if (updatedCount == 0) {
+    if (candidates.isEmpty()) {
         _gardenMessage.value = "Seçili katta güncellenecek duvar yok."
         return
     }
+    // Keep intentional low/half walls independent when the floor also has full-height walls.
+    val fullInSelection = candidates.filter { com.example.ui.farm3d.FarmWallGeometry.isFullHeightWall(it) }
+    val targetIds = (if (fullInSelection.isNotEmpty()) fullInSelection else candidates).map { it.id }.toSet()
+    val updatedById = HashMap<String, HouseWallSegment>(targetIds.size)
+    var adjustedOpenings = 0
+    for (seg in decoded) {
+        if (seg.id !in targetIds) continue
+        val fit = com.example.ui.farm3d.FarmWallGeometry.fitOpeningsToWallHeight(seg, clamped)
+        if (fit.blockedReason != null) {
+            _gardenMessage.value = fit.blockedReason
+            return
+        }
+        updatedById[seg.id] = fit.wall
+        adjustedOpenings += fit.adjustedCount
+    }
+    val updatedCount = updatedById.size
+    val nextWalls = listOf(BASE_WALLS_INIT_MARKER) + decoded.map { seg ->
+        (updatedById[seg.id] ?: seg).encode()
+    }
     val floorLabel = selectedFloors.sorted().joinToString(" & ") { "$it. kat" }
-    val msg = "$floorLabel duvar yüksekliği: ${"%.1f".format(clamped)} m ($updatedCount duvar)."
+    val skippedHalfCount = candidates.size - updatedCount
+    val extraNote = buildString {
+        if (adjustedOpenings > 0) append(", $adjustedOpenings açıklık hizalandı")
+        if (skippedHalfCount > 0) append(", $skippedHalfCount alçak duvar korundu")
+    }
+    val msg = "$floorLabel duvar yüksekliği: ${"%.1f".format(clamped)} m ($updatedCount duvar$extraNote)."
     if (isTesterMode) {
         mutateTrackedStructure { it.copy(houseWallsData = nextWalls) }
         _gardenMessage.value = msg

@@ -253,12 +253,7 @@ internal fun wallBaseY(
                 Farm3DWorld.isPointOnHouseFloor2(wx, wz + 0.22f)
         else -> false
     }
-    val base = when {
-        onHouseWing -> Farm3DWorld.HOUSE_FLOOR_Y
-        wallId.startsWith("bw_") -> Farm3DWorld.BARN_FLOOR_Y
-        else -> 0f
-    }
-    return if (floor >= 2) base + Farm3DWorld.WALL_HEIGHT else base
+    return Farm3DWorld.floorBaseY(floor, onHouseWing, wx, wz) + if (!onHouseWing && wallId.startsWith("bw_") && floor <= 1) Farm3DWorld.BARN_FLOOR_Y else 0f
 }
 
 internal fun wallBaseY(wall: com.example.data.model.HouseWallSegment): Float =

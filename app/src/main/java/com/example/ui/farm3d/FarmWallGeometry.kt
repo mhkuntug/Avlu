@@ -34,6 +34,59 @@ object FarmWallGeometry {
     fun clampWallHeight(h: Float): Float =
         if (!h.isFinite()) WallOpeningGeometry.WALL_HEIGHT else h.coerceIn(MIN_WALL_HEIGHT, MAX_WALL_HEIGHT)
 
+    /** Returns true for full-height structural walls (as opposed to independent half/decorative walls). */
+    fun isFullHeightWall(wall: HouseWallSegment): Boolean =
+        wall.height.isFinite() && wall.height >= Farm3DWorld.MIN_FULL_STORY_HEIGHT
+
+    data class OpeningHeightFitResult(
+        val wall: HouseWallSegment,
+        val adjustedCount: Int,
+        val blockedReason: String? = null
+    )
+
+    /**
+     * Validates and gently adjusts openings on `wall` for a target wall height so doors/windows
+     * never poke past the ceiling or get silently deleted when a story is shortened.
+     */
+    fun fitOpeningsToWallHeight(wall: HouseWallSegment, newHeight: Float): OpeningHeightFitResult {
+        val safeH = clampWallHeight(newHeight)
+        val openings = wall.effectiveOpenings
+        if (openings.isEmpty()) {
+            return OpeningHeightFitResult(wall.copy(height = safeH), adjustedCount = 0)
+        }
+        val maxTop = safeH - WallOpeningGeometry.CEILING_CLEARANCE
+        var adjusted = 0
+        val nextOpenings = ArrayList<WallOpening>(openings.size)
+        for (op in openings) {
+            if (op.kind == "door") {
+                if (safeH < 2.00f) {
+                    return OpeningHeightFitResult(
+                        wall = wall,
+                        adjustedCount = 0,
+                        blockedReason = "Kapı bulunan duvar 2.0 m altına indirilemez."
+                    )
+                }
+                nextOpenings.add(op)
+            } else {
+                val customSpec = com.example.data.model.ModelCustomSpec.decode(op.customSpec)
+                val desiredH = (WallOpeningGeometry.DEFAULT_WINDOW_HEIGHT_M * customSpec.heightScale).coerceAtLeast(0.45f)
+                if (maxTop < 0.65f) {
+                    return OpeningHeightFitResult(
+                        wall = wall,
+                        adjustedCount = 0,
+                        blockedReason = "Pencere bulunan duvar bu yüksekliğe indirilemez."
+                    )
+                }
+                val maxAllowedSill = (maxTop - desiredH).coerceAtLeast(0f)
+                val newSill = op.sillHeight.coerceIn(0f, maxAllowedSill)
+                if (abs(newSill - op.sillHeight) > 0.01f) adjusted++
+                nextOpenings.add(op.copy(sillHeight = newSill))
+            }
+        }
+        val updated = wall.copy(height = safeH).withOpenings(nextOpenings)
+        return OpeningHeightFitResult(updated, adjustedCount = adjusted)
+    }
+
     fun isHorizontal(w: HouseWallSegment): Boolean = abs(w.x1 - w.x0) >= abs(w.z1 - w.z0)
 
     /**

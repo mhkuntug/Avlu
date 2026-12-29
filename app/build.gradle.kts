@@ -17,8 +17,8 @@ android {
     minSdk = 24
     targetSdk = 37
     // Only the distribution CI overrides this; AI Studio keeps its original version code.
-    versionCode = System.getenv("AVLU_VERSION_CODE")?.toIntOrNull()?.takeIf { it > 0 } ?: 3
-    versionName = "3.0"
+    versionCode = System.getenv("AVLU_VERSION_CODE")?.toIntOrNull()?.takeIf { it > 0 } ?: 4
+    versionName = "4.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

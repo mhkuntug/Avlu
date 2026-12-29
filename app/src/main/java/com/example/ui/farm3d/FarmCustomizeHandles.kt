@@ -33,6 +33,42 @@ enum class CustomizeHandleKind(val axisLabel: String) {
     UNIFORM("Orantılı Ölçek")
 }
 
+data class EdgeAutoPanStep(val panDx: Float, val panDy: Float) {
+    val isActive: Boolean get() = panDx != 0f || panDy != 0f
+}
+
+object EdgeAutoPanMath {
+    fun computeStep(
+        screenX: Float,
+        screenY: Float,
+        viewportWidth: Int,
+        viewportHeight: Int,
+        edgeMarginPx: Float,
+        maxPanPx: Float
+    ): EdgeAutoPanStep {
+        if (viewportWidth <= 0 || viewportHeight <= 0 || edgeMarginPx <= 0f || maxPanPx <= 0f) {
+            return EdgeAutoPanStep(0f, 0f)
+        }
+        var panDx = 0f
+        var panDy = 0f
+        if (screenX < edgeMarginPx) {
+            val f = ((edgeMarginPx - screenX) / edgeMarginPx).coerceIn(0f, 1f)
+            panDx = maxPanPx * f
+        } else if (screenX > viewportWidth - edgeMarginPx) {
+            val f = ((screenX - (viewportWidth - edgeMarginPx)) / edgeMarginPx).coerceIn(0f, 1f)
+            panDx = -maxPanPx * f
+        }
+        if (screenY < edgeMarginPx) {
+            val f = ((edgeMarginPx - screenY) / edgeMarginPx).coerceIn(0f, 1f)
+            panDy = maxPanPx * f
+        } else if (screenY > viewportHeight - edgeMarginPx) {
+            val f = ((screenY - (viewportHeight - edgeMarginPx)) / edgeMarginPx).coerceIn(0f, 1f)
+            panDy = -maxPanPx * f
+        }
+        return EdgeAutoPanStep(panDx, panDy)
+    }
+}
+
 data class CustomizeGizmoFrame(
     val centerX: Float,
     val baseY: Float,
@@ -44,7 +80,22 @@ data class CustomizeGizmoFrame(
     val baseScale: Float,
     val maxWidthOverride: Float? = null,
     val maxHeightOverride: Float? = null,
-    val windowSill: Float? = null
+    val windowSill: Float? = null,
+    val maxWidthPosOverride: Float? = null,
+    val maxWidthNegOverride: Float? = null,
+    val wallMountStartOffset: Float? = null,
+    val wallMountBottom: Float? = null,
+    val wallMountSide: Int? = null,
+    val wallId: String? = null,
+    val wallX0: Float = 0f,
+    val wallZ0: Float = 0f,
+    val wallX1: Float = 0f,
+    val wallZ1: Float = 0f,
+    val wallSpanLeft: Float? = null,
+    val wallSpanRight: Float? = null,
+    val openingStartOffset: Float? = null,
+    val openingKind: String? = null,
+    val openingWallReversed: Boolean = false
 ) {
     fun localToWorld(lx: Float, ly: Float, lz: Float): Vec3 {
         val slx = if (flipX) -lx else lx
@@ -80,7 +131,11 @@ data class CustomizeHandle(
 
 data class CustomizeDragDelta(
     val nextSpec: ModelCustomSpec,
-    val nextScale: Double
+    val nextScale: Double,
+    val centerShiftX: Float = 0f,
+    val centerShiftZ: Float = 0f,
+    val nextWallMountOffset: Float? = null,
+    val nextOpeningOffset: Float? = null
 )
 
 object FarmCustomizeHandles {
@@ -103,7 +158,10 @@ object FarmCustomizeHandles {
         is CustomizeSession.Decor -> {
             val raw = session.original.copy(
                 customSpec = session.draftSpecRaw,
-                scale = session.draftScale
+                scale = session.draftScale,
+                posX = session.draftPosX,
+                posY = session.draftPosY,
+                wallMount = session.draftWallMount
             )
             val resolved = resolveWallDecor(raw, walls) ?: raw
             val wx = Farm3DWorld.normToWorldX(resolved.posX)
@@ -116,15 +174,27 @@ object FarmCustomizeHandles {
                 val base = if (mw != null) wallBaseY(mw) else wallBaseY(m.wallId, resolved.floorLevel, wx, wz)
                 base + m.bottom
             } ?: Farm3DWorld.decorFloorY(resolved, hox, hoz)
+            val yawRad = Math.toRadians(resolved.rotationDeg).toFloat()
             var maxW: Float? = null
+            var maxWPos: Float? = null
+            var maxWNeg: Float? = null
             var maxH: Float? = null
+            var spanLeftVal: Float? = null
+            var spanRightVal: Float? = null
+            var mWall: HouseWallSegment? = null
             if (mount != null) {
                 val wall = walls.firstOrNull { it.id == mount.wallId }
                 if (wall != null) {
-                    val wallLen = hypot(wall.x1 - wall.x0, wall.z1 - wall.z0)
+                    mWall = wall
+                    val wallLen = hypot(wall.x1 - wall.x0, wall.z1 - wall.z0).coerceAtLeast(0.01f)
+                    val wallTx = (wall.x1 - wall.x0) / wallLen
+                    val wallTz = (wall.z1 - wall.z0) / wallLen
                     val isArt = isWallArtDecor(resolved.accessoryId)
+                    val sLeft: Float
+                    val sRight: Float
                     if (resolved.accessoryId == "curtain") {
-                        maxW = (wallLen - 2f * WallOpeningGeometry.EDGE_MARGIN_M).coerceAtLeast(0.4f)
+                        sLeft = WallOpeningGeometry.EDGE_MARGIN_M.coerceAtMost(wallLen * 0.45f)
+                        sRight = (wallLen - WallOpeningGeometry.EDGE_MARGIN_M).coerceAtLeast(sLeft)
                         maxH = (WallOpeningGeometry.MAX_OPENING_TOP_Y - mount.bottom).coerceAtLeast(0.4f)
                     } else {
                         val span = wallMountClearSpan(
@@ -141,45 +211,115 @@ object FarmCustomizeHandles {
                             effW = dims.width,
                             isWallArt = isArt
                         )
-                        maxW = (span.right - span.left).coerceAtLeast(dims.width)
+                        sLeft = span.left
+                        sRight = span.right
                         maxH = (vSpan.top - vSpan.bottom).coerceAtLeast(dims.height)
                     }
+                    spanLeftVal = sLeft
+                    spanRightVal = sRight
+                    val centerAlong = mount.offset * wallLen
+                    val halfW = dims.width * 0.5f
+                    val sdx = if (resolved.flipX) -1f else 1f
+                    val dirPlusX = sdx * cos(yawRad)
+                    val dirPlusZ = -sdx * sin(yawRad)
+                    val dotWall = dirPlusX * wallTx + dirPlusZ * wallTz
+                    val specEps = 0.008f
+                    if (dotWall >= 0f) {
+                        val fixedNeg = (centerAlong - halfW).coerceIn(sLeft, sRight)
+                        val fixedPos = (centerAlong + halfW).coerceIn(sLeft, sRight)
+                        maxWPos = (sRight - fixedNeg - specEps).coerceAtLeast(dims.width)
+                        maxWNeg = (fixedPos - sLeft - specEps).coerceAtLeast(dims.width)
+                    } else {
+                        val fixedPos = (centerAlong - halfW).coerceIn(sLeft, sRight)
+                        val fixedNeg = (centerAlong + halfW).coerceIn(sLeft, sRight)
+                        maxWPos = (fixedNeg - sLeft - specEps).coerceAtLeast(dims.width)
+                        maxWNeg = (sRight - fixedPos - specEps).coerceAtLeast(dims.width)
+                    }
+                    maxW = max(maxWPos, maxWNeg)
                 }
             }
             CustomizeGizmoFrame(
                 centerX = wx,
                 baseY = fy,
                 centerZ = wz,
-                yawRad = Math.toRadians(resolved.rotationDeg).toFloat(),
+                yawRad = yawRad,
                 flipX = resolved.flipX,
                 dims = dims,
                 cap = cap,
                 baseScale = resolved.scale.toFloat().coerceIn(0.45f, 2.0f),
                 maxWidthOverride = maxW,
-                maxHeightOverride = maxH
+                maxHeightOverride = maxH,
+                maxWidthPosOverride = maxWPos,
+                maxWidthNegOverride = maxWNeg,
+                wallMountStartOffset = mount?.offset,
+                wallMountBottom = mount?.bottom,
+                wallMountSide = mount?.side,
+                wallId = mWall?.id,
+                wallX0 = mWall?.x0 ?: 0f,
+                wallZ0 = mWall?.z0 ?: 0f,
+                wallX1 = mWall?.x1 ?: 0f,
+                wallZ1 = mWall?.z1 ?: 0f,
+                wallSpanLeft = spanLeftVal,
+                wallSpanRight = spanRightVal
             )
         }
         is CustomizeSession.Opening -> {
             val wall = walls.firstOrNull { it.id == session.wallId } ?: return null
             val openings = wall.effectiveOpenings
-            val opIdx = openings.indices.minByOrNull { abs(openings[it].offset - session.openingOffset) } ?: return null
-            val op = openings[opIdx]
+            val exactDraftIdx = openings.indexOfFirst {
+                it.kind == session.openingKind && abs(it.offset - session.draftOffset) <= 1e-3f
+            }.takeIf { it >= 0 }
+            val opIdx = exactDraftIdx
+                ?: openings.indices.minByOrNull { abs(openings[it].offset - session.openingOffset) }
+                ?: return null
+            val op = openings[opIdx].copy(offset = session.draftOffset)
             val updatedOp = ModelCustomizationCatalog.applyOpeningDraft(op, session.draftSpecRaw)
             val wallBase = wallBaseY(wall)
             val placement = ModelCustomizationCatalog.resolvedOpeningPlacement(wall, updatedOp, wallBase)
             val lo = if (placement.isHorizontal) minOf(wall.x0, wall.x1) else minOf(wall.z0, wall.z1)
             val hi = lo + placement.wallLength
+            val reversed = if (placement.isHorizontal) wall.x0 > wall.x1 else wall.z0 > wall.z1
             val yawRad = if (placement.isHorizontal) 0f else (Math.PI * 0.5).toFloat()
             val baseY = placement.baseY + if (op.kind == "door") 0f else placement.sillHeight
             val cap = ModelCustomizationCatalog.capabilityForOpening(op.kind)
             val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(updatedOp, wallLength = placement.wallLength)
-            var halfSpan = min(placement.centerAlong - lo, hi - placement.centerAlong) - WallOpeningGeometry.EDGE_MARGIN_M
+            var freeLeft = lo + WallOpeningGeometry.EDGE_MARGIN_M
+            var freeRight = hi - WallOpeningGeometry.EDGE_MARGIN_M
             for ((otherIdx, other) in openings.withIndex()) {
                 if (otherIdx == opIdx) continue
                 val otherP = ModelCustomizationCatalog.resolvedOpeningPlacement(wall, other, wallBase)
-                halfSpan = min(halfSpan, abs(otherP.centerAlong - placement.centerAlong) - otherP.width * 0.5f - WallOpeningGeometry.MIN_GAP_M)
+                if (otherP.centerAlong < placement.centerAlong) {
+                    freeLeft = max(freeLeft, otherP.centerAlong + otherP.width * 0.5f + WallOpeningGeometry.MIN_GAP_M)
+                } else {
+                    freeRight = min(freeRight, otherP.centerAlong - otherP.width * 0.5f - WallOpeningGeometry.MIN_GAP_M)
+                }
             }
-            val maxW = (halfSpan * 2f).coerceAtLeast(cap.refWidth * cap.minScale)
+            if (freeRight < freeLeft) {
+                val mid = (freeLeft + freeRight) * 0.5f
+                freeLeft = mid; freeRight = mid
+            }
+            val axisX = if (placement.isHorizontal) 1f else 0f
+            val axisZ = if (placement.isHorizontal) 0f else 1f
+            val dirPlusX = cos(yawRad)
+            val dirPlusZ = -sin(yawRad)
+            val dotAxis = dirPlusX * axisX + dirPlusZ * axisZ
+            val halfW = dims.width * 0.5f
+            val specEps = 0.006f
+            val minAllowedW = cap.refWidth * cap.minScale
+            val maxWPos: Float
+            val maxWNeg: Float
+            if (dotAxis >= 0f) {
+                val fixedNeg = (placement.centerAlong - halfW).coerceIn(freeLeft, freeRight)
+                val fixedPos = (placement.centerAlong + halfW).coerceIn(freeLeft, freeRight)
+                maxWPos = (freeRight - fixedNeg - specEps).coerceAtLeast(dims.width).coerceAtLeast(minAllowedW)
+                maxWNeg = (fixedPos - freeLeft - specEps).coerceAtLeast(dims.width).coerceAtLeast(minAllowedW)
+            } else {
+                val fixedPos = (placement.centerAlong - halfW).coerceIn(freeLeft, freeRight)
+                val fixedNeg = (placement.centerAlong + halfW).coerceIn(freeLeft, freeRight)
+                maxWPos = (fixedNeg - freeLeft - specEps).coerceAtLeast(dims.width).coerceAtLeast(minAllowedW)
+                maxWNeg = (freeRight - fixedPos - specEps).coerceAtLeast(dims.width).coerceAtLeast(minAllowedW)
+            }
+            val maxW = max(maxWPos, maxWNeg)
             val maxH = (WallOpeningGeometry.MAX_OPENING_TOP_Y - if (op.kind == "door") 0f else placement.sillHeight)
                 .coerceAtLeast(cap.refHeight * cap.minScale)
             CustomizeGizmoFrame(
@@ -193,7 +333,19 @@ object FarmCustomizeHandles {
                 baseScale = 1f,
                 maxWidthOverride = maxW,
                 maxHeightOverride = maxH,
-                windowSill = placement.sillHeight.takeIf { op.kind == "window" }
+                windowSill = placement.sillHeight.takeIf { op.kind == "window" },
+                maxWidthPosOverride = maxWPos,
+                maxWidthNegOverride = maxWNeg,
+                wallId = wall.id,
+                wallX0 = wall.x0,
+                wallZ0 = wall.z0,
+                wallX1 = wall.x1,
+                wallZ1 = wall.z1,
+                wallSpanLeft = freeLeft - lo,
+                wallSpanRight = freeRight - lo,
+                openingStartOffset = updatedOp.offset,
+                openingKind = op.kind,
+                openingWallReversed = reversed
             )
         }
     }
@@ -364,26 +516,99 @@ object FarmCustomizeHandles {
         val lo = cap.minScale
         val hi = cap.maxScale
         val rawDelta = currentParam - startParam
-        val maxWScale = frame.maxWidthOverride?.let { (it / (cap.refWidth * frame.baseScale)).coerceAtLeast(lo) } ?: hi
-        val maxHScale = frame.maxHeightOverride?.let { (it / (cap.refHeight * frame.baseScale)).coerceAtLeast(lo) } ?: hi
-        val wHi = min(hi, maxWScale)
+        val baseW = cap.refWidth * frame.baseScale
+        val baseD = cap.refDepth * frame.baseScale
+        val baseH = cap.refHeight * frame.baseScale
+
+        fun maxWidthScaleFor(overrideW: Float?): Float {
+            val lim = overrideW ?: frame.maxWidthOverride
+            return lim?.let { (it / baseW).coerceAtLeast(lo) } ?: hi
+        }
+        val wHi = min(hi, maxWidthScaleFor(frame.maxWidthOverride))
+        val wPosHi = min(hi, maxWidthScaleFor(frame.maxWidthPosOverride))
+        val wNegHi = min(hi, maxWidthScaleFor(frame.maxWidthNegOverride))
+        val maxHScale = frame.maxHeightOverride?.let { (it / baseH).coerceAtLeast(lo) } ?: hi
         val hHi = min(hi, maxHScale)
 
-        return when (handle.kind) {
-            CustomizeHandleKind.WIDTH_POS, CustomizeHandleKind.WIDTH_NEG -> {
-                val deltaW = rawDelta * 2f
-                val baseW = cap.refWidth * frame.baseScale
-                val nextW = (startSpec.widthScale + deltaW / baseW).coerceIn(lo, wHi)
-                CustomizeDragDelta(startSpec.copy(widthScale = nextW).clampedTo(cap), startScale)
+        fun buildWithShift(nextSpecRaw: ModelCustomSpec, nextScale: Double, localShiftX: Float, localShiftZ: Float): CustomizeDragDelta {
+            val cleanSpec = nextSpecRaw.clampedTo(cap)
+            val worldShift = if (localShiftX != 0f || localShiftZ != 0f) {
+                frame.localDirToWorld(localShiftX, 0f, localShiftZ)
+            } else {
+                Vec3(0f, 0f, 0f)
             }
-            CustomizeHandleKind.DEPTH_POS, CustomizeHandleKind.DEPTH_NEG -> {
-                val deltaD = rawDelta * 2f
-                val baseD = cap.refDepth * frame.baseScale
-                val nextD = (startSpec.depthScale + deltaD / baseD).coerceIn(lo, hi)
-                CustomizeDragDelta(startSpec.copy(depthScale = nextD).clampedTo(cap), startScale)
+            var nextWallOff: Float? = null
+            val mountStart = frame.wallMountStartOffset
+            if (mountStart != null) {
+                val dx = frame.wallX1 - frame.wallX0
+                val dz = frame.wallZ1 - frame.wallZ0
+                val wallLen = hypot(dx, dz).coerceAtLeast(0.01f)
+                val wallTx = dx / wallLen
+                val wallTz = dz / wallLen
+                val shiftAlong = worldShift.x * wallTx + worldShift.z * wallTz
+                val newW = baseW * cleanSpec.widthScale
+                val sLeft = frame.wallSpanLeft ?: 0f
+                val sRight = frame.wallSpanRight ?: wallLen
+                val minC = minOf(sLeft + newW * 0.5f, sRight - newW * 0.5f)
+                val maxC = maxOf(sLeft + newW * 0.5f, sRight - newW * 0.5f)
+                val nextAlong = (mountStart * wallLen + shiftAlong).coerceIn(minC, maxC)
+                nextWallOff = (nextAlong / wallLen).coerceIn(0.01f, 0.99f)
+            }
+            var nextOpenOff: Float? = null
+            val openStart = frame.openingStartOffset
+            if (openStart != null) {
+                val dx = frame.wallX1 - frame.wallX0
+                val dz = frame.wallZ1 - frame.wallZ0
+                val isHoriz = abs(dx) >= abs(dz)
+                val wallLen = hypot(dx, dz).coerceAtLeast(0.01f)
+                val shiftAlong = if (isHoriz) worldShift.x else worldShift.z
+                val startAlong01 = if (frame.openingWallReversed) 1f - openStart else openStart
+                val startAlong = startAlong01 * wallLen
+                val newW = cap.refWidth * cleanSpec.widthScale
+                val sLeft = frame.wallSpanLeft ?: WallOpeningGeometry.EDGE_MARGIN_M
+                val sRight = frame.wallSpanRight ?: (wallLen - WallOpeningGeometry.EDGE_MARGIN_M)
+                val minC = minOf(sLeft + newW * 0.5f, sRight - newW * 0.5f)
+                val maxC = maxOf(sLeft + newW * 0.5f, sRight - newW * 0.5f)
+                val nextAlong = (startAlong + shiftAlong).coerceIn(minC, maxC)
+                val nextAlong01 = (nextAlong / wallLen).coerceIn(0.01f, 0.99f)
+                nextOpenOff = if (frame.openingWallReversed) 1f - nextAlong01 else nextAlong01
+            }
+            return CustomizeDragDelta(
+                nextSpec = cleanSpec,
+                nextScale = nextScale,
+                centerShiftX = worldShift.x,
+                centerShiftZ = worldShift.z,
+                nextWallMountOffset = nextWallOff,
+                nextOpeningOffset = nextOpenOff
+            )
+        }
+
+        return when (handle.kind) {
+            CustomizeHandleKind.WIDTH_POS -> {
+                val nextW = (startSpec.widthScale + rawDelta / baseW).coerceIn(lo, wPosHi)
+                val clamped = startSpec.copy(widthScale = nextW).clampedTo(cap)
+                val dW = baseW * (clamped.widthScale - startSpec.widthScale)
+                buildWithShift(clamped, startScale, dW * 0.5f, 0f)
+            }
+            CustomizeHandleKind.WIDTH_NEG -> {
+                val nextW = (startSpec.widthScale + rawDelta / baseW).coerceIn(lo, wNegHi)
+                val clamped = startSpec.copy(widthScale = nextW).clampedTo(cap)
+                val dW = baseW * (clamped.widthScale - startSpec.widthScale)
+                buildWithShift(clamped, startScale, -dW * 0.5f, 0f)
+            }
+            CustomizeHandleKind.DEPTH_POS -> {
+                val nextD = (startSpec.depthScale + rawDelta / baseD).coerceIn(lo, hi)
+                val clamped = startSpec.copy(depthScale = nextD).clampedTo(cap)
+                val dD = baseD * (clamped.depthScale - startSpec.depthScale)
+                buildWithShift(clamped, startScale, 0f, dD * 0.5f)
+            }
+            CustomizeHandleKind.DEPTH_NEG -> {
+                val nextD = (startSpec.depthScale + rawDelta / baseD).coerceIn(lo, hi)
+                val clamped = startSpec.copy(depthScale = nextD).clampedTo(cap)
+                val dD = baseD * (clamped.depthScale - startSpec.depthScale)
+                buildWithShift(clamped, startScale, 0f, -dD * 0.5f)
             }
             CustomizeHandleKind.HEIGHT_POS -> {
-                val baseH = cap.refHeight * frame.baseScale
                 val nextH = (startSpec.heightScale + rawDelta / baseH).coerceIn(lo, hHi)
                 CustomizeDragDelta(startSpec.copy(heightScale = nextH).clampedTo(cap), startScale)
             }
@@ -396,24 +621,25 @@ object FarmCustomizeHandles {
                 CustomizeDragDelta(startSpec.copy(heightScale = nextHScale, windowSill = bottom).clampedTo(cap), startScale)
             }
             CustomizeHandleKind.CORNER_WH -> {
-                val baseW = cap.refWidth * frame.baseScale
-                val baseH = cap.refHeight * frame.baseScale
                 val secDelta = if (startSecondaryParam != null && currentSecondaryParam != null) currentSecondaryParam - startSecondaryParam else 0f
-                val nextW = (startSpec.widthScale + rawDelta * 2f / baseW).coerceIn(lo, wHi)
+                val nextW = (startSpec.widthScale + rawDelta / baseW).coerceIn(lo, wPosHi)
                 val nextH = (startSpec.heightScale + secDelta / baseH).coerceIn(lo, hHi)
-                CustomizeDragDelta(startSpec.copy(widthScale = nextW, heightScale = nextH).clampedTo(cap), startScale)
+                val clamped = startSpec.copy(widthScale = nextW, heightScale = nextH).clampedTo(cap)
+                val dW = baseW * (clamped.widthScale - startSpec.widthScale)
+                buildWithShift(clamped, startScale, dW * 0.5f, 0f)
             }
             CustomizeHandleKind.CORNER_WD -> {
-                val baseW = cap.refWidth * frame.baseScale
-                val baseD = cap.refDepth * frame.baseScale
                 val secDelta = if (startSecondaryParam != null && currentSecondaryParam != null) currentSecondaryParam - startSecondaryParam else 0f
-                val nextW = (startSpec.widthScale + rawDelta * 2f / baseW).coerceIn(lo, wHi)
-                val nextD = (startSpec.depthScale + secDelta * 2f / baseD).coerceIn(lo, hi)
-                CustomizeDragDelta(startSpec.copy(widthScale = nextW, depthScale = nextD).clampedTo(cap), startScale)
+                val nextW = (startSpec.widthScale + rawDelta / baseW).coerceIn(lo, wHi)
+                val nextD = (startSpec.depthScale + secDelta / baseD).coerceIn(lo, hi)
+                val clamped = startSpec.copy(widthScale = nextW, depthScale = nextD).clampedTo(cap)
+                val dW = baseW * (clamped.widthScale - startSpec.widthScale)
+                val dD = baseD * (clamped.depthScale - startSpec.depthScale)
+                buildWithShift(clamped, startScale, dW * 0.5f, dD * 0.5f)
             }
             CustomizeHandleKind.LEG_HEIGHT -> {
                 val legFrac = ModelCustomizationCatalog.legHeightFraction(cap.id).coerceAtLeast(0.18f)
-                val baseLeg = cap.refHeight * frame.baseScale * legFrac
+                val baseLeg = baseH * legFrac
                 val nextL = (startSpec.legHeightScale + rawDelta / baseLeg).coerceIn(lo, hi)
                 CustomizeDragDelta(startSpec.copy(legHeightScale = nextL).clampedTo(cap), startScale)
             }
