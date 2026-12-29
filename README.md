@@ -6,6 +6,8 @@
 
 > Bu dosya Google AI Studio, ChatGPT/Codex ve projeye daha sonra katkı verecek geliştiriciler için ortak hafızadır. Kullanıcı onaylı davranışlar, daha önce yaşanan regresyonlar, teknik sözleşmeler ve gelecek planı birlikte açıklanır. Bu rehberi okumadan kapsamlı refaktör veya özellik geliştirmesi yapmayın. Birleştirilmiş olması, her özelliğin gerçek cihazda veya canlı Firebase'de test edildiği anlamına gelmez.
 
+**Yeni mimari yol haritası:** [AVLU_MIMARI_GELISTIRME_PLANI.md](AVLU_MIMARI_GELISTIRME_PLANI.md) — M1–M5 (dinamik katlar, tek kenardan boyutlandırma, iç/dış duvarlar, akıllı çatı ve modüler mutfak). G serisinden bağımsızdır. 29.12.2026 itibarıyla plan hazır, uygulama başlamadı; ortak devir için [AVLU_PROGRESS.md](AVLU_PROGRESS.md) okunmalıdır.
+
 ## 1. Avlu nedir?
 
 Avlu, Google AI Studio'da oluşturulmuş, Android'e yönelik özgün bir 3B yaşam ve bahçe simülasyonudur. Oyuncu kendi veya ortak bahçesinde tarım yapar, ağaç yetiştirir, odun ve su taşır, evini ve bahçesini inşa eder/dekore eder, evcil/çiftlik hayvanları ile ilgilenir, yemek hazırlar ve gündelik ev içi eylemler gerçekleştirir. Ev, ahır, bahçe, mevsimler ve hava durumu aynı oyun dünyasının parçalarıdır. Oyun gerçekçi, sakin ve doğal bir gündelik yaşam hissi vermelidir; yalnızca görsel bir dekor maketi değildir.

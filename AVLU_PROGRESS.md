@@ -1,9 +1,10 @@
 # Avlu — Görsel Geliştirme İlerleme ve Devir Kaydı
 
 **Başlangıç:** 26 Aralık 2026  
-**Kapsam:** Görsel yenileme (G1–G13). Eski geliştirme paketlerini değiştirmez.  
+**Kapsam:** Görsel yenileme (G1–G13) ve ayrı mimari M1–M5 devir kaydı. Eski geliştirme paketlerini değiştirmez.  
 **Tasarım referansı:** [AVLU_GORSEL_GELISTIRME_README.md](AVLU_GORSEL_GELISTIRME_README.md)  
-**Varlık referansı:** [AVLU_ASSETS.md](AVLU_ASSETS.md)
+**Varlık referansı:** [AVLU_ASSETS.md](AVLU_ASSETS.md)  
+**Mimari referansı:** [AVLU_MIMARI_GELISTIRME_PLANI.md](AVLU_MIMARI_GELISTIRME_PLANI.md)
 
 Bu dosya AI Studio, Antigravity, GPT/Codex ve diğer geliştiriciler arasında bağlamı korumak içindir. Bir teknik uygulama reçetesi değildir. Güncel proje kodu, Git geçmişi ve test sonuçları esas alınır. Tasarım rehberindeki kullanıcı kararları korunarak daha verimli uygulama yöntemleri seçilebilir.
 
@@ -74,6 +75,8 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 | Emülatör / gerçek cihaz kontrolü | ADB/emülatör erişimi olmadığı için yapılamadı; kullanıcı streaming emülatörde doğrulayacak. |
 | Bilinen hata veya engel | Bilinen derleme/test hatası yok. **Mimari sınır:** Proje veri/render katmanı şu an en fazla 2 katı (`f2_`) destekliyor; gerçek 3. kat inşası ayrı genişletme gerektirir. **Lisans engeli:** 22 doku `licenseState: unverified`. |
 | Sonraki somut adım | Streaming emülatörde 6 düzeltmeyi doğrulamak; ahşap bank sesi ve/veya gerçek 3. kat desteği istenirse ayrı adımda ilerlemek; değişiklikleri GitHub panelinden push etmek. |
+
+**Paralel M serisi (29.12.2026):** M1–M5 ayrı [mimari plan](AVLU_MIMARI_GELISTIRME_PLANI.md) olarak hazırlandı. M1 uygulamaya hazır; henüz kod geliştirmesi başlamadı. Yukarıdaki AI Studio yerel devir notundan sonra değişiklikler `main@5d4c668` üzerinde bulunuyor; CI #87 başarılı. Mevcut G ve çok katlı doğrulama işleri geçerlidir.
 
 ## 5. Kısa değişiklik geçmişi
 
@@ -386,3 +389,10 @@ Teknik ayrıntı ve doğrulama listesi: [docs/AVLU-G4-NATURE.md](docs/AVLU-G4-NA
 | Emülatör / gerçek cihaz | ADB/emülatör erişimi olmadığı için yapılmadı; streaming emülatörde 2. kat kapı izolasyonu, `İnşa -> Merdiven`, `climb_ladder` kesit hizası, `u_turn_stairs` penceresi, 2→1 kat merdiven inişi ve bankın sessiz oturumu doğrulanmalıdır. |
 | Bilinen engel | **Kısmi kapsam notu:** Gerçek **3. kat (`f3_`)** desteği mevcut 2 katlı mimari dışında olduğundan henüz uygulanmadı. **Lisans engeli:** 22 doku `licenseState: unverified`. |
 | Sonraki somut adım | Kullanıcı emülatör testini tamamladıktan sonra istenirse gerçek 3. kat mimarisini ve yeni ahşap bank sesini ayrı adımda eklemek; değişiklikleri GitHub panelinden push etmek. |
+
+
+## 22. M1–M5 — Mimari ve modüler yapı planı (29.12.2026, GPT/Codex)
+
+- Kullanıcının kat yüksekliği, duvar kenar kamera takibi, tek taraflı boyutlandırma, iç/dış duvar ve pencere kesiti, kontura uygun çatı ve modüler mutfak talepleri [AVLU_MIMARI_GELISTIRME_PLANI.md](AVLU_MIMARI_GELISTIRME_PLANI.md) içinde ayrıntılandırıldı.
+- Başlangıç incelemesi: `main@5d4c668`, [CI #87 başarılı](https://github.com/mhkuntug/Avlu/actions/runs/52483104204); mevcut iki kat ve merdiven mekanizmaları korunacak. `floorBaseY` üst kat kotunda hâlâ sabit `WALL_HEIGHT` kullanıyor; M1 bu boşluğu hedefliyor.
+- M1–M5 hazır, uygulama başlamadı. Sıradaki M adımı: M1; G serisinin kalan işleri ve cihaz doğrulaması bağımsız sürer. Yalnızca dokümantasyon değişti; yeni derleme, cihaz veya birim testi yürütülmedi.
