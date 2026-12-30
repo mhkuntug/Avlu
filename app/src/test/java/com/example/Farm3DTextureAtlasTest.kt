@@ -108,7 +108,7 @@ class Farm3DTextureAtlasTest {
             )
         }
 
-        // 27 tiles compact into an 8x4 grid of 256px slots -> 2048x1024 (8 MiB VRAM).
+        // 22 active tiles compact into an 8x4 grid of 256px slots -> 2048x1024 (8 MiB VRAM).
         val grid = Farm3DTextureAtlasLayout.compactGridFor(tiles.size)
         assertEquals(8, grid.columns)
         assertEquals(4, grid.rows)

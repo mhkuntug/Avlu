@@ -1,12 +1,12 @@
 # Avlu — AI Studio geliştirme rehberi ve yol haritası
 
-**Güncelleme:** 29 Aralık 2026  
-**Durum:** Paket 1–13.1 + 2. kat ve dikey yaşam mimarisi kaynakta mevcuttur. Görsel yol haritasında G1 (doku altyapısı), G2 (11/25 atlas dokusu), G3 (GLTF/GLB yükleyici + amfora), G4 part 1 (7 doğa GLB) ve G4 part 2 (MegaKit + Ultimate Crops: 170 doğrulanmış prepared GLB teslimi; bunlardan 22 MegaKit doğa modeli ve 42 ekin/ürün-ağacı yaşam döngüsü GLB'si APK içine entegre edildi, harici model sayısı 72'ye ulaştı) tamamlanmıştır; AI Studio ayrıca G9/G10 atmosfer, ıslaklık ve mevsim efektlerini eklemiştir (`9bb7d3d`). Ham doku kaynak paketi `texture_sources/` altında manifestli bekliyor (lisans teyidi ve G2 işleme adımı AI Studio'da). CI/APK akışı çalışmaktadır; gerçek cihaz kabul testi, canlı Firestore kuralları dağıtımı ve texture part 2'nin APK entegrasyonu ayrıca doğrulanmalıdır.
-**Referans oyun sürümü:** `1e42fda` (texture part 2 teslimi) — öncesinde `9bb7d3d` (G9/G10 atmosyer) ve `4587b67` (G4 part 2 entegrasyonu). Bu belge sonraki değişikliklerle güncellenmelidir; daima güncel kaynak kodu esas alın.
+**Güncelleme:** 30 Aralık 2026  
+**Durum:** Paket 1–13.1, 2. kat / dikey yaşam mimarisi ve M1–M5 çekirdek/UI özellikleri kaynakta mevcuttur. Görsel yol haritasında G1 (doku atlası altyapısı), G2 (**22/30** aktif WebP atlas dokusu; 5 uyumsuz doku prosedürel fallback'e alındı, 3 slot kaynak bekliyor, 17 aktif doku `unverified` lisanslı), G3 (GLB/glTF 2.0 yükleyici + `96 MiB` sabitli LRU önbellek), G4 (**76 kök GLB**: 8 G3/Part 1 + `26/68` MegaKit + `42/102` Ultimate Crops; `prepared_g4/` içinde 102 kullanılmayan GLB duruyor), G5–G7 (**70/70** CC0 karakter/kıyafet/animasyon/hayvan GLB'si entegre, toplam **146 GLB / 32.135.832 B**; §35–§36 fiziksel cihaz düzeltmeleri tamam), G8 (`study_desk`/`sleep_mat` ve katalog denetimi), G9–G10 (ışık, ıslaklık, yönlü yumuşak gölgeler, rüzgâr, bitki eğilmesi), G11–G13 (temel tema token'ları, `AutoMirrored` simgeler, FPS sınırı/kırpma/canlı tanılama; ek UI/ikon paketleri kullanıcı onayı bekliyor) kaynakta mevcuttur. Güncel test kanıtı (`§36`): `253/253` birim testi geçti. CI/APK akışı (`latest` release) çalışmaktadır; cihaz görsel kabul testleri, lisans teyitleri ve canlı Firestore kural dağıtımı ayrıca doğrulanmalıdır.
+**Referans oyun sürümü:** `6e60a9c` (banyo/soyunma + G5–G7 §36 cihaz düzeltmeleri) — öncesinde `cd08ead`, `ea4be1b`, `24e73c2` ve `141d137`. Bu belge sonraki değişikliklerle güncellenmelidir; daima güncel kaynak kodu esas alın.
 
 > Bu dosya Google AI Studio, ChatGPT/Codex ve projeye daha sonra katkı verecek geliştiriciler için ortak hafızadır. Kullanıcı onaylı davranışlar, daha önce yaşanan regresyonlar, teknik sözleşmeler ve gelecek planı birlikte açıklanır. Bu rehberi okumadan kapsamlı refaktör veya özellik geliştirmesi yapmayın. Birleştirilmiş olması, her özelliğin gerçek cihazda veya canlı Firebase'de test edildiği anlamına gelmez.
 
-**Yeni mimari yol haritası:** [AVLU_MIMARI_GELISTIRME_PLANI.md](AVLU_MIMARI_GELISTIRME_PLANI.md) — M1–M5 (dinamik katlar, tek kenardan boyutlandırma, iç/dış duvarlar, akıllı çatı ve modüler mutfak). G serisinden bağımsızdır. 29.12.2026 itibarıyla plan hazır, uygulama başlamadı; ortak devir için [AVLU_PROGRESS.md](AVLU_PROGRESS.md) okunmalıdır.
+**Mimari yol haritası:** [AVLU_MIMARI_GELISTIRME_PLANI.md](AVLU_MIMARI_GELISTIRME_PLANI.md) — M1–M5 (dinamik katlar, tek kenardan boyutlandırma, iç/dış duvarlar, akıllı çatı ve modüler mutfak). G serisinden bağımsızdır; M1–M5 çekirdek ve UI uygulaması tamamlandı (`AVLU_PROGRESS.md` §24–§27). Ortak devir için [AVLU_PROGRESS.md](AVLU_PROGRESS.md) ve varlık/lisans kaydı için [AVLU_ASSETS.md](AVLU_ASSETS.md) okunmalıdır.
 
 ## 1. Avlu nedir?
 
@@ -216,12 +216,12 @@ Fiziksel uyarlama en baştan her paketin zorunlu parçasıdır; bu paket sonunda
 
 Güncel devir kaydı daima `AVLU_PROGRESS.md`'nin son bölümü ve varlık envanteri `AVLU_ASSETS.md`'nin son bölümleridir; bu README yalnızca özet düzeyde güncel tutulur.
 
-Sıradaki işler (29.12.2026 itibarıyla):
+Sıradaki işler (30.12.2026 itibarıyla):
 
-1. **CI teyidi:** `4587b67` (G4 part 2 entegrasyonu) ve `1e42fda` zincirinde Android CI'nin birim testleri + APK üretimini doğrulaması; AI Studio'nun yerel `compile_applet` + 195/195 sonucunun main'de tekrarlanması.
-2. **Cihaz kabulü:** G4 part 1 kontrol listesine ek olarak part 2a görselleri (yaprak MASK kesimleri, kaya gölgeleri, seçim halkası, rüzgâr salınımı) ve part 2b ekim→büyüme→hasat→tekrar ekim döngüsü, eski kayıtlı bahçe uyumu, mutfak eşlemeleri; G9/G10 atmosfer/ıslaklık/mevsim efektleri.
-3. **Doku part 2 entegrasyonu:** `texture_sources/manifest.json` üzerinden seçim; Tier 3 eksikleri (`velvet`, `marble`, `metal_matte`, `metal_polished`) birincil adaylarıyla, kareleme/küçültme ve "zengin desen nötrleştirilmez" kurallarıyla `avlu_textures/` üretimi. Lisans belgesi yüklenip CC0 teyidi gelmeden hiçbir doku APK'ya alınmaz.
-4. **alphaCutoff tekilleştirme kararı:** MegaKit kaynaklı 0.2 ile part 1 paketindeki 0.5 değerleri ayrıştırıcıda sorunsuz birlikte çalışır; yalnızca emülatör görsel kontrolü kesim kalitesini bozuyorsa yeniden paketleme yapılır.
-5. **Kalan prepared GLB seçimi:** `model_sources/prepared_g4/manifest.json` ve `docs/AVLU-G4-PART2-MODELS.md` üzerinden, sonraki partilerde kullanılacak MegaKit/Crops modellerinin seçimi.
+1. **Doku eksikleri ve lisans teyitleri (G2):** Kalan **8/30** slot için (`wood`, `painted_wood`, `metal`, `ceramic`, `wallpaper`, `wood_cathedral`, `wood_pine`, `plastic`) plakasız/temiz nötr gri doku temini ve **17 aktif `unverified` WebP** dokusu ile `texture_sources/` adaylarının (`plastered_wall_04`, `Fabric036`, `Snow004`) lisans teyidi.
+2. **Eksik 3D modeller ve mobilyalar:** `AVLU_ASSETS.md` §12'deki `cat`, `chicken`, elde tutulan mutfak/çiftlik araçları ve G8 mobilya GLB'leri sağlandığında katalog eşlemesiyle bağlamak. İstenirse `model_sources/prepared_g4/` içinde kullanılmayan **102 GLB** (`42` MegaKit + `60` Ultimate Crops) arasından ek seçim yapmak.
+3. **Cihaz / emülatör kabulü:** G4 (ağaç/kaya/ekin/hasat), G5–G7 (§35–§36: 14 aksiyon, küvet soyunma, pijama, yorgan, 2. kat merdiven inişi, hayvan boyu/yürüyüşü), G9/G10 (ıslaklık, gölge, rüzgâr, bitki eğilmesi), G13 (FPS sınırı/canlı tanılama) ve M1–M5 görsel doğrulamaları.
+4. **G11/G12 UI ve ikon paketleri:** Kullanıcı onay verdiğinde özel cottagecore 9-slice panel ve renkli illüstratif ikon paketlerinin (`UI-01`, `ICON-01`) entegrasyonu.
+5. **Canlı Firestore kuralları / CI takibi:** Yeni alan değişiklikleri için onaylı canlı rules dağıtımı ve `main` CI (`latest` release APK) kontrolleri.
 
 **Kural:** Avlu'nun mevcut işlevlerini koru, yeni özellikleri gerçek oyun davranışına bağla, emin olmadığın değişikliği bildir ve test durumunu doğru yaz.

@@ -1,8 +1,8 @@
 # Avlu — Varlık, Lisans ve Entegrasyon Kaydı
 
 **Başlangıç:** 26 Aralık 2026  
-**Güncelleme:** 29 Aralık 2026 (G4 Part 2b: `Ultimate_Crops` CC0 paketinden 42 büyüme/hasat aşama GLB'si entegre edildi -> toplam 72 GLB, `7.092.276 B`)  
-**Referanslar:** [Görsel gelişim rehberi](AVLU_GORSEL_GELISTIRME_README.md) · [İlerleme ve devir kaydı](AVLU_PROGRESS.md) · [G2 teknik kaydı](docs/AVLU-G2-TEXTURES.md) · [G3 teknik kaydı](docs/AVLU-G3-GLTF.md) · [G4 teknik kaydı](docs/AVLU-G4-NATURE.md)
+**Güncelleme:** 30 Aralık 2026 (G4: `76` kök GLB [`26/68` MegaKit + `42/102` Ultimate Crops + `8` G3/Part 1], G5–G7: `70/70` CC0 GLB -> toplam **146 GLB, `32.135.832 B`**; G2: **22/30** aktif `.webp`, `877.378 B`)  
+**Referanslar:** [Görsel gelişim rehberi](AVLU_GORSEL_GELISTIRME_README.md) · [İlerleme ve devir kaydı](AVLU_PROGRESS.md) · [G2 teknik kaydı](docs/AVLU-G2-TEXTURES.md) · [G3 teknik kaydı](docs/AVLU-G3-GLTF.md) · [G4 teknik kaydı](docs/AVLU-G4-NATURE.md) · [G4 Part 2 kaydı](docs/AVLU-G4-PART2-MODELS.md) · [G5–G7 model kaydı](docs/AVLU-G5-G7-MODELLER.md)
 
 Bu dosya AI Studio, Antigravity ve GPT/Codex'in aynı varlıkları yanlışlıkla yeniden indirmesini veya farklı lisans/formatlarla tekrar eklemesini önlemek için ortak envanterdir. Proje içindeki gerçek dosyalar, güncel katalog ve lisans metinleri esas alınır. **Kalıcı protokol:** her rapordan önce bu dosyaya envanter/lisans kaydı yazılır; doğrulanmamış lisans durumu asla “doğrulandı” olarak işaretlenmez.
 
@@ -18,11 +18,11 @@ Bu dosya AI Studio, Antigravity ve GPT/Codex'in aynı varlıkları yanlışlıkl
 
 | ID | Tür | Aday / kaynak | Lisans veya kapsam notu | Durum |
 |---|---|---|---|---|
-| TEX-01 | Texture Pack | [StylizedTextures](https://stylizedtextures.com/browse) | [Koşullar](https://stylizedtextures.com/terms): ücretsiz dokular aksi belirtilmedikçe CC0; Patreon kaynak dosyaları ayrı koşullarda olabilir. Yalnızca temel albedo (`BaseColor`/`Diffuse`) haritaları yeterlidir. | **Kısmen kullanıldı (11/25 doku)** — kaynak dosyalarda lisans dosyası/metadata yok ve indirme kaynağı/koşulu kullanıcı tarafından teyit edilmedi → bkz. §4.1 |
-| TEX-02 | Texture Pack (alternatif/ek) | [Poly Haven](https://polyhaven.com/textures) / [AmbientCG](https://ambientcg.com/) | Tamamı **CC0**, yüksek kaliteli dikişsiz dokular. Soft-stylized/hand-painted uyumu için renk/kontrast yumuşatılarak Avlu'ya uyarlanabilir. | Aday — eksik 14 yüzey (kumaş, metal, seramik, beton, duvar kağıdı, deri, plastik, kadife, mermer vb.) için önerilir |
-| ENV-01 | Çevresel 3D modeller | [Quaternius Ultimate Stylized Nature](https://quaternius.com/packs/ultimatestylizednature.html) (ham kaynak: `model_sources/Ultimate_Stylized_Nature/`) | `License.txt`: **CC0 1.0 Universal** (metinde "Ultimate Platformer Pack by @Quaternius" yazıyor; Quaternius paketleri CC0). Ağaç/çalı/çiçek/çim glTF'leri (`glTF-20261228T115723Z-1-001/glTF/`); kayada yalnızca `Rocks.jpg` var, kaya glTF'i yok. | **Kısmen kullanıldı (G4: 7 model)** — `maple_tree`, `birch_tree`, `dead_tree`, `flowering_bush`, `leafy_bush`, `wildflower_clump`, `grass_tuft` (`docs/AVLU-G4-NATURE.md`); kaya/hayvan/palet henüz yok |
-| CHAR-01 | Character Pack | [Quaternius Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) | CC0 olarak sunulan aday; ücretsiz sürüm kapsamını, rig, yüz/vücut değişimi ve kıyafet olanaklarını doğrula. | Aday |
-| ANIM-01 | Animation Pack | [Quaternius Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) | Ücretsiz sürüm, lisans ve seçilen rig ile gerçek uyumu kontrol et. | Aday |
+| TEX-01 | Texture Pack | [StylizedTextures](https://stylizedtextures.com/browse) | [Koşullar](https://stylizedtextures.com/terms): ücretsiz dokular aksi belirtilmedikçe CC0; Patreon kaynak dosyaları ayrı koşullarda olabilir. Yalnızca temel albedo (`BaseColor`/`Diffuse`) haritaları yeterlidir. | **Kısmen kullanıldı (10 aktif / 30 slot)** — `wood.webp` kalas deseni nedeniyle §11.2'de kaldırıldı; lisans teyidi bekliyor (`unverified`) |
+| TEX-02 | Texture Pack (alternatif/ek) | [Poly Haven](https://polyhaven.com/textures) / [AmbientCG](https://ambientcg.com/) | Tamamı **CC0**, yüksek kaliteli dikişsiz dokular. Soft-stylized/hand-painted uyumu için renk/kontrast yumuşatılarak Avlu'ya uyarlanabilir. | Aday — eksik **8/30** slot (`wood`, `painted_wood`, `metal`, `ceramic`, `wallpaper`, `wood_cathedral`, `wood_pine`, `plastic`) ve `unverified` dokuların CC0 değişimi için önerilir |
+| ENV-01 | Çevresel 3D modeller | [Quaternius Ultimate Stylized Nature](https://quaternius.com/packs/ultimatestylizednature.html) (ham kaynak: `model_sources/Ultimate_Stylized_Nature/`) | `License.txt`: **CC0 1.0 Universal** (metinde "Ultimate Platformer Pack by @Quaternius" yazıyor; Quaternius paketleri CC0). Ağaç/çalı/çiçek/çim glTF'leri (`glTF-20261228T115723Z-1-001/glTF/`); kayada yalnızca `Rocks.jpg` var, kaya glTF'i yok. | **Kısmen kullanıldı (G4: 7 model)** — `maple_tree`, `birch_tree`, `dead_tree`, `flowering_bush`, `leafy_bush`, `wildflower_clump`, `grass_tuft` (`docs/AVLU-G4-NATURE.md`) + 5 CC0 doğa dokusu |
+| CHAR-01 | Character Pack | [Quaternius Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) + Modular Outfits Fantasy | `licenses/base_characters_License.txt` ve `licenses/outfits_License.txt`: **CC0 1.0 Universal**. | **Lisans doğrulandı · Entegre (G5–G7)** — 2 gövde, 16 saç/kaş/sakal, 4 tam + 26 modüler kıyafet (`docs/AVLU-G5-G7-MODELLER.md`) |
+| ANIM-01 | Animation Pack | [Quaternius Universal Animation Library 1 & 2](https://quaternius.com/packs/universalanimationlibrary.html) | `licenses/anim_lib_1_License.txt` ve `licenses/anim_lib_2_License.txt`: **CC0 1.0 Universal**. | **Lisans doğrulandı · Entegre (G5–G7)** — `ual1_standard`, `ual2_standard` (86 in-place klip) + `mannequin_f` (`docs/AVLU-G5-G7-MODELLER.md`) |
 | PROP-01 | Mobilya / dekor | Henüz seçilmedi | Dinamik boyutlandırmaya uygun mevcut, modüler veya hazır modeller. | Araştırılacak |
 | UI-01 | UI / GUI Pack | Henüz seçilmedi | Krem/yeşil cottagecore, hafif şeffaf; mevcut menü biçimine uyarlanabilir. | Araştırılacak |
 | ICON-01 | Icon Pack | Henüz seçilmedi | Renkli çizim; GUI ve kataloglarla uyum. | Araştırılacak |
@@ -33,7 +33,7 @@ Hedef klasör: `app/src/main/assets/avlu_textures/`
 Dosya adı kuralı: Aşağıdaki **tam dosya adı** + `.webp` (tercih edilen) veya `.png`.
 
 > **Not:** `PLAIN`, `FOLIAGE`, `WATER`, `SKIN`, `HAIR`, `GLASS`, `FROSTED_GLASS` malzemeleri şeffaflık, animasyon ve Fresnel nedeniyle G2 atlasında doku gerektirmez; shader-tabanlı kalır.  
-> **G2 sonucu (27.12.2026):** 25 slotun **11'i** kaynak setteki uyumlu albedo dokularıyla dolduruldu; kalan 14 slot için uyumlu kaynak bulunmadığından **prosedürel shader fallback'i korunuyor** (bkz. §4.3). Eşleme, dönüştürme ve doğrulama ayrıntıları: [docs/AVLU-G2-TEXTURES.md](docs/AVLU-G2-TEXTURES.md).
+> **Güncel durum (30.12.2026):** `Farm3DTextureAtlas` toplam **30 slot** (`MAX_SLOTS = 32`; aşağıda listelenen 25 slot + `rock`, `birch_bark`, `pine_bark`, `palm_bark`, `maple_bark` CC0 doğa slotları) içerir. İlk G2 (11), doğa (5) ve Part 2 (11) sonrası §11.2'de 5 uyumsuz doku (`wood`, `painted_wood`, `metal`, `ceramic`, `wallpaper`) kaldırıldığı için aktif set **22/30 `.webp` (`877.378 B`)**'dir; eksik **8/30** slot için prosedürel shader fallback'i çalışır. Aşağıdaki tablolar ilk G2 (27.12.2026) anlık kaydıdır; güncel dosya ve lisans durumu için **§4.1 ve §11.2** esas alınır.
 
 ### Öncelik 1 (Tier 1 — Sahne ve Yapı Omurgası: 8 doku -> `1024x512` atlas, 2 MiB VRAM)
 
@@ -81,9 +81,9 @@ Oyunda en sık görülen ve dünyayı hemen dönüştürecek 8 temel yüzey (tam
 
 ## 4. Gerçek varlık envanteri
 
-### 4.1 G2 üretim + CC0 doğa + G2 Part 2 dokuları — `app/src/main/assets/avlu_textures/` (27 dosya, 1.068.130 bayt = 1.043,1 KiB)
+### 4.1 G2 üretim + CC0 doğa + G2 Part 2 dokuları — `app/src/main/assets/avlu_textures/` (aktif 22 dosya, 877.378 bayt = 856,8 KiB)
 
-Tüm dosyalar **256×256, 8-bit nötr gri, tam opak (alpha=255), kayıpsız WebP (VP8L)**, dikişsiz (kenar farkı = 0). İlk 11 G2 dokusunun orijinal 4096×4096 kaynakları yerel `C:\Users\MHKun\Downloads\texture_sources\` klasöründe kaldığı için bu çalışma alanına yüklenmemiştir; 5 doğa yüzeyi `model_sources/Ultimate_Stylized_Nature/` (**CC0-1.0**) kaynaklarından, son 11 Tier 2/3 yüzeyi ise `texture_sources/` (`licenseState: unverified`) ham kaynaklarından türetilmiştir.
+Tüm dosyalar **256×256, 8-bit nötr gri, tam opak (alpha=255), kayıpsız WebP (VP8L)**, dikişsiz (kenar farkı = 0). İlk 11 G2 dokusunun orijinal 4096×4096 kaynakları yerel `C:\Users\MHKun\Downloads\texture_sources\` klasöründe kaldığı için bu çalışma alanına yüklenmemiştir; 5 doğa yüzeyi `model_sources/Ultimate_Stylized_Nature/` (**CC0-1.0**) kaynaklarından, son 11 Tier 2/3 yüzeyi ise `texture_sources/` (`licenseState: unverified`) ham kaynaklarından türetilmiştir. **Not (30.12.2026, §11.2):** Aşağıdaki 27 satırdan 5 uyumsuz doku (`wood.webp`, `painted_wood.webp`, `metal.webp`, `ceramic.webp`, `wallpaper.webp`) APK'dan kaldırılıp prosedürel fallback'e döndürülmüştür; aktif toplam **22 `.webp` / `877.378 B`** (17 `unverified` + 5 `CC0-1.0`).
 
 | Proje dosyası | Materyal (ID) | Kaynak dosya | Kaynak ort./ss parlaklık | Son ort./ss parlaklık (0–255 min–maks) | Lisans / kaynak | Durum |
 |---|---|---|---|---|---|---|
@@ -147,9 +147,9 @@ G2 Part 2 ile doldurulan **11 eski eksik slot:** `fabric`, `painted_wood`, `meta
 
 **Kaynakta bulunup kullanılmayan diğer adaylar:** `Bricks_004` (yosunlu taş, dikiş oranı 1,89/8,65 → uyumsuz), `Stone_Wall_002_height` (height map, albedo değil), `Roof_Tiles_002` / `Stone_Column_001` / `Tiles_003` / `Wood_Tiles_001` / `Wood_Shingles_002` (mavi/yeşil tonlu, stil olarak daha uzak; nötr griye çevrilse bile `roof`/`tile` için seçilen adaylardan zayıf), `Crate_001` / `Wood_Fence_001` (sahne propu/çit paneli, tekrarlanamaz düzen), `Bricks_005` / `Substance_graph_basecolor` (alternatif tuğla; `Bricks_001` tercih edildi), `Grass_001/003`, `Ground_002`, `Stone_Floor_001–011` (çoğu `flagstone`/`stone` alternatifi olarak incelendi; `flagstone` için `Stone_Floor_005`, `stone` için `Stone_Wall_001` seçildi).
 
-### 4.4 Harici 3D modeller (G3 + G4) — `app/src/main/assets/avlu_models/` (30 dosya, 4.412.948 B ≈ 4,21 MiB)
+### 4.4 Harici 3D modeller (G3 + G4 Part 1) — `app/src/main/assets/avlu_models/` (ilk 8 model; güncel toplam 146 GLB)
 
-Harici glTF 2.0 / GLB 2.0 modellerin konumu `app/src/main/assets/avlu_models/` klasörüdür (`Farm3DModelCatalog` üzerinden yönetilir). İlk 8 model (G3 + G4 Part 1, `796.280 B`) aşağıda listelenmiştir; **G4 Part 2a (`3.616.668 B`, 22 MegaKit modeli)** ek tablo halinde `4.5` altındadır. Ham kaynaklar `model_sources/` altında tutulur ve APK'ya girmez.
+Harici glTF 2.0 / GLB 2.0 modellerin konumu `app/src/main/assets/avlu_models/` klasörüdür (`Farm3DModelCatalog` üzerinden yönetilir). İlk 8 model (G3 + G4 Part 1, `796.280 B`) aşağıda listelenmiştir; **G4 Part 2a/2b (`68` GLB) için §7 ve §11.1**, **G5–G7 (`70` GLB) için §10** esas alınır (güncel toplam: **76 kök + 70 G5–G7 = 146 GLB, `32.135.832 B`**). Ham kaynaklar `model_sources/` altında tutulur ve APK'ya girmez.
 
 | Dosya / Model ID | Türkçe Ad | Boyut / Geometri | Gömülü Doku | Ölçek / Pivot | Lisans / Kaynak | Durum |
 |---|---|---|---|---|---|---|
@@ -287,7 +287,9 @@ Tüm `avlu_textures/*.webp` ve `texture_sources/` adayları görsel olarak incel
 Kullanıcının temin edeceği tüm eksik 3D modeller, dokular, sesler ve arayüz varlıklarının güncel özeti:
 
 ### 12.1 Hayvan 3D Modelleri (`avlu_models/animals/`, glTF/GLB)
-> **Not:** **`sheep` (`farm_sheep` ← `animals/farm/sheep.glb`) zaten projede mevcuttur** (0,85 m rig'li ve animasyonlu; çift ölçek hatası §35 ile düzeltildi). Mevcut diğer 18 hayvanla birlikte toplam 19 hayvan GLB'si hazırdır (`horse`, `husky`, `shiba_inu`, `pug`, `cow`, `pig`, `alpaca`, `llama`, `deer`, `stag`, `fox`, `donkey`, `bull`, `wolf`, `zebra`).
+> **Not:** **`sheep` (`farm_sheep` ← `animals/farm/sheep.glb`) zaten projede mevcuttur** (0,85 m rig'li ve animasyonlu; çift ölçek hatası §35 ile düzeltildi). Mevcut toplam **19 hayvan GLB'si** şöyledir:
+> - **`animals/animated/` (12):** `alpaca`, `bull`, `cow`, `deer`, `donkey`, `fox`, `horse`, `horse_white`, `husky`, `shiba_inu`, `stag`, `wolf`
+> - **`animals/farm/` (7):** `cow`, `horse`, `llama`, `pig`, `pug`, `sheep`, `zebra` (`cow` ve `horse` her iki pakette ayrı model olarak mevcuttur).
 
 - **Eksik (halen prosedürel):**
   - `cat` (evcil kedi — `Idle`, `Walk`, opsiyonel `Sit`/`Sleep`)
