@@ -247,3 +247,87 @@ Bu bölüm, Kiro'nun Part 2 hazırlık teslimi ile AI Studio'nun Part 2a/2b ente
 - **Teknik özet:** 43 model ortak 65 eklemli kanonik iskelette, 19 hayvan kendi iskeletiyle (741 eklem; hedef boylara normalize); 280 in-place klip / 224.796 anahtar; 52 gömülü JPEG q85 baseColor (7 benzersiz); tüm materyaller `OPAQUE` + `metallicFactor 0` + `doubleSided`; 28 modelde `Size` morph hedefi; 8 model Blender decimate'lı; 70/70 bütçe uyumlu (≤ 12.000 üçgen / ≤ 512 px / ≤ 6 MiB CPU).
 - **Kayıt:** `prepared_g5_g7/manifest.json` (70 kayıt; kimlik, kaynak, kategori, iskelet, materyal sRGB+lineer, doku, sınırlar, hedef boy, decimation, animasyon sıkıştırma, CPU tahmini, bütçe; `excluded`: 24 Legacy kıyafet kopyası + 2 `_RM` root-motion kütüphanesi), `VERIFY_REPORT.txt` (**`ERRORS: 0`**), kısa `README.md`. Ayrıntılı entegrasyon rehberi: [docs/AVLU-G5-G7-MODELLER.md](docs/AVLU-G5-G7-MODELLER.md); üretim hattı `tools/g5g7/` (`run_g5_g7.ps1`).
 - **Dal:** `codex/avlu-g5-g7-model-prep`; kullanıcı onayıyla `main`'e merge edildi (merge `141d137`, 29.12.2026).
+
+---
+
+## 11. İndirilen paket tamamlama ve görsel doku denetimi (30.12.2026)
+
+### 11.1 `model_sources/prepared_g4/` tamamlandı — 26/26 MegaKit GLB
+Kalan son 4 doğrulanmış CC0 GLB `app/src/main/assets/avlu_models/` altına alındı ve kataloglara (`Farm3DModelCatalog`, `Farm3DPropModels`, `Farm3DRenderer`, `Farm3DMath`, `ModelCustomizationCatalog`, `FarmLifeCatalog`, `GardenCatalog`, `TesterGardenSeed`) bağlandı (**UI/simge/menü değiştirilmedi**):
+- `common_tree_5.glb` (`TREE` / `ORIGIN`, 343.988 B, 3.182 ▲, 512 px kabuk JPG + 512 px yaprak PNG `MASK` α=0,2, 4,20 m, iz 2,20×2,53 m)
+- `dead_tree_1.glb` (`TREE` / `ORIGIN`, 450.788 B, 6.169 ▲, 512 px kabuk JPG, 3,20 m, iz 2,07×1,94 m)
+- `grass_common_tall.glb` (`FOLIAGE` / `BOTTOM_CENTER`, 19.496 B, 326 ▲, 256 px ot JPG, 0,58 m, yürünülebilir)
+- `pebble_round_4.glb` (`ROCK` / `BOTTOM_CENTER`, 52.244 B, 126 ▲, 512 px çakıl JPG, 0,11 m, yürünülebilir)
+
+**Güncel model toplamı:** `avlu_models/` altında **76 kök GLB (`7.958.792 B`)** + **70 G5–G7 GLB** = **146 GLB (`32.135.832 B`)**. İndirilen `prepared_g4/` ve `prepared_g5_g7/` havuzlarının tamamı (%100) entegredir.
+
+### 11.2 Görsel doku denetimi ve prosedürel fallback'e alınan 5 uyumsuz doku (`avlu_textures/`: 22 `.webp`, `877.378 B`)
+Tüm `avlu_textures/*.webp` ve `texture_sources/` adayları görsel olarak incelendi. Açıkça yanlış desen taşıyan **5 doku** APK'dan kaldırılarak temiz prosedürel shader'larına döndürüldü (8×4 atlas `2048×1024`, 8 MiB VRAM korunuyor):
+
+| Kaldırılan dosya | Önceki kaynak | Sorun (görsel) | Şu anki durum |
+|---|---|---|---|
+| `wood.webp` | `Stylized_Wood_Planks_002` | Çivili/tuğla gibi yatay **kalas plakaları** ve dikey şeritler | Düz boyuna damarlı prosedürel `WOOD` shader'ına döndürüldü; **kalassız doğal ahşap damarı** gerekiyor |
+| `painted_wood.webp` | `PaintedWood008A` | Budaklı/yıpranmış yatay **kalas derzleri** | Pürüzsüz saten prosedürel `PAINTED_WOOD` shader'ına döndürüldü |
+| `metal.webp` | `metal_plate_diff_1k` | Endüstriyel **baklava dilimli sac (checker plate)** | Fırçalanmış prosedürel `METAL` shader'ına döndürüldü (`metal_matte`=`Metal009` ve `metal_polished`=`Metal011` temiz olduğu için korundu) |
+| `ceramic.webp` | `rounded_square_tiled_wall` | Küçük derzli **kare mozaik duvar fayansı** | Derzsiz porselen prosedürel `CERAMIC` shader'ına döndürüldü |
+| `wallpaper.webp` | `fabric_pattern_07_col_1` | Kırmızı-krem **pötikare (gingham) kumaş** | Yumuşak dikey çizgili prosedürel `WALLPAPER` shader'ına döndürüldü |
+
+**Kullanıcının kategorize/lisans teyidi için korunan gözlemler:**
+- `plaster.webp` (`Stylized_Bricks_002`): hafif dikdörtgen blok/tuğla derzleri var. `texture_sources/walls/plastered_wall_04_diff_1k.jpg` **düz malalanmış gerçek sıva** (lisans teyidi sonrası değiştirilebilir).
+- `fabric.webp` (`Fabric087`): kareli pencere camı (windowpane) deseni var. `texture_sources/fabrics/Fabric036_1K-JPG_Color.jpg` **düz nötr keten dokuma** (lisans teyidi sonrası değiştirilebilir).
+- `texture_sources/wood/` içindeki **3 dosyanın tamamı** (`Planks005`, `PaintedWood007B`, `PaintedWood008A`) yatay kalaslıdır; bu klasörde kalassız düz ahşap damarı yoktur.
+- **G10 kar adayları (`texture_sources/snow/`):** `Snow004` (yumuşak temiz kar, en uygun), `Snow010A` (hafif buzlu temiz kar), `Snow014` (çim/toprak lekeli eriyen kar). Lisans `unverified` olduğu için APK'ya alınmadı; şimdilik prosedürel kar katmanı korunuyor.
+- **Hâlâ eksik slotlar (8/30):** `wood`, `painted_wood`, `metal`, `ceramic`, `wallpaper` (yenisi bekleniyor) + `wood_cathedral`, `wood_pine`, `plastic` (hiç kaynak yok).
+- **Lisans notu:** Kalan 22 aktif WebP içindeki 17 dosya hâlâ `licenseState: unverified` durumundadır (5 doğa yüzeyi `rock`, `birch_bark`, `pine_bark`, `palm_bark`, `maple_bark` **CC0-1.0**).
+
+---
+
+## 12. Eksik Varlıklar ve Kullanıcı Teslim Kontrol Listesi (30.12.2026)
+
+Kullanıcının temin edeceği tüm eksik 3D modeller, dokular, sesler ve arayüz varlıklarının güncel özeti:
+
+### 12.1 Hayvan 3D Modelleri (`avlu_models/animals/`, glTF/GLB)
+> **Not:** **`sheep` (`farm_sheep` ← `animals/farm/sheep.glb`) zaten projede mevcuttur** (0,85 m rig'li ve animasyonlu; çift ölçek hatası §35 ile düzeltildi). Mevcut diğer 18 hayvanla birlikte toplam 19 hayvan GLB'si hazırdır (`horse`, `husky`, `shiba_inu`, `pug`, `cow`, `pig`, `alpaca`, `llama`, `deer`, `stag`, `fox`, `donkey`, `bull`, `wolf`, `zebra`).
+
+- **Eksik (halen prosedürel):**
+  - `cat` (evcil kedi — `Idle`, `Walk`, opsiyonel `Sit`/`Sleep`)
+  - `chicken` (tavuk — `Idle`, `Walk`, `Peck`)
+- **İsteğe bağlı çeşitler (şu an oyunda yok / eklenebilir):** horoz (`rooster`), ördek (`duck`), tavşan (`rabbit`).
+
+### 12.2 Mutfak Malzemeleri, Yemekler ve Elde Tutulan Araç-Gereçler (`glTF/GLB` — kullanıcı paketi bekleniyor)
+Şu an tamamı prosedürel `Farm3DActorModels` / `Farm3DPropModels` geometrisi ile çizilmektedir:
+- **Çiftlik / bahçe el araçları:** `axe` (balta), `pickaxe` (kazma), `shovel` (kürek), `rake` (tırmık), `hammer` (çekiç), `broom` (süpürge), `watering_can` (sulama kabı), `water_bucket` (su kovası), `seed_pouch` (tohum kesesi), `paint_roller` (boya rulosu), `tv_remote` (TV kumandası).
+- **Mutfak gereçleri ve servis eşyaları:** `chef_knife` (şef bıçağı), `ladle` (tahta kaşık/kepçe), `cup` (çay/kahve fincanı), `popcorn_bowl` (patlamış mısır kasesi), `meal_plate` (servis tabağı), tencere (`pot`), tava (`frying_pan`), kesme tahtası (`cutting_board`), çaydanlık/semaver (`kettle`).
+- **Mutfak malzemeleri & yemek modelleri:** hasat ürünleri (buğday/un çuvalı, süt bakracı/şişesi, yumurta sepeti, domates/balkabağı/mısır/elma/portakal mutfak halleri) ve pişmiş yemek modelleri.
+
+### 12.3 G8 Mobilya & Mimari Dekor Modelleri (`glTF/GLB` — hazırlanıyor)
+- **İç/dış mekân mobilyaları (şimdilik prosedürel):** `double_bed`, `sleep_mat`, `cozy_sofa`, `kitchen_counter`, `kitchen_chair`, `kitchen_bar`, `dining_table`, `study_desk`, `wardrobe`, `tv_stand`, `fireplace`, `bathtub`, `toilet`, `bathroom_sink`, `bench`, `patio_sofa_set`, `lounge_set`, `coffee_table`, `gazebo`, `wishing_well`, `water_trough`, `wheelbarrow`, `birdbath`, `hay_bale`.
+- **İsteğe bağlı G6 ek gardırop GLB'leri (şimdilik peşin/korucu setleri mevcut):** şapkalar (`hat_straw`, `hat_knit_beret`, `hat_pajama_cap`) ve pijama/günlük kıyafet çeşitleri.
+
+### 12.4 Dokular (`avlu_textures/`, 256×256 nötr açık gri %85–92, dikişsiz WebP/PNG) & Lisans Teyitleri
+- **Eksik 8/30 doku slotu** (yatay kalas plakası / çivi / baklava deseni **olmayan**, saf yüzey damarı):
+  - `wood` (plakasız, saf doğal ahşap damarı)
+  - `painted_wood` (pürüzsüz saten boyalı ahşap)
+  - `metal` (ince fırçalanmış metal — baklava dilimli sac değil)
+  - `ceramic` (derzsiz porselen/seramik mikro-doku)
+  - `wallpaper` (dikey çizgili / dokulu duvar kağıdı)
+  - `wood_cathedral` (kavisli ceviz/maun hareli damar)
+  - `wood_pine` (düz İskandinav çam damarı)
+  - `plastic` (mat/saten kalıp mikro-pütür)
+- **`texture_sources/` içinde hazır aday (yalnızca lisans teyidi sonrası APK'ya alınacak):**
+  - `plaster` ← `walls/plastered_wall_04_diff_1k.jpg` (düz sıva)
+  - `fabric` ← `fabrics/Fabric036_1K-JPG_Color.jpg` (düz nötr keten)
+  - `snow` (G10 kış zemini) ← `snow/Snow004_1K-JPG_Color.jpg`
+- **Lisans doğrulaması bekleyen aktif 17 WebP:** `grass`, `soil`, `stone`, `plaster`, `roof`, `brick`, `tile`, `flagstone`, `wicker_straw`, `bark`, `fabric`, `concrete`, `leather`, `velvet`, `marble`, `metal_matte`, `metal_polished`.
+
+### 12.5 Ses Efektleri (`farm_audio/`, 89 temel anahtar / 228 dosya aktif)
+Mevcut `.zip` bankasında adım, su, ağaç kesme, ateş, uyku, kapı, UI ve **inek/köpek/at/koyun/kedi/tavuk** sesleri aktif durumdadır. İsteğe bağlı foley iyileştirme eksikleri:
+- `concrete` zemin adımı (şimdilik `step_stone` yeniden kullanılıyor) ve `oak` (şimdilik `step_wood` yeniden kullanılıyor).
+- Mutfak doğrama (`prep_chop` bıçak-tahta ritmi), tencere fokurtusu, çay dökme/fincan sesi.
+- Kazma taş vuruşu, kürek toprak kazma, süpürge/tırmık sürtünme ve el arabası tekerlek sesi.
+- Ek ortam çeşitliliği (dere akışı, gece böcek/kurbağa varyasyonları).
+
+### 12.6 UI / İkon / Menü Varlıkları (G11–G12 — Kullanıcı talimatıyla bekletildi)
+- Cottagecore 9-slice panel dokuları, özel düğme/rozet çerçeveleri, renkli envanter/mutfak/gardırop simge seti (`UI-01`, `ICON-01`) henüz başlanmadı; 3D model ve doku fazı tamamlandıktan sonra ele alınacak.
+
+

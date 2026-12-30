@@ -22,11 +22,10 @@ import kotlin.math.sqrt
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class Farm3DTextureAtlasTest {
 
-    // G2 production pack (11 materials) + G4 CC0 nature surface pack (5 materials)
-    // + G2 Part 2 pack (11 Tier 2/3 materials; licenseState=unverified) = 27 tiles,
-    // fitting cleanly in an 8x4 grid (2048x1024 = 8 MiB VRAM).
+    // Active production pack = 22 tiles (5 unsuitable plank/checker/mosaic/gingham tiles —
+    // wood, painted_wood, metal, ceramic, wallpaper — were reverted to smooth procedural shaders
+    // pending categorized replacements), fitting cleanly in an 8x4 grid (2048x1024 = 8 MiB VRAM).
     private val expectedMaterialIds = listOf(
-        Farm3DMaterial.WOOD,
         Farm3DMaterial.GRASS,
         Farm3DMaterial.SOIL,
         Farm3DMaterial.STONE,
@@ -35,13 +34,9 @@ class Farm3DTextureAtlasTest {
         Farm3DMaterial.BRICK,
         Farm3DMaterial.TILE,
         Farm3DMaterial.FABRIC,
-        Farm3DMaterial.METAL,
-        Farm3DMaterial.PAINTED_WOOD,
-        Farm3DMaterial.CERAMIC,
         Farm3DMaterial.FLAGSTONE,
         Farm3DMaterial.WICKER_STRAW,
         Farm3DMaterial.CONCRETE,
-        Farm3DMaterial.WALLPAPER,
         Farm3DMaterial.LEATHER,
         Farm3DMaterial.VELVET,
         Farm3DMaterial.MARBLE,

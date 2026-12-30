@@ -717,6 +717,76 @@ object Farm3DWorld {
         }
 
     /**
+     * Resolves local-to-world placement adjustment for interactive furniture poses.
+     * Skinned `LayToIdle` (t=0) rests on local Y≈-0.091m with skull crown at Z≈-1.086m,
+     * so sleeping on a `double_bed` or `sleep_mat` lifts onto top of the mattress and
+     * shifts along local `+Z` toward the pillow center instead of clipping into the headboard.
+     */
+    fun computeFurniturePoseOffset(
+        items: List<com.example.data.model.GardenDecor>,
+        x: Float,
+        z: Float,
+        action: String,
+        forSkinnedAvatar: Boolean = true
+    ): Vec3 {
+        val types = when (action) {
+            "sit_sofa", "cozy_tv", "pull_blanket" -> setOf("cozy_sofa")
+            "sit_bench" -> setOf("bench", "kitchen_chair", "kitchen_bar")
+            "sit_patio" -> setOf("patio_sofa_set", "lounge_set")
+            "sleep", "bed_sleep", "pull_quilt" -> setOf("double_bed", "sleep_mat")
+            "bath" -> setOf("bathtub")
+            else -> return Vec3(0f, 0f, 0f)
+        }
+        val item = items.filter { it.accessoryId in types }.minByOrNull {
+            val dx = normToWorldX(it.posX) - x
+            val dz = normToWorldZ(it.posY) - z
+            dx * dx + dz * dz
+        } ?: return Vec3(0f, 0f, 0f)
+        val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(item.accessoryId)
+        val spec = com.example.data.model.ModelCustomSpec.decode(item.customSpec).clampedTo(cap)
+        val scale = item.scale.toFloat().coerceIn(0.45f, 2f)
+        val ls = spec.legHeightScale
+        val ds = spec.depthScale
+        val distance = kotlin.math.hypot(normToWorldX(item.posX) - x, normToWorldZ(item.posY) - z)
+        val colBox = decorCollisionBox(item)
+        val maxReach = if (colBox != null) {
+            kotlin.math.hypot(colBox.maxX - colBox.minX, colBox.maxZ - colBox.minZ) * 0.55f + 0.55f
+        } else {
+            maxOf(cap.refWidth * spec.widthScale, cap.refDepth * ds) * scale * 0.65f + 0.5f
+        }
+        if (distance > maxReach) return Vec3(0f, 0f, 0f)
+
+        if (forSkinnedAvatar && action in setOf("sleep", "bed_sleep", "pull_quilt")) {
+            val (mattressSurface, localShiftZ) = when (item.accessoryId) {
+                "double_bed" -> ((0.62f + 0.28f * (ls - 1f)) * scale + 0.09f) to (0.26f * ds * scale)
+                "sleep_mat" -> (0.113f * scale + 0.09f) to (0.22f * ds * scale)
+                else -> return Vec3(0f, 0f, 0f)
+            }
+            val rad = Math.toRadians(item.rotationDeg)
+            val sn = kotlin.math.sin(rad).toFloat()
+            val cs = kotlin.math.cos(rad).toFloat()
+            return Vec3(localShiftZ * sn, mattressSurface, localShiftZ * cs)
+        }
+
+        val (surface, originalHip) = when (item.accessoryId) {
+            "cozy_sofa" -> (0.59f + 0.18f * (ls - 1f) + 0.055f) to 0.57f
+            "kitchen_chair" -> (0.46f * ls + 0.10f + 0.055f) to 0.54f
+            "kitchen_bar" -> {
+                val baseH = 0.94f * spec.heightScale
+                val stoolH = (baseH - 0.28f).coerceAtLeast(0.34f)
+                (stoolH + 0.065f) to 0.54f
+            }
+            "bench" -> (0.46f * ls + 0.07f + 0.055f) to 0.54f
+            "patio_sofa_set" -> (0.51f + 0.06f * (ls - 1f) + 0.055f) to 0.54f
+            "lounge_set" -> ((0.32f + 0.34f * (ls - 1f)).coerceAtLeast(0.18f) + 0.20f + 0.055f) to 0.54f
+            "double_bed" -> (0.62f + 0.28f * (ls - 1f)) to 0.62f
+            "bathtub" -> (0.28f + 0.12f * (ls - 1f)) to 0.28f
+            else -> return Vec3(0f, 0f, 0f)
+        }
+        return Vec3(0f, surface * scale - originalHip, 0f)
+    }
+
+    /**
      * Aligns avatar standing anchor so the working tip of each hand tool (`pickaxe`, `rake`,
      * `watering_can`, `broom`, `shovel`, `axe`) lands directly over the target center!
      */
@@ -1335,8 +1405,8 @@ object Farm3DWorld {
                 "straight_stairs", "u_turn_stairs", "climb_ladder",
                 // G4 nature ground cover, paths, pebbles, mushrooms: walkable, no solid collision box
                 "wildflower_clump", "grass_tuft",
-                "flower_3_group", "flower_4_group", "clover_1", "fern_1", "grass_wispy_tall", "plant_1",
-                "pebble_round_1", "pebble_square_1",
+                "flower_3_group", "flower_4_group", "clover_1", "fern_1", "grass_wispy_tall", "grass_common_tall", "plant_1",
+                "pebble_round_1", "pebble_round_4", "pebble_square_1",
                 "rock_path_round_small_1", "rock_path_square_small_2", "rock_path_square_wide",
                 "mushroom_common", "mushroom_laetiporus"
             )
@@ -1388,7 +1458,8 @@ object Farm3DWorld {
                     "oak_tree", "apple_tree", "cypress_tree" -> 0.34f to 0.34f
                     "maple_tree", "birch_tree" -> 0.34f to 0.34f
                     "dead_tree" -> 0.30f to 0.30f
-                    "common_tree_3", "pine_tree_1", "pine_tree_5" -> 0.36f to 0.36f
+                    "dead_tree_1" -> 0.34f to 0.34f
+                    "common_tree_3", "common_tree_5", "pine_tree_1", "pine_tree_5" -> 0.36f to 0.36f
                     "twisted_tree_3" -> 0.42f to 0.42f
                     "flowering_bush" -> 0.64f to 0.64f
                     "leafy_bush" -> 0.80f to 0.34f

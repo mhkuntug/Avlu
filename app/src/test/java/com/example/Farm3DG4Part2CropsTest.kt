@@ -194,7 +194,7 @@ class Farm3DG4Part2CropsTest {
         val cache = Farm3DGltfCache(externalExecutor = Executors.newSingleThreadExecutor())
         try {
             val specs = Farm3DModelCatalog.staticSceneSpecs()
-            assertEquals(72, specs.size)
+            assertEquals(76, specs.size)
             for (spec in specs) {
                 val prepared = cache.getOrLoadSync(spec) {
                     Farm3DGltfParser.parseFromAssets(context.assets, spec)
@@ -204,7 +204,7 @@ class Farm3DG4Part2CropsTest {
                 assertEquals(GltfLoadStatus.LOADED, diag.status)
                 assertFalse(diag.fallbackActive)
             }
-            assertEquals(72, cache.cachedModelCount())
+            assertEquals(76, cache.cachedModelCount())
             assertEquals(0, cache.evictions)
             assertTrue(
                 "Total CPU bytes ${cache.totalCachedBytes()} exceeded budget ${cache.maxMemoryBytes}",

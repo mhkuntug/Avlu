@@ -86,13 +86,13 @@ class NatureTextureCatalogTest {
             assertEquals("Sub-categories of ${cat.id} must cover entire category", allInCat.toSet(), subIds.toSet())
         }
 
-        // All 14 trees (plantable + G4 3D ornamental + MegaKit + Part 2b orange tree) live together under nature -> trees
+        // All 16 trees (plantable + G4 3D ornamental + MegaKit + Part 2b orange tree) live together under nature -> trees
         val treeIds = FarmLifeCatalog.propsForDecorCategory("nature", "trees").map { it.id }.toSet()
         assertEquals(
             setOf(
                 "tree_apple", "tree_cherry", "tree_lemon", "tree_peach", "tree_orange",
-                "oak_tree", "cypress_tree", "maple_tree", "birch_tree", "dead_tree",
-                "common_tree_3", "pine_tree_1", "pine_tree_5", "twisted_tree_3"
+                "oak_tree", "cypress_tree", "maple_tree", "birch_tree", "dead_tree", "dead_tree_1",
+                "common_tree_3", "common_tree_5", "pine_tree_1", "pine_tree_5", "twisted_tree_3"
             ),
             treeIds
         )
@@ -102,7 +102,7 @@ class NatureTextureCatalogTest {
             setOf(
                 "blossom_bush", "flowering_bush", "leafy_bush", "wildflower_clump", "grass_tuft",
                 "bush_common", "bush_common_flowers", "flower_3_group", "flower_4_group",
-                "clover_1", "fern_1", "grass_wispy_tall", "plant_1",
+                "clover_1", "fern_1", "grass_wispy_tall", "grass_common_tall", "plant_1",
                 "mushroom_common", "mushroom_laetiporus"
             ),
             plantIds
@@ -112,7 +112,7 @@ class NatureTextureCatalogTest {
         assertEquals(
             setOf(
                 "rock_medium_1", "rock_medium_2", "rock_medium_3",
-                "pebble_round_1", "pebble_square_1",
+                "pebble_round_1", "pebble_round_4", "pebble_square_1",
                 "rock_path_round_small_1", "rock_path_square_small_2", "rock_path_square_wide"
             ),
             rockIds

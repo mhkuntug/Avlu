@@ -1112,7 +1112,8 @@ object Farm3DActorModels {
         prop: String,
         totalArmPitchDeg: Float,
         animTime: Float,
-        action: String = ""
+        action: String = "",
+        isSkinnedSocket: Boolean = false
     ) {
         val hickory = Rgba.fromHex(0x8C5E39)
         val darkSteel = Rgba.fromHex(0x4E5760)
@@ -1198,7 +1199,7 @@ object Farm3DActorModels {
             }
             "ladle" -> {
                 b.push()
-                b.rotateX(-totalArmPitchDeg + 38f)
+                if (!isSkinnedSocket) b.rotateX(-totalArmPitchDeg + 38f)
                 b.setMaterial(Farm3DMaterial.WOOD)
                 b.addCylinder(0f, -0.44f, 0f, 0.017f, 0.019f, 0.56f, Rgba.fromHex(0xBA8B55), 8, gloss = 0.20f)
                 b.addEllipsoid(0f, -0.46f, 0.02f, 0.074f, 0.040f, 0.074f, Rgba.fromHex(0xC99862), 6, 10, gloss = 0.25f)
@@ -1253,7 +1254,7 @@ object Farm3DActorModels {
             }
             "chef_knife" -> {
                 b.push()
-                b.rotateX(-totalArmPitchDeg - 65f)
+                if (!isSkinnedSocket) b.rotateX(-totalArmPitchDeg - 65f)
                 b.setMaterial(Farm3DMaterial.WOOD)
                 b.addRoundedBox(0f, -0.025f, 0f, 0.042f, 0.15f, 0.045f, hickory, bevel = 0.008f)
                 b.setMaterial(Farm3DMaterial.METAL)

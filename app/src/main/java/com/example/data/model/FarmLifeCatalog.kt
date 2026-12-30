@@ -595,6 +595,8 @@ object FarmLifeCatalog {
         IsometricPropDef("grass_tuft", "Çim Öbeği", "nature", 2, 1, "garden", 4, 1, baseSizeDp = 46f, description = "Doğal çayır dokusu için uzun 3D çim tutamı"),
         // G4 Part 2: Stylized Nature MegaKit (CC0 3D models)
         IsometricPropDef("common_tree_3", "Ulu Yeşil Ağaç", "nature", 0, 0, "garden", 34, 1, baseSizeDp = 132f, description = "Geniş taçlı gölgelik 3D orman ağacı"),
+        IsometricPropDef("common_tree_5", "Geniş Taçlı Meşe", "nature", 0, 0, "garden", 36, 1, baseSizeDp = 134f, description = "Gür yapraklı geniş gölgelik 3D meşe ağacı"),
+        IsometricPropDef("dead_tree_1", "Büyük Kuru Ağaç", "nature", 0, 0, "garden", 18, 1, baseSizeDp = 112f, description = "Yüksek dallarıyla etkileyici 3D kuru ağaç"),
         IsometricPropDef("pine_tree_1", "Kızılçam Ağacı", "nature", 1, 0, "garden", 30, 1, baseSizeDp = 128f, description = "Klasik konik taçlı 3D kızılçam ağacı"),
         IsometricPropDef("pine_tree_5", "İnce Orman Çamı", "nature", 1, 0, "garden", 26, 1, baseSizeDp = 132f, description = "Uzun gövdeli narin 3D orman çamı"),
         IsometricPropDef("twisted_tree_3", "Bükümlü Masal Ağacı", "nature", 0, 0, "garden", 42, 2, baseSizeDp = 136f, description = "Masalsı kıvrımlı dallarıyla ihtişamlı 3D ağaç"),
@@ -605,11 +607,13 @@ object FarmLifeCatalog {
         IsometricPropDef("clover_1", "Yonca Öbeği", "nature", 2, 1, "garden", 5, 1, baseSizeDp = 44f, description = "Taze yeşil 3D bahçe yoncası"),
         IsometricPropDef("fern_1", "Orman Eğrelti Otu", "nature", 3, 0, "garden", 9, 1, baseSizeDp = 64f, description = "Gölgelik köşeler için geniş yapraklı 3D eğrelti otu"),
         IsometricPropDef("grass_wispy_tall", "Tüylü Çayır Otu", "nature", 2, 1, "garden", 5, 1, baseSizeDp = 48f, description = "Rüzgârda salınan ince uzun 3D çayır otu"),
+        IsometricPropDef("grass_common_tall", "Yüksek Çayır Otu", "nature", 2, 1, "garden", 5, 1, baseSizeDp = 50f, description = "Sık demetli doğal 3D uzun çayır otu"),
         IsometricPropDef("plant_1", "Geniş Yapraklı Bitki", "nature", 3, 0, "garden", 8, 1, baseSizeDp = 56f, description = "Gür yeşil yapraklı 3D bahçe bitkisi"),
         IsometricPropDef("rock_medium_1", "Yosunlu Büyük Kaya", "nature", 0, 1, "garden", 14, 1, baseSizeDp = 78f, description = "Bahçe sınırları için doğal yosunlu 3D kaya"),
         IsometricPropDef("rock_medium_2", "Yassı Bahçe Kayası", "nature", 0, 1, "garden", 12, 1, baseSizeDp = 74f, description = "Oturma ve gölet kenarı için geniş 3D yassı kaya"),
         IsometricPropDef("rock_medium_3", "Katmanlı Kaya", "nature", 0, 1, "garden", 16, 1, baseSizeDp = 82f, description = "Yüksek katmanlı doğal 3D peyzaj kayası"),
         IsometricPropDef("pebble_round_1", "Yuvarlak Çakıl", "nature", 0, 1, "garden", 4, 1, baseSizeDp = 46f, description = "Yol kenarları için yuvarlak 3D dere çakılları"),
+        IsometricPropDef("pebble_round_4", "Dere Çakılı Kümesi", "nature", 0, 1, "garden", 4, 1, baseSizeDp = 46f, description = "Doğal yayılmış küçük 3D yuvarlak çakıl kümesi"),
         IsometricPropDef("pebble_square_1", "Köşeli Çakıl", "nature", 0, 1, "garden", 4, 1, baseSizeDp = 46f, description = "Doğal kırılmış küçük 3D taş parçaları"),
         IsometricPropDef("rock_path_round_small_1", "Yuvarlak Adım Taşı", "nature", 0, 1, "garden", 8, 1, baseSizeDp = 64f, description = "Bahçe patikaları için yuvarlak 3D adım taşları"),
         IsometricPropDef("rock_path_square_small_2", "Kare Adım Taşı", "nature", 0, 1, "garden", 8, 1, baseSizeDp = 62f, description = "Kare kesimli küçük 3D bahçe yürüyüş taşı"),
@@ -675,18 +679,18 @@ object FarmLifeCatalog {
 
     private val natureTreePropIds = setOf(
         "tree_apple", "tree_orange", "tree_cherry", "tree_lemon", "tree_peach", "oak_tree", "cypress_tree",
-        "maple_tree", "birch_tree", "dead_tree",
-        "common_tree_3", "pine_tree_1", "pine_tree_5", "twisted_tree_3"
+        "maple_tree", "birch_tree", "dead_tree", "dead_tree_1",
+        "common_tree_3", "common_tree_5", "pine_tree_1", "pine_tree_5", "twisted_tree_3"
     )
     private val naturePlantPropIds = setOf(
         "blossom_bush", "flowering_bush", "leafy_bush", "wildflower_clump", "grass_tuft",
         "bush_common", "bush_common_flowers", "flower_3_group", "flower_4_group",
-        "clover_1", "fern_1", "grass_wispy_tall", "plant_1",
+        "clover_1", "fern_1", "grass_wispy_tall", "grass_common_tall", "plant_1",
         "mushroom_common", "mushroom_laetiporus"
     )
     private val natureRockPropIds = setOf(
         "rock_medium_1", "rock_medium_2", "rock_medium_3",
-        "pebble_round_1", "pebble_square_1",
+        "pebble_round_1", "pebble_round_4", "pebble_square_1",
         "rock_path_round_small_1", "rock_path_square_small_2", "rock_path_square_wide"
     )
     private val gardenFurniturePropIds = setOf(

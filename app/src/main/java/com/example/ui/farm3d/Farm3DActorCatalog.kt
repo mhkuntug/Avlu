@@ -894,6 +894,33 @@ object Farm3DActorCatalog {
         entries["farm_sheep"]
     )
 
+    /**
+     * Secondary starter preload queue for G6 default clothing, hair, and eyebrows so
+     * avatars render fully dressed immediately without waiting for on-demand piece loads.
+     */
+    val defaultWardrobePreloadSpecs: List<ExternalModelSpec> = listOfNotNull(
+        entries["eyebrows_female"],
+        entries["eyebrows_regular"],
+        entries["hair_buns"],
+        entries["hair_simple_parted"],
+        entries["female_peasant_body"],
+        entries["female_peasant_arms"],
+        entries["female_peasant_legs"],
+        entries["female_peasant_feet"],
+        entries["male_peasant_body"],
+        entries["male_peasant_arms"],
+        entries["male_peasant_legs"],
+        entries["male_peasant_feet"],
+        entries["female_ranger_body"],
+        entries["female_ranger_arms"],
+        entries["female_ranger_legs"],
+        entries["female_ranger_feet_boots"],
+        entries["male_ranger_body"],
+        entries["male_ranger_arms"],
+        entries["male_ranger_legs"],
+        entries["male_ranger_feet_boots"]
+    )
+
     data class G6HairOption(val modelId: String, val label: String)
 
     fun hairOptionsFor(isFemale: Boolean): List<G6HairOption> = if (isFemale) {

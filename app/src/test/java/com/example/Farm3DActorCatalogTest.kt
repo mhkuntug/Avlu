@@ -35,7 +35,7 @@ class Farm3DActorCatalogTest {
 
         val issues = Farm3DModelCatalog.validate()
         assertTrue("Catalog validation issues: $issues", issues.isEmpty())
-        assertTrue("Total registered specs should be 142 (72 nature/crops + 70 actors)", Farm3DModelCatalog.allSpecs().size == 142)
+        assertTrue("Total registered specs should be 146 (76 nature/crops + 70 actors)", Farm3DModelCatalog.allSpecs().size == 146)
 
         val context = ApplicationProvider.getApplicationContext<Context>()
         for (spec in Farm3DActorCatalog.allSpecs) {
@@ -288,11 +288,11 @@ class Farm3DActorCatalogTest {
         }
         assertEquals("Walk_Loop", renderer.activeClipNameFor("hero"))
 
-        // Snapshot t=0 body_female largest primitive (torso/limbs) and step realistic frames (~0.40s total)
-        val bodyIdx = drawsT0.indices.filter { drawsT0[it].sourceAsset.modelId == "body_female" }
+        // Snapshot t=0 largest animated avatar limb/garment primitive and step realistic frames (~0.40s total)
+        val limbIdx = drawsT0.indices.filter { drawsT0[it].sourceAsset.modelId in setOf("female_peasant", "body_female") }
             .maxByOrNull { drawsT0[it].vertexCount }!!
-        val bodyVertCount = drawsT0[bodyIdx].vertexCount
-        val t0Copy = drawsT0[bodyIdx].vertices15.copyOf(bodyVertCount * 15)
+        val limbVertCount = drawsT0[limbIdx].vertexCount
+        val t0Copy = drawsT0[limbIdx].vertices15.copyOf(limbVertCount * 15)
         val drawsT1 = ArrayList<com.example.ui.farm3d.SkinnedDrawPrimitive>()
         repeat(12) {
             drawsT1.clear()
@@ -303,21 +303,22 @@ class Farm3DActorCatalogTest {
                 appearance = appearance,
                 action = "walk",
                 dtSec = 0.033f,
+                playbackRate = 2.667f,
                 outDraws = drawsT1
             )
         }
         var maxDisp = 0f
         var v = 0
-        while (v < bodyVertCount) {
+        while (v < limbVertCount) {
             val base = v * 15
-            val dx = drawsT1[bodyIdx].vertices15[base] - t0Copy[base]
-            val dy = drawsT1[bodyIdx].vertices15[base + 1] - t0Copy[base + 1]
-            val dz = drawsT1[bodyIdx].vertices15[base + 2] - t0Copy[base + 2]
+            val dx = drawsT1[limbIdx].vertices15[base] - t0Copy[base]
+            val dy = drawsT1[limbIdx].vertices15[base + 1] - t0Copy[base + 1]
+            val dz = drawsT1[limbIdx].vertices15[base + 2] - t0Copy[base + 2]
             val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
             if (dist > maxDisp) maxDisp = dist
             v++
         }
-        assertTrue("Walk_Loop animation should visibly displace body vertices (>0.15m), got $maxDisp", maxDisp > 0.15f)
+        assertTrue("Walk_Loop animation should visibly displace vertices (>0.15m), got $maxDisp", maxDisp > 0.15f)
 
         // Verify both UAL1 and UAL2 clips resolve accurately across gameplay actions
         val expectedClips = mapOf(
@@ -348,9 +349,8 @@ class Farm3DActorCatalogTest {
             assertEquals("Action '$action' mapped to wrong clip", expectedClip, renderer.activeClipNameFor("hero_$action"))
         }
 
-        // Verify textured horse draw applies asset.appliedScale and cat returns false
+        // Verify textured horse draw uses scale 1.0f (no double appliedScale shrinkage!) and cat returns false
         val petDraws = ArrayList<com.example.ui.farm3d.SkinnedDrawPrimitive>()
-        val horseAsset = cache.get("animated_horse")!!
         val horsePet = GardenPet(id = "pet_horse", species = "horse", name = "Ruzgar")
         assertTrue(
             renderer.buildTexturedPetDraws(
@@ -363,7 +363,18 @@ class Farm3DActorCatalogTest {
             )
         )
         assertTrue(petDraws.isNotEmpty())
-        assertEquals(horseAsset.appliedScale, petDraws[0].scale, 0.0001f)
+        assertEquals(1.0f, petDraws[0].scale, 0.0001f)
+        var minHorseY = Float.POSITIVE_INFINITY
+        var maxHorseY = Float.NEGATIVE_INFINITY
+        for (d in petDraws) {
+            for (vi in 0 until d.vertexCount) {
+                val vy = d.vertices15[vi * 15 + 1] * d.scale
+                if (vy < minHorseY) minHorseY = vy
+                if (vy > maxHorseY) maxHorseY = vy
+            }
+        }
+        val horseHeight = maxHorseY - minHorseY
+        assertTrue("Skinned horse height must match normalized catalog height (~1.6m), got $horseHeight", horseHeight > 1.35f)
 
         val catDraws = ArrayList<com.example.ui.farm3d.SkinnedDrawPrimitive>()
         assertFalse(
@@ -627,6 +638,143 @@ class Farm3DActorCatalogTest {
             "Pet must stay rendered from retained asset after cache invalidation",
             renderer.buildTexturedPetDraws(husky, 1f, 0f, 1f, 0f, true, 0.05f, outDraws = draws)
         )
+
+        renderer.clear()
+        cache.clear()
+    }
+
+    @Test
+    fun outfitOcclusionProgressivePartsAnimalGaitsAndToolBedFixesHold() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val cache = Farm3DGltfCache()
+        val renderer = Farm3DSkinnedActorRenderer(cache)
+
+        for (id in listOf(
+            "body_female", "body_male", "ual1_standard", "ual2_standard",
+            "female_peasant_body", "female_peasant_legs",
+            "male_peasant_body", "male_peasant_arms", "male_peasant_legs", "male_peasant_feet",
+            "animated_horse", "animated_husky", "farm_sheep"
+        )) {
+            val spec = Farm3DActorCatalog.specFor(id)!!
+            cache.getOrLoadSync(spec) { Farm3DGltfParser.parseFromAssets(context.assets, spec) }
+        }
+
+        // 1. Partial modular outfit parts (only body + legs loaded) must still render immediately without waiting for arms/feet
+        val femaleAppearance = Farm3DActorCatalog.resolveAppearance("farm_girl")
+        val partialDraws = ArrayList<com.example.ui.farm3d.SkinnedDrawPrimitive>()
+        assertTrue(
+            renderer.buildTexturedAvatarDraws(
+                actorId = "partial_fem",
+                wx = 0f, wy = 0f, wz = 0f,
+                yawDeg = 0f,
+                appearance = femaleAppearance,
+                action = "idle",
+                dtSec = 0.016f,
+                outDraws = partialDraws
+            )
+        )
+        val partialIds = partialDraws.map { it.sourceAsset.modelId }.toSet()
+        assertTrue("Loaded modular body must render immediately: $partialIds", "female_peasant_body" in partialIds)
+        assertTrue("Loaded modular legs must render immediately: $partialIds", "female_peasant_legs" in partialIds)
+        val rawBodyTorsoVerts = cache.get("body_female")!!.primitives[2].vertexCount
+        val occludedFemBodyVerts = partialDraws.filter {
+            it.sourceAsset.modelId == "body_female" && !it.material.name.lowercase().contains("eye") && !it.material.name.lowercase().contains("hair")
+        }.sumOf { it.vertexCount }
+        assertTrue(
+            "Covered torso/leg triangles on superhero suit must be culled ($occludedFemBodyVerts < $rawBodyTorsoVerts)",
+            occludedFemBodyVerts < rawBodyTorsoVerts
+        )
+
+        // 2. Male peasant leaves hands uncovered while occluding torso/sleeves/legs/feet
+        val maleAppearance = Farm3DActorCatalog.resolveAppearance("farm_boy")
+        val maleDraws = ArrayList<com.example.ui.farm3d.SkinnedDrawPrimitive>()
+        assertTrue(
+            renderer.buildTexturedAvatarDraws(
+                actorId = "peasant_male",
+                wx = 0f, wy = 0f, wz = 0f,
+                yawDeg = 0f,
+                appearance = maleAppearance,
+                action = "idle",
+                dtSec = 0.016f,
+                outDraws = maleDraws
+            )
+        )
+        val maleBodyRemaining = maleDraws.filter {
+            it.sourceAsset.modelId == "body_male" && !it.material.name.lowercase().contains("eye") && !it.material.name.lowercase().contains("hair")
+        }.sumOf { it.vertexCount }
+        assertTrue("Male peasant must keep bare hands/head triangles ($maleBodyRemaining > 1500)", maleBodyRemaining > 1500)
+
+        // 3. Animal normalized heights (horse ~1.65m, sheep ~0.85m, husky ~0.62m) and Walk vs Gallop selection
+        fun measurePetHeight(species: String, isFast: Boolean): Float {
+            val pd = ArrayList<com.example.ui.farm3d.SkinnedDrawPrimitive>()
+            assertTrue(
+                renderer.buildTexturedPetDraws(
+                    pet = GardenPet(id = "p_$species", species = species, name = species),
+                    px = 0f, py = 0f, pz = 0f, yawDeg = 0f,
+                    isMoving = true, dtSec = 0.05f, isFast = isFast, outDraws = pd
+                )
+            )
+            assertEquals(1.0f, pd[0].scale, 0.0001f)
+            var minY = Float.POSITIVE_INFINITY
+            var maxY = Float.NEGATIVE_INFINITY
+            for (d in pd) {
+                for (vi in 0 until d.vertexCount) {
+                    val y = d.vertices15[vi * 15 + 1]
+                    if (y < minY) minY = y
+                    if (y > maxY) maxY = y
+                }
+            }
+            return maxY - minY
+        }
+        assertTrue("Horse height should be > 1.35m", measurePetHeight("horse", isFast = false) > 1.35f)
+        assertTrue("Sheep height should be > 0.65m", measurePetHeight("sheep", isFast = false) > 0.65f)
+        assertTrue("Husky height should be > 0.48m", measurePetHeight("dog", isFast = false) > 0.48f)
+
+        // Verify horse walking renders via Walk clip (not Gallop) and galloping selects Gallop
+        val horseWalkBuilder = Farm3DMeshBuilder(8192)
+        val horsePet = GardenPet(id = "horse_gait", species = "horse", name = "Doru")
+        assertTrue(renderer.renderSkinnedPet(horseWalkBuilder, horsePet, 0f, 0f, 0f, 0f, isMoving = true, isPaused = false, dtSec = 0.05f, isFast = false))
+        assertEquals("Walk", renderer.activeClipNameFor("horse_gait"))
+        val horseWalkDraws = ArrayList<com.example.ui.farm3d.SkinnedDrawPrimitive>()
+        assertTrue(renderer.buildTexturedPetDraws(horsePet, 0f, 0f, 0f, 0f, isMoving = true, dtSec = 0.05f, isFast = false, outDraws = horseWalkDraws))
+        assertEquals("Walk", renderer.activeClipNameFor("horse_gait"))
+        horseWalkDraws.clear()
+        assertTrue(renderer.buildTexturedPetDraws(horsePet, 0f, 0f, 0f, 0f, isMoving = true, dtSec = 0.05f, isFast = true, outDraws = horseWalkDraws))
+        assertEquals("Gallop", renderer.activeClipNameFor("horse_gait"))
+
+        // 4. prep_chop resolves PickUp_Table (never TreeChopping_Loop) & chop_wood rightHandMatrix points blade upward/forward
+        assertEquals("PickUp_Table", renderer.resolvedClipNameFor("prep_chop"))
+        var chopSockets: com.example.ui.farm3d.ResolvedActorSockets? = null
+        val chopDraws = ArrayList<com.example.ui.farm3d.SkinnedDrawPrimitive>()
+        assertTrue(
+            renderer.buildTexturedAvatarDraws(
+                actorId = "chopper",
+                wx = 0f, wy = 0f, wz = 0f, yawDeg = 0f,
+                appearance = femaleAppearance,
+                action = "chop_wood",
+                dtSec = 0.24f,
+                onSocketsResolved = { chopSockets = it },
+                outDraws = chopDraws
+            )
+        )
+        val handMat = requireNotNull(chopSockets?.rightHandMatrix)
+        // Tool orientation: rotateY(180) * rotateX(135) maps -Y_prop (handle->head) to +0.707*Y_hand + 0.707*Z_hand
+        val s = 0.70710677f
+        val headDirY = (handMat[5] + handMat[9]) * s
+        val headDirZ = (handMat[6] + handMat[10]) * s
+        assertTrue("Chop axe head must point upward/forward, not straight down (y=$headDirY, z=$headDirZ)", headDirY > 0.2f || headDirZ > 0.2f)
+
+        // 5. Sleeping offset lifts skinned character onto double_bed & sleep_mat mattress and shifts toward pillow
+        val bed = com.example.data.model.GardenDecor(id = "bed1", accessoryId = "double_bed", posX = 0.5, posY = 0.5, rotationDeg = 0.0)
+        val bedPos = com.example.ui.farm3d.Farm3DWorld.normToWorldX(bed.posX) to com.example.ui.farm3d.Farm3DWorld.normToWorldZ(bed.posY)
+        val bedOffset = com.example.ui.farm3d.Farm3DWorld.computeFurniturePoseOffset(listOf(bed), bedPos.first, bedPos.second, "sleep", forSkinnedAvatar = true)
+        assertTrue("Skinned double_bed sleep lift must exceed mattress top 0.62m (got ${bedOffset.y})", bedOffset.y > 0.65f)
+        assertTrue("Skinned double_bed sleep must shift +Z toward pillow (got ${bedOffset.z})", bedOffset.z > 0.15f)
+
+        val mat = com.example.data.model.GardenDecor(id = "mat1", accessoryId = "sleep_mat", posX = 0.5, posY = 0.5, rotationDeg = 90.0)
+        val matOffset = com.example.ui.farm3d.Farm3DWorld.computeFurniturePoseOffset(listOf(mat), bedPos.first, bedPos.second, "sleep", forSkinnedAvatar = true)
+        assertTrue("Skinned sleep_mat sleep lift must exceed mat pad 0.11m (got ${matOffset.y})", matOffset.y > 0.15f)
+        assertTrue("Skinned sleep_mat rotated 90 deg must shift +X toward pillow (got ${matOffset.x})", matOffset.x > 0.15f)
 
         renderer.clear()
         cache.clear()

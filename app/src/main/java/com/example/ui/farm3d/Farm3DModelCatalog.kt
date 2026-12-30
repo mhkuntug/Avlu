@@ -151,6 +151,36 @@ object Farm3DModelCatalog {
             allowProceduralFallback = true
         ),
         ExternalModelSpec(
+            modelId = "common_tree_5",
+            assetPath = "avlu_models/common_tree_5.glb",
+            category = ModelCategory.TREE,
+            pivotMode = ModelPivotMode.ORIGIN,
+            targetHeightMeters = 4.20f,
+            snowMask = 0.62f,
+            defaultMatId = Farm3DMaterial.WOOD,
+            footprintWidth = 2.20f,
+            footprintDepth = 2.53f,
+            symmetricFootprint = false,
+            windSwayStrength = 0.050f,
+            allowMaterialTint = false,
+            allowProceduralFallback = true
+        ),
+        ExternalModelSpec(
+            modelId = "dead_tree_1",
+            assetPath = "avlu_models/dead_tree_1.glb",
+            category = ModelCategory.TREE,
+            pivotMode = ModelPivotMode.ORIGIN,
+            targetHeightMeters = 3.20f,
+            snowMask = 0.55f,
+            defaultMatId = Farm3DMaterial.WOOD,
+            footprintWidth = 2.07f,
+            footprintDepth = 1.94f,
+            symmetricFootprint = false,
+            windSwayStrength = 0f,
+            allowMaterialTint = false,
+            allowProceduralFallback = true
+        ),
+        ExternalModelSpec(
             modelId = "pine_tree_1",
             assetPath = "avlu_models/pine_tree_1.glb",
             category = ModelCategory.TREE,
@@ -301,6 +331,21 @@ object Farm3DModelCatalog {
             allowProceduralFallback = true
         ),
         ExternalModelSpec(
+            modelId = "grass_common_tall",
+            assetPath = "avlu_models/grass_common_tall.glb",
+            category = ModelCategory.FOLIAGE,
+            pivotMode = ModelPivotMode.BOTTOM_CENTER,
+            targetHeightMeters = 0.58f,
+            snowMask = 0.40f,
+            defaultMatId = Farm3DMaterial.FOLIAGE,
+            footprintWidth = 0.28f,
+            footprintDepth = 0.31f,
+            symmetricFootprint = true,
+            windSwayStrength = 0.085f,
+            allowMaterialTint = false,
+            allowProceduralFallback = true
+        ),
+        ExternalModelSpec(
             modelId = "plant_1",
             assetPath = "avlu_models/plant_1.glb",
             category = ModelCategory.FOLIAGE,
@@ -371,6 +416,21 @@ object Farm3DModelCatalog {
             footprintWidth = 0.63f,
             footprintDepth = 0.46f,
             symmetricFootprint = false,
+            windSwayStrength = 0f,
+            allowMaterialTint = false,
+            allowProceduralFallback = true
+        ),
+        ExternalModelSpec(
+            modelId = "pebble_round_4",
+            assetPath = "avlu_models/pebble_round_4.glb",
+            category = ModelCategory.ROCK,
+            pivotMode = ModelPivotMode.BOTTOM_CENTER,
+            targetHeightMeters = 0.11f,
+            snowMask = 0.50f,
+            defaultMatId = Farm3DMaterial.STONE,
+            footprintWidth = 0.45f,
+            footprintDepth = 0.50f,
+            symmetricFootprint = true,
             windSwayStrength = 0f,
             allowMaterialTint = false,
             allowProceduralFallback = true

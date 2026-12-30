@@ -165,6 +165,12 @@ class Farm3DMeshBuilder(initialCapacityVertices: Int = 8192) {
         Matrix.scaleM(matrixStack[stackTop], 0, sx, sy, sz)
     }
 
+    fun multiplyMatrix(mat4: FloatArray) {
+        if (mat4.size < 16) return
+        val cur = matrixStack[stackTop].copyOf()
+        Matrix.multiplyMM(matrixStack[stackTop], 0, cur, 0, mat4, 0)
+    }
+
     private fun ensureCapacity(extraVertices: Int) {
         val needed = (vertexCount + extraVertices) * FLOATS_PER_VERTEX
         if (needed > data.size) {

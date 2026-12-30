@@ -311,8 +311,10 @@ class Farm3DRenderer(
 
     private fun startGltfPreloadIfNeeded() {
         val assets = textureAssets ?: return
-        gltfCache.pinAll(Farm3DActorCatalog.corePreloadSpecs.map { it.modelId })
-        gltfCache.preloadAll(Farm3DModelCatalog.staticSceneSpecs() + Farm3DActorCatalog.corePreloadSpecs, assets) {
+        val coreSpecs = Farm3DActorCatalog.corePreloadSpecs
+        val wardrobeSpecs = Farm3DActorCatalog.defaultWardrobePreloadSpecs
+        gltfCache.pinAll((coreSpecs + wardrobeSpecs).map { it.modelId })
+        gltfCache.preloadAll(Farm3DModelCatalog.staticSceneSpecs() + coreSpecs + wardrobeSpecs, assets) {
             boostFps(0.8f)
         }
     }
@@ -1098,8 +1100,8 @@ class Farm3DRenderer(
             "wardrobe", "retro_fridge", "bookshelf", "fireplace", "gazebo",
             "oak_tree", "pine_tree", "apple_tree", "tree_apple", "tree_orange", "flower_arch",
             "maple_tree", "birch_tree",
-            "common_tree_3", "pine_tree_1", "pine_tree_5", "twisted_tree_3" -> 2.20f
-            "dead_tree" -> 1.30f
+            "common_tree_3", "common_tree_5", "pine_tree_1", "pine_tree_5", "twisted_tree_3" -> 2.20f
+            "dead_tree", "dead_tree_1" -> 1.50f
             "rock_medium_1", "rock_medium_2", "rock_medium_3" -> 1.00f
             "kitchen_counter", "dining_table", "kitchen_bar", "stove", "tv_stand" -> 0.90f
             else -> 0.68f
@@ -1686,49 +1688,16 @@ class Farm3DRenderer(
     }
 
     // Use the same seat and mattress heights as the parametric mesh, for both avatars.
-    private fun furniturePoseLift(items: List<com.example.data.model.GardenDecor>, x: Float, z: Float, action: String): Float {
-        val types = when (action) {
-            "sit_sofa", "cozy_tv", "pull_blanket" -> setOf("cozy_sofa")
-            "sit_bench" -> setOf("bench", "kitchen_chair", "kitchen_bar")
-            "sit_patio" -> setOf("patio_sofa_set", "lounge_set")
-            "sleep", "pull_quilt" -> setOf("double_bed")
-            "bath" -> setOf("bathtub")
-            else -> return 0f
-        }
-        val item = items.filter { it.accessoryId in types }.minByOrNull {
-            val dx = Farm3DWorld.normToWorldX(it.posX) - x
-            val dz = Farm3DWorld.normToWorldZ(it.posY) - z
-            dx*dx + dz*dz
-        } ?: return 0f
-        val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(item.accessoryId)
-        val spec = com.example.data.model.ModelCustomSpec.decode(item.customSpec).clampedTo(cap)
-        val scale = item.scale.toFloat().coerceIn(0.45f, 2f)
-        val ls = spec.legHeightScale
-        val distance = kotlin.math.hypot(Farm3DWorld.normToWorldX(item.posX)-x, Farm3DWorld.normToWorldZ(item.posY)-z)
-        val colBox = Farm3DWorld.decorCollisionBox(item)
-        val maxReach = if (colBox != null) {
-            kotlin.math.hypot(colBox.maxX - colBox.minX, colBox.maxZ - colBox.minZ) * 0.55f + 0.55f
-        } else {
-            maxOf(cap.refWidth * spec.widthScale, cap.refDepth * spec.depthScale) * scale * 0.65f + 0.5f
-        }
-        if (distance > maxReach) return 0f
-        val (surface, originalHip) = when (item.accessoryId) {
-            "cozy_sofa" -> (0.59f + 0.18f*(ls-1f) + 0.055f) to 0.57f
-            "kitchen_chair" -> (0.46f*ls + 0.10f + 0.055f) to 0.54f
-            "kitchen_bar" -> {
-                val baseH = 0.94f * spec.heightScale
-                val stoolH = (baseH - 0.28f).coerceAtLeast(0.34f)
-                (stoolH + 0.065f) to 0.54f
-            }
-            "bench" -> (0.46f*ls + 0.07f + 0.055f) to 0.54f
-            "patio_sofa_set" -> (0.51f + 0.06f*(ls-1f) + 0.055f) to 0.54f
-            "lounge_set" -> ((0.32f + 0.34f*(ls-1f)).coerceAtLeast(0.18f) + 0.20f + 0.055f) to 0.54f
-            "double_bed" -> (0.62f + 0.28f*(ls-1f)) to 0.62f
-            "bathtub" -> (0.28f + 0.12f*(ls-1f)) to 0.28f
-            else -> return 0f
-        }
-        return surface * scale - originalHip
-    }
+    private fun furniturePoseLift(items: List<com.example.data.model.GardenDecor>, x: Float, z: Float, action: String): Float =
+        Farm3DWorld.computeFurniturePoseOffset(items, x, z, action, forSkinnedAvatar = false).y
+
+    private fun computeFurniturePoseOffset(
+        items: List<com.example.data.model.GardenDecor>,
+        x: Float,
+        z: Float,
+        action: String,
+        forSkinnedAvatar: Boolean = true
+    ): Vec3 = Farm3DWorld.computeFurniturePoseOffset(items, x, z, action, forSkinnedAvatar)
 
     private fun inferYawForAvatar(
         wx: Float,
@@ -3250,7 +3219,9 @@ class Farm3DRenderer(
                 decor.accessoryId == "flower_4_group" ||
                 decor.accessoryId == "clover_1" ||
                 decor.accessoryId == "grass_wispy_tall" ||
+                decor.accessoryId == "grass_common_tall" ||
                 decor.accessoryId == "pebble_round_1" ||
+                decor.accessoryId == "pebble_round_4" ||
                 decor.accessoryId == "pebble_square_1" ||
                 decor.accessoryId == "rock_path_round_small_1" ||
                 decor.accessoryId == "rock_path_square_small_2" ||
@@ -3268,10 +3239,12 @@ class Farm3DRenderer(
                 decor.accessoryId == "maple_tree" -> Triple(1.55f * ds, 1.35f * ds, 0.24f)
                 decor.accessoryId == "birch_tree" -> Triple(1.05f * ds, 0.95f * ds, 0.22f)
                 decor.accessoryId == "common_tree_3" -> Triple(1.08f * ds, 1.08f * ds, 0.23f)
+                decor.accessoryId == "common_tree_5" -> Triple(1.25f * ds, 1.32f * ds, 0.23f)
                 decor.accessoryId == "pine_tree_1" -> Triple(1.25f * ds, 1.20f * ds, 0.24f)
                 decor.accessoryId == "pine_tree_5" -> Triple(1.42f * ds, 1.38f * ds, 0.24f)
                 decor.accessoryId == "twisted_tree_3" -> Triple(1.45f * ds, 1.45f * ds, 0.24f)
                 decor.accessoryId == "dead_tree" -> Triple(0.72f * ds, 0.72f * ds, 0.18f)
+                decor.accessoryId == "dead_tree_1" -> Triple(0.95f * ds, 0.90f * ds, 0.19f)
                 decor.accessoryId == "flowering_bush" -> Triple(0.68f * ds, 0.68f * ds, 0.20f)
                 decor.accessoryId == "leafy_bush" -> Triple(0.80f * ds, 0.36f * ds, 0.20f)
                 decor.accessoryId == "bush_common" || decor.accessoryId == "bush_common_flowers" -> Triple(0.66f * ds, 0.66f * ds, 0.20f)
@@ -3298,7 +3271,7 @@ class Farm3DRenderer(
                 isIndoorDecor -> 0f
                 decor.accessoryId.startsWith("tree_") || decor.accessoryId in listOf(
                     "oak_tree", "apple_tree", "cypress_tree", "maple_tree", "birch_tree",
-                    "common_tree_3", "pine_tree_1", "pine_tree_5", "twisted_tree_3", "dead_tree", "gazebo"
+                    "common_tree_3", "common_tree_5", "pine_tree_1", "pine_tree_5", "twisted_tree_3", "dead_tree", "dead_tree_1", "gazebo"
                 ) -> 1.15f
                 decor.accessoryId in listOf("rock_medium_1", "rock_medium_2", "rock_medium_3", "mushroom_laetiporus") -> 0.45f
                 else -> 0.72f
@@ -3457,9 +3430,14 @@ class Farm3DRenderer(
             else -> snap.selfAction
         }
         val effectiveSelfPhase = if (showDoorReach) (1f - doorReachTimer / 0.55f).coerceIn(0f, 1f) else snap.selfActionPhase01
+        val selfPoseOffset = if (!isRiding && !selfMoving) {
+            computeFurniturePoseOffset(snap.decorItems, selfCurX, selfCurZ, effectiveSelfAction, forSkinnedAvatar = true)
+        } else Vec3(0f, 0f, 0f)
+        val selfWx = selfCurX + selfPoseOffset.x
+        val selfWz = selfCurZ + selfPoseOffset.z
         val selfWy = fySelf + when {
-            isRiding -> 0.56f
-            !selfMoving -> furniturePoseLift(snap.decorItems, selfCurX, selfCurZ, effectiveSelfAction)
+            isRiding -> 0.78f
+            !selfMoving -> selfPoseOffset.y
             else -> 0f
         }
         val selfAppearance = Farm3DActorCatalog.resolveAppearance(
@@ -3484,6 +3462,13 @@ class Farm3DRenderer(
             snap.tvRemoteHolderUid == snap.selfUid && snap.selfUid.isNotBlank() && effectiveSelfAction == "idle" -> "tv_remote"
             else -> effectiveSelfAction
         }
+        val selfAnimRate = when (selfSkinnedAction) {
+            "walk" -> 2.667f
+            "walk_carry" -> 3.00f
+            "push_wheelbarrow" -> 2.40f
+            "climb_stair", "climb_ladder", "stair_climb_up", "stair_climb_down", "ladder_climb" -> 1.80f
+            else -> 1.0f
+        }
         val selfHeldProp = when {
             isRiding || snap.isPushingWheelbarrow -> null
             snap.hasWaterBucket -> "water_bucket"
@@ -3492,7 +3477,10 @@ class Farm3DRenderer(
             selfMoving -> null
             effectiveSelfAction in listOf("water_crop", "water", "pour_water", "fill_corner_bowl") -> "watering_can"
             effectiveSelfAction == "draw_water" -> "water_bucket"
-            effectiveSelfAction in listOf("chop_wood", "chop_tree", "axe", "pickaxe", "prep_chop") -> "axe"
+            effectiveSelfAction in listOf("chop_wood", "chop_tree", "axe") -> "axe"
+            effectiveSelfAction == "pickaxe" -> "pickaxe"
+            effectiveSelfAction == "prep_chop" -> "chef_knife"
+            effectiveSelfAction in listOf("cook", "stir_pot", "prep_pot") -> "ladle"
             effectiveSelfAction in listOf("plant_seed", "plant", "plant_tree") -> "seed_pouch"
             effectiveSelfAction in listOf("sip_tea", "tea", "sip_eat_combo") -> "cup"
             effectiveSelfAction == "eat_popcorn" -> "popcorn_bowl"
@@ -3506,22 +3494,34 @@ class Farm3DRenderer(
         } else null
         val selfSkinnedRendered = skinnedActorRenderer.buildTexturedAvatarDraws(
             actorId = snap.selfUid.ifBlank { "self" },
-            wx = selfCurX,
+            wx = selfWx,
             wy = selfWy,
-            wz = selfCurZ,
+            wz = selfWz,
             yawDeg = selfYawDeg,
             appearance = selfAppearance,
             action = selfSkinnedAction,
             dtSec = dt,
+            playbackRate = selfAnimRate,
             assets = textureAssets,
             onAssetLoaded = { boostFps(0.8f) },
             onSocketsResolved = if (selfHeldProp != null || activePetReachTarget != null) { sockets ->
                 val handPos = sockets.rightHand
+                val handMat = sockets.rightHandMatrix
                 if (selfHeldProp != null && handPos != null) {
+                    val isGrippedTool = selfHeldProp in setOf("axe", "pickaxe", "chef_knife", "ladle", "hammer")
+                    val isSweepingTool = selfHeldProp in setOf("broom", "rake", "shovel")
                     dynamicActorsBatch.push()
-                    dynamicActorsBatch.translate(handPos.x, handPos.y, handPos.z)
-                    dynamicActorsBatch.rotateY(selfYawDeg)
-                    Farm3DActorModels.buildHeldProp(dynamicActorsBatch, selfHeldProp, 0f, animTime, effectiveSelfAction)
+                    if (isGrippedTool && handMat != null) {
+                        dynamicActorsBatch.multiplyMatrix(handMat)
+                        dynamicActorsBatch.rotateY(180f)
+                        dynamicActorsBatch.rotateX(135f)
+                        Farm3DActorModels.buildHeldProp(dynamicActorsBatch, selfHeldProp, 0f, animTime, effectiveSelfAction, isSkinnedSocket = true)
+                    } else {
+                        dynamicActorsBatch.translate(handPos.x, handPos.y, handPos.z)
+                        dynamicActorsBatch.rotateY(selfYawDeg)
+                        if (isSweepingTool) dynamicActorsBatch.rotateX(-22f)
+                        Farm3DActorModels.buildHeldProp(dynamicActorsBatch, selfHeldProp, 0f, animTime, effectiveSelfAction)
+                    }
                     dynamicActorsBatch.pop()
                 }
                 val shoulder = sockets.rightShoulder
@@ -3555,10 +3555,15 @@ class Farm3DRenderer(
             dynamicActorsBatch.pop()
         }
         if (!selfSkinnedRendered) {
+            val procWy = fySelf + when {
+                isRiding -> 0.56f
+                !selfMoving -> furniturePoseLift(snap.decorItems, selfCurX, selfCurZ, effectiveSelfAction)
+                else -> 0f
+            }
             Farm3DActorModels.buildAvatar(
                 b = dynamicActorsBatch,
                 wx = selfCurX,
-                wy = selfWy,
+                wy = procWy,
                 wz = selfCurZ,
                 yawDeg = selfYawDeg,
                 avatarId = snap.selfAvatarId,
@@ -3583,7 +3588,7 @@ class Farm3DRenderer(
                 Farm3DWorld.isInsideHouse(selfCurX, selfCurZ, snap.houseOffsetX, snap.houseOffsetZ) ||
                 Farm3DWorld.isInsideBarn(selfCurX, selfCurZ, snap.barnOffsetX, snap.barnOffsetZ)
             blobShadowBatch.addProjectedShadow(
-                cx = selfCurX, groundY = fySelf, cz = selfCurZ,
+                cx = selfWx, groundY = fySelf, cz = selfWz,
                 rx = 0.42f, rz = 0.42f, alpha = 0.25f,
                 proj = shadowProj, heightScale = if (selfIndoor) 0f else 1.0f, segments = 10
             )
@@ -3599,9 +3604,14 @@ class Farm3DRenderer(
                 return@forEach
             }
             val oy = Farm3DWorld.floorYAt(ox, oz)
+            val otherPoseOffset = if (!other.ridingHorse) {
+                computeFurniturePoseOffset(snap.decorItems, ox, oz, other.activeAction, forSkinnedAvatar = true)
+            } else Vec3(0f, 0f, 0f)
+            val otherWx = ox + otherPoseOffset.x
+            val otherWz = oz + otherPoseOffset.z
             val otherWy = oy + when {
-                other.ridingHorse -> 0.56f
-                else -> furniturePoseLift(snap.decorItems, ox, oz, other.activeAction)
+                other.ridingHorse -> 0.78f
+                else -> otherPoseOffset.y
             }
             val fallbackYaw = if (other.facingLeft) -90f else 90f
             val yaw = inferYawForAvatar(ox, oz, other.activeAction, snap.decorItems, fallbackYaw)
@@ -3621,6 +3631,12 @@ class Farm3DRenderer(
                 otherHasRemote && other.activeAction == "idle" -> "tv_remote"
                 else -> other.activeAction
             }
+            val otherAnimRate = when (otherSkinnedAction) {
+                "walk" -> 2.667f
+                "walk_carry" -> 3.00f
+                "push_wheelbarrow" -> 2.40f
+                else -> 1.0f
+            }
             val otherHeldProp = when {
                 other.ridingHorse -> null
                 otherHasBucket -> "water_bucket"
@@ -3628,7 +3644,10 @@ class Farm3DRenderer(
                 other.activeAction == "walk" -> null
                 other.activeAction in listOf("water_crop", "water", "pour_water", "fill_corner_bowl") -> "watering_can"
                 other.activeAction == "draw_water" -> "water_bucket"
-                other.activeAction in listOf("chop_wood", "chop_tree", "axe", "pickaxe", "prep_chop") -> "axe"
+                other.activeAction in listOf("chop_wood", "chop_tree", "axe") -> "axe"
+                other.activeAction == "pickaxe" -> "pickaxe"
+                other.activeAction == "prep_chop" -> "chef_knife"
+                other.activeAction in listOf("cook", "stir_pot", "prep_pot") -> "ladle"
                 other.activeAction in listOf("plant_seed", "plant", "plant_tree") -> "seed_pouch"
                 other.activeAction in listOf("sip_tea", "tea", "sip_eat_combo") -> "cup"
                 other.activeAction == "eat_popcorn" -> "popcorn_bowl"
@@ -3637,30 +3656,49 @@ class Farm3DRenderer(
             }
             val otherSkinnedRendered = skinnedActorRenderer.buildTexturedAvatarDraws(
                 actorId = other.userId.ifBlank { "other_${other.avatarId}" },
-                wx = ox,
+                wx = otherWx,
                 wy = otherWy,
-                wz = oz,
+                wz = otherWz,
                 yawDeg = yaw,
                 appearance = otherAppearance,
                 action = otherSkinnedAction,
                 dtSec = dt,
+                playbackRate = otherAnimRate,
                 assets = textureAssets,
                 onAssetLoaded = { boostFps(0.8f) },
-                onHandSocketResolved = if (otherHeldProp != null) { handPos ->
-                    dynamicActorsBatch.push()
-                    dynamicActorsBatch.translate(handPos.x, handPos.y, handPos.z)
-                    dynamicActorsBatch.rotateY(yaw)
-                    Farm3DActorModels.buildHeldProp(dynamicActorsBatch, otherHeldProp, 0f, animTime + 0.7f, other.activeAction)
-                    dynamicActorsBatch.pop()
+                onSocketsResolved = if (otherHeldProp != null) { sockets ->
+                    val handPos = sockets.rightHand
+                    val handMat = sockets.rightHandMatrix
+                    if (handPos != null) {
+                        val isGrippedTool = otherHeldProp in setOf("axe", "pickaxe", "chef_knife", "ladle", "hammer")
+                        val isSweepingTool = otherHeldProp in setOf("broom", "rake", "shovel")
+                        dynamicActorsBatch.push()
+                        if (isGrippedTool && handMat != null) {
+                            dynamicActorsBatch.multiplyMatrix(handMat)
+                            dynamicActorsBatch.rotateY(180f)
+                            dynamicActorsBatch.rotateX(135f)
+                            Farm3DActorModels.buildHeldProp(dynamicActorsBatch, otherHeldProp, 0f, animTime + 0.7f, other.activeAction, isSkinnedSocket = true)
+                        } else {
+                            dynamicActorsBatch.translate(handPos.x, handPos.y, handPos.z)
+                            dynamicActorsBatch.rotateY(yaw)
+                            if (isSweepingTool) dynamicActorsBatch.rotateX(-22f)
+                            Farm3DActorModels.buildHeldProp(dynamicActorsBatch, otherHeldProp, 0f, animTime + 0.7f, other.activeAction)
+                        }
+                        dynamicActorsBatch.pop()
+                    }
                 } else null,
                 outDraws = activeSkinnedDraws
             )
             if (otherSkinnedRendered) skinnedActorsFrame++
             if (!otherSkinnedRendered) {
+                val procOtherWy = oy + when {
+                    other.ridingHorse -> 0.56f
+                    else -> furniturePoseLift(snap.decorItems, ox, oz, other.activeAction)
+                }
                 Farm3DActorModels.buildAvatar(
                     b = dynamicActorsBatch,
                     wx = ox,
-                    wy = otherWy,
+                    wy = procOtherWy,
                     wz = oz,
                     yawDeg = yaw,
                     avatarId = other.avatarId,
@@ -3679,7 +3717,7 @@ class Farm3DRenderer(
             val otherIndoor = Farm3DWorld.isInsideHouse(ox, oz, snap.houseOffsetX, snap.houseOffsetZ) ||
                 Farm3DWorld.isInsideBarn(ox, oz, snap.barnOffsetX, snap.barnOffsetZ)
             blobShadowBatch.addProjectedShadow(
-                cx = ox, groundY = oy, cz = oz,
+                cx = otherWx, groundY = oy, cz = otherWz,
                 rx = 0.42f, rz = 0.42f, alpha = 0.23f,
                 proj = shadowProj, heightScale = if (otherIndoor) 0f else 1.0f, segments = 10
             )
@@ -3702,6 +3740,15 @@ class Farm3DRenderer(
             }
             val isPaused = if (isMountedHorse) !selfMoving else (snap.activePetId == pet.id || (petAtTarget[pet.id] == true))
             val isPetted = (snap.activePetId == pet.id) && !selfMoving && snap.selfAction in listOf("pet_animal", "feed_animal")
+            val petFast = isMountedHorse && !isPaused
+            val petRate = when {
+                isPaused -> 1.0f
+                petFast -> 2.40f
+                pet.species == "horse" -> 1.25f
+                pet.species == "dog" || pet.species == "husky" -> 2.10f
+                pet.species == "sheep" -> 2.35f
+                else -> 1.60f
+            }
             val petSkinnedRendered = skinnedActorRenderer.buildTexturedPetDraws(
                 pet = pet,
                 px = px,
@@ -3711,6 +3758,8 @@ class Farm3DRenderer(
                 isMoving = !isPaused,
                 dtSec = dt,
                 tint = Rgba(1f, 1f, 1f, 1f),
+                isFast = petFast,
+                playbackRate = petRate,
                 assets = textureAssets,
                 onAssetLoaded = { boostFps(0.8f) },
                 outDraws = activeSkinnedDraws

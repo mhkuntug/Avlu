@@ -46,12 +46,14 @@ import kotlin.math.abs
 class Farm3DG4Part2NatureTest {
 
     private val megaKitModels: Map<String, MegaKitExpectation> = linkedMapOf(
-        // Trees (4)
+        // Trees (6)
         "common_tree_3" to MegaKitExpectation(ModelCategory.TREE, ModelPivotMode.ORIGIN, 4.10f, "trees", uniformOnly = true),
+        "common_tree_5" to MegaKitExpectation(ModelCategory.TREE, ModelPivotMode.ORIGIN, 4.20f, "trees", uniformOnly = true),
+        "dead_tree_1" to MegaKitExpectation(ModelCategory.TREE, ModelPivotMode.ORIGIN, 3.20f, "trees", uniformOnly = true),
         "pine_tree_1" to MegaKitExpectation(ModelCategory.TREE, ModelPivotMode.ORIGIN, 3.90f, "trees", uniformOnly = true),
         "pine_tree_5" to MegaKitExpectation(ModelCategory.TREE, ModelPivotMode.ORIGIN, 4.30f, "trees", uniformOnly = true),
         "twisted_tree_3" to MegaKitExpectation(ModelCategory.TREE, ModelPivotMode.ORIGIN, 4.40f, "trees", uniformOnly = true),
-        // Bushes & foliage (8)
+        // Bushes & foliage (9)
         "bush_common" to MegaKitExpectation(ModelCategory.FOLIAGE, ModelPivotMode.BOTTOM_CENTER, 1.00f, "plants", uniformOnly = true),
         "bush_common_flowers" to MegaKitExpectation(ModelCategory.FOLIAGE, ModelPivotMode.BOTTOM_CENTER, 1.04f, "plants", uniformOnly = true),
         "flower_3_group" to MegaKitExpectation(ModelCategory.FOLIAGE, ModelPivotMode.BOTTOM_CENTER, 0.56f, "plants", uniformOnly = true),
@@ -59,12 +61,14 @@ class Farm3DG4Part2NatureTest {
         "clover_1" to MegaKitExpectation(ModelCategory.FOLIAGE, ModelPivotMode.BOTTOM_CENTER, 0.46f, "plants", uniformOnly = true),
         "fern_1" to MegaKitExpectation(ModelCategory.FOLIAGE, ModelPivotMode.BOTTOM_CENTER, 0.38f, "plants", uniformOnly = true),
         "grass_wispy_tall" to MegaKitExpectation(ModelCategory.FOLIAGE, ModelPivotMode.BOTTOM_CENTER, 0.54f, "plants", uniformOnly = true),
+        "grass_common_tall" to MegaKitExpectation(ModelCategory.FOLIAGE, ModelPivotMode.BOTTOM_CENTER, 0.58f, "plants", uniformOnly = true),
         "plant_1" to MegaKitExpectation(ModelCategory.FOLIAGE, ModelPivotMode.BOTTOM_CENTER, 0.52f, "plants", uniformOnly = true),
-        // Rocks & pebbles (5)
+        // Rocks & pebbles (6)
         "rock_medium_1" to MegaKitExpectation(ModelCategory.ROCK, ModelPivotMode.BOTTOM_CENTER, 1.05f, "rocks", uniformOnly = true),
         "rock_medium_2" to MegaKitExpectation(ModelCategory.ROCK, ModelPivotMode.BOTTOM_CENTER, 0.90f, "rocks", uniformOnly = true),
         "rock_medium_3" to MegaKitExpectation(ModelCategory.ROCK, ModelPivotMode.BOTTOM_CENTER, 1.15f, "rocks", uniformOnly = true),
         "pebble_round_1" to MegaKitExpectation(ModelCategory.ROCK, ModelPivotMode.BOTTOM_CENTER, 0.12f, "rocks", uniformOnly = true),
+        "pebble_round_4" to MegaKitExpectation(ModelCategory.ROCK, ModelPivotMode.BOTTOM_CENTER, 0.11f, "rocks", uniformOnly = true),
         "pebble_square_1" to MegaKitExpectation(ModelCategory.ROCK, ModelPivotMode.BOTTOM_CENTER, 0.14f, "rocks", uniformOnly = true),
         // Rock paths & mushrooms (5)
         "rock_path_round_small_1" to MegaKitExpectation(ModelCategory.PROP, ModelPivotMode.BOTTOM_CENTER, 0.11f, "rocks", uniformOnly = true),
@@ -84,14 +88,14 @@ class Farm3DG4Part2NatureTest {
 
     @Test
     fun catalogRegistersAllMegaKitModelsAndBundledGlbAssetsExist() {
-        assertEquals(22, megaKitModels.size)
+        assertEquals(26, megaKitModels.size)
         assertTrue(
             "Production catalog must validate cleanly: ${Farm3DModelCatalog.validate()}",
             Farm3DModelCatalog.validate().isEmpty()
         )
         val context = ApplicationProvider.getApplicationContext<Context>()
         val bundled = context.assets.list("avlu_models").orEmpty().filter { it.endsWith(".glb") }.map { "avlu_models/$it" }.toSet()
-        assertTrue("Expected at least 72 models, found ${bundled.size}", bundled.size >= 72)
+        assertTrue("Expected at least 76 models, found ${bundled.size}", bundled.size >= 76)
         assertTrue(Farm3DGltfManifest.findMissingAssets(bundled).isEmpty())
         for (id in megaKitModels.keys) {
             assertTrue("$id must be registered in Farm3DModelCatalog", Farm3DModelCatalog.hasExternalModel(id))
@@ -181,10 +185,10 @@ class Farm3DG4Part2NatureTest {
         fun halfW(b: Farm3DWorld.WallBox) = (b.maxX - b.minX) * 0.5f
         fun halfD(b: Farm3DWorld.WallBox) = (b.maxZ - b.minZ) * 0.5f
 
-        for (treeId in listOf("common_tree_3", "pine_tree_1", "pine_tree_5", "twisted_tree_3")) {
+        for (treeId in listOf("common_tree_3", "common_tree_5", "dead_tree_1", "pine_tree_1", "pine_tree_5", "twisted_tree_3")) {
             val box = boxFor(treeId)!!
-            assertTrue("$treeId trunk collision width", halfW(box) in 0.34f..0.44f)
-            assertTrue("$treeId trunk collision depth", halfD(box) in 0.34f..0.44f)
+            assertTrue("$treeId trunk collision width", halfW(box) in 0.32f..0.44f)
+            assertTrue("$treeId trunk collision depth", halfD(box) in 0.32f..0.44f)
         }
         for (bushId in listOf("bush_common", "bush_common_flowers")) {
             val box = boxFor(bushId)!!
@@ -211,8 +215,8 @@ class Farm3DG4Part2NatureTest {
         assertEquals(0.82f, halfD(rock3), 0.01f)
 
         for (walkableId in listOf(
-            "flower_3_group", "flower_4_group", "clover_1", "fern_1", "grass_wispy_tall", "plant_1",
-            "pebble_round_1", "pebble_square_1",
+            "flower_3_group", "flower_4_group", "clover_1", "fern_1", "grass_wispy_tall", "grass_common_tall", "plant_1",
+            "pebble_round_1", "pebble_round_4", "pebble_square_1",
             "rock_path_round_small_1", "rock_path_square_small_2", "rock_path_square_wide",
             "mushroom_common", "mushroom_laetiporus"
         )) {

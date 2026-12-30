@@ -258,7 +258,11 @@ object TesterGardenSeed {
             GardenDecor(id = "test_rock_path_square_small_2", memberUids = listOf(TESTER_UID), accessoryId = "rock_path_square_small_2", posX = 0.525, posY = 0.755, placedBy = TESTER_DISPLAY_NAME, zone = "garden", level = 1L, createdAt = now, updatedAt = now),
             GardenDecor(id = "test_rock_path_square_wide", memberUids = listOf(TESTER_UID), accessoryId = "rock_path_square_wide", posX = 0.440, posY = 0.770, placedBy = TESTER_DISPLAY_NAME, zone = "garden", level = 1L, createdAt = now, updatedAt = now),
             GardenDecor(id = "test_mushroom_common", memberUids = listOf(TESTER_UID), accessoryId = "mushroom_common", posX = 0.340, posY = 0.855, placedBy = TESTER_DISPLAY_NAME, zone = "garden", level = 1L, createdAt = now, updatedAt = now),
-            GardenDecor(id = "test_mushroom_laetiporus", memberUids = listOf(TESTER_UID), accessoryId = "mushroom_laetiporus", posX = 0.895, posY = 0.710, placedBy = TESTER_DISPLAY_NAME, zone = "garden", level = 1L, createdAt = now, updatedAt = now)
+            GardenDecor(id = "test_mushroom_laetiporus", memberUids = listOf(TESTER_UID), accessoryId = "mushroom_laetiporus", posX = 0.895, posY = 0.710, placedBy = TESTER_DISPLAY_NAME, zone = "garden", level = 1L, createdAt = now, updatedAt = now),
+            GardenDecor(id = "test_common_tree_5", memberUids = listOf(TESTER_UID), accessoryId = "common_tree_5", posX = 0.165, posY = 0.925, placedBy = TESTER_DISPLAY_NAME, zone = "garden", level = 1L, createdAt = now, updatedAt = now),
+            GardenDecor(id = "test_dead_tree_1", memberUids = listOf(TESTER_UID), accessoryId = "dead_tree_1", posX = 0.810, posY = 0.925, placedBy = TESTER_DISPLAY_NAME, zone = "garden", level = 1L, createdAt = now, updatedAt = now),
+            GardenDecor(id = "test_grass_common_tall", memberUids = listOf(TESTER_UID), accessoryId = "grass_common_tall", posX = 0.610, posY = 0.710, placedBy = TESTER_DISPLAY_NAME, zone = "garden", level = 1L, createdAt = now, updatedAt = now),
+            GardenDecor(id = "test_pebble_round_4", memberUids = listOf(TESTER_UID), accessoryId = "pebble_round_4", posX = 0.540, posY = 0.790, placedBy = TESTER_DISPLAY_NAME, zone = "garden", level = 1L, createdAt = now, updatedAt = now)
         ).map { HouseStarterLayout.applyToSeed(it) }
     }
 

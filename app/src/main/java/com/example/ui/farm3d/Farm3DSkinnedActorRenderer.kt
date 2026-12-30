@@ -33,7 +33,8 @@ data class ResolvedActorSockets(
     val leftHand: Vec3? = null,
     val head: Vec3? = null,
     val pelvis: Vec3? = null,
-    val rightShoulder: Vec3? = null
+    val rightShoulder: Vec3? = null,
+    val rightHandMatrix: FloatArray? = null
 )
 
 /**
@@ -54,7 +55,8 @@ private data class ClipBinding(
  *   preserves its exact authored bone lengths and `rest * inverseBind == identity` (no oversized
  *   hands, no stretched limbs, no T-pose offset drift).
  * - Real embedded JPEG baseColor texture streaming through `modelLitProgram` (no flat green tint).
- * - Persistent per-actor animation players and last-loaded outfit/hair retention (zero flickering).
+ * - Persistent per-actor animation players, progressive modular outfit retention, and occluded-underbody
+ *   triangle culling so underlying superhero skin/suit never pokes through dressed clothes.
  * - Zero-allocation pooled vertex/matrix scratch buffers per frame.
  */
 class Farm3DSkinnedActorRenderer(
@@ -86,7 +88,7 @@ class Farm3DSkinnedActorRenderer(
     private val actorLastBodyAsset = HashMap<String, PreparedGltfAsset>()
     private val actorLastHairAsset = HashMap<String, PreparedGltfAsset>()
     private val actorLastOutfitAsset = HashMap<String, PreparedGltfAsset>()
-    private val actorLastOutfitPartAssets = HashMap<String, List<PreparedGltfAsset>>()
+    private val actorLastOutfitPartMap = HashMap<String, HashMap<String, PreparedGltfAsset>>()
     private val actorLastAccessoryAssets = HashMap<String, HashMap<String, PreparedGltfAsset>>()
     private val petLastAsset = HashMap<String, PreparedGltfAsset>()
 
@@ -161,16 +163,15 @@ class Farm3DSkinnedActorRenderer(
             // Seating, sleeping & transitions
             "sit_sofa", "sit", "watch_tv", "cozy_tv", "sit_bench", "sit_gazebo", "sit_patio", "sit_toilet" ->
                 ual1("Sitting_Idle_Loop") ?: ual1("Sitting_Enter")
-            "bed_sleep", "sleep" ->
+            "bed_sleep", "sleep", "pull_quilt" ->
                 ual2("LayToIdle", loop = false, holdAtStart = true) ?: ual1("Sitting_Idle_Loop")
             "get_up_bed" -> ual2("LayToIdle", loop = false) ?: ual1("Idle_Loop")
             "stand_up_seat", "step_out_tub" -> ual1("Sitting_Exit", loop = false) ?: ual1("Idle_Loop")
-            "pull_quilt", "pull_blanket" -> ual1("Interact", loop = false)
+            "pull_blanket" -> ual1("Interact", loop = false)
             "bath" -> ual1("Swim_Idle_Loop") ?: ual1("Sitting_Idle_Loop")
 
             // Kitchen & cozy home actions
-            "cook", "stir_pot", "prep_pot" -> ual1("PickUp_Table", loop = true) ?: ual1("Interact", loop = true)
-            "prep_chop" -> ual2("TreeChopping_Loop", loop = true) ?: ual1("Interact", loop = true)
+            "cook", "stir_pot", "prep_pot", "prep_chop" -> ual1("PickUp_Table", loop = true) ?: ual1("Interact", loop = true)
             "wash" -> ual1("Interact", loop = true)
             "sip_tea", "tea", "eat_popcorn", "sip_eat_combo" -> ual2("Consume", loop = true) ?: ual1("Sitting_Idle_Loop")
             "warm_fire" -> ual2("Idle_FoldArms_Loop", loop = true) ?: ual1("Idle_Loop")
@@ -209,6 +210,7 @@ class Farm3DSkinnedActorRenderer(
         actorId: String,
         action: String,
         dtSec: Float,
+        playbackRate: Float,
         fallbackRig: PreparedGltfRig,
         assets: AssetManager?,
         onAssetLoaded: (() -> Unit)?
@@ -248,7 +250,7 @@ class Farm3DSkinnedActorRenderer(
             player.crossfadeTo(binding.clip, fadeSec = fadeSec, loop = binding.loop, holdAtStart = binding.holdAtStart)
         }
 
-        player.step(dtSec)
+        player.step(dtSec * playbackRate.coerceAtLeast(0.1f))
         return targetRig to player.evaluateLocalPose()
     }
 
@@ -276,6 +278,113 @@ class Farm3DSkinnedActorRenderer(
     }
 
     /**
+     * Marks joints on the underlying base body mesh whose triangles are completely covered by
+     * rendered outfit meshes, while preserving head, neck, eyes, eyebrows, and any bare hands
+     * (e.g. `male_peasant` has sleeves without gloves).
+     */
+    private fun buildOccludedJointMask(
+        bodyRig: PreparedGltfRig,
+        renderedOutfits: List<PreparedGltfAsset>
+    ): BooleanArray? {
+        var coverTorso = false
+        var coverLegs = false
+        var coverFeet = false
+        var coverSleeves = false
+        var coverHands = false
+        for (outfit in renderedOutfits) {
+            val id = outfit.modelId
+            when {
+                id == "female_peasant" || id == "female_ranger" || id == "male_ranger" -> {
+                    coverTorso = true; coverLegs = true; coverFeet = true; coverSleeves = true; coverHands = true
+                }
+                id == "male_peasant" -> {
+                    coverTorso = true; coverLegs = true; coverFeet = true; coverSleeves = true
+                }
+                id.endsWith("_body") -> coverTorso = true
+                id.endsWith("_legs") -> coverLegs = true
+                id.endsWith("_feet") || id.endsWith("_feet_boots") -> coverFeet = true
+                id.endsWith("_arms") -> {
+                    coverSleeves = true
+                    if (!id.startsWith("male_peasant")) coverHands = true
+                }
+            }
+        }
+        if (!coverTorso && !coverLegs && !coverFeet && !coverSleeves && !coverHands) return null
+
+        val mask = BooleanArray(bodyRig.joints.size)
+        fun mark(vararg names: String) {
+            for (n in names) {
+                val idx = bodyRig.jointNameToIndex[n.lowercase()]
+                if (idx != null && idx in mask.indices) mask[idx] = true
+            }
+        }
+        if (coverTorso) mark("pelvis", "spine_01", "spine_02", "spine_03", "clavicle_l", "clavicle_r")
+        if (coverLegs) mark("pelvis", "thigh_l", "thigh_r", "calf_l", "calf_r")
+        if (coverFeet) mark("foot_l", "foot_r", "ball_l", "ball_r", "ball_leaf_l", "ball_leaf_r")
+        if (coverSleeves) mark("upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r")
+        if (coverHands) {
+            mark(
+                "hand_l", "hand_r",
+                "thumb_01_l", "thumb_02_l", "thumb_03_l", "thumb_04_leaf_l",
+                "thumb_01_r", "thumb_02_r", "thumb_03_r", "thumb_04_leaf_r",
+                "index_01_l", "index_02_l", "index_03_l", "index_04_leaf_l",
+                "index_01_r", "index_02_r", "index_03_r", "index_04_leaf_r",
+                "middle_01_l", "middle_02_l", "middle_03_l", "middle_04_leaf_l",
+                "middle_01_r", "middle_02_r", "middle_03_r", "middle_04_leaf_r",
+                "ring_01_l", "ring_02_l", "ring_03_l", "ring_04_leaf_l",
+                "ring_01_r", "ring_02_r", "ring_03_r", "ring_04_leaf_r",
+                "pinky_01_l", "pinky_02_l", "pinky_03_l", "pinky_04_leaf_l",
+                "pinky_01_r", "pinky_02_r", "pinky_03_r", "pinky_04_leaf_r"
+            )
+        }
+        return mask
+    }
+
+    private fun dominantJointIndex(skinned: Farm3DSkinning.SkinnedVertexData, vertexIndex: Int): Int {
+        val jBase = vertexIndex * 4
+        var bestJ = skinned.joints4[jBase]
+        var bestW = skinned.weights4[jBase]
+        for (k in 1 until 4) {
+            val w = skinned.weights4[jBase + k]
+            if (w > bestW) {
+                bestW = w
+                bestJ = skinned.joints4[jBase + k]
+            }
+        }
+        return bestJ
+    }
+
+    private fun buildWorldBoneMatrix(
+        boneWorldMat: FloatArray,
+        socketWorldPos: Vec3,
+        yawDeg: Float
+    ): FloatArray {
+        var c0x = boneWorldMat[0]; var c0y = boneWorldMat[1]; var c0z = boneWorldMat[2]
+        val l0 = kotlin.math.sqrt(c0x * c0x + c0y * c0y + c0z * c0z).coerceAtLeast(1e-5f)
+        c0x /= l0; c0y /= l0; c0z /= l0
+
+        var c1x = boneWorldMat[4]; var c1y = boneWorldMat[5]; var c1z = boneWorldMat[6]
+        val dot01 = c0x * c1x + c0y * c1y + c0z * c1z
+        c1x -= dot01 * c0x; c1y -= dot01 * c0y; c1z -= dot01 * c0z
+        val l1 = kotlin.math.sqrt(c1x * c1x + c1y * c1y + c1z * c1z).coerceAtLeast(1e-5f)
+        c1x /= l1; c1y /= l1; c1z /= l1
+
+        val c2x = c0y * c1z - c0z * c1y
+        val c2y = c0z * c1x - c0x * c1z
+        val c2z = c0x * c1y - c0y * c1x
+
+        val rad = yawDeg * (PI.toFloat() / 180f)
+        val cosR = cos(rad)
+        val sinR = sin(rad)
+        return floatArrayOf(
+            c0x * cosR + c0z * sinR, c0y, -c0x * sinR + c0z * cosR, 0f,
+            c1x * cosR + c1z * sinR, c1y, -c1x * sinR + c1z * cosR, 0f,
+            c2x * cosR + c2z * sinR, c2y, -c2x * sinR + c2z * cosR, 0f,
+            socketWorldPos.x, socketWorldPos.y, socketWorldPos.z, 1f
+        )
+    }
+
+    /**
      * Skins all primitives of [asset] using the currently computed `scratchSkinMats` and appends
      * textured 15-float [SkinnedDrawPrimitive] items into [outDraws].
      */
@@ -289,7 +398,8 @@ class Farm3DSkinnedActorRenderer(
         scale: Float,
         tint: Rgba,
         outDraws: MutableList<SkinnedDrawPrimitive>,
-        sizeMorphWeight: Float = 0f
+        sizeMorphWeight: Float = 0f,
+        occludedJoints: BooleanArray? = null
     ): Boolean {
         var emitted = false
         for ((primIdx, prim) in asset.primitives.withIndex()) {
@@ -303,33 +413,78 @@ class Farm3DSkinnedActorRenderer(
             val needed15 = vCount * PreparedGltfPrimitive.FLOATS_PER_VERTEX
             val dst = acquireVerts15Pool("$actorId:${asset.modelId}:$primIdx", needed15)
             val srcStatic = prim.vertices15
-            var p = 0
-            var d = 0
-            for (v in 0 until vCount) {
-                // Copy authored color, alpha, snowMask, gloss, matId, u, v verbatim
-                dst[d] = scratchPos[p]
-                dst[d + 1] = scratchPos[p + 1]
-                dst[d + 2] = scratchPos[p + 2]
-                dst[d + 3] = scratchNorm[p]
-                dst[d + 4] = scratchNorm[p + 1]
-                dst[d + 5] = scratchNorm[p + 2]
-                dst[d + 6] = srcStatic[d + 6]
-                dst[d + 7] = srcStatic[d + 7]
-                dst[d + 8] = srcStatic[d + 8]
-                dst[d + 9] = srcStatic[d + 9]
-                dst[d + 10] = srcStatic[d + 10]
-                dst[d + 11] = srcStatic[d + 11]
-                dst[d + 12] = srcStatic[d + 12]
-                dst[d + 13] = srcStatic[d + 13]
-                dst[d + 14] = srcStatic[d + 14]
-                p += 3
-                d += PreparedGltfPrimitive.FLOATS_PER_VERTEX
+            val matLower = prim.material.name.lowercase()
+            val outVertexCount: Int
+            if (occludedJoints == null || matLower.contains("eye") || matLower.contains("hair")) {
+                var p = 0
+                var d = 0
+                for (v in 0 until vCount) {
+                    dst[d] = scratchPos[p]
+                    dst[d + 1] = scratchPos[p + 1]
+                    dst[d + 2] = scratchPos[p + 2]
+                    dst[d + 3] = scratchNorm[p]
+                    dst[d + 4] = scratchNorm[p + 1]
+                    dst[d + 5] = scratchNorm[p + 2]
+                    dst[d + 6] = srcStatic[d + 6]
+                    dst[d + 7] = srcStatic[d + 7]
+                    dst[d + 8] = srcStatic[d + 8]
+                    dst[d + 9] = srcStatic[d + 9]
+                    dst[d + 10] = srcStatic[d + 10]
+                    dst[d + 11] = srcStatic[d + 11]
+                    dst[d + 12] = srcStatic[d + 12]
+                    dst[d + 13] = srcStatic[d + 13]
+                    dst[d + 14] = srcStatic[d + 14]
+                    p += 3
+                    d += PreparedGltfPrimitive.FLOATS_PER_VERTEX
+                }
+                outVertexCount = vCount
+            } else {
+                val occ = occludedJoints
+                var d = 0
+                var kept = 0
+                var v = 0
+                while (v + 2 < vCount) {
+                    val j0 = dominantJointIndex(skinned, v)
+                    val j1 = dominantJointIndex(skinned, v + 1)
+                    val j2 = dominantJointIndex(skinned, v + 2)
+                    val skipTri = (j0 in occ.indices && occ[j0]) &&
+                        (j1 in occ.indices && occ[j1]) &&
+                        (j2 in occ.indices && occ[j2])
+                    if (!skipTri) {
+                        for (k in 0..2) {
+                            val vi = v + k
+                            val p = vi * 3
+                            val s = vi * PreparedGltfPrimitive.FLOATS_PER_VERTEX
+                            dst[d] = scratchPos[p]
+                            dst[d + 1] = scratchPos[p + 1]
+                            dst[d + 2] = scratchPos[p + 2]
+                            dst[d + 3] = scratchNorm[p]
+                            dst[d + 4] = scratchNorm[p + 1]
+                            dst[d + 5] = scratchNorm[p + 2]
+                            dst[d + 6] = srcStatic[s + 6]
+                            dst[d + 7] = srcStatic[s + 7]
+                            dst[d + 8] = srcStatic[s + 8]
+                            dst[d + 9] = srcStatic[s + 9]
+                            dst[d + 10] = srcStatic[s + 10]
+                            dst[d + 11] = srcStatic[s + 11]
+                            dst[d + 12] = srcStatic[s + 12]
+                            dst[d + 13] = srcStatic[s + 13]
+                            dst[d + 14] = srcStatic[s + 14]
+                            d += PreparedGltfPrimitive.FLOATS_PER_VERTEX
+                        }
+                        kept += 3
+                    }
+                    v += 3
+                }
+                outVertexCount = kept
             }
+            if (outVertexCount <= 0) continue
+
             outDraws.add(
                 SkinnedDrawPrimitive(
                     sourceAsset = asset,
                     vertices15 = dst,
-                    vertexCount = vCount,
+                    vertexCount = outVertexCount,
                     material = prim.material,
                     wx = wx,
                     wy = wy,
@@ -346,8 +501,8 @@ class Farm3DSkinnedActorRenderer(
 
     /**
      * Primary G5/G6/G7 textured avatar path for `Farm3DRenderer`.
-     * Emits body + hair + outfit into [outDraws] for rendering through `modelLitProgram` with
-     * embedded JPEG baseColor textures and world-space retargeted UAL1+UAL2 animations.
+     * Emits body (with outfit-covered torso/limb triangles occluded) + hair + accessories + outfit
+     * into [outDraws] for rendering through `modelLitProgram` with embedded JPEG textures.
      *
      * Returns `true` if the skeletal body rendered (zero flickering back to old model!).
      */
@@ -361,6 +516,7 @@ class Farm3DSkinnedActorRenderer(
         action: String,
         dtSec: Float,
         scale: Float = 1.0f,
+        playbackRate: Float = 1.0f,
         assets: AssetManager? = null,
         onAssetLoaded: (() -> Unit)? = null,
         onHandSocketResolved: ((Vec3) -> Unit)? = null,
@@ -373,13 +529,59 @@ class Farm3DSkinnedActorRenderer(
         } ?: actorLastBodyAsset[actorId] ?: return false
         val bodyRig = bodyAsset.rig ?: return false
 
-        // Advance dual-library (UAL1 + UAL2) animation player
-        val (srcRig, srcPose) = stepAvatarAnimation(actorId, action, dtSec, bodyRig, assets, onAssetLoaded)
+        // Resolve modular outfit parts progressively before emitting body so occluded under-body triangles can be culled
+        val requestedParts = appearance.outfitPartModelIds
+        val partRetained = actorLastOutfitPartMap.getOrPut(actorId) { HashMap() }
+        val resolvedModularParts = ArrayList<PreparedGltfAsset>(requestedParts.size)
+        if (requestedParts.isNotEmpty()) {
+            partRetained.keys.retainAll(requestedParts.toSet())
+            for (partId in requestedParts) {
+                val partAsset = resolveAsset(partId, assets, onAssetLoaded)?.also {
+                    partRetained[partId] = it
+                    gltfCache.pin(partId)
+                } ?: partRetained[partId]
+                if (partAsset?.rig != null) resolvedModularParts.add(partAsset)
+            }
+        } else {
+            partRetained.clear()
+        }
 
-        // 1. Retarget onto body's own 65-joint rest pose (exact finger/hand proportions!)
+        val hasCoreModularPart = resolvedModularParts.any {
+            val id = it.modelId
+            id.endsWith("_body") || id.endsWith("_legs") || id.endsWith("_feet") || id.endsWith("_feet_boots") || id.endsWith("_arms")
+        }
+        val renderedOutfits: List<PreparedGltfAsset> = if (hasCoreModularPart) {
+            resolvedModularParts
+        } else {
+            val requestedOutfit = appearance.outfitModelId
+            val fullOutfit = if (requestedOutfit.isNotBlank()) {
+                resolveAsset(requestedOutfit, assets, onAssetLoaded)?.also {
+                    actorLastOutfitAsset[actorId] = it
+                    gltfCache.pin(requestedOutfit)
+                } ?: actorLastOutfitAsset[actorId]
+            } else null
+            if (fullOutfit?.rig != null) listOf(fullOutfit) else resolvedModularParts
+        }
+
+        // Advance dual-library (UAL1 + UAL2) animation player
+        val (srcRig, srcPose) = stepAvatarAnimation(actorId, action, dtSec, playbackRate, bodyRig, assets, onAssetLoaded)
+
+        // 1. Retarget onto body's own 65-joint rest pose, masking covered superhero zones
         if (computeRetargetedSkinMatrices(srcRig, srcPose, bodyRig) <= 0) return false
-        val emittedBody = emitTexturedPart(actorId, bodyAsset, wx, wy, wz, yawDeg, scale, appearance.bodyTint, outDraws)
-        if (!emittedBody) return false
+        val occludedJoints = if (renderedOutfits.isEmpty()) null else buildOccludedJointMask(bodyRig, renderedOutfits)
+        val emittedBody = emitTexturedPart(
+            actorId = actorId,
+            asset = bodyAsset,
+            wx = wx,
+            wy = wy,
+            wz = wz,
+            yawDeg = yawDeg,
+            scale = scale,
+            tint = appearance.bodyTint,
+            outDraws = outDraws,
+            occludedJoints = occludedJoints
+        )
+        if (!emittedBody && renderedOutfits.isEmpty()) return false
 
         // Resolve G7 world sockets directly from the retargeted body skeleton
         if (onHandSocketResolved != null || onSocketsResolved != null) {
@@ -400,18 +602,23 @@ class Farm3DSkinnedActorRenderer(
                     wz + (-s.x * sinR + s.z * cosR)
                 )
             }
-            val rightHand = toWorldSocket(bodyRig.findJointIndex("hand_r", "righthand", "hand.r"), Vec3(0f, 0.08f, 0f))
+            val rightHandIdx = bodyRig.findJointIndex("hand_r", "righthand", "hand.r")
+            val rightHand = toWorldSocket(rightHandIdx, Vec3(0f, 0.08f, 0f))
             if (rightHand != null && onHandSocketResolved != null) {
                 onHandSocketResolved(rightHand)
             }
             if (onSocketsResolved != null) {
+                val rightHandMat = if (rightHand != null && rightHandIdx in scratchWorldMats.indices) {
+                    buildWorldBoneMatrix(scratchWorldMats[rightHandIdx], rightHand, yawDeg)
+                } else null
                 onSocketsResolved(
                     ResolvedActorSockets(
                         rightHand = rightHand,
                         leftHand = toWorldSocket(bodyRig.findJointIndex("hand_l", "lefthand", "hand.l"), Vec3(0f, 0.08f, 0f)),
                         head = toWorldSocket(bodyRig.findJointIndex("Head", "head"), Vec3(0f, 0.14f, 0f)),
                         pelvis = toWorldSocket(bodyRig.findJointIndex("pelvis", "hips"), Vec3(0f, 0f, 0f)),
-                        rightShoulder = toWorldSocket(bodyRig.findJointIndex("upperarm_r", "rightarm"), Vec3(0f, 0f, 0f))
+                        rightShoulder = toWorldSocket(bodyRig.findJointIndex("upperarm_r", "rightarm"), Vec3(0f, 0f, 0f)),
+                        rightHandMatrix = rightHandMat
                     )
                 )
             }
@@ -446,47 +653,13 @@ class Farm3DSkinnedActorRenderer(
             emitTexturedPart(actorId, accAsset, wx, wy, wz, yawDeg, scale, appearance.hairTint, outDraws, appearance.sizeMorphWeight)
         }
 
-        // 4. Retarget modular G6 outfit pieces (retain direct assets so cache eviction never flickers)
-        val requestedParts = appearance.outfitPartModelIds
-        val loadedParts = if (requestedParts.isNotEmpty()) {
-            val list = ArrayList<PreparedGltfAsset>(requestedParts.size)
-            var allReady = true
-            for (partId in requestedParts) {
-                val partAsset = resolveAsset(partId, assets, onAssetLoaded)?.also {
-                    gltfCache.pin(partId)
-                }
-                if (partAsset?.rig != null) list.add(partAsset) else allReady = false
-            }
-            if (allReady && list.isNotEmpty()) {
-                actorLastOutfitPartAssets[actorId] = list
-                list
-            } else {
-                actorLastOutfitPartAssets[actorId]?.takeIf { prev -> prev.isNotEmpty() && prev.all { it.rig != null } }
-                    ?: emptyList()
-            }
-        } else emptyList()
-
-        if (loadedParts.isNotEmpty()) {
-            for (partAsset in loadedParts) {
-                computeRetargetedSkinMatrices(srcRig, srcPose, partAsset.rig!!)
-                emitTexturedPart(
-                    actorId, partAsset, wx, wy, wz, yawDeg, scale, appearance.outfitTint, outDraws, appearance.sizeMorphWeight
-                )
-            }
-        } else {
-            val requestedOutfit = appearance.outfitModelId
-            val resolvedOutfitAsset = if (requestedOutfit.isNotBlank()) {
-                resolveAsset(requestedOutfit, assets, onAssetLoaded)?.also {
-                    actorLastOutfitAsset[actorId] = it
-                    gltfCache.pin(requestedOutfit)
-                } ?: actorLastOutfitAsset[actorId]
-            } else null
-            if (resolvedOutfitAsset?.rig != null) {
-                computeRetargetedSkinMatrices(srcRig, srcPose, resolvedOutfitAsset.rig)
-                emitTexturedPart(
-                    actorId, resolvedOutfitAsset, wx, wy, wz, yawDeg, scale, appearance.outfitTint, outDraws, appearance.sizeMorphWeight
-                )
-            }
+        // 4. Retarget and emit active outfit meshes (either modular pieces or full outfit fallback)
+        for (outfitAsset in renderedOutfits) {
+            val outfitRig = outfitAsset.rig ?: continue
+            computeRetargetedSkinMatrices(srcRig, srcPose, outfitRig)
+            emitTexturedPart(
+                actorId, outfitAsset, wx, wy, wz, yawDeg, scale, appearance.outfitTint, outDraws, appearance.sizeMorphWeight
+            )
         }
 
         return true
@@ -495,6 +668,7 @@ class Farm3DSkinnedActorRenderer(
     /**
      * Primary G5/G7 textured animal path for `Farm3DRenderer`.
      * Animates every supported animal natively on its OWN rig (zero retarget needed).
+     * Vertices are already normalized to catalog meters on parse, so emit with `scale = 1.0f`.
      */
     fun buildTexturedPetDraws(
         pet: GardenPet,
@@ -505,6 +679,8 @@ class Farm3DSkinnedActorRenderer(
         isMoving: Boolean,
         dtSec: Float,
         tint: Rgba = Rgba(1f, 1f, 1f, 1f),
+        isFast: Boolean = false,
+        playbackRate: Float = 1.0f,
         assets: AssetManager? = null,
         onAssetLoaded: (() -> Unit)? = null,
         outDraws: MutableList<SkinnedDrawPrimitive>
@@ -526,22 +702,29 @@ class Farm3DSkinnedActorRenderer(
             Farm3DSkinning.AnimationPlayer(rig).also { actorPlayers[pet.id] = it }
         }
 
-        val actionName = if (isMoving) "walk" else "idle"
+        val actionName = when {
+            !isMoving -> "idle"
+            isFast -> "run"
+            else -> "walk"
+        }
         if (actorLastAction[pet.id] != actionName) {
             actorLastAction[pet.id] = actionName
-            val clip = if (isMoving) {
-                rig.findClip("Gallop") ?: rig.findClip("Run") ?: rig.findClip("Walk") ?: rig.resolveClipByRole("walk")
-            } else {
-                rig.findClip("Idle") ?: rig.findClip("Idle_2") ?: rig.resolveClipByRole("idle")
+            val clip = when (actionName) {
+                "run" -> rig.findClip("Gallop") ?: rig.findClip("Run") ?: rig.findClip("Walk") ?: rig.resolveClipByRole("run")
+                    ?: rig.resolveClipByRole("walk")
+                "walk" -> rig.findClip("Walk") ?: rig.findClip("WalkSlow") ?: rig.resolveClipByRole("walk")
+                    ?: rig.findClip("Run") ?: rig.findClip("Gallop")
+                else -> rig.findClip("Idle") ?: rig.findClip("Idle_2") ?: rig.resolveClipByRole("idle")
             }
+            if (clip != null) actorLastClipName[pet.id] = clip.name
             player.crossfadeTo(clip, fadeSec = 0.20f, loop = true)
         }
 
-        player.step(dtSec)
+        player.step(dtSec * playbackRate.coerceAtLeast(0.1f))
         ensureMatrixScratch(jointCount)
         player.computeCurrentSkinMatrices(scratchWorldMats, scratchSkinMats)
 
-        return emitTexturedPart(pet.id, animalAsset, px, py, pz, yawDeg, animalAsset.appliedScale, tint, outDraws)
+        return emitTexturedPart(pet.id, animalAsset, px, py, pz, yawDeg, 1.0f, tint, outDraws)
     }
 
     /**
@@ -563,6 +746,7 @@ class Farm3DSkinnedActorRenderer(
         skinColor: Rgba? = null,
         hairColor: Rgba? = null,
         outfitColor: Rgba? = null,
+        playbackRate: Float = 1.0f,
         assets: AssetManager? = null,
         onAssetLoaded: (() -> Unit)? = null,
         onHandSocketResolved: ((Vec3) -> Unit)? = null
@@ -574,7 +758,7 @@ class Farm3DSkinnedActorRenderer(
         } ?: actorLastBodyAsset[actorId] ?: return false
         val bodyRig = bodyAsset.rig ?: return false
 
-        val (srcRig, srcPose) = stepAvatarAnimation(actorId, action, dtSec, bodyRig, assets, onAssetLoaded)
+        val (srcRig, srcPose) = stepAvatarAnimation(actorId, action, dtSec, playbackRate, bodyRig, assets, onAssetLoaded)
         if (computeRetargetedSkinMatrices(srcRig, srcPose, bodyRig) <= 0) return false
 
         var emittedAny = false
@@ -686,6 +870,8 @@ class Farm3DSkinnedActorRenderer(
         isPaused: Boolean,
         dtSec: Float,
         color: Rgba? = null,
+        isFast: Boolean = false,
+        playbackRate: Float = 1.0f,
         assets: AssetManager? = null,
         onAssetLoaded: (() -> Unit)? = null
     ): Boolean {
@@ -706,18 +892,25 @@ class Farm3DSkinnedActorRenderer(
             Farm3DSkinning.AnimationPlayer(rig).also { actorPlayers[pet.id] = it }
         }
 
-        val actionName = if (isMoving && !isPaused) "walk" else "idle"
+        val actionName = when {
+            !isMoving || isPaused -> "idle"
+            isFast -> "run"
+            else -> "walk"
+        }
         if (actorLastAction[pet.id] != actionName) {
             actorLastAction[pet.id] = actionName
-            val clip = if (actionName == "walk") {
-                rig.findClip("Gallop") ?: rig.findClip("Run") ?: rig.findClip("Walk") ?: rig.resolveClipByRole("walk")
-            } else {
-                rig.findClip("Idle") ?: rig.findClip("Idle_2") ?: rig.resolveClipByRole("idle")
+            val clip = when (actionName) {
+                "run" -> rig.findClip("Gallop") ?: rig.findClip("Run") ?: rig.findClip("Walk") ?: rig.resolveClipByRole("run")
+                    ?: rig.resolveClipByRole("walk")
+                "walk" -> rig.findClip("Walk") ?: rig.findClip("WalkSlow") ?: rig.resolveClipByRole("walk")
+                    ?: rig.findClip("Run") ?: rig.findClip("Gallop")
+                else -> rig.findClip("Idle") ?: rig.findClip("Idle_2") ?: rig.resolveClipByRole("idle")
             }
+            if (clip != null) actorLastClipName[pet.id] = clip.name
             player.crossfadeTo(clip, fadeSec = 0.20f, loop = true)
         }
 
-        player.step(dtSec)
+        player.step(dtSec * playbackRate.coerceAtLeast(0.1f))
         ensureMatrixScratch(jointCount)
         player.computeCurrentSkinMatrices(scratchWorldMats, scratchSkinMats)
 
@@ -772,7 +965,7 @@ class Farm3DSkinnedActorRenderer(
         actorLastBodyAsset.clear()
         actorLastHairAsset.clear()
         actorLastOutfitAsset.clear()
-        actorLastOutfitPartAssets.clear()
+        actorLastOutfitPartMap.clear()
         actorLastAccessoryAssets.clear()
         petLastAsset.clear()
         pooledVerts15.clear()
