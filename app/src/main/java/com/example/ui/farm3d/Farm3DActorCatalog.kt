@@ -894,6 +894,140 @@ object Farm3DActorCatalog {
         entries["farm_sheep"]
     )
 
+    data class G6HairOption(val modelId: String, val label: String)
+
+    fun hairOptionsFor(isFemale: Boolean): List<G6HairOption> = if (isFemale) {
+        listOf(
+            G6HairOption("hair_buns", "Topuz"),
+            G6HairOption("hair_long", "Uzun"),
+            G6HairOption("hair_buzzed_female", "Kısa"),
+            G6HairOption("hair_simple_parted", "Yandan")
+        )
+    } else {
+        listOf(
+            G6HairOption("hair_simple_parted", "Yandan"),
+            G6HairOption("hair_buzzed", "Kısa"),
+            G6HairOption("hair_long", "Uzun"),
+            G6HairOption("hair_buns", "Topuz")
+        )
+    }
+
+    /**
+     * Resolved G6 skeletal appearance for a player avatar (all IDs reference canonical 65-joint GLBs).
+     * Tints default to neutral white (1,1,1) so embedded baseColor JPEG textures display authentically.
+     */
+    data class CharacterAppearance(
+        val gender: String,
+        val bodyModelId: String,
+        val hairModelId: String,
+        val outfitModelId: String,
+        val outfitPartModelIds: List<String> = emptyList(),
+        val accessoryModelIds: List<String> = emptyList(),
+        val sizeMorphWeight: Float = 0f,
+        val bodyTint: Rgba = Rgba(1f, 1f, 1f, 1f),
+        val hairTint: Rgba = Rgba(1f, 1f, 1f, 1f),
+        val outfitTint: Rgba = Rgba(1f, 1f, 1f, 1f)
+    )
+
+    /**
+     * Maps existing Avlu avatar preset IDs, Wardrobe slots, and optional G6 customization overrides
+     * to canonical 65-joint body, hair, eyebrow/beard, and modular outfit GLB assets.
+     */
+    fun resolveAppearance(
+        avatarId: String,
+        outfitTop: String = "",
+        outfitBottom: String = "",
+        outfitHat: String = "",
+        outfitShoes: String = "",
+        hairOverride: String = "",
+        beardEnabled: Boolean = false,
+        sizeMorphWeight: Float = 0f
+    ): CharacterAppearance {
+        val isFemale = avatarId.endsWith("_girl")
+        val gender = if (isFemale) "female" else "male"
+        val bodyId = if (isFemale) "body_female" else "body_male"
+        val defaultHairId = when (avatarId) {
+            "cow_girl" -> "hair_long"
+            "farm_girl", "messy_girl" -> "hair_buns"
+            "cow_boy" -> "hair_buzzed"
+            else -> if (isFemale) "hair_buns" else "hair_simple_parted"
+        }
+        val hairId = if (hairOverride.isNotBlank() && hairOverride in entries) hairOverride else defaultHairId
+
+        val isRangerPreset = avatarId.startsWith("cow_")
+        val topIsRanger = isRangerPreset ||
+            outfitTop.contains("plaid", ignoreCase = true) ||
+            outfitTop.contains("terracotta", ignoreCase = true) ||
+            outfitTop.contains("jacket", ignoreCase = true) ||
+            outfitTop.contains("ranger", ignoreCase = true) ||
+            outfitTop.contains("coat", ignoreCase = true) ||
+            outfitTop.contains("vest", ignoreCase = true)
+        val botIsRanger = isRangerPreset ||
+            outfitBottom.contains("overalls", ignoreCase = true) ||
+            outfitBottom.contains("corduroy", ignoreCase = true) ||
+            outfitBottom.contains("ranger", ignoreCase = true)
+        val shoesAreBoots = isRangerPreset ||
+            outfitShoes.contains("boot", ignoreCase = true) ||
+            outfitShoes.contains("rain", ignoreCase = true)
+        val hasHood = outfitHat.contains("hood", ignoreCase = true) ||
+            outfitHat.contains("pajama_cap", ignoreCase = true) ||
+            outfitHat.contains("knit_beret", ignoreCase = true)
+
+        val p = if (isFemale) "female" else "male"
+        val pauldronId = if (isFemale) "female_ranger_acc_pauldrons" else "male_ranger_acc_pauldron"
+
+        val useRangerSuit = topIsRanger && botIsRanger && shoesAreBoots && !hasHood
+        val outfitId = if (useRangerSuit || topIsRanger) "${p}_ranger" else "${p}_peasant"
+
+        val modularParts = buildList {
+            if (topIsRanger) {
+                add("${p}_ranger_body")
+                add("${p}_ranger_arms")
+                if (outfitTop.contains("terracotta", ignoreCase = true) || isRangerPreset) {
+                    add("${p}_ranger_body_belts")
+                    add("${p}_ranger_arms_bracer")
+                }
+                if (isRangerPreset) add(pauldronId)
+            } else {
+                add("${p}_peasant_body")
+                add("${p}_peasant_arms")
+            }
+            if (botIsRanger) {
+                add("${p}_ranger_legs")
+                if (outfitBottom.contains("overalls", ignoreCase = true) || isRangerPreset) {
+                    add("${p}_ranger_feet_kneepads")
+                }
+            } else {
+                add("${p}_peasant_legs")
+            }
+            if (shoesAreBoots) {
+                add("${p}_ranger_feet_boots")
+            } else {
+                add("${p}_peasant_feet")
+            }
+            if (hasHood) {
+                add("${p}_ranger_head_hood")
+            }
+        }
+
+        val accessories = buildList {
+            add(if (isFemale) "eyebrows_female" else "eyebrows_regular")
+            if (!isFemale && (beardEnabled || avatarId == "cow_boy")) {
+                add("hair_beard")
+            }
+        }
+
+        return CharacterAppearance(
+            gender = gender,
+            bodyModelId = bodyId,
+            hairModelId = hairId,
+            outfitModelId = outfitId,
+            outfitPartModelIds = modularParts,
+            accessoryModelIds = accessories,
+            sizeMorphWeight = if (sizeMorphWeight.isFinite()) sizeMorphWeight.coerceIn(0f, 1f) else 0f
+        )
+    }
+
     /**
      * Maps gameplay pet species string to the best matching G5/G7 rigged animal asset ID,
      * or `null` when no matching GLB exists (e.g. `cat`, `chicken`) so procedural fallback runs.

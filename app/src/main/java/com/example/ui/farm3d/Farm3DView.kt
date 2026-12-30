@@ -105,6 +105,7 @@ fun Farm3DWorldView(
     ) -> Unit = { _, _, _, _, _, _ -> },
     onCustomizeActiveAxisChanged: (String?) -> Unit = {},
     onCapturePoseReady: ((() -> CameraPoseSnapshot) -> Unit)? = null,
+    onRenderStatsReady: ((() -> Farm3DRenderStats) -> Unit)? = null,
     onSelfFloorChanged: (Int) -> Unit = {},
     isWallAddEnabled: Boolean = true,
     onWallHandleExtend: (wallId: String, end: String, deltaAlongAxis: Float) -> Unit = { _, _, _ -> },
@@ -198,6 +199,7 @@ fun Farm3DWorldView(
 
     LaunchedEffect(renderer) {
         onCapturePoseReady?.invoke { renderer.captureCameraState() }
+        onRenderStatsReady?.invoke { renderer.renderStats() }
     }
 
     LaunchedEffect(cameraFocusTick) {

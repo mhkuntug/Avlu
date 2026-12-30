@@ -17,20 +17,25 @@ object Farm3DSkinning {
         val restPositions: FloatArray,
         val restNormals: FloatArray,
         val joints4: IntArray,
-        val weights4: FloatArray
+        val weights4: FloatArray,
+        val morphSizeDeltas: FloatArray? = null
     ) {
+        val hasSizeMorph: Boolean get() = morphSizeDeltas != null
+
         companion object {
             fun create(
                 restPositions: FloatArray,
                 restNormals: FloatArray,
                 joints4: IntArray,
                 weights4: FloatArray,
-                jointCount: Int
+                jointCount: Int,
+                morphSizeDeltas: FloatArray? = null
             ): SkinnedVertexData {
                 val vCount = restPositions.size / 3
                 require(restNormals.size >= vCount * 3) { "restNormals shorter than vertexCount * 3" }
                 require(joints4.size >= vCount * 4) { "joints4 shorter than vertexCount * 4" }
                 require(weights4.size >= vCount * 4) { "weights4 shorter than vertexCount * 4" }
+                val cleanMorph = morphSizeDeltas?.takeIf { it.size >= vCount * 3 }?.copyOf(vCount * 3)
                 val safeMaxJoint = (jointCount - 1).coerceAtLeast(0)
                 val cleanJoints = IntArray(vCount * 4)
                 val cleanWeights = FloatArray(vCount * 4)
@@ -57,33 +62,37 @@ object Farm3DSkinning {
                     restPositions = restPositions.copyOf(vCount * 3),
                     restNormals = restNormals.copyOf(vCount * 3),
                     joints4 = cleanJoints,
-                    weights4 = cleanWeights
+                    weights4 = cleanWeights,
+                    morphSizeDeltas = cleanMorph
                 )
             }
         }
     }
 
     /**
-     * Applies 4-bone linear blend skinning (LBS) using column-major [skinMatrices]
-     * (`world * inverseBind`). Writes transformed positions and re-normalized normals
+     * Applies optional `Size` morph delta + 4-bone linear blend skinning (LBS) using column-major
+     * [skinMatrices] (`world * inverseBind`). Writes transformed positions and re-normalized normals
      * into caller-owned [outPositions] and [outNormals] (zero allocations per frame).
      */
     fun skinVertices(
         data: SkinnedVertexData,
         skinMatrices: Array<FloatArray>,
         outPositions: FloatArray,
-        outNormals: FloatArray
+        outNormals: FloatArray,
+        sizeMorphWeight: Float = 0f
     ) {
         val count = data.vertexCount
         val maxMat = skinMatrices.size - 1
         if (maxMat < 0) return
+        val morph = data.morphSizeDeltas
+        val wMorph = if (morph != null && sizeMorphWeight.isFinite()) sizeMorphWeight.coerceIn(0f, 1f) else 0f
 
         for (v in 0 until count) {
             val pBase = v * 3
             val jBase = v * 4
-            val px = data.restPositions[pBase]
-            val py = data.restPositions[pBase + 1]
-            val pz = data.restPositions[pBase + 2]
+            val px = if (morph != null && wMorph > 0f) data.restPositions[pBase] + morph[pBase] * wMorph else data.restPositions[pBase]
+            val py = if (morph != null && wMorph > 0f) data.restPositions[pBase + 1] + morph[pBase + 1] * wMorph else data.restPositions[pBase + 1]
+            val pz = if (morph != null && wMorph > 0f) data.restPositions[pBase + 2] + morph[pBase + 2] * wMorph else data.restPositions[pBase + 2]
             val nx = data.restNormals[pBase]
             val ny = data.restNormals[pBase + 1]
             val nz = data.restNormals[pBase + 2]
@@ -132,6 +141,8 @@ object Farm3DSkinning {
             private set
         var looping: Boolean = true
             private set
+        var holdAtStart: Boolean = false
+            private set
 
         private var fadeFromPose: Array<Farm3DSkeleton.LocalBonePose>? = null
         private var fadeElapsedSec: Float = 0f
@@ -143,10 +154,21 @@ object Farm3DSkinning {
         fun crossfadeTo(
             clip: Farm3DSkeleton.AnimationClip?,
             fadeSec: Float = 0.18f,
-            loop: Boolean = true
+            loop: Boolean = true,
+            holdAtStart: Boolean = false
         ) {
-            if (clip == null || clip === currentClip) {
+            if (clip == null) {
                 looping = loop
+                this.holdAtStart = holdAtStart
+                return
+            }
+            if (clip === currentClip) {
+                val changedHold = this.holdAtStart != holdAtStart
+                looping = loop
+                this.holdAtStart = holdAtStart
+                if (changedHold) {
+                    playbackTimeSec = 0f
+                }
                 return
             }
             if (fadeSec > 0.001f) {
@@ -161,6 +183,7 @@ object Farm3DSkinning {
             currentClip = clip
             playbackTimeSec = 0f
             looping = loop
+            this.holdAtStart = holdAtStart
         }
 
         fun crossfadeToRole(role: String, fadeSec: Float = 0.18f, loop: Boolean = true): Boolean {
@@ -171,7 +194,11 @@ object Farm3DSkinning {
 
         fun step(dtSec: Float) {
             val dt = dtSec.coerceIn(0f, 0.25f)
-            playbackTimeSec += dt
+            if (holdAtStart) {
+                playbackTimeSec = 0f
+            } else {
+                playbackTimeSec += dt
+            }
             if (fadeFromPose != null) {
                 fadeElapsedSec += dt
                 if (fadeElapsedSec >= fadeDurationSec) {
@@ -185,7 +212,13 @@ object Farm3DSkinning {
         fun evaluateLocalPose(): Array<Farm3DSkeleton.LocalBonePose> {
             val clip = currentClip
             val targetPose = if (clip != null) {
-                Farm3DSkeleton.evaluateClipPose(rig.joints, clip, playbackTimeSec, loop = looping)
+                val sampleTime = if (holdAtStart) 0f else playbackTimeSec
+                Farm3DSkeleton.evaluateClipPose(
+                    rig.joints,
+                    clip,
+                    sampleTime,
+                    loop = if (holdAtStart) false else looping
+                )
             } else {
                 Array(rig.joints.size) { i -> rig.joints[i].restPose }
             }

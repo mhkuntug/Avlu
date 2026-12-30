@@ -30,7 +30,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Construction
 import androidx.compose.material.icons.rounded.Grass
 import androidx.compose.material.icons.rounded.LocalCafe
-import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.NaturePeople
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Button
@@ -165,7 +165,7 @@ fun FarmAvatarPickerSheet(
                     pair.forEach { item ->
                         val icon = when (item) {
                             OfflineRoutine.SLEEP -> Icons.Rounded.Bedtime
-                            OfflineRoutine.STUDY -> Icons.Rounded.MenuBook
+                            OfflineRoutine.STUDY -> Icons.AutoMirrored.Rounded.MenuBook
                             OfflineRoutine.TEA -> Icons.Rounded.LocalCafe
                             OfflineRoutine.WANDER -> Icons.Rounded.NaturePeople
                         }

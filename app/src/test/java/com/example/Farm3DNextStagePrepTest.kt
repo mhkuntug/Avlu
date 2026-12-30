@@ -65,10 +65,34 @@ class Farm3DNextStagePrepTest {
         assertTrue(balanced.foliageDensityScale < high.foliageDensityScale)
         assertTrue(low.fogEnd < balanced.fogEnd)
         assertTrue(balanced.fogEnd < high.fogEnd)
+        assertTrue(low.actorCullDistanceMeters < balanced.actorCullDistanceMeters)
+        assertTrue(balanced.actorCullDistanceMeters < high.actorCullDistanceMeters)
+        assertEquals(low.actorCullDistanceMeters, autoSw.actorCullDistanceMeters, 1e-4f)
 
         assertEquals(low.targetFps(true), Farm3DRenderer.targetFpsFor(GraphicsQuality.LOW, true))
         assertEquals(low.targetFps(false), Farm3DRenderer.targetFpsFor(GraphicsQuality.LOW, false))
         assertEquals(high.targetFps(false), Farm3DRenderer.targetFpsFor(GraphicsQuality.HIGH, false))
+    }
+
+    @Test
+    fun actorCullingAndFpsCapBehavePredictably() {
+        val balanced = Farm3DQualityProfile.forQuality(GraphicsQuality.BALANCED)
+        assertFalse(Farm3DQualityProfile.shouldCullActor(10f, 0f, 0f, 0f, 20f))
+        assertFalse(Farm3DQualityProfile.shouldCullActor(20f, 0f, 0f, 0f, 20f))
+        assertTrue(Farm3DQualityProfile.shouldCullActor(20.1f, 0f, 0f, 0f, 20f))
+        assertFalse(Farm3DQualityProfile.shouldCullActor(100f, 100f, 0f, 0f, 0f))
+
+        assertEquals(0, Farm3DQualityProfile.normalizeFpsCap(-1))
+        assertEquals(0, Farm3DQualityProfile.normalizeFpsCap(45))
+        assertEquals(30, Farm3DQualityProfile.normalizeFpsCap(30))
+        assertEquals(60, Farm3DQualityProfile.normalizeFpsCap(60))
+
+        assertEquals(60, balanced.effectiveTargetFps(isActive = true, userFpsCap = 0))
+        assertEquals(30, balanced.effectiveTargetFps(isActive = false, userFpsCap = 0))
+        assertEquals(30, balanced.effectiveTargetFps(isActive = true, userFpsCap = 30))
+        assertEquals(30, balanced.effectiveTargetFps(isActive = false, userFpsCap = 30))
+        assertEquals(60, balanced.effectiveTargetFps(isActive = true, userFpsCap = 60))
+        assertEquals(30, balanced.effectiveTargetFps(isActive = false, userFpsCap = 60))
     }
 
     @Test

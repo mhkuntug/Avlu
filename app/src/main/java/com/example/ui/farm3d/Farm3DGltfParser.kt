@@ -487,6 +487,17 @@ object Farm3DGltfParser {
         val outJoints = if (hasSkinning) IntArray(usableCount * 4) else null
         val outWeights = if (hasSkinning) FloatArray(usableCount * 4) else null
 
+        val morphPosAccessorIdx = primObj.optJSONArray("targets")
+            ?.optJSONObject(0)
+            ?.optInt("POSITION", -1)
+            ?.takeIf { it >= 0 }
+        val rawMorphPos = morphPosAccessorIdx?.let {
+            readFloatAccessor(it, 3, accessors, bufferViews, buffers)
+        }
+        val outMorphSize = if (hasSkinning && rawMorphPos != null && rawMorphPos.size >= posCount * 3) {
+            FloatArray(usableCount * 3)
+        } else null
+
         val outPos = FloatArray(usableCount * 3)
         val outNorm = FloatArray(usableCount * 3)
         val outCol = FloatArray(usableCount * 4)
@@ -564,6 +575,16 @@ object Farm3DGltfParser {
                     outWeights[dstJ + 3] = rawWeights[jSrc + 3]
                 }
             }
+            if (outMorphSize != null && rawMorphPos != null) {
+                val dx = rawMorphPos[srcP]
+                val dy = rawMorphPos[srcP + 1]
+                val dz = rawMorphPos[srcP + 2]
+                if (dx.isFinite() && dy.isFinite() && dz.isFinite()) {
+                    outMorphSize[dstP] = worldMat[0] * dx + worldMat[4] * dy + worldMat[8] * dz
+                    outMorphSize[dstP + 1] = worldMat[1] * dx + worldMat[5] * dy + worldMat[9] * dz
+                    outMorphSize[dstP + 2] = worldMat[2] * dx + worldMat[6] * dy + worldMat[10] * dz
+                }
+            }
         }
 
         // Preserve outward triangle winding on mirrored nodes (negative 3x3 determinant)
@@ -573,6 +594,7 @@ object Farm3DGltfParser {
                 val i2 = t + 2
                 swapFloats(outPos, i1 * 3, i2 * 3, 3)
                 if (rawNormals != null) swapFloats(outNorm, i1 * 3, i2 * 3, 3)
+                if (outMorphSize != null) swapFloats(outMorphSize, i1 * 3, i2 * 3, 3)
                 swapFloats(outCol, i1 * 4, i2 * 4, 4)
                 swapFloats(outUv, i1 * 2, i2 * 2, 2)
                 if (outJoints != null) swapInts(outJoints, i1 * 4, i2 * 4, 4)
@@ -611,7 +633,8 @@ object Farm3DGltfParser {
                 restNormals = outNorm,
                 joints4 = outJoints,
                 weights4 = outWeights,
-                jointCount = maxOf(1, rigJointCount)
+                jointCount = maxOf(1, rigJointCount),
+                morphSizeDeltas = outMorphSize
             )
         } else null
         return RawPrimitive(outPos, outNorm, outCol, outUv, usableCount, mat, skinnedData)

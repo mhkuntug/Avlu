@@ -118,3 +118,19 @@ fun AvluTheme(
         content = content
     )
 }
+
+/**
+ * Shared G11 translucent cottagecore surface tokens derived from the active Material 3 color scheme.
+ * Keeps HUD chips, floating interaction bubbles, and dialogs visually cohesive across light/dark modes.
+ */
+object AvluSurfaceTokens {
+    val hudSurfaceColor: androidx.compose.ui.graphics.Color
+        @Composable get() = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+
+    val floatingBubbleColor: androidx.compose.ui.graphics.Color
+        @Composable get() = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
+
+    val cardBorderColor: androidx.compose.ui.graphics.Color
+        @Composable get() = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+}
+

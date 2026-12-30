@@ -43,7 +43,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.DirectionsRun
+import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.DoorFront
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FormatPaint
@@ -58,7 +58,6 @@ import androidx.compose.material.icons.rounded.Roofing
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tv
-import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.Window
@@ -70,6 +69,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -106,6 +106,11 @@ import com.example.data.model.ServeTargetOption
 import com.example.data.model.ServedMeal
 import com.example.data.model.WardrobeCatalog
 import com.example.data.model.WardrobeSlot
+import com.example.ui.farm3d.Farm3DRenderStats
+import com.example.ui.theme.AvluSurfaceTokens
+import com.example.ui.theme.SparkleGoldLight
+import com.example.ui.theme.StatusOnlineLight
+import com.example.ui.theme.WaterBlueLight
 import kotlin.math.roundToInt
 
 /**
@@ -173,7 +178,7 @@ fun FloatingAnchoredBubbleOverlay(
         val clampedY = rawY.coerceIn(padPx, (hPx - bubbleHPx - bottomReservePx).coerceAtLeast(padPx))
 
         Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+            color = AvluSurfaceTokens.floatingBubbleColor,
             shape = RoundedCornerShape(18.dp),
             tonalElevation = 6.dp,
             shadowElevation = 10.dp,
@@ -185,7 +190,7 @@ fun FloatingAnchoredBubbleOverlay(
                     measuredWPx = it.width
                     measuredHPx = it.height
                 }
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(18.dp))
+                .border(1.dp, AvluSurfaceTokens.cardBorderColor, RoundedCornerShape(18.dp))
                 .testTag("floating_anchored_bubble")
         ) {
             Column(
@@ -219,9 +224,9 @@ fun FloatingAnchoredBubbleOverlay(
                         }
                         // Compact 3-bar status row: Su, Açlık, Temizlik
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            MiniNeedBar(Icons.Rounded.Restaurant, liveFood / 100f, Color(0xFFE08B3E), "Açlık")
-                            MiniNeedBar(Icons.Rounded.WaterDrop, liveWater / 100f, Color(0xFF4298D8), "Su")
-                            MiniNeedBar(Icons.Rounded.CleaningServices, liveClean / 100f, Color(0xFF63AD72), "Temizlik")
+                            MiniNeedBar(Icons.Rounded.Restaurant, liveFood / 100f, SparkleGoldLight, "Açlık")
+                            MiniNeedBar(Icons.Rounded.WaterDrop, liveWater / 100f, WaterBlueLight, "Su")
+                            MiniNeedBar(Icons.Rounded.CleaningServices, liveClean / 100f, StatusOnlineLight, "Temizlik")
                         }
                         Text(
                             text = "Mama ve su ihtiyacı kaplardan karşılanır.",
@@ -234,7 +239,7 @@ fun FloatingAnchoredBubbleOverlay(
                                 BubbleActionPill("Temizle", Icons.Rounded.CleaningServices, Modifier.weight(1f)) { onAction("pet_clean") }
                             }
                             if (target.pet.species == "horse") {
-                                BubbleActionPill("Ata Bin", Icons.Rounded.DirectionsRun, Modifier.weight(1f)) { onAction("pet_ride") }
+                                BubbleActionPill("Ata Bin", Icons.AutoMirrored.Rounded.DirectionsRun, Modifier.weight(1f)) { onAction("pet_ride") }
                             }
                         }
                     }
@@ -576,7 +581,7 @@ private fun MiniNeedBar(
         Spacer(modifier = Modifier.width(5.dp))
         LinearProgressIndicator(
             progress = { progress.coerceIn(0f, 1f) },
-            color = if (progress < 0.25f) Color(0xFFD94A4A) else color,
+            color = if (progress < 0.25f) MaterialTheme.colorScheme.error else color,
             trackColor = color.copy(alpha = 0.18f),
             modifier = Modifier
                 .weight(1f)
@@ -628,10 +633,18 @@ fun WardrobeHangerSheet(
     equippedShoes: String,
     onEquipItem: (String) -> Unit,
     onUnlockItem: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isFemale: Boolean = true,
+    hairOverride: String = "",
+    beardEnabled: Boolean = false,
+    bodySize: Float = 0f,
+    onSelectHair: (String) -> Unit = {},
+    onToggleBeard: (Boolean) -> Unit = {},
+    onChangeBodySize: (Float) -> Unit = {}
 ) {
     var activeSlot by remember { mutableStateOf(WardrobeSlot.TOP) }
     val slotItems = remember(activeSlot) { WardrobeCatalog.itemsForSlot(activeSlot) }
+    val hairOptions = remember(isFemale) { com.example.ui.farm3d.Farm3DActorCatalog.hairOptionsFor(isFemale) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -766,6 +779,65 @@ fun WardrobeHangerSheet(
                         fontSize = 12.sp,
                         modifier = Modifier.weight(1f),
                         onClick = { activeSlot = slot }
+                    )
+                }
+            }
+
+            // G6 Modular Hair, Beard & Size Morph Controls
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    "Saç & Vücut",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(hairOptions, key = { it.modelId }) { opt ->
+                        val selected = hairOverride == opt.modelId || (hairOverride.isBlank() && opt == hairOptions.first())
+                        CompactOptionPill(
+                            label = opt.label,
+                            selected = selected,
+                            fontSize = 12.sp,
+                            testTag = "wardrobe_hair_${opt.modelId}",
+                            onClick = { onSelectHair(opt.modelId) }
+                        )
+                    }
+                    if (!isFemale) {
+                        item(key = "beard_toggle") {
+                            CompactOptionPill(
+                                label = "Sakal",
+                                selected = beardEnabled,
+                                fontSize = 12.sp,
+                                testTag = "wardrobe_beard_toggle",
+                                onClick = { onToggleBeard(!beardEnabled) }
+                            )
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "Kıyafet Ölçüsü",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Slider(
+                        value = bodySize.coerceIn(0f, 1f),
+                        onValueChange = onChangeBodySize,
+                        valueRange = 0f..1f,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("wardrobe_body_size_slider")
                     )
                 }
             }
@@ -1585,7 +1657,10 @@ private fun BuildChip(
 @Composable
 fun GraphicsQualityDialog(
     current: GraphicsQuality,
+    currentFpsCap: Int = 0,
+    renderStats: Farm3DRenderStats? = null,
     onSelect: (GraphicsQuality) -> Unit,
+    onSelectFpsCap: (Int) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     AlertDialog(
@@ -1593,34 +1668,98 @@ fun GraphicsQualityDialog(
         icon = { Icon(Icons.Rounded.Speed, contentDescription = null) },
         title = { Text("Grafik Kalitesi") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                GraphicsQuality.entries.forEach { q ->
-                    val chosen = q == current
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    GraphicsQuality.entries.forEach { q ->
+                        val chosen = q == current
+                        Surface(
+                            color = if (chosen) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .border(
+                                    width = if (chosen) 1.3.dp else 0.8.dp,
+                                    color = if (chosen) MaterialTheme.colorScheme.primary else AvluSurfaceTokens.cardBorderColor,
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                .clickable { onSelect(q) }
+                                .testTag("graphics_quality_${q.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(q.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                    Text(q.shortHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                if (chosen) {
+                                    Icon(Icons.Rounded.Check, contentDescription = "Seçili", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = "Kare Hızı (FPS)",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(0 to "Otomatik", 30 to "30 FPS", 60 to "60 FPS").forEach { (cap, label) ->
+                        CompactOptionPill(
+                            label = label,
+                            selected = currentFpsCap == cap,
+                            modifier = Modifier.weight(1f),
+                            testTag = "graphics_fps_$cap",
+                            onClick = { onSelectFpsCap(cap) }
+                        )
+                    }
+                }
+
+                if (renderStats != null) {
+                    val cpuMb = renderStats.cachedCpuBytes / (1024f * 1024f)
+                    val gpuMb = renderStats.gpuBytes / (1024f * 1024f)
+                    val glKind = if (renderStats.isSoftwareGl) "Yazılım GL" else "Donanım GL"
                     Surface(
-                        color = if (chosen) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .border(
-                                width = if (chosen) 1.3.dp else 0.dp,
-                                color = if (chosen) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                shape = RoundedCornerShape(10.dp)
-                            )
-                            .clickable { onSelect(q) }
+                            .border(0.8.dp, AvluSurfaceTokens.cardBorderColor, RoundedCornerShape(12.dp))
+                            .testTag("graphics_diagnostics_card")
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(q.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                                Text(q.shortHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            if (chosen) {
-                                Icon(Icons.Rounded.Check, contentDescription = "Seçili", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                            }
+                            Text(
+                                text = "Canlı Tanılama · $glKind",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "FPS: ${if (renderStats.measuredFps > 0) renderStats.measuredFps else "--"} / hedef ${renderStats.targetFps} · Aktör: ${renderStats.activeSkinnedActors} çizildi, ${renderStats.culledActors} gizlendi",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "GLB: ${renderStats.cachedModelCount} CPU (${"%.1f".format(cpuMb)} MiB) · ${renderStats.gpuUploadedCount} GPU (${"%.1f".format(gpuMb)} MiB)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }

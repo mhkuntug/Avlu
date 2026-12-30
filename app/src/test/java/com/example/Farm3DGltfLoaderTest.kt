@@ -456,6 +456,37 @@ class Farm3DGltfLoaderTest {
         cache.shutdown()
     }
 
+    @Test
+    fun pinnedModelsSurviveHeavyLruEvictionPressure() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val baseSpec = Farm3DModelCatalog.specFor("anadolu_amphora")!!
+        val baseAsset = Farm3DGltfParser.parseFromAssets(context.assets, baseSpec)
+        val size = baseAsset.cpuMemoryBytes
+        val cache = Farm3DGltfCache(maxMemoryBytes = size * 2)
+
+        val pinnedSpec = baseSpec.copy(modelId = "pinned_rig")
+        val unpinnedA = baseSpec.copy(modelId = "temp_a")
+        val unpinnedB = baseSpec.copy(modelId = "temp_b")
+        val unpinnedC = baseSpec.copy(modelId = "temp_c")
+
+        cache.pin("pinned_rig")
+        assertTrue(cache.isPinned("pinned_rig"))
+        cache.getOrLoadSync(pinnedSpec) { baseAsset }
+        cache.getOrLoadSync(unpinnedA) { baseAsset }
+        cache.getOrLoadSync(unpinnedB) { baseAsset }
+        cache.getOrLoadSync(unpinnedC) { baseAsset }
+
+        assertNotNull("Pinned model must survive LRU eviction", cache.get("pinned_rig"))
+        assertTrue("Expected unpinned entries to be evicted", cache.evictions >= 2)
+        assertNull("Oldest unpinned entry should be evicted first", cache.get("temp_a"))
+        assertNotNull("Newest entry should remain cached", cache.get("temp_c"))
+
+        cache.unpin("pinned_rig")
+        cache.getOrLoadSync(baseSpec.copy(modelId = "temp_d")) { baseAsset }
+        assertNull("Once unpinned, eldest entry becomes eligible for eviction", cache.get("pinned_rig"))
+        cache.shutdown()
+    }
+
     private fun floatsToLittleEndianBytes(values: FloatArray): ByteArray {
         val bb = ByteBuffer.allocate(values.size * 4).order(ByteOrder.LITTLE_ENDIAN)
         for (v in values) bb.putFloat(v)

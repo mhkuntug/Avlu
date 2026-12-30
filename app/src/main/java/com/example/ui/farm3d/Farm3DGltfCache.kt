@@ -22,13 +22,14 @@ class Farm3DGltfCache(
 ) {
     companion object {
         private const val TAG = "Farm3DGltfCache"
-        const val DEFAULT_MAX_MEMORY_BYTES = 48 * 1024 * 1024 // 48 MiB CPU decoded asset budget
+        const val DEFAULT_MAX_MEMORY_BYTES = 96 * 1024 * 1024 // 96 MiB CPU decoded asset budget
     }
 
     private val lock = Any()
     private val lru = object : LinkedHashMap<String, PreparedGltfAsset>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, PreparedGltfAsset>?): Boolean = false
     }
+    private val pinnedIds = HashSet<String>()
     private val inFlight = HashMap<String, Future<PreparedGltfAsset?>>()
     private val diagnostics = HashMap<String, GltfLoadDiagnostic>()
     private val modelGenerations = HashMap<String, Int>()
@@ -44,6 +45,15 @@ class Farm3DGltfCache(
 
     fun totalCachedBytes(): Int = synchronized(lock) { currentBytes }
     fun cachedModelCount(): Int = synchronized(lock) { lru.size }
+
+    fun pin(modelId: String) = synchronized(lock) { pinnedIds.add(modelId) }
+    fun pinAll(modelIds: Collection<String>) = synchronized(lock) { pinnedIds.addAll(modelIds) }
+    fun unpin(modelId: String) = synchronized(lock) { pinnedIds.remove(modelId) }
+    fun setPinnedModels(modelIds: Collection<String>) = synchronized(lock) {
+        pinnedIds.clear()
+        pinnedIds.addAll(modelIds)
+    }
+    fun isPinned(modelId: String): Boolean = synchronized(lock) { modelId in pinnedIds }
 
     private fun executorLocked(): ExecutorService {
         externalExecutor?.let { return it }
@@ -276,14 +286,19 @@ class Farm3DGltfCache(
             currentBytes = (currentBytes - old.cpuMemoryBytes).coerceAtLeast(0)
         }
         val size = asset.cpuMemoryBytes
-        // Always retain at least the newest asset if it fits within budget; evict eldest LRU entries first
-        while (lru.isNotEmpty() && currentBytes + size > maxMemoryBytes) {
-            val eldest = lru.entries.iterator().next()
-            lru.remove(eldest.key)
-            currentBytes = (currentBytes - eldest.value.cpuMemoryBytes).coerceAtLeast(0)
-            evictions++
+        // Evict eldest UNPINNED entries first so active rigs, bodies, and animation libraries never thrash
+        if (currentBytes + size > maxMemoryBytes) {
+            val it = lru.entries.iterator()
+            while (it.hasNext() && currentBytes + size > maxMemoryBytes) {
+                val eldest = it.next()
+                if (eldest.key in pinnedIds) continue
+                it.remove()
+                currentBytes = (currentBytes - eldest.value.cpuMemoryBytes).coerceAtLeast(0)
+                evictions++
+            }
         }
-        if (size <= maxMemoryBytes || lru.isEmpty()) {
+        val shouldKeep = key in pinnedIds || size <= maxMemoryBytes || lru.isEmpty() || currentBytes + size <= maxMemoryBytes
+        if (shouldKeep) {
             lru[key] = asset
             currentBytes += size
         }

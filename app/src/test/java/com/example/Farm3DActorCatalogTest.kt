@@ -181,4 +181,461 @@ class Farm3DActorCatalogTest {
         renderer.clear()
         cache.clear()
     }
+
+    @Test
+    fun retargetingPreservesBodyFemaleHandProportionsAndRestPose() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val bodySpec = Farm3DActorCatalog.specFor("body_female")!!
+        val ual1Spec = Farm3DActorCatalog.specFor("ual1_standard")!!
+        val hairSpec = Farm3DActorCatalog.specFor("hair_buns")!!
+        val outfitSpec = Farm3DActorCatalog.specFor("female_peasant")!!
+
+        val bodyAsset = Farm3DGltfParser.parseFromAssets(context.assets, bodySpec)
+        val ual1Asset = Farm3DGltfParser.parseFromAssets(context.assets, ual1Spec)
+        val hairAsset = Farm3DGltfParser.parseFromAssets(context.assets, hairSpec)
+        val outfitAsset = Farm3DGltfParser.parseFromAssets(context.assets, outfitSpec)
+
+        val bodyRig = bodyAsset.rig!!
+        val ual1Rig = ual1Asset.rig!!
+        val srcRest = com.example.ui.farm3d.Farm3DSkeleton.RigRestCache(ual1Rig.joints)
+        val srcPose = Array(ual1Rig.joints.size) { i -> ual1Rig.joints[i].restPose }
+
+        for (targetAsset in listOf(bodyAsset, hairAsset, outfitAsset)) {
+            val targetRig = targetAsset.rig!!
+            val tgtRest = com.example.ui.farm3d.Farm3DSkeleton.RigRestCache(targetRig.joints)
+            val retargeted = Array(targetRig.joints.size) { com.example.ui.farm3d.Farm3DSkeleton.LocalBonePose() }
+            com.example.ui.farm3d.Farm3DSkeleton.retargetPose(srcRest, srcPose, tgtRest, retargeted)
+
+            val worldMats = Array(targetRig.joints.size) { FloatArray(16) }
+            val skinMats = Array(targetRig.joints.size) { FloatArray(16) }
+            com.example.ui.farm3d.Farm3DSkeleton.computeSkinMatrices(targetRig.joints, retargeted, worldMats, skinMats)
+
+            // Verify hand -> middle fingertip distance matches body/target's own rest proportions (NOT UAL1's ~40% longer fingers!)
+            val handIdx = targetRig.findJointIndex("hand_l")
+            val tipIdx = targetRig.findJointIndex("middle_04_leaf_l")
+            assertTrue("Missing hand_l/middle_04_leaf_l in ${targetAsset.modelId}", handIdx >= 0 && tipIdx >= 0)
+
+            val restWorld = Array(targetRig.joints.size) { FloatArray(16) }
+            val restSkin = Array(targetRig.joints.size) { FloatArray(16) }
+            val restPose = Array(targetRig.joints.size) { i -> targetRig.joints[i].restPose }
+            com.example.ui.farm3d.Farm3DSkeleton.computeSkinMatrices(targetRig.joints, restPose, restWorld, restSkin)
+
+            val restDist = boneDistance(restWorld[handIdx], restWorld[tipIdx])
+            val retargetDist = boneDistance(worldMats[handIdx], worldMats[tipIdx])
+            assertEquals(
+                "Retargeted finger span must match ${targetAsset.modelId} rest span (no giant hands!)",
+                restDist,
+                retargetDist,
+                0.005f
+            )
+
+            // Verify skin matrices at neutral retargeted pose stay near identity (rest * IBM == I)
+            for (prim in targetAsset.primitives) {
+                val skinned = prim.skinnedData ?: continue
+                val outPos = FloatArray(skinned.vertexCount * 3)
+                val outNorm = FloatArray(skinned.vertexCount * 3)
+                com.example.ui.farm3d.Farm3DSkinning.skinVertices(skinned, skinMats, outPos, outNorm)
+                var maxErr = 0f
+                for (i in outPos.indices) {
+                    val err = kotlin.math.abs(outPos[i] - skinned.restPositions[i])
+                    if (err > maxErr) maxErr = err
+                }
+                assertTrue(
+                    "${targetAsset.modelId} neutral retargeted vertex drift too large: $maxErr",
+                    maxErr < 0.005f
+                )
+            }
+        }
+    }
+
+    @Test
+    fun texturedAvatarDrawsUseDualLibrariesEmbeddedTexturesAndNeutralTintsAndAnimateVisibly() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val cache = Farm3DGltfCache(maxMemoryBytes = 64 * 1024 * 1024)
+        val renderer = Farm3DSkinnedActorRenderer(cache)
+
+        for (id in listOf("body_female", "ual1_standard", "ual2_standard", "hair_buns", "female_peasant", "animated_horse")) {
+            val spec = Farm3DActorCatalog.specFor(id)!!
+            cache.getOrLoadSync(spec) { Farm3DGltfParser.parseFromAssets(context.assets, spec) }
+        }
+        assertTrue("Both UAL1 and UAL2 animation libraries must load", renderer.hasDualAnimLibrariesLoaded())
+
+        val appearance = Farm3DActorCatalog.resolveAppearance("farm_girl")
+        assertEquals("body_female", appearance.bodyModelId)
+        assertEquals("hair_buns", appearance.hairModelId)
+        assertEquals("female_peasant", appearance.outfitModelId)
+
+        val drawsT0 = ArrayList<com.example.ui.farm3d.SkinnedDrawPrimitive>()
+        assertTrue(
+            renderer.buildTexturedAvatarDraws(
+                actorId = "hero",
+                wx = 0f, wy = 0f, wz = 0f,
+                yawDeg = 0f,
+                appearance = appearance,
+                action = "walk",
+                dtSec = 0.0f,
+                outDraws = drawsT0
+            )
+        )
+        assertTrue("Expected body + hair + outfit draws", drawsT0.size >= 3)
+        for (d in drawsT0) {
+            assertTrue("Missing texture on ${d.sourceAsset.modelId}", d.sourceAsset.textures.isNotEmpty())
+            assertTrue("Expected textured material on ${d.sourceAsset.modelId}", d.material.textureIndex >= 0)
+            // Must use neutral white tint (no hardcoded green 0x5B8C63!)
+            assertEquals(1f, d.tint.r, 0.001f)
+            assertEquals(1f, d.tint.g, 0.001f)
+            assertEquals(1f, d.tint.b, 0.001f)
+        }
+        assertEquals("Walk_Loop", renderer.activeClipNameFor("hero"))
+
+        // Snapshot t=0 body_female largest primitive (torso/limbs) and step realistic frames (~0.40s total)
+        val bodyIdx = drawsT0.indices.filter { drawsT0[it].sourceAsset.modelId == "body_female" }
+            .maxByOrNull { drawsT0[it].vertexCount }!!
+        val bodyVertCount = drawsT0[bodyIdx].vertexCount
+        val t0Copy = drawsT0[bodyIdx].vertices15.copyOf(bodyVertCount * 15)
+        val drawsT1 = ArrayList<com.example.ui.farm3d.SkinnedDrawPrimitive>()
+        repeat(12) {
+            drawsT1.clear()
+            renderer.buildTexturedAvatarDraws(
+                actorId = "hero",
+                wx = 0f, wy = 0f, wz = 0f,
+                yawDeg = 0f,
+                appearance = appearance,
+                action = "walk",
+                dtSec = 0.033f,
+                outDraws = drawsT1
+            )
+        }
+        var maxDisp = 0f
+        var v = 0
+        while (v < bodyVertCount) {
+            val base = v * 15
+            val dx = drawsT1[bodyIdx].vertices15[base] - t0Copy[base]
+            val dy = drawsT1[bodyIdx].vertices15[base + 1] - t0Copy[base + 1]
+            val dz = drawsT1[bodyIdx].vertices15[base + 2] - t0Copy[base + 2]
+            val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+            if (dist > maxDisp) maxDisp = dist
+            v++
+        }
+        assertTrue("Walk_Loop animation should visibly displace body vertices (>0.15m), got $maxDisp", maxDisp > 0.15f)
+
+        // Verify both UAL1 and UAL2 clips resolve accurately across gameplay actions
+        val expectedClips = mapOf(
+            "idle" to "Idle_Loop",
+            "push_wheelbarrow" to "Push_Loop",
+            "ride_horse" to "Driving_Loop",
+            "water_crop" to "Farm_Watering",
+            "plant_seed" to "Farm_PlantSeed",
+            "harvest" to "Farm_Harvest",
+            "chop_wood" to "TreeChopping_Loop",
+            "walk_carry" to "Walk_Carry_Loop",
+            "climb_stair" to "ClimbUp_1m",
+            "bed_sleep" to "LayToIdle"
+        )
+        for ((action, expectedClip) in expectedClips) {
+            val tmp = ArrayList<com.example.ui.farm3d.SkinnedDrawPrimitive>()
+            assertTrue(
+                renderer.buildTexturedAvatarDraws(
+                    actorId = "hero_$action",
+                    wx = 0f, wy = 0f, wz = 0f,
+                    yawDeg = 0f,
+                    appearance = appearance,
+                    action = action,
+                    dtSec = 0.05f,
+                    outDraws = tmp
+                )
+            )
+            assertEquals("Action '$action' mapped to wrong clip", expectedClip, renderer.activeClipNameFor("hero_$action"))
+        }
+
+        // Verify textured horse draw applies asset.appliedScale and cat returns false
+        val petDraws = ArrayList<com.example.ui.farm3d.SkinnedDrawPrimitive>()
+        val horseAsset = cache.get("animated_horse")!!
+        val horsePet = GardenPet(id = "pet_horse", species = "horse", name = "Ruzgar")
+        assertTrue(
+            renderer.buildTexturedPetDraws(
+                pet = horsePet,
+                px = 0f, py = 0f, pz = 0f,
+                yawDeg = 0f,
+                isMoving = true,
+                dtSec = 0.05f,
+                outDraws = petDraws
+            )
+        )
+        assertTrue(petDraws.isNotEmpty())
+        assertEquals(horseAsset.appliedScale, petDraws[0].scale, 0.0001f)
+
+        val catDraws = ArrayList<com.example.ui.farm3d.SkinnedDrawPrimitive>()
+        assertFalse(
+            renderer.buildTexturedPetDraws(
+                pet = GardenPet(id = "pet_cat", species = "cat", name = "Pamuk"),
+                px = 0f, py = 0f, pz = 0f,
+                yawDeg = 0f,
+                isMoving = false,
+                dtSec = 0.05f,
+                outDraws = catDraws
+            )
+        )
+        assertTrue(catDraws.isEmpty())
+
+        renderer.clear()
+        cache.clear()
+    }
+
+    @Test
+    fun resolveAppearanceMapsAvluPresetsAndWardrobeSlots() {
+        val cowGirl = Farm3DActorCatalog.resolveAppearance("cow_girl")
+        assertEquals("body_female", cowGirl.bodyModelId)
+        assertEquals("hair_long", cowGirl.hairModelId)
+        assertEquals("female_ranger", cowGirl.outfitModelId)
+        assertTrue(cowGirl.outfitPartModelIds.contains("female_ranger_acc_pauldrons"))
+        assertTrue(cowGirl.accessoryModelIds.contains("eyebrows_female"))
+
+        val farmBoyJacket = Farm3DActorCatalog.resolveAppearance(
+            avatarId = "farm_boy",
+            outfitTop = "top_work_plaid",
+            outfitBottom = "bot_work_overalls",
+            outfitHat = "hat_knit_beret",
+            outfitShoes = "shoe_work_boots",
+            hairOverride = "hair_buzzed",
+            beardEnabled = true,
+            sizeMorphWeight = 0.75f
+        )
+        assertEquals("body_male", farmBoyJacket.bodyModelId)
+        assertEquals("hair_buzzed", farmBoyJacket.hairModelId)
+        assertEquals("male_ranger", farmBoyJacket.outfitModelId)
+        assertTrue(farmBoyJacket.outfitPartModelIds.contains("male_ranger_head_hood"))
+        assertTrue(farmBoyJacket.outfitPartModelIds.contains("male_ranger_feet_boots"))
+        assertTrue(farmBoyJacket.outfitPartModelIds.contains("male_ranger_feet_kneepads"))
+        assertTrue(farmBoyJacket.accessoryModelIds.contains("eyebrows_regular"))
+        assertTrue(farmBoyJacket.accessoryModelIds.contains("hair_beard"))
+        assertEquals(0.75f, farmBoyJacket.sizeMorphWeight, 0.001f)
+
+        // Verify all modular outfit parts resolve to real registered catalog specs
+        for (partId in (cowGirl.outfitPartModelIds + cowGirl.accessoryModelIds + farmBoyJacket.outfitPartModelIds + farmBoyJacket.accessoryModelIds)) {
+            assertNotNull("Missing modular catalog spec: $partId", Farm3DActorCatalog.specFor(partId))
+        }
+    }
+
+    @Test
+    fun sizeMorphTargetParsesFromOutfitGlbAndShiftsVerticesAndG7SocketsResolve() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val cache = Farm3DGltfCache(maxMemoryBytes = 64 * 1024 * 1024)
+        val renderer = Farm3DSkinnedActorRenderer(cache)
+
+        val ids = listOf(
+            "body_female", "ual1_standard", "ual2_standard", "hair_buns", "eyebrows_female",
+            "female_peasant", "female_peasant_body", "female_peasant_arms", "female_peasant_legs", "female_peasant_feet"
+        )
+        for (id in ids) {
+            val spec = Farm3DActorCatalog.specFor(id)!!
+            cache.getOrLoadSync(spec) { Farm3DGltfParser.parseFromAssets(context.assets, spec) }
+        }
+
+        val peasantAsset = cache.get("female_peasant")!!
+        val hasMorph = peasantAsset.primitives.any { it.skinnedData?.hasSizeMorph == true }
+        assertTrue("female_peasant.glb must expose parsed Size morph target deltas", hasMorph)
+
+        val baseAppearance = Farm3DActorCatalog.resolveAppearance("farm_girl", sizeMorphWeight = 0.0f)
+        val sizedAppearance = Farm3DActorCatalog.resolveAppearance("farm_girl", sizeMorphWeight = 1.0f)
+
+        var sockets: com.example.ui.farm3d.ResolvedActorSockets? = null
+        val draws0 = ArrayList<com.example.ui.farm3d.SkinnedDrawPrimitive>()
+        val draws1 = ArrayList<com.example.ui.farm3d.SkinnedDrawPrimitive>()
+        assertTrue(
+            renderer.buildTexturedAvatarDraws(
+                actorId = "g6_morph",
+                wx = 0f, wy = 0f, wz = 0f,
+                yawDeg = 0f,
+                appearance = baseAppearance,
+                action = "idle",
+                dtSec = 0.016f,
+                onSocketsResolved = { sockets = it },
+                outDraws = draws0
+            )
+        )
+        val resolvedSockets = requireNotNull(sockets)
+        assertNotNull("Right hand socket required", resolvedSockets.rightHand)
+        assertNotNull("Left hand socket required", resolvedSockets.leftHand)
+        assertNotNull("Head socket required", resolvedSockets.head)
+        assertNotNull("Pelvis socket required", resolvedSockets.pelvis)
+        assertNotNull("Right shoulder socket required for IK", resolvedSockets.rightShoulder)
+
+        // Must emit modular outfit pieces + eyebrows + hair + body
+        val drawnIds = draws0.map { it.sourceAsset.modelId }.toSet()
+        assertTrue("Expected eyebrows_female in draws: $drawnIds", "eyebrows_female" in drawnIds)
+        assertTrue("Expected modular female_peasant_body in draws: $drawnIds", "female_peasant_body" in drawnIds)
+
+        val bodyPart0Idx = draws0.indexOfFirst { it.sourceAsset.modelId == "female_peasant_body" }
+        val vCount = draws0[bodyPart0Idx].vertexCount
+        val snap0 = draws0[bodyPart0Idx].vertices15.copyOf(vCount * 15)
+
+        assertTrue(
+            renderer.buildTexturedAvatarDraws(
+                actorId = "g6_morph",
+                wx = 0f, wy = 0f, wz = 0f,
+                yawDeg = 0f,
+                appearance = sizedAppearance,
+                action = "idle",
+                dtSec = 0.0f,
+                outDraws = draws1
+            )
+        )
+        val bodyPart1Idx = draws1.indexOfFirst { it.sourceAsset.modelId == "female_peasant_body" }
+        var maxMorphDisp = 0f
+        for (v in 0 until vCount) {
+            val base = v * 15
+            val dx = draws1[bodyPart1Idx].vertices15[base] - snap0[base]
+            val dy = draws1[bodyPart1Idx].vertices15[base + 1] - snap0[base + 1]
+            val dz = draws1[bodyPart1Idx].vertices15[base + 2] - snap0[base + 2]
+            val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+            if (dist > maxMorphDisp) maxMorphDisp = dist
+        }
+        assertTrue("Size morph weight 1.0 must visibly reshape garment vertices, got $maxMorphDisp", maxMorphDisp > 0.01f)
+
+        renderer.clear()
+        cache.clear()
+    }
+
+    @Test
+    fun allGameplayActionsMapToNonIdleClipsSleepHoldsLyingPoseAndAssetsSurviveEviction() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val cache = Farm3DGltfCache()
+        val preloadIds = listOf(
+            "body_female", "ual1_standard", "ual2_standard",
+            "hair_buns", "eyebrows_female", "female_peasant_body", "animated_husky"
+        )
+        for (id in preloadIds) {
+            val spec = requireNotNull(Farm3DActorCatalog.specFor(id)) { "Missing spec for $id" }
+            cache.getOrLoadSync(spec) { Farm3DGltfParser.parseFromAssets(context.assets, spec) }
+        }
+
+        val renderer = Farm3DSkinnedActorRenderer(cache)
+        val appearance = Farm3DActorCatalog.resolveAppearance("farm_girl")
+        val draws = ArrayList<com.example.ui.farm3d.SkinnedDrawPrimitive>(12)
+
+        assertTrue(
+            renderer.buildTexturedAvatarDraws(
+                actorId = "hero",
+                wx = 0f, wy = 0f, wz = 0f,
+                yawDeg = 0f,
+                appearance = appearance,
+                action = "idle",
+                dtSec = 0.016f,
+                outDraws = draws
+            )
+        )
+        assertTrue("Dual animation libraries must be loaded", renderer.hasDualAnimLibrariesLoaded())
+
+        val gameplayActions = listOf(
+            "walk", "run", "walk_carry", "carry_meal", "carry_water", "idle_carry",
+            "push_wheelbarrow", "ride_horse",
+            "climb_stair", "climb_ladder", "stair_climb_up", "stair_climb_down", "ladder_climb",
+            "sit_sofa", "sit", "watch_tv", "cozy_tv", "sit_bench", "sit_gazebo", "sit_patio", "sit_toilet",
+            "sleep", "bed_sleep", "get_up_bed", "stand_up_seat", "step_out_tub", "pull_quilt", "pull_blanket", "bath",
+            "cook", "stir_pot", "prep_pot", "prep_chop", "wash", "tea", "sip_tea", "eat_popcorn", "sip_eat_combo",
+            "warm_fire", "open_door", "wardrobe_open", "tv_remote",
+            "water_crop", "water", "pour_water", "fill_corner_bowl", "draw_water",
+            "plant_seed", "plant", "plant_tree", "harvest", "harvest_tree", "gather",
+            "chop_wood", "chop_tree", "axe", "pickaxe", "dig", "rake", "sweep", "clean_mess",
+            "pet_animal", "feed_animal", "milk_cow", "shear_sheep",
+            "study", "tend_prop", "inspect_prop", "interact",
+            "shiver", "wave", "greet", "kiss", "heart", "angry", "dance"
+        )
+        for (act in gameplayActions) {
+            val clip = renderer.resolvedClipNameFor(act)
+            assertNotNull("Action '$act' must resolve to a clip", clip)
+            assertTrue("Action '$act' must not fall back to Idle_Loop (got $clip)", clip != "Idle_Loop")
+        }
+
+        // Verify sleep holds LayToIdle at t=0 (lying flat) rather than standing upright
+        var sleepPelvis: com.example.ui.farm3d.Vec3? = null
+        draws.clear()
+        renderer.buildTexturedAvatarDraws(
+            actorId = "hero",
+            wx = 0f, wy = 0f, wz = 0f,
+            yawDeg = 0f,
+            appearance = appearance,
+            action = "sleep",
+            dtSec = 0.25f,
+            onSocketsResolved = { sleepPelvis = it.pelvis },
+            outDraws = draws
+        )
+        assertEquals("LayToIdle", renderer.activeClipNameFor("hero"))
+        assertTrue("sleep must hold LayToIdle at t=0", renderer.isHoldingStartFor("hero"))
+        repeat(15) {
+            draws.clear()
+            renderer.buildTexturedAvatarDraws(
+                actorId = "hero",
+                wx = 0f, wy = 0f, wz = 0f,
+                yawDeg = 0f,
+                appearance = appearance,
+                action = "sleep",
+                dtSec = 0.20f,
+                onSocketsResolved = { sleepPelvis = it.pelvis },
+                outDraws = draws
+            )
+        }
+        val sleepingPelvisY = requireNotNull(sleepPelvis).y
+        assertTrue("Sleeping pelvis must stay low/lying (got $sleepingPelvisY)", sleepingPelvisY < 0.45f)
+
+        // Switching to get_up_bed on the same LayToIdle clip must release holdAtStart
+        draws.clear()
+        renderer.buildTexturedAvatarDraws(
+            actorId = "hero",
+            wx = 0f, wy = 0f, wz = 0f,
+            yawDeg = 0f,
+            appearance = appearance,
+            action = "get_up_bed",
+            dtSec = 0.05f,
+            outDraws = draws
+        )
+        assertEquals("LayToIdle", renderer.activeClipNameFor("hero"))
+        assertFalse("get_up_bed must play LayToIdle forward", renderer.isHoldingStartFor("hero"))
+
+        // Render pet once so it is retained
+        val husky = GardenPet(id = "pet_husky", species = "husky", name = "Buz")
+        draws.clear()
+        assertTrue(renderer.buildTexturedPetDraws(husky, 1f, 0f, 1f, 0f, true, 0.016f, outDraws = draws))
+
+        // Invalidate ALL cached entries and confirm zero reversion to procedural / T-pose
+        for (id in preloadIds) {
+            cache.invalidate(id)
+        }
+        draws.clear()
+        assertTrue(
+            "Avatar must stay rendered from retained assets after cache invalidation",
+            renderer.buildTexturedAvatarDraws(
+                actorId = "hero",
+                wx = 0f, wy = 0f, wz = 0f,
+                yawDeg = 0f,
+                appearance = appearance,
+                action = "walk",
+                dtSec = 0.05f,
+                outDraws = draws
+            )
+        )
+        val retainedIds = draws.map { it.sourceAsset.modelId }.toSet()
+        assertTrue("Retained body_female expected: $retainedIds", "body_female" in retainedIds)
+        assertTrue("Retained hair_buns expected: $retainedIds", "hair_buns" in retainedIds)
+        assertTrue("Retained eyebrows_female expected: $retainedIds", "eyebrows_female" in retainedIds)
+        assertEquals("Walk_Loop", renderer.activeClipNameFor("hero"))
+        assertTrue("Dual animation libs must remain available", renderer.hasDualAnimLibrariesLoaded())
+
+        draws.clear()
+        assertTrue(
+            "Pet must stay rendered from retained asset after cache invalidation",
+            renderer.buildTexturedPetDraws(husky, 1f, 0f, 1f, 0f, true, 0.05f, outDraws = draws)
+        )
+
+        renderer.clear()
+        cache.clear()
+    }
+
+    private fun boneDistance(a: FloatArray, b: FloatArray): Float {
+        val dx = a[12] - b[12]
+        val dy = a[13] - b[13]
+        val dz = a[14] - b[14]
+        return kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+    }
 }

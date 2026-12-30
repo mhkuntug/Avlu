@@ -77,7 +77,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Roofing
-import androidx.compose.material.icons.rounded.Undo
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.Speed
@@ -659,6 +659,7 @@ fun GardenScreen(
     var customizeSession by remember { mutableStateOf<CustomizeSession?>(null) }
     var activeCustomizeAxisLabel by remember { mutableStateOf<String?>(null) }
     var captureCameraPose by remember { mutableStateOf<(() -> CameraPoseSnapshot)?>(null) }
+    var captureRenderStats by remember { mutableStateOf<(() -> com.example.ui.farm3d.Farm3DRenderStats)?>(null) }
     var customizeTick by remember { mutableIntStateOf(0) }
     var customizeRestorePose by remember { mutableStateOf<CameraPoseSnapshot?>(null) }
     var customizeRestoreTick by remember { mutableIntStateOf(0) }
@@ -3574,7 +3575,8 @@ fun GardenScreen(
         customWalls, useDynamicBaseWalls, houseHasHall, openingPreview, houseRoofs, chat?.houseOffsetX, chat?.houseOffsetZ,
         chat?.barnOffsetX, chat?.barnOffsetZ, selectedWallIdsForHighlight, selectedRoofSpec?.id, selectedBuildingKind,
         isPushingWheelbarrow, carriedLogsCount, floorOverrides, wallDragPreview, showWardrobeSheet, wellAnimActive,
-        isShiveringNow, graphicsQuality, activeBubble, season, weather.id, windSpeedKmh,
+        isShiveringNow, graphicsQuality, userSettings.graphicsFpsCap, userSettings.avatarHairOverride, userSettings.avatarBeardEnabled, userSettings.avatarBodySize,
+        activeBubble, season, weather.id, windSpeedKmh,
         atmosphere, selectedDecorId, targetDecorId, draggingDecorId, nowMs, chat?.activeCookingData,
         customizeSession, chat?.tvOn, chat?.sprinklerOffIds, chat?.openWindowKeys, chat?.openCurtainIds,
         effectiveFridgeOpen, chat?.readyMealsData, chat?.servedMealsData,
@@ -3643,6 +3645,9 @@ fun GardenScreen(
             selfOutfitBottom = effectiveSelfAvatar.outfitBottom,
             selfOutfitHat = effectiveSelfAvatar.outfitHat,
             selfOutfitShoes = effectiveSelfAvatar.outfitShoes,
+            selfHairOverride = userSettings.avatarHairOverride,
+            selfBeardEnabled = userSettings.avatarBeardEnabled,
+            selfBodySize = userSettings.avatarBodySize,
             roofMode = roofMode,
             wallColors = mergedWallColors,
             wallStyles = mergedWallStyles,
@@ -3694,6 +3699,7 @@ fun GardenScreen(
             clearedPileIds = chat?.clearedPileIds.orEmpty().toSet(),
             wallDragPreview = wallDragPreview,
             graphicsQuality = graphicsQuality,
+            graphicsFpsCap = userSettings.graphicsFpsCap,
             anchorTarget = activeBubble?.let { AnchorWorldTarget(it.worldX, it.worldY, it.worldZ) },
             showOpeningHighlights = buildToolMode == BuildToolMode.EDIT_OPENING,
             tvOn = chat?.tvOn ?: false,
@@ -3896,6 +3902,7 @@ fun GardenScreen(
                     },
                     onCustomizeActiveAxisChanged = { activeCustomizeAxisLabel = it },
                     onCapturePoseReady = { captureFn -> captureCameraPose = captureFn },
+                    onRenderStatsReady = { statsFn -> captureRenderStats = statsFn },
                     onSingleTap = ::handleSingleTap,
                     onLongPress = ::handleLongPress,
                     onWheelbarrowPose = { x, z, yaw -> liveWheelbarrowPose.set(Triple(x, z, yaw)) },
@@ -4427,7 +4434,7 @@ fun GardenScreen(
                                     label = "Geri Al",
                                     selected = false,
                                     enabled = canUndo,
-                                    icon = Icons.Rounded.Undo,
+                                    icon = Icons.AutoMirrored.Rounded.Undo,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     verticalPadding = 6.dp,
@@ -4971,6 +4978,11 @@ fun GardenScreen(
         scope = scope,
         preferences = preferences,
         graphicsQuality = graphicsQuality,
+        graphicsFpsCap = userSettings.graphicsFpsCap,
+        renderStatsProvider = captureRenderStats,
+        avatarHairOverride = userSettings.avatarHairOverride,
+        avatarBeardEnabled = userSettings.avatarBeardEnabled,
+        avatarBodySize = userSettings.avatarBodySize,
         nowMs = nowMs,
         currentUserName = currentUserName,
         currentUid = currentUid,
@@ -6221,6 +6233,11 @@ private fun GardenDialogsHost(
     scope: kotlinx.coroutines.CoroutineScope,
     preferences: com.example.data.local.AvluPreferences,
     graphicsQuality: com.example.data.model.GraphicsQuality,
+    graphicsFpsCap: Int = 0,
+    renderStatsProvider: (() -> com.example.ui.farm3d.Farm3DRenderStats)? = null,
+    avatarHairOverride: String = "",
+    avatarBeardEnabled: Boolean = false,
+    avatarBodySize: Float = 0f,
     nowMs: Long,
     currentUserName: String,
     currentUid: String,
@@ -6494,16 +6511,30 @@ private fun GardenDialogsHost(
             onUnlockItem = { itemId ->
                 viewModel.unlockWardrobeItem(chat, effectiveSelfAvatar, itemId, currentUserName)
             },
-            onDismiss = onDismissWardrobe
+            onDismiss = onDismissWardrobe,
+            isFemale = selectedAvatarId.endsWith("_girl"),
+            hairOverride = avatarHairOverride,
+            beardEnabled = avatarBeardEnabled,
+            bodySize = avatarBodySize,
+            onSelectHair = { modelId -> scope.launch { preferences.setAvatarHairOverride(modelId) } },
+            onToggleBeard = { enabled -> scope.launch { preferences.setAvatarBeardEnabled(enabled) } },
+            onChangeBodySize = { sz -> scope.launch { preferences.setAvatarBodySize(sz) } }
         )
     }
 
     if (showGraphicsDialog) {
+        val liveStats = remember(showGraphicsDialog, renderStatsProvider, nowMs) {
+            renderStatsProvider?.invoke()
+        }
         GraphicsQualityDialog(
             current = graphicsQuality,
+            currentFpsCap = graphicsFpsCap,
+            renderStats = liveStats,
             onSelect = { q ->
                 scope.launch { preferences.setGraphicsQuality(q) }
-                onDismissGraphicsDialog()
+            },
+            onSelectFpsCap = { cap ->
+                scope.launch { preferences.setGraphicsFpsCap(cap) }
             },
             onDismiss = onDismissGraphicsDialog
         )

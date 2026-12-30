@@ -3,6 +3,7 @@ package com.example.data.local
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -47,7 +48,11 @@ data class UserSettings(
     val notificationsEnabled: Boolean = true,
     val quietHoursEnabled: Boolean = false,
     val defaultHighQualityMedia: Boolean = false,
-    val graphicsQuality: com.example.data.model.GraphicsQuality = com.example.data.model.GraphicsQuality.AUTO
+    val graphicsQuality: com.example.data.model.GraphicsQuality = com.example.data.model.GraphicsQuality.AUTO,
+    val graphicsFpsCap: Int = 0,
+    val avatarHairOverride: String = "",
+    val avatarBeardEnabled: Boolean = false,
+    val avatarBodySize: Float = 0f
 )
 
 class AvluPreferences(private val context: Context) {
@@ -66,6 +71,10 @@ class AvluPreferences(private val context: Context) {
         val QUIET_HOURS = booleanPreferencesKey("quiet_hours")
         val HIGH_QUALITY = booleanPreferencesKey("high_quality_media")
         val GRAPHICS_QUALITY = stringPreferencesKey("graphics_quality")
+        val GRAPHICS_FPS_CAP = intPreferencesKey("graphics_fps_cap")
+        val AVATAR_HAIR_OVERRIDE = stringPreferencesKey("avatar_hair_override")
+        val AVATAR_BEARD_ENABLED = booleanPreferencesKey("avatar_beard_enabled")
+        val AVATAR_BODY_SIZE = floatPreferencesKey("avatar_body_size")
     }
 
     val settings: Flow<UserSettings> = context.avluDataStore.data.map { prefs ->
@@ -83,7 +92,11 @@ class AvluPreferences(private val context: Context) {
             notificationsEnabled = prefs[Keys.NOTIFS_ENABLED] ?: true,
             quietHoursEnabled = prefs[Keys.QUIET_HOURS] ?: false,
             defaultHighQualityMedia = prefs[Keys.HIGH_QUALITY] ?: false,
-            graphicsQuality = com.example.data.model.GraphicsQuality.byId(prefs[Keys.GRAPHICS_QUALITY])
+            graphicsQuality = com.example.data.model.GraphicsQuality.byId(prefs[Keys.GRAPHICS_QUALITY]),
+            graphicsFpsCap = com.example.ui.farm3d.Farm3DQualityProfile.normalizeFpsCap(prefs[Keys.GRAPHICS_FPS_CAP] ?: 0),
+            avatarHairOverride = prefs[Keys.AVATAR_HAIR_OVERRIDE].orEmpty(),
+            avatarBeardEnabled = prefs[Keys.AVATAR_BEARD_ENABLED] ?: false,
+            avatarBodySize = (prefs[Keys.AVATAR_BODY_SIZE] ?: 0f).coerceIn(0f, 1f)
         )
     }
 
@@ -131,5 +144,23 @@ class AvluPreferences(private val context: Context) {
 
     suspend fun setGraphicsQuality(quality: com.example.data.model.GraphicsQuality) {
         context.avluDataStore.edit { it[Keys.GRAPHICS_QUALITY] = quality.id }
+    }
+
+    suspend fun setGraphicsFpsCap(fpsCap: Int) {
+        context.avluDataStore.edit {
+            it[Keys.GRAPHICS_FPS_CAP] = com.example.ui.farm3d.Farm3DQualityProfile.normalizeFpsCap(fpsCap)
+        }
+    }
+
+    suspend fun setAvatarHairOverride(modelId: String) {
+        context.avluDataStore.edit { it[Keys.AVATAR_HAIR_OVERRIDE] = modelId }
+    }
+
+    suspend fun setAvatarBeardEnabled(enabled: Boolean) {
+        context.avluDataStore.edit { it[Keys.AVATAR_BEARD_ENABLED] = enabled }
+    }
+
+    suspend fun setAvatarBodySize(size01: Float) {
+        context.avluDataStore.edit { it[Keys.AVATAR_BODY_SIZE] = size01.coerceIn(0f, 1f) }
     }
 }

@@ -338,6 +338,140 @@ object Farm3DSkeleton {
         }
     }
 
+    /** Hamilton product a * b. */
+    fun quatMul(a: Quat, b: Quat): Quat = Quat(
+        x = a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+        y = a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+        z = a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+        w = a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z
+    )
+
+    /** Inverse (conjugate) of a unit quaternion. */
+    fun quatInv(q: Quat): Quat {
+        val n = q.normalized()
+        return Quat(-n.x, -n.y, -n.z, n.w)
+    }
+
+    /**
+     * Precomputed rest-pose world rotations for a skeleton rig so cross-rig retargeting
+     * runs in O(jointCount) without repeating topological rest traversals each frame.
+     */
+    class RigRestCache(val joints: List<SkeletonJoint>) {
+        val restWorldRotations: Array<Quat> = Array(joints.size) { Quat.IDENTITY }
+        val restWorldRotationsInv: Array<Quat> = Array(joints.size) { Quat.IDENTITY }
+        val nameToIndex: Map<String, Int> = joints.mapIndexed { idx, j -> j.name.lowercase() to idx }.toMap()
+        val topologicalOrder: IntArray = IntArray(joints.size)
+
+        init {
+            val visited = BooleanArray(joints.size)
+            var cursor = 0
+            fun visit(idx: Int) {
+                if (visited[idx]) return
+                visited[idx] = true
+                val parent = joints[idx].parentIndex
+                if (parent in joints.indices && parent != idx) {
+                    visit(parent)
+                }
+                topologicalOrder[cursor++] = idx
+            }
+            for (i in joints.indices) visit(i)
+
+            for (idx in topologicalOrder) {
+                val j = joints[idx]
+                val lq = j.restPose.rotation.normalized()
+                val parent = j.parentIndex
+                val wq = if (parent in joints.indices && parent != idx) {
+                    quatMul(restWorldRotations[parent], lq).normalized()
+                } else {
+                    lq
+                }
+                restWorldRotations[idx] = wq
+                restWorldRotationsInv[idx] = quatInv(wq)
+            }
+        }
+    }
+
+    /**
+     * Retargets [sourceLocalPose] (authored on [sourceRest]) onto [targetRest] using world-space
+     * rotation deltas while strictly preserving every target bone's authored rest translation
+     * and scale (except root/pelvis displacement scaled proportionally by pelvis rest height).
+     *
+     * Eliminates bone stretching and oversized hands/fingers when driving body, hair, and outfit
+     * meshes with UAL1 / UAL2 animation libraries whose rest proportions differ.
+     */
+    fun retargetPose(
+        sourceRest: RigRestCache,
+        sourceLocalPose: Array<LocalBonePose>,
+        targetRest: RigRestCache,
+        outTargetLocalPose: Array<LocalBonePose>
+    ) {
+        val srcCount = sourceRest.joints.size
+        val srcWorldCurr = Array(srcCount) { Quat.IDENTITY }
+        for (idx in sourceRest.topologicalOrder) {
+            val parent = sourceRest.joints[idx].parentIndex
+            val lq = sourceLocalPose[idx].rotation.normalized()
+            srcWorldCurr[idx] = if (parent in sourceRest.joints.indices && parent != idx) {
+                quatMul(srcWorldCurr[parent], lq).normalized()
+            } else {
+                lq
+            }
+        }
+
+        val tgtCount = targetRest.joints.size
+        val tgtWorldCurr = Array(tgtCount) { Quat.IDENTITY }
+        for (tgtIdx in targetRest.topologicalOrder) {
+            val tgtJoint = targetRest.joints[tgtIdx]
+            val srcIdx = sourceRest.nameToIndex[tgtJoint.name.lowercase()]
+            val parent = tgtJoint.parentIndex
+            val parentWorldCurr = if (parent in targetRest.joints.indices && parent != tgtIdx) {
+                tgtWorldCurr[parent]
+            } else {
+                Quat.IDENTITY
+            }
+
+            if (srcIdx != null && srcIdx in sourceRest.joints.indices) {
+                val worldDelta = quatMul(srcWorldCurr[srcIdx], sourceRest.restWorldRotationsInv[srcIdx]).normalized()
+                val desiredWorld = quatMul(worldDelta, targetRest.restWorldRotations[tgtIdx]).normalized()
+                tgtWorldCurr[tgtIdx] = desiredWorld
+                val localRot = if (parent in targetRest.joints.indices && parent != tgtIdx) {
+                    quatMul(quatInv(parentWorldCurr), desiredWorld).normalized()
+                } else {
+                    desiredWorld
+                }
+
+                val boneName = tgtJoint.name.lowercase()
+                val localTrans = if (boneName == "pelvis" || boneName == "root") {
+                    val srcRestT = sourceRest.joints[srcIdx].restPose.translation
+                    val srcCurrT = sourceLocalPose[srcIdx].translation
+                    val tgtRestT = tgtJoint.restPose.translation
+                    val ratio = if (boneName == "pelvis" && abs(srcRestT.z) > 0.2f) {
+                        (tgtRestT.z / srcRestT.z).coerceIn(0.65f, 1.45f)
+                    } else 1f
+                    Vec3(
+                        tgtRestT.x + (srcCurrT.x - srcRestT.x) * ratio,
+                        tgtRestT.y + (srcCurrT.y - srcRestT.y) * ratio,
+                        tgtRestT.z + (srcCurrT.z - srcRestT.z) * ratio
+                    )
+                } else {
+                    tgtJoint.restPose.translation
+                }
+
+                outTargetLocalPose[tgtIdx] = LocalBonePose(
+                    translation = localTrans,
+                    rotation = localRot,
+                    scale = tgtJoint.restPose.scale
+                )
+            } else {
+                tgtWorldCurr[tgtIdx] = if (parent in targetRest.joints.indices && parent != tgtIdx) {
+                    quatMul(parentWorldCurr, tgtJoint.restPose.rotation).normalized()
+                } else {
+                    tgtJoint.restPose.rotation.normalized()
+                }
+                outTargetLocalPose[tgtIdx] = tgtJoint.restPose
+            }
+        }
+    }
+
     /** Convenience degree helper for quick rotation authoring/tests. */
     fun degToRad(deg: Float): Float = deg * (PI.toFloat() / 180f)
 }

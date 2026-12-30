@@ -57,6 +57,9 @@ data class Farm3DSceneState(
     val selfOutfitBottom: String = "bot_casual_jeans",
     val selfOutfitHat: String = "hat_none",
     val selfOutfitShoes: String = "shoe_casual_sneaker",
+    val selfHairOverride: String = "",
+    val selfBeardEnabled: Boolean = false,
+    val selfBodySize: Float = 0f,
     val roofMode: String = "cutaway",
     val wallColors: Map<String, String> = emptyMap(),
     val floorStyles: Map<String, String> = emptyMap(),
@@ -102,6 +105,7 @@ data class Farm3DSceneState(
     val isPushingWheelbarrow: Boolean = false,
     val carriedLogsCount: Int = 0,
     val graphicsQuality: com.example.data.model.GraphicsQuality = com.example.data.model.GraphicsQuality.AUTO,
+    val graphicsFpsCap: Int = 0,
     val anchorTarget: AnchorWorldTarget? = null,
     val showOpeningHighlights: Boolean = false,
     val stoveActive: Boolean = false,
@@ -285,6 +289,9 @@ class Farm3DRenderer(
 
     @Volatile private var activeGltfInstances: List<ExternalGltfInstance> = emptyList()
     @Volatile private var activeCropGltfInstances: List<ExternalGltfInstance> = emptyList()
+    private val lastCropGltfBySlot = HashMap<Int, PreparedGltfAsset>()
+    private val lastDecorGltfById = HashMap<String, PreparedGltfAsset>()
+    private val activeSkinnedDraws = ArrayList<SkinnedDrawPrimitive>(32)
 
     init {
         startAtlasPreloadIfNeeded()
@@ -304,6 +311,7 @@ class Farm3DRenderer(
 
     private fun startGltfPreloadIfNeeded() {
         val assets = textureAssets ?: return
+        gltfCache.pinAll(Farm3DActorCatalog.corePreloadSpecs.map { it.modelId })
         gltfCache.preloadAll(Farm3DModelCatalog.staticSceneSpecs() + Farm3DActorCatalog.corePreloadSpecs, assets) {
             boostFps(0.8f)
         }
@@ -455,6 +463,12 @@ class Farm3DRenderer(
     private var lastThunderFlash = 0f
     private var animTime = 0f
     private var lastFrameNs = 0L
+    private var fpsWindowStartNs = 0L
+    private var fpsWindowFrames = 0
+    @Volatile private var measuredFps = 0
+    @Volatile private var lastTargetFps = 60
+    @Volatile private var lastActiveSkinnedActors = 0
+    @Volatile private var lastCulledActors = 0
     private var viewportW = 1
     private var viewportH = 1
 
@@ -480,7 +494,9 @@ class Farm3DRenderer(
             state.selfAction in listOf("get_up_bed", "step_out_tub", "stand_up_seat", "pull_quilt", "pull_blanket") ||
             kotlin.math.abs(sofaBlanketProgress - (if (state.sofaBlanketCovered) 1f else 0f)) > 0.01f ||
             kotlin.math.abs(bedQuiltProgress - (if (state.bedQuiltCovered) 1f else 0f)) > 0.01f
-        val fps = targetFpsFor(q, isActive)
+        val profile = Farm3DQualityProfile.forQuality(q, isSoftwareGl)
+        val fps = profile.effectiveTargetFps(isActive, state.graphicsFpsCap)
+        lastTargetFps = fps
         return 1_000_000_000L / fps
     }
 
@@ -496,6 +512,7 @@ class Farm3DRenderer(
         unlitProgram = 0
         // Old texture/VBO names belong to the previous EGL context.
         gltfGpuStore.onContextLost()
+        activeSkinnedDraws.clear()
         materialAtlasTexture = 0
         materialLutTexture = 0
         uMaterialAtlas = -1
@@ -534,6 +551,7 @@ class Farm3DRenderer(
         preparedAtlasFuture?.cancel(false)
         preparedAtlasFuture = null
         skinnedActorRenderer.clear()
+        activeSkinnedDraws.clear()
         gltfCache.shutdown()
         gltfGpuStore.releaseAll()
         val texToDelete = intArrayOf(materialAtlasTexture, materialLutTexture).filter { it != 0 }.toIntArray()
@@ -580,6 +598,17 @@ class Farm3DRenderer(
 
     fun gltfDiagnostics(): List<GltfLoadDiagnostic> = gltfCache.allDiagnostics()
     fun gltfDiagnosticsSummary(): String = gltfCache.diagnosticsSummary()
+    fun renderStats(): Farm3DRenderStats = Farm3DRenderStats(
+        measuredFps = measuredFps,
+        targetFps = lastTargetFps,
+        isSoftwareGl = isSoftwareGl,
+        cachedModelCount = gltfCache.cachedModelCount(),
+        cachedCpuBytes = gltfCache.totalCachedBytes(),
+        gpuUploadedCount = gltfGpuStore.uploadedCount() + gltfGpuStore.uploadedTextureOnlyCount(),
+        gpuBytes = gltfGpuStore.totalGpuBytes(),
+        activeSkinnedActors = lastActiveSkinnedActors,
+        culledActors = lastCulledActors
+    )
 
     private fun initPrograms() {
         val prepared = runCatching {
@@ -1739,6 +1768,18 @@ class Farm3DRenderer(
         val nowNs = System.nanoTime()
         val dt = ((nowNs - lastFrameNs) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
         lastFrameNs = nowNs
+        if (fpsWindowStartNs == 0L) {
+            fpsWindowStartNs = nowNs
+            fpsWindowFrames = 1
+        } else {
+            fpsWindowFrames++
+            val elapsedNs = nowNs - fpsWindowStartNs
+            if (elapsedNs >= 500_000_000L) {
+                measuredFps = ((fpsWindowFrames * 1_000_000_000L) / elapsedNs).toInt().coerceIn(0, 240)
+                fpsWindowStartNs = nowNs
+                fpsWindowFrames = 0
+            }
+        }
         val snap = state
         Farm3DWorld.activeHouseHasHall = snap.houseHasHall
         Farm3DWorld.activeHouseOffsetX = snap.houseOffsetX
@@ -2568,13 +2609,17 @@ class Farm3DRenderer(
             structurePickMeshes = listOfNotNull(housePickMesh, staticWorldBatch.pickMesh(barnStart))
             val nextCropGltfInstances = mutableListOf<ExternalGltfInstance>()
             val renderedGlbPlotSlots = HashSet<Int>(snap.plots.size)
+            val liveCropSlots = HashSet<Int>(snap.plots.size)
             if (modelLitProgram != 0) {
                 for (plot in snap.plots) {
                     val slot = plot.slotIndex.toInt()
                     if (!Farm3DWorld.isFarmableSlot(slot) || plot.species.isBlank()) continue
+                    liveCropSlots.add(slot)
                     val stage = plot.stage.toInt().coerceIn(0, 3)
                     val cropSpec = Farm3DModelCatalog.cropSpecForPlot(plot.species, stage) ?: continue
-                    val cropAsset = gltfCache.getOrRequestAsync(cropSpec, textureAssets) { boostFps(0.8f) } ?: continue
+                    val cropAsset = gltfCache.getOrRequestAsync(cropSpec, textureAssets) { boostFps(0.8f) }?.also {
+                        lastCropGltfBySlot[slot] = it
+                    } ?: lastCropGltfBySlot[slot] ?: continue
                     renderedGlbPlotSlots.add(slot)
                     val center = Farm3DWorld.plotWorldCenter(slot)
                     val health = GardenClockEngine.evaluatePlotHealth(plot, snap.nowMs)
@@ -2608,6 +2653,7 @@ class Farm3DRenderer(
                     }
                 }
             }
+            lastCropGltfBySlot.keys.retainAll(liveCropSlots)
             activeCropGltfInstances = nextCropGltfInstances
             Farm3DWorldModels.buildFarmFieldAndCrops(
                 b = staticWorldBatch,
@@ -2855,7 +2901,11 @@ class Farm3DRenderer(
                 val gltfSpec = if (modelLitProgram != 0) {
                     Farm3DModelCatalog.decorSpecForState(decor.accessoryId, treeStage, hasFruit)
                 } else null
-                val gltfAsset = gltfSpec?.let { gltfCache.getOrRequestAsync(it, textureAssets) { boostFps(0.8f) } }
+                val gltfAsset = gltfSpec?.let { spec ->
+                    gltfCache.getOrRequestAsync(spec, textureAssets) { boostFps(0.8f) }?.also {
+                        lastDecorGltfById[decor.id] = it
+                    } ?: lastDecorGltfById[decor.id]
+                }
                 if (gltfSpec != null && gltfAsset != null) {
                     if (decor.id == snap.selectedDecorId) {
                         Farm3DPropModels.buildSelectionRingOnly(
@@ -2956,6 +3006,11 @@ class Farm3DRenderer(
                     onPickGeometryStart = { pickStart = staticPropsBatch.vertexCount }
                 )
                 staticPropsBatch.pickMesh(pickStart)?.let { nextPickMeshes.add(DecorPick(decor.id, it)) }
+            }
+            if (lastDecorGltfById.isNotEmpty()) {
+                val liveDecorIds = HashSet<String>(snap.decorItems.size)
+                for (d in snap.decorItems) liveDecorIds.add(d.id)
+                lastDecorGltfById.keys.retainAll(liveDecorIds)
             }
             decorPickMeshes = nextPickMeshes
             activeGltfInstances = nextGltfInstances
@@ -3388,7 +3443,12 @@ class Farm3DRenderer(
             Farm3DWorldModels.buildWallDragPreview(dynamicWaterBatch, prev.x0, prev.z0, prev.x1, prev.z1, prev.isValid, baseY = prevBaseY)
         }
 
-        // Self articulated 3D avatar (modular wardrobe + shivering + riding horse + TV remote + water bucket + stair/ladder climb!)
+        // Self & partner/pet skeletal textured draw list rebuilt each frame on the GL thread
+        activeSkinnedDraws.clear()
+        var skinnedActorsFrame = 0
+        var culledActorsFrame = 0
+
+        // Self skeletal 3D avatar (G5 retargeted UAL1+UAL2 + G6 modular hair/outfit + G7 hand sockets)
         val showDoorReach = doorReachTimer > 0f && !isRiding && !snap.isPushingWheelbarrow &&
             snap.selfAction == "idle" && selfActiveStairAction == null
         val effectiveSelfAction = when {
@@ -3397,42 +3457,103 @@ class Farm3DRenderer(
             else -> snap.selfAction
         }
         val effectiveSelfPhase = if (showDoorReach) (1f - doorReachTimer / 0.55f).coerceIn(0f, 1f) else snap.selfActionPhase01
-        val selfWy = fySelf + if (!selfMoving && !isRiding) furniturePoseLift(snap.decorItems, selfCurX, selfCurZ, effectiveSelfAction) else 0f
-        val selfHasSpecialPropOrPose = isRiding ||
-            snap.isPushingWheelbarrow ||
-            snap.hasWaterBucket ||
-            snap.carriedLogsCount > 0 ||
-            snap.isShivering ||
-            selfActiveStairAction != null ||
-            (snap.tvRemoteHolderUid == snap.selfUid && snap.selfUid.isNotBlank())
-        val selfGender = if (snap.selfAvatarId.endsWith("_girl")) "female" else "male"
-        val selfHairModel = when (snap.selfAvatarId) {
-            "cow_girl" -> "hair_long"
-            "farm_girl", "messy_girl" -> "hair_buns"
-            "cow_boy" -> "hair_buzzed"
-            else -> if (selfGender == "female") "hair_buns" else "hair_simple_parted"
+        val selfWy = fySelf + when {
+            isRiding -> 0.56f
+            !selfMoving -> furniturePoseLift(snap.decorItems, selfCurX, selfCurZ, effectiveSelfAction)
+            else -> 0f
         }
-        val selfOutfitModel = when {
-            snap.selfAvatarId.startsWith("cow_") && selfGender == "female" -> "female_ranger"
-            snap.selfAvatarId.startsWith("cow_") -> "male_ranger"
-            selfGender == "female" -> "female_peasant"
-            else -> "male_peasant"
+        val selfAppearance = Farm3DActorCatalog.resolveAppearance(
+            avatarId = snap.selfAvatarId,
+            outfitTop = snap.selfOutfitTop,
+            outfitBottom = snap.selfOutfitBottom,
+            outfitHat = snap.selfOutfitHat,
+            outfitShoes = snap.selfOutfitShoes,
+            hairOverride = snap.selfHairOverride,
+            beardEnabled = snap.selfBeardEnabled,
+            sizeMorphWeight = snap.selfBodySize
+        )
+        val selfCarryingItem = snap.hasWaterBucket || snap.carriedLogsCount > 0
+        val selfSkinnedAction = when {
+            isRiding -> "ride_horse"
+            snap.isPushingWheelbarrow -> "push_wheelbarrow"
+            selfActiveStairAction != null -> selfActiveStairAction!!
+            selfMoving && selfCarryingItem -> "walk_carry"
+            selfMoving -> "walk"
+            selfCarryingItem -> "idle_carry"
+            snap.isShivering -> "shiver"
+            snap.tvRemoteHolderUid == snap.selfUid && snap.selfUid.isNotBlank() && effectiveSelfAction == "idle" -> "tv_remote"
+            else -> effectiveSelfAction
         }
-        val selfSkinnedRendered = !selfHasSpecialPropOrPose && skinnedActorRenderer.renderSkinnedAvatar(
-            b = dynamicActorsBatch,
+        val selfHeldProp = when {
+            isRiding || snap.isPushingWheelbarrow -> null
+            snap.hasWaterBucket -> "water_bucket"
+            snap.tvRemoteHolderUid == snap.selfUid && snap.selfUid.isNotBlank() &&
+                (effectiveSelfAction == "watch_tv" || effectiveSelfAction == "sit_sofa" || effectiveSelfAction == "idle") -> "tv_remote"
+            selfMoving -> null
+            effectiveSelfAction in listOf("water_crop", "water", "pour_water", "fill_corner_bowl") -> "watering_can"
+            effectiveSelfAction == "draw_water" -> "water_bucket"
+            effectiveSelfAction in listOf("chop_wood", "chop_tree", "axe", "pickaxe", "prep_chop") -> "axe"
+            effectiveSelfAction in listOf("plant_seed", "plant", "plant_tree") -> "seed_pouch"
+            effectiveSelfAction in listOf("sip_tea", "tea", "sip_eat_combo") -> "cup"
+            effectiveSelfAction == "eat_popcorn" -> "popcorn_bowl"
+            effectiveSelfAction in listOf("sweep", "rake", "clean_mess") -> "broom"
+            else -> null
+        }
+        val activePetReachTarget = if (!selfMoving && snap.activePetId != null && effectiveSelfAction in listOf("pet_animal", "feed_animal")) {
+            petWalkStates[snap.activePetId]?.let { (px, pz, _) ->
+                Vec3(px, Farm3DWorld.floorYAt(px, pz) + 0.55f, pz)
+            }
+        } else null
+        val selfSkinnedRendered = skinnedActorRenderer.buildTexturedAvatarDraws(
             actorId = snap.selfUid.ifBlank { "self" },
             wx = selfCurX,
             wy = selfWy,
             wz = selfCurZ,
             yawDeg = selfYawDeg,
-            gender = selfGender,
-            action = if (selfMoving && effectiveSelfAction == "idle") "walk" else effectiveSelfAction,
+            appearance = selfAppearance,
+            action = selfSkinnedAction,
             dtSec = dt,
-            hairStyle = selfHairModel,
-            outfitId = selfOutfitModel,
             assets = textureAssets,
-            onAssetLoaded = { boostFps(0.8f) }
+            onAssetLoaded = { boostFps(0.8f) },
+            onSocketsResolved = if (selfHeldProp != null || activePetReachTarget != null) { sockets ->
+                val handPos = sockets.rightHand
+                if (selfHeldProp != null && handPos != null) {
+                    dynamicActorsBatch.push()
+                    dynamicActorsBatch.translate(handPos.x, handPos.y, handPos.z)
+                    dynamicActorsBatch.rotateY(selfYawDeg)
+                    Farm3DActorModels.buildHeldProp(dynamicActorsBatch, selfHeldProp, 0f, animTime, effectiveSelfAction)
+                    dynamicActorsBatch.pop()
+                }
+                val shoulder = sockets.rightShoulder
+                if (activePetReachTarget != null && shoulder != null) {
+                    val ik = Farm3DSkeleton.solveTwoBoneIk(
+                        root = shoulder,
+                        target = activePetReachTarget,
+                        upperLen = 0.28f,
+                        lowerLen = 0.26f,
+                        poleDir = Vec3(0f, 0.35f, -0.9f)
+                    )
+                    if (effectiveSelfAction == "feed_animal") {
+                        dynamicActorsBatch.push()
+                        dynamicActorsBatch.translate(ik.endPos.x, ik.endPos.y, ik.endPos.z)
+                        dynamicActorsBatch.rotateY(selfYawDeg)
+                        Farm3DActorModels.buildHeldProp(dynamicActorsBatch, "seed_pouch", 0f, animTime, effectiveSelfAction)
+                        dynamicActorsBatch.pop()
+                    }
+                }
+            } else null,
+            outDraws = activeSkinnedDraws
         )
+        if (selfSkinnedRendered) skinnedActorsFrame++
+        if (selfSkinnedRendered && snap.isPushingWheelbarrow && !isRiding) {
+            dynamicActorsBatch.push()
+            dynamicActorsBatch.translate(selfCurX, fySelf, selfCurZ)
+            dynamicActorsBatch.rotateY(selfYawDeg)
+            dynamicActorsBatch.translate(0f, 0f, Farm3DWorld.WHEELBARROW_PUSH_OFFSET)
+            dynamicActorsBatch.rotateY(-90f)
+            Farm3DPropModels.buildWheelbarrowStatic(dynamicActorsBatch, snap.carriedLogsCount, pushing = true)
+            dynamicActorsBatch.pop()
+        }
         if (!selfSkinnedRendered) {
             Farm3DActorModels.buildAvatar(
                 b = dynamicActorsBatch,
@@ -3468,35 +3589,73 @@ class Farm3DRenderer(
             )
         }
 
-        // Partner/friend synced 3D avatars
+        // Partner/friend synced skeletal 3D avatars (distance-culled per G13 profile)
+        val actorCullDist = qualityProfile.actorCullDistanceMeters
         snap.avatars.filter { it.userId != snap.selfUid }.forEach { other ->
             val ox = Farm3DWorld.normToWorldX(other.posX)
             val oz = Farm3DWorld.normToWorldZ(other.posY)
+            if (Farm3DQualityProfile.shouldCullActor(ox, oz, eyeX, eyeZ, actorCullDist)) {
+                culledActorsFrame++
+                return@forEach
+            }
             val oy = Farm3DWorld.floorYAt(ox, oz)
-            val otherWy = oy + furniturePoseLift(snap.decorItems, ox, oz, other.activeAction)
+            val otherWy = oy + when {
+                other.ridingHorse -> 0.56f
+                else -> furniturePoseLift(snap.decorItems, ox, oz, other.activeAction)
+            }
             val fallbackYaw = if (other.facingLeft) -90f else 90f
             val yaw = inferYawForAvatar(ox, oz, other.activeAction, snap.decorItems, fallbackYaw)
-            val otherHasSpecialProp = other.ridingHorse ||
-                other.waterBucketCharges > 0L ||
-                (snap.tvRemoteHolderUid == other.userId && other.userId.isNotBlank())
-            val otherGender = if (other.avatarId.endsWith("_girl")) "female" else "male"
-            val otherHairModel = if (otherGender == "female") "hair_buns" else "hair_simple_parted"
-            val otherOutfitModel = if (otherGender == "female") "female_peasant" else "male_peasant"
-            val otherSkinnedRendered = !otherHasSpecialProp && skinnedActorRenderer.renderSkinnedAvatar(
-                b = dynamicActorsBatch,
+            val otherAppearance = Farm3DActorCatalog.resolveAppearance(
+                avatarId = other.avatarId,
+                outfitTop = other.outfitTop,
+                outfitBottom = other.outfitBottom,
+                outfitHat = other.outfitHat,
+                outfitShoes = other.outfitShoes
+            )
+            val otherHasBucket = other.waterBucketCharges > 0L
+            val otherHasRemote = snap.tvRemoteHolderUid == other.userId && other.userId.isNotBlank()
+            val otherSkinnedAction = when {
+                other.ridingHorse -> "ride_horse"
+                otherHasBucket && other.activeAction == "walk" -> "walk_carry"
+                otherHasBucket && other.activeAction == "idle" -> "idle_carry"
+                otherHasRemote && other.activeAction == "idle" -> "tv_remote"
+                else -> other.activeAction
+            }
+            val otherHeldProp = when {
+                other.ridingHorse -> null
+                otherHasBucket -> "water_bucket"
+                otherHasRemote -> "tv_remote"
+                other.activeAction == "walk" -> null
+                other.activeAction in listOf("water_crop", "water", "pour_water", "fill_corner_bowl") -> "watering_can"
+                other.activeAction == "draw_water" -> "water_bucket"
+                other.activeAction in listOf("chop_wood", "chop_tree", "axe", "pickaxe", "prep_chop") -> "axe"
+                other.activeAction in listOf("plant_seed", "plant", "plant_tree") -> "seed_pouch"
+                other.activeAction in listOf("sip_tea", "tea", "sip_eat_combo") -> "cup"
+                other.activeAction == "eat_popcorn" -> "popcorn_bowl"
+                other.activeAction in listOf("sweep", "rake", "clean_mess") -> "broom"
+                else -> null
+            }
+            val otherSkinnedRendered = skinnedActorRenderer.buildTexturedAvatarDraws(
                 actorId = other.userId.ifBlank { "other_${other.avatarId}" },
                 wx = ox,
                 wy = otherWy,
                 wz = oz,
                 yawDeg = yaw,
-                gender = otherGender,
-                action = other.activeAction,
+                appearance = otherAppearance,
+                action = otherSkinnedAction,
                 dtSec = dt,
-                hairStyle = otherHairModel,
-                outfitId = otherOutfitModel,
                 assets = textureAssets,
-                onAssetLoaded = { boostFps(0.8f) }
+                onAssetLoaded = { boostFps(0.8f) },
+                onHandSocketResolved = if (otherHeldProp != null) { handPos ->
+                    dynamicActorsBatch.push()
+                    dynamicActorsBatch.translate(handPos.x, handPos.y, handPos.z)
+                    dynamicActorsBatch.rotateY(yaw)
+                    Farm3DActorModels.buildHeldProp(dynamicActorsBatch, otherHeldProp, 0f, animTime + 0.7f, other.activeAction)
+                    dynamicActorsBatch.pop()
+                } else null,
+                outDraws = activeSkinnedDraws
             )
+            if (otherSkinnedRendered) skinnedActorsFrame++
             if (!otherSkinnedRendered) {
                 Farm3DActorModels.buildAvatar(
                     b = dynamicActorsBatch,
@@ -3513,8 +3672,8 @@ class Farm3DRenderer(
                     outfitHat = other.outfitHat,
                     outfitShoes = other.outfitShoes,
                     isRidingHorse = other.ridingHorse,
-                    hasWaterBucket = other.waterBucketCharges > 0L,
-                    hasTvRemote = snap.tvRemoteHolderUid == other.userId && other.userId.isNotBlank()
+                    hasWaterBucket = otherHasBucket,
+                    hasTvRemote = otherHasRemote
                 )
             }
             val otherIndoor = Farm3DWorld.isInsideHouse(ox, oz, snap.houseOffsetX, snap.houseOffsetZ) ||
@@ -3526,12 +3685,16 @@ class Farm3DRenderer(
             )
         }
 
-        // Articulated 3D pets (5 species; horse moves under rider & reveals saddle ONLY when mounted!)
+        // Articulated 3D pets (skeletal GLB with real textures for supported species, procedural only for cat/chicken)
         for (pet in snap.pets) {
             val isMountedHorse = snap.ridingHorsePetId == pet.id
             val st = petWalkStates[pet.id]
             val px = if (isMountedHorse) selfCurX else st?.first ?: Farm3DWorld.normToWorldX(pet.posX)
             val pz = if (isMountedHorse) selfCurZ else st?.second ?: Farm3DWorld.normToWorldZ(pet.posY)
+            if (!isMountedHorse && Farm3DQualityProfile.shouldCullActor(px, pz, eyeX, eyeZ, actorCullDist)) {
+                culledActorsFrame++
+                continue
+            }
             val py = Farm3DWorld.floorYAt(px, pz)
             val yaw = if (isMountedHorse) selfYawDeg else st?.third ?: 0f
             if (isMountedHorse) {
@@ -3539,21 +3702,20 @@ class Farm3DRenderer(
             }
             val isPaused = if (isMountedHorse) !selfMoving else (snap.activePetId == pet.id || (petAtTarget[pet.id] == true))
             val isPetted = (snap.activePetId == pet.id) && !selfMoving && snap.selfAction in listOf("pet_animal", "feed_animal")
-            val petCoat = Rgba.fromCompose(com.example.data.model.FarmLifeCatalog.petColorById(pet.species, pet.colorVariant).swatch)
-            val petSkinnedRendered = !isMountedHorse && skinnedActorRenderer.renderSkinnedPet(
-                b = dynamicActorsBatch,
+            val petSkinnedRendered = skinnedActorRenderer.buildTexturedPetDraws(
                 pet = pet,
                 px = px,
                 py = py,
                 pz = pz,
                 yawDeg = yaw,
                 isMoving = !isPaused,
-                isPaused = isPaused,
                 dtSec = dt,
-                color = petCoat,
+                tint = Rgba(1f, 1f, 1f, 1f),
                 assets = textureAssets,
-                onAssetLoaded = { boostFps(0.8f) }
+                onAssetLoaded = { boostFps(0.8f) },
+                outDraws = activeSkinnedDraws
             )
+            if (petSkinnedRendered) skinnedActorsFrame++
             if (!petSkinnedRendered) {
                 Farm3DActorModels.buildPet(
                     b = dynamicActorsBatch,
@@ -3714,10 +3876,14 @@ class Farm3DRenderer(
         staticPropsBatch.uploadAndDraw(aPos, aNormal, aColor, aSnowMask, aGloss, aMatId)
         dynamicActorsBatch.uploadAndDraw(aPos, aNormal, aColor, aSnowMask, aGloss, aMatId)
 
-        // --- Render External glTF / GLB Prop & Crop Stage Instances (G3/G4) ---
+        lastActiveSkinnedActors = skinnedActorsFrame
+        lastCulledActors = culledActorsFrame
+
+        // --- Render External glTF / GLB Prop, Crop & Skinned Actor Instances (G3-G7) ---
         val gltfList = activeGltfInstances
         val cropGltfList = activeCropGltfInstances
-        if ((gltfList.isNotEmpty() || cropGltfList.isNotEmpty()) && modelLitProgram != 0) {
+        val skinnedList = activeSkinnedDraws
+        if ((gltfList.isNotEmpty() || cropGltfList.isNotEmpty() || skinnedList.isNotEmpty()) && modelLitProgram != 0) {
             activeModelIdsScratch.clear()
             for (inst in gltfList) {
                 activeModelIdsScratch.add(inst.asset.modelId)
@@ -3726,6 +3892,9 @@ class Farm3DRenderer(
             for (inst in cropGltfList) {
                 activeModelIdsScratch.add(inst.asset.modelId)
                 gltfGpuStore.ensureUploaded(inst.asset)
+            }
+            for (draw in skinnedList) {
+                activeModelIdsScratch.add(draw.sourceAsset.modelId)
             }
             gltfGpuStore.trimUnused(activeModelIdsScratch, qualityProfile.gltfGpuBudgetBytes)
 
@@ -3824,6 +3993,38 @@ class Farm3DRenderer(
                         )
                     )
                 }
+            }
+            for (draw in skinnedList) {
+                val texIds = gltfGpuStore.ensureTexturesUploaded(draw.sourceAsset)
+                gltfGpuStore.drawDynamicSkinnedPrimitive(
+                    vertices15 = draw.vertices15,
+                    vertexCount = draw.vertexCount,
+                    material = draw.material,
+                    textureIds = texIds,
+                    vpMatrix = vpMatrix,
+                    wx = draw.wx,
+                    wy = draw.wy,
+                    wz = draw.wz,
+                    yawDeg = draw.yawDeg,
+                    scale = draw.scale,
+                    tint = draw.tint,
+                    aPos = mAPos,
+                    aNormal = mANormal,
+                    aColor = mAColor,
+                    aSnowMask = mASnowMask,
+                    aGloss = mAGloss,
+                    aMatId = mAMatId,
+                    aTexCoord = mATexCoord,
+                    uMVP = mUMVP,
+                    uModel = mUModel,
+                    uNormalMat = mUNormalMat,
+                    uModelTex = mUModelTex,
+                    uHasModelTex = mUHasModelTex,
+                    uModelTint = mUModelTint,
+                    uAlphaCutoff = mUAlphaCutoff,
+                    uWindSway = mUWindSway,
+                    uPlayerBend = mUPlayerBend
+                )
             }
             if (mATexCoord >= 0) GLES20.glDisableVertexAttribArray(mATexCoord)
             GLES20.glUseProgram(litProgram)

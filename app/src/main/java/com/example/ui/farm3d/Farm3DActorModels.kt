@@ -1107,7 +1107,7 @@ object Farm3DActorModels {
         val hasFoam: Boolean
     )
 
-    private fun buildHeldProp(
+    internal fun buildHeldProp(
         b: Farm3DMeshBuilder,
         prop: String,
         totalArmPitchDeg: Float,

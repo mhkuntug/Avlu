@@ -33,7 +33,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.LocalCafe
-import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Tv
@@ -1331,8 +1331,8 @@ private fun FarmAvatarSprite(
                 avatar.activeAction == "dance" -> Pair(Icons.Rounded.MusicNote, "Dans!")
                 avatar.activeAction == "sweep" -> Pair(Icons.Rounded.AutoAwesome, "Süpürüyor")
                 avatar.activeAction == "tea" -> Pair(Icons.Rounded.LocalCafe, "Çay")
-                avatar.activeAction == "study" -> Pair(Icons.Rounded.MenuBook, "Çalışıyor")
-                !avatar.isOnline && avatar.offlineRoutine == OfflineRoutine.STUDY -> Pair(Icons.Rounded.MenuBook, "Çalışıyor")
+                avatar.activeAction == "study" -> Pair(Icons.AutoMirrored.Rounded.MenuBook, "Çalışıyor")
+                !avatar.isOnline && avatar.offlineRoutine == OfflineRoutine.STUDY -> Pair(Icons.AutoMirrored.Rounded.MenuBook, "Çalışıyor")
                 !avatar.isOnline && avatar.offlineRoutine == OfflineRoutine.TEA -> Pair(Icons.Rounded.LocalCafe, "Çay")
                 else -> null
             }
