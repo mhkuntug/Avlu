@@ -758,7 +758,7 @@ object Farm3DWorld {
 
         if (forSkinnedAvatar && action in setOf("sleep", "bed_sleep", "pull_quilt")) {
             val (mattressSurface, localShiftZ) = when (item.accessoryId) {
-                "double_bed" -> ((0.62f + 0.28f * (ls - 1f)) * scale + 0.09f) to (0.26f * ds * scale)
+                "double_bed" -> ((0.62f + 0.28f * (ls - 1f)) * scale + 0.045f) to (0.20f * ds * scale)
                 "sleep_mat" -> (0.113f * scale + 0.09f) to (0.22f * ds * scale)
                 else -> return Vec3(0f, 0f, 0f)
             }
@@ -780,7 +780,7 @@ object Farm3DWorld {
             "patio_sofa_set" -> (0.51f + 0.06f * (ls - 1f) + 0.055f) to 0.54f
             "lounge_set" -> ((0.32f + 0.34f * (ls - 1f)).coerceAtLeast(0.18f) + 0.20f + 0.055f) to 0.54f
             "double_bed" -> (0.62f + 0.28f * (ls - 1f)) to 0.62f
-            "bathtub" -> (0.28f + 0.12f * (ls - 1f)) to 0.28f
+            "bathtub" -> (0.28f + 0.12f * (ls - 1f)) to (if (forSkinnedAvatar) 0.56f else 0.28f)
             else -> return Vec3(0f, 0f, 0f)
         }
         return Vec3(0f, surface * scale - originalHip, 0f)

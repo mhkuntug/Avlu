@@ -448,6 +448,39 @@ class Farm3DRenderer(
             quality: com.example.data.model.GraphicsQuality,
             isActive: Boolean
         ): Int = Farm3DQualityProfile.forQuality(quality).targetFps(isActive)
+
+        internal fun visibleDecorItemsForFloorPick(
+            decorItems: List<GardenDecor>,
+            selectedFloor: Int,
+            showingRoof: Boolean
+        ): List<GardenDecor> = when {
+            showingRoof -> decorItems
+            selectedFloor >= 2 -> decorItems.filter {
+                it.floorLevel >= 2 || com.example.data.model.isStairProp(it.accessoryId)
+            }
+            else -> decorItems.filter { it.floorLevel <= 1 }
+        }
+
+        internal fun isBathtubUndressState(
+            skinnedAction: String,
+            effectiveAction: String,
+            targetDecorId: String?,
+            decorItems: List<GardenDecor>,
+            curX: Float,
+            curZ: Float,
+            targetX: Float,
+            targetZ: Float
+        ): Boolean {
+            if (skinnedAction == "bath" || effectiveAction == "bath" || effectiveAction == "step_out_tub") {
+                return true
+            }
+            if (targetDecorId != null && hypot(targetX - curX, targetZ - curZ) <= 1.55f) {
+                return decorItems.any {
+                    it.id == targetDecorId && (it.accessoryId == "bathtub" || it.accessoryId == "shower_head")
+                }
+            }
+            return false
+        }
     }
 
     // Gradual realistic outdoor snow cover & rain wetness (0..1)
@@ -1566,14 +1599,10 @@ class Farm3DRenderer(
         var bestT = structureLimit
         var bestResult: Farm3DHitResult? = null
 
-        // 1. Exact triangle mesh picking for placed furniture, rugs, wall art & yard trees
+        // 1. Exact triangle mesh picking for placed furniture, rugs, wall art, stairs & yard trees
         val showingRoofForPick = isShowingRoof(snap)
         val floor2OnlyPick = snap.selectedFloor >= 2 && !showingRoofForPick
-        val visibleDecorForPick = when {
-            showingRoofForPick -> snap.decorItems
-            floor2OnlyPick -> snap.decorItems.filter { it.floorLevel >= 2 }
-            else -> snap.decorItems.filter { it.floorLevel <= 1 }
-        }
+        val visibleDecorForPick = visibleDecorItemsForFloorPick(snap.decorItems, snap.selectedFloor, showingRoofForPick)
         val nearestDecor = nearestDecorHit(ray, visibleDecorForPick)
         if (nearestDecor != null && nearestDecor.second < bestT) {
             bestT = nearestDecor.second
@@ -1901,14 +1930,14 @@ class Farm3DRenderer(
             snap.targetDecorId != null && decorObstacleCache.any { it.first.id == snap.targetDecorId } ->
                 snap.targetDecorId
             snap.selfAction in listOf(
-                "sleep", "bath", "sit_toilet", "cozy_tv", "sit_sofa",
+                "sleep", "bath", "sit_toilet", "flush_toilet", "cozy_tv", "sit_sofa",
                 "sit_bench", "sit_gazebo", "sit_patio", "sip_tea", "eat_popcorn", "sip_eat_combo",
                 "get_up_bed", "step_out_tub", "stand_up_seat", "pull_quilt", "pull_blanket"
             ) -> {
                 val matchTypes = when (snap.selfAction) {
                     "sleep", "get_up_bed", "pull_quilt" -> listOf("double_bed", "sleep_mat")
                     "bath", "step_out_tub" -> listOf("bathtub")
-                    "sit_toilet" -> listOf("toilet")
+                    "sit_toilet", "flush_toilet" -> listOf("toilet")
                     "cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo", "stand_up_seat", "pull_blanket" -> listOf("cozy_sofa", "bench", "kitchen_chair", "kitchen_bar", "lounge_set", "patio_sofa_set", "toilet", "gazebo")
                     "sit_bench" -> listOf("bench", "lounge_set", "kitchen_chair", "kitchen_bar")
                     "sit_gazebo" -> listOf("gazebo")
@@ -1995,7 +2024,7 @@ class Farm3DRenderer(
         // Smooth articulated avatar walking & stair/ladder climbing along multi-floor waypoints
         var nwp = selfNavPath.firstOrNull()
         while (nwp != null && nwp.stairKind == null) {
-            val wpTol = if (selfNavPath.size == 1 && exemptDecorId != null) 0.03f else 0.16f
+            val wpTol = if (selfNavPath.size == 1 && exemptDecorId != null) 0.08f else 0.16f
             if (hypot(nwp.x - selfCurX, nwp.z - selfCurZ) <= wpTol && nwp.floor == selfCurFloor) {
                 selfNavPath.removeFirst()
                 if (selfPath.isNotEmpty()) selfPath.removeFirst()
@@ -2065,6 +2094,8 @@ class Farm3DRenderer(
                     selfCurX = nextX
                     selfCurZ = nextZ
                 } else {
+                    val prevX = selfCurX
+                    val prevZ = selfCurZ
                     val activeBase = if (selfCurFloor >= 2) emptyList() else baseWallsOverride
                     val safeWall = Farm3DWorld.clampOutsideWalls(nextX, nextZ, 0.24f, activeExtraWalls, activeBase)
                     val safe = if (selfCurFloor >= 2) {
@@ -2072,6 +2103,10 @@ class Farm3DRenderer(
                     } else safeWall
                     selfCurX = safe.x
                     selfCurZ = safe.z
+                    if (selfNavPath.size == 1 && exemptDecorId != null && hypot(safe.x - prevX, safe.z - prevZ) < 0.002f && dist < 0.45f) {
+                        selfNavPath.removeFirst()
+                        if (selfPath.isNotEmpty()) selfPath.removeFirst()
+                    }
                 }
                 if (dist > 0.01f) {
                     val moveYaw = (atan2(dx.toDouble(), dz.toDouble()) * 180.0 / PI).toFloat()
@@ -3422,14 +3457,17 @@ class Farm3DRenderer(
         var culledActorsFrame = 0
 
         // Self skeletal 3D avatar (G5 retargeted UAL1+UAL2 + G6 modular hair/outfit + G7 hand sockets)
-        val showDoorReach = doorReachTimer > 0f && !isRiding && !snap.isPushingWheelbarrow &&
-            snap.selfAction == "idle" && selfActiveStairAction == null
+        val selfCarryingItem = snap.hasWaterBucket || snap.carriedLogsCount > 0
+        val doorReachActive = doorReachTimer > 0f && !isRiding && !snap.isPushingWheelbarrow &&
+            !selfCarryingItem && (snap.selfAction == "idle" || selfMoving)
+        val showStandaloneDoorReach = doorReachActive && !selfMoving && snap.selfAction == "idle" && selfActiveStairAction == null
+        val doorReachProgress01 = if (doorReachActive) (1f - doorReachTimer / 0.55f).coerceIn(0f, 1f) else 0f
         val effectiveSelfAction = when {
             selfActiveStairAction != null -> selfActiveStairAction!!
-            showDoorReach -> "open_door"
+            showStandaloneDoorReach -> "open_door"
             else -> snap.selfAction
         }
-        val effectiveSelfPhase = if (showDoorReach) (1f - doorReachTimer / 0.55f).coerceIn(0f, 1f) else snap.selfActionPhase01
+        val effectiveSelfPhase = if (doorReachActive) doorReachProgress01 else snap.selfActionPhase01
         val selfPoseOffset = if (!isRiding && !selfMoving) {
             computeFurniturePoseOffset(snap.decorItems, selfCurX, selfCurZ, effectiveSelfAction, forSkinnedAvatar = true)
         } else Vec3(0f, 0f, 0f)
@@ -3440,6 +3478,29 @@ class Farm3DRenderer(
             !selfMoving -> selfPoseOffset.y
             else -> 0f
         }
+        val selfSkinnedAction = when {
+            isRiding -> "ride_horse"
+            snap.isPushingWheelbarrow && (selfMoving || effectiveSelfAction !in setOf("load_logs", "woodshed_unload", "unload_logs")) ->
+                "push_wheelbarrow"
+            selfActiveStairAction != null -> selfActiveStairAction!!
+            selfMoving && selfCarryingItem -> "walk_carry"
+            selfMoving -> "walk"
+            effectiveSelfAction in setOf("load_logs", "woodshed_unload", "unload_logs") -> effectiveSelfAction
+            selfCarryingItem -> "idle_carry"
+            snap.isShivering -> "shiver"
+            snap.tvRemoteHolderUid == snap.selfUid && snap.selfUid.isNotBlank() && effectiveSelfAction == "idle" -> "tv_remote"
+            else -> effectiveSelfAction
+        }
+        val selfIsBathing = isBathtubUndressState(
+            skinnedAction = selfSkinnedAction,
+            effectiveAction = effectiveSelfAction,
+            targetDecorId = snap.targetDecorId,
+            decorItems = snap.decorItems,
+            curX = selfCurX,
+            curZ = selfCurZ,
+            targetX = snap.selfTargetX,
+            targetZ = snap.selfTargetZ
+        )
         val selfAppearance = Farm3DActorCatalog.resolveAppearance(
             avatarId = snap.selfAvatarId,
             outfitTop = snap.selfOutfitTop,
@@ -3448,25 +3509,15 @@ class Farm3DRenderer(
             outfitShoes = snap.selfOutfitShoes,
             hairOverride = snap.selfHairOverride,
             beardEnabled = snap.selfBeardEnabled,
-            sizeMorphWeight = snap.selfBodySize
+            sizeMorphWeight = snap.selfBodySize,
+            isBathing = selfIsBathing
         )
-        val selfCarryingItem = snap.hasWaterBucket || snap.carriedLogsCount > 0
-        val selfSkinnedAction = when {
-            isRiding -> "ride_horse"
-            snap.isPushingWheelbarrow -> "push_wheelbarrow"
-            selfActiveStairAction != null -> selfActiveStairAction!!
-            selfMoving && selfCarryingItem -> "walk_carry"
-            selfMoving -> "walk"
-            selfCarryingItem -> "idle_carry"
-            snap.isShivering -> "shiver"
-            snap.tvRemoteHolderUid == snap.selfUid && snap.selfUid.isNotBlank() && effectiveSelfAction == "idle" -> "tv_remote"
-            else -> effectiveSelfAction
-        }
         val selfAnimRate = when (selfSkinnedAction) {
             "walk" -> 2.667f
             "walk_carry" -> 3.00f
-            "push_wheelbarrow" -> 2.40f
-            "climb_stair", "climb_ladder", "stair_climb_up", "stair_climb_down", "ladder_climb" -> 1.80f
+            "push_wheelbarrow" -> 2.45f
+            "stair_climb_up", "stair_climb_down", "climb_stair" -> 2.45f
+            "climb_ladder", "ladder_climb" -> 1.80f
             else -> 1.0f
         }
         val selfHeldProp = when {
@@ -3478,7 +3529,7 @@ class Farm3DRenderer(
             effectiveSelfAction in listOf("water_crop", "water", "pour_water", "fill_corner_bowl") -> "watering_can"
             effectiveSelfAction == "draw_water" -> "water_bucket"
             effectiveSelfAction in listOf("chop_wood", "chop_tree", "axe") -> "axe"
-            effectiveSelfAction == "pickaxe" -> "pickaxe"
+            effectiveSelfAction in listOf("pickaxe", "dig") -> "pickaxe"
             effectiveSelfAction == "prep_chop" -> "chef_knife"
             effectiveSelfAction in listOf("cook", "stir_pot", "prep_pot") -> "ladle"
             effectiveSelfAction in listOf("plant_seed", "plant", "plant_tree") -> "seed_pouch"
@@ -3502,6 +3553,7 @@ class Farm3DRenderer(
             action = selfSkinnedAction,
             dtSec = dt,
             playbackRate = selfAnimRate,
+            overlayDoorReach01 = if (doorReachActive && selfMoving) doorReachProgress01 else 0f,
             assets = textureAssets,
             onAssetLoaded = { boostFps(0.8f) },
             onSocketsResolved = if (selfHeldProp != null || activePetReachTarget != null) { sockets ->
@@ -3615,13 +3667,6 @@ class Farm3DRenderer(
             }
             val fallbackYaw = if (other.facingLeft) -90f else 90f
             val yaw = inferYawForAvatar(ox, oz, other.activeAction, snap.decorItems, fallbackYaw)
-            val otherAppearance = Farm3DActorCatalog.resolveAppearance(
-                avatarId = other.avatarId,
-                outfitTop = other.outfitTop,
-                outfitBottom = other.outfitBottom,
-                outfitHat = other.outfitHat,
-                outfitShoes = other.outfitShoes
-            )
             val otherHasBucket = other.waterBucketCharges > 0L
             val otherHasRemote = snap.tvRemoteHolderUid == other.userId && other.userId.isNotBlank()
             val otherSkinnedAction = when {
@@ -3631,10 +3676,19 @@ class Farm3DRenderer(
                 otherHasRemote && other.activeAction == "idle" -> "tv_remote"
                 else -> other.activeAction
             }
+            val otherAppearance = Farm3DActorCatalog.resolveAppearance(
+                avatarId = other.avatarId,
+                outfitTop = other.outfitTop,
+                outfitBottom = other.outfitBottom,
+                outfitHat = other.outfitHat,
+                outfitShoes = other.outfitShoes,
+                isBathing = (otherSkinnedAction == "bath" || other.activeAction == "bath" || other.activeAction == "step_out_tub")
+            )
             val otherAnimRate = when (otherSkinnedAction) {
                 "walk" -> 2.667f
                 "walk_carry" -> 3.00f
-                "push_wheelbarrow" -> 2.40f
+                "push_wheelbarrow" -> 2.45f
+                "stair_climb_up", "stair_climb_down", "climb_stair" -> 2.45f
                 else -> 1.0f
             }
             val otherHeldProp = when {
@@ -3645,7 +3699,7 @@ class Farm3DRenderer(
                 other.activeAction in listOf("water_crop", "water", "pour_water", "fill_corner_bowl") -> "watering_can"
                 other.activeAction == "draw_water" -> "water_bucket"
                 other.activeAction in listOf("chop_wood", "chop_tree", "axe") -> "axe"
-                other.activeAction == "pickaxe" -> "pickaxe"
+                other.activeAction in listOf("pickaxe", "dig") -> "pickaxe"
                 other.activeAction == "prep_chop" -> "chef_knife"
                 other.activeAction in listOf("cook", "stir_pot", "prep_pot") -> "ladle"
                 other.activeAction in listOf("plant_seed", "plant", "plant_tree") -> "seed_pouch"

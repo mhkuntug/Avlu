@@ -954,6 +954,31 @@ fun GardenScreen(
                 if (p >= 1f) break
                 delay(16L)
             }
+            if (decor.accessoryId == "toilet") {
+                val tx = Farm3DWorld.normToWorldX(decor.posX)
+                val tz = Farm3DWorld.normToWorldZ(decor.posY)
+                val flushYaw = Farm3DWorld.normalizeYawDeg(
+                    Math.toDegrees(kotlin.math.atan2((tx - selfTargetX).toDouble(), (tz - selfTargetZ).toDouble())).toFloat()
+                )
+                selfFacingYawDeg = flushYaw
+                selfAction = "flush_toilet"
+                selfActionTick++
+                selfActionPhase01 = 0f
+                val flushStartMs = System.currentTimeMillis()
+                val flushDurationMs = 620L
+                var flushed = false
+                while (true) {
+                    val fp = ((System.currentTimeMillis() - flushStartMs).toFloat() / flushDurationMs).coerceIn(0f, 1f)
+                    selfActionPhase01 = fp
+                    if (!flushed && fp >= 0.42f) {
+                        flushed = true
+                        audioManager.playRecorded("toilet_flush", 0.56f)
+                        audioManager.performHaptic(view, FarmHaptic.TICK)
+                    }
+                    if (fp >= 1f) break
+                    delay(16L)
+                }
+            }
             activeFurnitureDecor = null
             activeBarSeatPair = null
             activeFurnitureEntryPt = null
@@ -1158,7 +1183,7 @@ fun GardenScreen(
         waterBucketCharges = effectiveBucketCharges,
         gardenWaterCharges = effectiveWateringCanCharges
     )
-    val effectiveSelfAvatar = if (selfAction == "sleep" || selfAction == "pull_quilt") {
+    val effectiveSelfAvatar = if (selfAction == "sleep" || selfAction == "pull_quilt" || selfAction == "get_up_bed") {
         baseSelfAvatar.copy(
             outfitTop = "top_pajama_cloud",
             outfitBottom = "bot_pajama_cloud",
@@ -2425,11 +2450,22 @@ fun GardenScreen(
                             val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
                             if (isHandlingCartCargo || !isPushingWheelbarrow) return@walkAndRunAtArrival
                             isHandlingCartCargo = true
-                            viewModel.depositLogsToWoodshed(liveChat, carriedLogsCount, currentUserName) { stored ->
+                            selfFacingYawDeg = a.yawDeg
+                            selfAction = "woodshed_unload"
+                            selfActionTick++
+                            scope.launch {
+                                delay(480L)
+                                viewModel.depositLogsToWoodshed(liveChat, carriedLogsCount, currentUserName) { stored ->
+                                    carriedLogsCount = (carriedLogsCount - stored).coerceAtLeast(0)
+                                    if (stored > 0) audioManager.playRecorded("wood_unload", 0.54f)
+                                    audioManager.performHaptic(view, FarmHaptic.CONFIRM)
+                                }
+                                delay(420L)
                                 isHandlingCartCargo = false
-                                carriedLogsCount = (carriedLogsCount - stored).coerceAtLeast(0)
-                                if (stored > 0) audioManager.playRecorded("wood_unload", 0.54f)
-                                audioManager.performHaptic(view, FarmHaptic.CONFIRM)
+                                if (selfAction == "woodshed_unload") {
+                                    selfAction = "idle"
+                                    selfActionTick++
+                                }
                             }
                         }
                     }
@@ -2507,7 +2543,9 @@ fun GardenScreen(
                         }
                         isHandlingCartCargo = true
                         scope.launch {
-                            delay(650L)
+                            delay(260L)
+                            audioManager.playRecorded("wood_pick", 0.50f)
+                            delay(640L)
                             val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
                             val currentLogs = if (useHeldCart) {
                                 carriedLogsCount
@@ -2515,7 +2553,6 @@ fun GardenScreen(
                                 (liveChat.forestCutData[WHEELBARROW_LOGS_KEY] ?: 0L).toInt().coerceIn(0, 8)
                             }
                             viewModel.pickupForestLogs(liveChat, target.tree.id, 8 - currentLogs, currentUserName) { loaded ->
-                                isHandlingCartCargo = false
                                 val nextLogs = (currentLogs + loaded).coerceAtMost(8)
                                 if (useHeldCart) {
                                     carriedLogsCount = nextLogs
@@ -2528,6 +2565,8 @@ fun GardenScreen(
                                     audioManager.performHaptic(view, FarmHaptic.CONFIRM)
                                 }
                             }
+                            delay(280L)
+                            isHandlingCartCargo = false
                             sendAvatarAction(stand.wx, stand.wz, "idle", true, "garden", facingYawDeg = stand.yawDeg, cancelTasks = false)
                         }
                     }
@@ -2568,11 +2607,22 @@ fun GardenScreen(
                         val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
                         if (isHandlingCartCargo || !isPushingWheelbarrow) return@walkAndRunAtArrival
                         isHandlingCartCargo = true
-                        viewModel.depositLogsToWoodshed(liveChat, carriedLogsCount, currentUserName) { stored ->
+                        selfFacingYawDeg = stand.yawDeg
+                        selfAction = "woodshed_unload"
+                        selfActionTick++
+                        scope.launch {
+                            delay(480L)
+                            viewModel.depositLogsToWoodshed(liveChat, carriedLogsCount, currentUserName) { stored ->
+                                carriedLogsCount = (carriedLogsCount - stored).coerceAtLeast(0)
+                                if (stored > 0) audioManager.playRecorded("wood_unload", 0.54f)
+                                audioManager.performHaptic(view, FarmHaptic.CONFIRM)
+                            }
+                            delay(420L)
                             isHandlingCartCargo = false
-                            carriedLogsCount = (carriedLogsCount - stored).coerceAtLeast(0)
-                            if (stored > 0) audioManager.playRecorded("wood_unload", 0.54f)
-                            audioManager.performHaptic(view, FarmHaptic.CONFIRM)
+                            if (selfAction == "woodshed_unload") {
+                                selfAction = "idle"
+                                selfActionTick++
+                            }
                         }
                     }
                 } else {
@@ -2747,6 +2797,31 @@ fun GardenScreen(
                     activeFurnitureEntryPt = preEntryPt
                     audioManager.performHaptic(view, FarmHaptic.CONFIRM)
                     sendAvatarAction(anchor.wx, anchor.wz, "bath", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
+                    viewModel.performSocialActivity(activeChat, SocialActivity.BATH, currentUserName)
+                }
+            }
+            "shower_head" -> {
+                val sx = Farm3DWorld.normToWorldX(decor.posX)
+                val sz = Farm3DWorld.normToWorldZ(decor.posY)
+                val nearTub = mergedDecorItems
+                    .filter { it.accessoryId == "bathtub" && it.floorLevel == decor.floorLevel }
+                    .minByOrNull { d ->
+                        kotlin.math.hypot(Farm3DWorld.normToWorldX(d.posX) - sx, Farm3DWorld.normToWorldZ(d.posY) - sz)
+                    }?.takeIf { d ->
+                        kotlin.math.hypot(Farm3DWorld.normToWorldX(d.posX) - sx, Farm3DWorld.normToWorldZ(d.posY) - sz) <= 2.4f
+                    }
+                val targetDecor = nearTub ?: decor
+                audioManager.play(propSfx, view, FarmHaptic.TICK)
+                val preEntryPt = Farm3DWorld.Point2D(selfTargetX, selfTargetZ)
+                val anchor = if (nearTub != null) {
+                    Farm3DWorld.interactionAnchor(nearTub, -0.28f, 0.0f, yawOffsetDeg = 90f)
+                } else {
+                    Farm3DWorld.interactionAnchor(decor, 0f, 0.55f, yawOffsetDeg = 0f)
+                }
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, "house", anchor.yawDeg, targetDecorIdOverride = targetDecor.id, targetFloor = targetDecor.floorLevel.coerceIn(1, 2)) {
+                    activeFurnitureEntryPt = preEntryPt
+                    audioManager.performHaptic(view, FarmHaptic.CONFIRM)
+                    sendAvatarAction(anchor.wx, anchor.wz, "bath", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg, pendingDecorId = targetDecor.id, targetFloor = targetDecor.floorLevel.coerceIn(1, 2))
                     viewModel.performSocialActivity(activeChat, SocialActivity.BATH, currentUserName)
                 }
             }
@@ -3322,12 +3397,12 @@ fun GardenScreen(
                         }
                     }
                     val directToggleProps = setOf("light_switch", "curtain")
-                    val primaryDirectProps = setOf("double_bed", "cozy_sofa", "fireplace", "bathtub", "tv_stand", "kitchen_chair")
+                    val primaryDirectProps = setOf("double_bed", "cozy_sofa", "fireplace", "bathtub", "shower_head", "tv_stand", "kitchen_chair")
                     val isPrimaryActive = when (hit.decor.accessoryId) {
                         "double_bed" -> selfAction == "sleep"
                         "cozy_sofa" -> selfAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")
                         "fireplace" -> selfAction == "warm_fire"
-                        "bathtub" -> selfAction == "bath"
+                        "bathtub", "shower_head" -> selfAction == "bath"
                         "tv_stand" -> selfAction == "watch_tv"
                         "kitchen_chair" -> selfAction == "sit_bench" && activeFurnitureDecor?.id == hit.decor.id
                         else -> false

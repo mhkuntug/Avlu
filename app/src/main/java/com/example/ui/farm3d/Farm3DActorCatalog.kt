@@ -968,7 +968,8 @@ object Farm3DActorCatalog {
         outfitShoes: String = "",
         hairOverride: String = "",
         beardEnabled: Boolean = false,
-        sizeMorphWeight: Float = 0f
+        sizeMorphWeight: Float = 0f,
+        isBathing: Boolean = false
     ): CharacterAppearance {
         val isFemale = avatarId.endsWith("_girl")
         val gender = if (isFemale) "female" else "male"
@@ -980,6 +981,49 @@ object Farm3DActorCatalog {
             else -> if (isFemale) "hair_buns" else "hair_simple_parted"
         }
         val hairId = if (hairOverride.isNotBlank() && hairOverride in entries) hairOverride else defaultHairId
+
+        val accessories = buildList {
+            add(if (isFemale) "eyebrows_female" else "eyebrows_regular")
+            if (!isFemale && (beardEnabled || avatarId == "cow_boy")) {
+                add("hair_beard")
+            }
+        }
+        val clampedMorph = if (sizeMorphWeight.isFinite()) sizeMorphWeight.coerceIn(0f, 1f) else 0f
+
+        if (isBathing) {
+            // Bathtub / shower: completely bare body + hair + facial features (no clothes or swimwear)
+            return CharacterAppearance(
+                gender = gender,
+                bodyModelId = bodyId,
+                hairModelId = hairId,
+                outfitModelId = "",
+                outfitPartModelIds = emptyList(),
+                accessoryModelIds = emptyList(),
+                sizeMorphWeight = clampedMorph
+            )
+        }
+
+        val p = if (isFemale) "female" else "male"
+        val isPajama = outfitTop.contains("pajama", ignoreCase = true) ||
+            outfitBottom.contains("pajama", ignoreCase = true)
+        if (isPajama) {
+            // Sleeping pajamas: remove armor/pauldrons/boots even for cow_boy/cow_girl presets & tint cozy sleep blue
+            return CharacterAppearance(
+                gender = gender,
+                bodyModelId = bodyId,
+                hairModelId = hairId,
+                outfitModelId = "${p}_peasant",
+                outfitPartModelIds = listOf(
+                    "${p}_peasant_body",
+                    "${p}_peasant_arms",
+                    "${p}_peasant_legs",
+                    "${p}_peasant_feet"
+                ),
+                accessoryModelIds = accessories,
+                sizeMorphWeight = clampedMorph,
+                outfitTint = Rgba(0.70f, 0.84f, 1.0f, 1f)
+            )
+        }
 
         val isRangerPreset = avatarId.startsWith("cow_")
         val topIsRanger = isRangerPreset ||
@@ -997,10 +1041,8 @@ object Farm3DActorCatalog {
             outfitShoes.contains("boot", ignoreCase = true) ||
             outfitShoes.contains("rain", ignoreCase = true)
         val hasHood = outfitHat.contains("hood", ignoreCase = true) ||
-            outfitHat.contains("pajama_cap", ignoreCase = true) ||
             outfitHat.contains("knit_beret", ignoreCase = true)
 
-        val p = if (isFemale) "female" else "male"
         val pauldronId = if (isFemale) "female_ranger_acc_pauldrons" else "male_ranger_acc_pauldron"
 
         val useRangerSuit = topIsRanger && botIsRanger && shoesAreBoots && !hasHood
@@ -1037,13 +1079,6 @@ object Farm3DActorCatalog {
             }
         }
 
-        val accessories = buildList {
-            add(if (isFemale) "eyebrows_female" else "eyebrows_regular")
-            if (!isFemale && (beardEnabled || avatarId == "cow_boy")) {
-                add("hair_beard")
-            }
-        }
-
         return CharacterAppearance(
             gender = gender,
             bodyModelId = bodyId,
@@ -1051,7 +1086,7 @@ object Farm3DActorCatalog {
             outfitModelId = outfitId,
             outfitPartModelIds = modularParts,
             accessoryModelIds = accessories,
-            sizeMorphWeight = if (sizeMorphWeight.isFinite()) sizeMorphWeight.coerceIn(0f, 1f) else 0f
+            sizeMorphWeight = clampedMorph
         )
     }
 

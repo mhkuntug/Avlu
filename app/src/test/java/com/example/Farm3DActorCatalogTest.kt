@@ -323,14 +323,23 @@ class Farm3DActorCatalogTest {
         // Verify both UAL1 and UAL2 clips resolve accurately across gameplay actions
         val expectedClips = mapOf(
             "idle" to "Idle_Loop",
-            "push_wheelbarrow" to "Push_Loop",
+            "push_wheelbarrow" to "Walk_Loop",
             "ride_horse" to "Driving_Loop",
             "water_crop" to "Farm_Watering",
             "plant_seed" to "Farm_PlantSeed",
             "harvest" to "Farm_Harvest",
+            "harvest_tree" to "Farm_Watering",
             "chop_wood" to "TreeChopping_Loop",
+            "dig" to "TreeChopping_Loop",
             "walk_carry" to "Walk_Carry_Loop",
-            "climb_stair" to "ClimbUp_1m",
+            "climb_stair" to "Walk_Loop",
+            "climb_ladder" to "ClimbUp_1m",
+            "wash" to "Farm_Watering",
+            "rake" to "PickUp_Table",
+            "sweep" to "PickUp_Table",
+            "load_logs" to "Farm_Harvest",
+            "woodshed_unload" to "PickUp_Table",
+            "flush_toilet" to "Farm_Watering",
             "bed_sleep" to "LayToIdle"
         )
         for ((action, expectedClip) in expectedClips) {
@@ -543,12 +552,13 @@ class Farm3DActorCatalogTest {
             "push_wheelbarrow", "ride_horse",
             "climb_stair", "climb_ladder", "stair_climb_up", "stair_climb_down", "ladder_climb",
             "sit_sofa", "sit", "watch_tv", "cozy_tv", "sit_bench", "sit_gazebo", "sit_patio", "sit_toilet",
-            "sleep", "bed_sleep", "get_up_bed", "stand_up_seat", "step_out_tub", "pull_quilt", "pull_blanket", "bath",
+            "sleep", "bed_sleep", "get_up_bed", "stand_up_seat", "step_out_tub", "flush_toilet", "pull_quilt", "pull_blanket", "bath",
             "cook", "stir_pot", "prep_pot", "prep_chop", "wash", "tea", "sip_tea", "eat_popcorn", "sip_eat_combo",
             "warm_fire", "open_door", "wardrobe_open", "tv_remote",
             "water_crop", "water", "pour_water", "fill_corner_bowl", "draw_water",
             "plant_seed", "plant", "plant_tree", "harvest", "harvest_tree", "gather",
             "chop_wood", "chop_tree", "axe", "pickaxe", "dig", "rake", "sweep", "clean_mess",
+            "load_logs", "woodshed_unload",
             "pet_animal", "feed_animal", "milk_cow", "shear_sheep",
             "study", "tend_prop", "inspect_prop", "interact",
             "shiver", "wave", "greet", "kiss", "heart", "angry", "dance"
@@ -775,6 +785,157 @@ class Farm3DActorCatalogTest {
         val matOffset = com.example.ui.farm3d.Farm3DWorld.computeFurniturePoseOffset(listOf(mat), bedPos.first, bedPos.second, "sleep", forSkinnedAvatar = true)
         assertTrue("Skinned sleep_mat sleep lift must exceed mat pad 0.11m (got ${matOffset.y})", matOffset.y > 0.15f)
         assertTrue("Skinned sleep_mat rotated 90 deg must shift +X toward pillow (got ${matOffset.x})", matOffset.x > 0.15f)
+
+        renderer.clear()
+        cache.clear()
+    }
+
+    @Test
+    fun deviceActionOverlaysBathPajamasBedQuiltAndUpstairsStairPickHold() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val cache = Farm3DGltfCache()
+        for (id in listOf("body_female", "ual1_standard", "ual2_standard")) {
+            val spec = Farm3DActorCatalog.specFor(id)!!
+            cache.getOrLoadSync(spec) { Farm3DGltfParser.parseFromAssets(context.assets, spec) }
+        }
+        val renderer = Farm3DSkinnedActorRenderer(cache)
+        val appearance = Farm3DActorCatalog.resolveAppearance("farm_girl")
+        val draws = ArrayList<com.example.ui.farm3d.SkinnedDrawPrimitive>(4)
+
+        fun evalSockets(actorId: String, action: String, dt: Float = 0.08f, steps: Int = 1, doorReach: Float = 0f): com.example.ui.farm3d.ResolvedActorSockets {
+            var latest: com.example.ui.farm3d.ResolvedActorSockets? = null
+            repeat(steps) {
+                draws.clear()
+                assertTrue(
+                    renderer.buildTexturedAvatarDraws(
+                        actorId = actorId,
+                        wx = 0f, wy = 0f, wz = 0f,
+                        yawDeg = 0f,
+                        appearance = appearance,
+                        action = action,
+                        dtSec = dt,
+                        overlayDoorReach01 = doorReach,
+                        onSocketsResolved = { latest = it },
+                        outDraws = draws
+                    )
+                )
+            }
+            return requireNotNull(latest)
+        }
+
+        // 1. Wheelbarrow push stays upright and holds handles forward near pelvis height
+        val wb = evalSockets("wb", "push_wheelbarrow", dt = 0.05f, steps = 4)
+        assertTrue("push_wheelbarrow must keep upright pelvis > 0.78m (got ${wb.pelvis!!.y})", wb.pelvis!!.y > 0.78f)
+        assertTrue("push_wheelbarrow right hand must reach forward (got z=${wb.rightHand!!.z})", wb.rightHand!!.z > 0.25f)
+        assertTrue("push_wheelbarrow left hand must reach forward (got z=${wb.leftHand!!.z})", wb.leftHand!!.z > 0.25f)
+
+        // 2. Tree shaking raises both hands high overhead/canopy level while standing upright
+        val shake = evalSockets("shake", "harvest_tree", dt = 0.05f, steps = 3)
+        assertTrue("harvest_tree must stand upright pelvis > 0.78m (got ${shake.pelvis!!.y})", shake.pelvis!!.y > 0.78f)
+        assertTrue("harvest_tree must raise right hand above torso (got ${shake.rightHand!!.y})", shake.rightHand!!.y > shake.pelvis!!.y + 0.35f)
+        assertTrue("harvest_tree must raise left hand above torso (got ${shake.leftHand!!.y})", shake.leftHand!!.y > shake.pelvis!!.y + 0.35f)
+
+        // 3. Chopping axe keeps peak rightHand below excessive overhead behind-head extremes across cycle
+        var maxChopY = Float.NEGATIVE_INFINITY
+        for (i in 0 until 12) {
+            val ch = evalSockets("chop_check", "chop_wood", dt = 0.08f, steps = 1)
+            if (ch.rightHand!!.y > maxChopY) maxChopY = ch.rightHand!!.y
+        }
+        assertTrue("chop_wood peak hand_r Y must stay controlled < 1.54m (got $maxChopY)", maxChopY < 1.54f)
+
+        // 4. Washing hands brings both hands forward & close together near sink basin
+        val wash = evalSockets("wash", "wash", dt = 0.06f, steps = 4)
+        assertTrue("wash right hand must extend forward (z=${wash.rightHand!!.z})", wash.rightHand!!.z > 0.22f)
+        assertTrue("wash left hand must extend forward (z=${wash.leftHand!!.z})", wash.leftHand!!.z > 0.22f)
+        assertTrue("wash hands should meet near midline (dx=${kotlin.math.abs(wash.rightHand!!.x - wash.leftHand!!.x)})",
+            kotlin.math.abs(wash.rightHand!!.x - wash.leftHand!!.x) < 0.38f)
+
+        // 5. Toilet flush and door reach overlay extend right hand cleanly forward
+        val flush = evalSockets("flush", "flush_toilet", dt = 0.08f, steps = 4)
+        assertTrue("flush_toilet right hand must reach forward to cistern (z=${flush.rightHand!!.z})", flush.rightHand!!.z > 0.25f)
+        val doorWalk = evalSockets("doorwalk", "walk", dt = 0.05f, steps = 2, doorReach = 0.5f)
+        assertTrue("Walking with doorReach must still use Walk_Loop", renderer.activeClipNameFor("doorwalk") == "Walk_Loop")
+        assertTrue("Walking with doorReach must extend right hand forward (z=${doorWalk.rightHand!!.z})", doorWalk.rightHand!!.z > 0.25f)
+
+        // 6. Bath undressing strips outfits & seats pelvis down inside tub basin
+        val bathApp = Farm3DActorCatalog.resolveAppearance("cow_girl", isBathing = true)
+        assertEquals("", bathApp.outfitModelId)
+        assertTrue(bathApp.outfitPartModelIds.isEmpty())
+        val clothedAgain = Farm3DActorCatalog.resolveAppearance("cow_girl", isBathing = false)
+        assertEquals("female_ranger", clothedAgain.outfitModelId)
+        assertTrue(clothedAgain.outfitPartModelIds.isNotEmpty())
+        val tub = com.example.data.model.GardenDecor(id = "tub1", accessoryId = "bathtub", posX = 0.5, posY = 0.5)
+        val tubPos = com.example.ui.farm3d.Farm3DWorld.normToWorldX(tub.posX) to com.example.ui.farm3d.Farm3DWorld.normToWorldZ(tub.posY)
+        val bathOff = com.example.ui.farm3d.Farm3DWorld.computeFurniturePoseOffset(listOf(tub), tubPos.first, tubPos.second, "bath", forSkinnedAvatar = true)
+        assertTrue("Skinned bath offset must lower sitting pelvis into tub basin (< -0.20f, got ${bathOff.y})", bathOff.y < -0.20f)
+
+        // 7. Cowgirl/cowboy pajamas override ranger armor/boots with soft cozy pajamas
+        val pjCowGirl = Farm3DActorCatalog.resolveAppearance(
+            avatarId = "cow_girl",
+            outfitTop = "top_pajama_cloud",
+            outfitBottom = "bot_pajama_cloud",
+            outfitHat = "hat_pajama_cap",
+            outfitShoes = "shoe_pajama_slipper"
+        )
+        assertEquals("female_peasant", pjCowGirl.outfitModelId)
+        assertTrue("Pajamas must remove ranger armor parts", pjCowGirl.outfitPartModelIds.none { it.contains("ranger") })
+        assertTrue("Pajamas must apply cool sleep tint", pjCowGirl.outfitTint.b > pjCowGirl.outfitTint.r)
+
+        // 8. Double bed draped quilt covers lying sleeper height completely
+        val bedBuilder = Farm3DMeshBuilder(16384)
+        val bedDecor = com.example.data.model.GardenDecor(id = "b_q", accessoryId = "double_bed", posX = 0.5, posY = 0.5, rotationDeg = 0.0)
+        val bedX = com.example.ui.farm3d.Farm3DWorld.normToWorldX(bedDecor.posX)
+        val bedZ = com.example.ui.farm3d.Farm3DWorld.normToWorldZ(bedDecor.posY)
+        com.example.ui.farm3d.Farm3DPropModels.buildDecorProp(
+            b = bedBuilder, decor = bedDecor, season = com.example.data.model.FarmSeason.SPRING,
+            animTime = 0f, isNight = true, isSelected = false, isMoveMode = false,
+            isSofaOccupiedByTwo = false, isBathtubOccupied = false, treeStage = 3, treeHasFruit = false,
+            roofMode = "cutaway", includeDynamicFx = false, bedQuiltClosed = true, bedQuiltProgress = 1f, coverOccupancy = 1
+        )
+        val bedMesh = bedBuilder.pickMesh(0)!!
+        val quiltHitDist = bedMesh.hit(
+            com.example.ui.farm3d.Ray3D(
+                com.example.ui.farm3d.Vec3(bedX - 0.46f, 2.0f, bedZ + 0.08f),
+                com.example.ui.farm3d.Vec3(0f, -1f, 0f)
+            )
+        )!!
+        val quiltPeakY = 2.0f - quiltHitDist
+        assertTrue("Covered bed must generate quilt peak above lying body >= 0.87m (got $quiltPeakY)", quiltPeakY >= 0.87f)
+
+        // 9. Carried cart allows woodshed_unload & load_logs
+        assertTrue(com.example.ui.farm3d.carriedActionAllowed(cart = true, bucket = false, action = "load_logs", zone = "garden"))
+        assertTrue(com.example.ui.farm3d.carriedActionAllowed(cart = true, bucket = false, action = "woodshed_unload", zone = "garden"))
+
+        // 10. Upstairs Floor-2 pick filter keeps Floor-1 stairs clickable AND descends to Floor 1
+        val stair = com.example.data.model.GardenDecor(
+            id = "st1", accessoryId = "straight_stairs", posX = 0.5, posY = 0.5,
+            zone = "house", customSpec = com.example.data.model.ModelCustomSpec(floor = 1).encode()
+        )
+        val bedF2 = com.example.data.model.GardenDecor(
+            id = "b2", accessoryId = "double_bed", posX = 0.52, posY = 0.52,
+            zone = "house", customSpec = com.example.data.model.ModelCustomSpec(floor = 2).encode()
+        )
+        val f1Table = com.example.data.model.GardenDecor(
+            id = "t1", accessoryId = "dining_table", posX = 0.48, posY = 0.48,
+            zone = "house", customSpec = com.example.data.model.ModelCustomSpec(floor = 1).encode()
+        )
+        val pickF2 = com.example.ui.farm3d.Farm3DRenderer.visibleDecorItemsForFloorPick(
+            decorItems = listOf(stair, bedF2, f1Table),
+            selectedFloor = 2,
+            showingRoof = false
+        ).map { it.id }.toSet()
+        assertTrue("Upstairs picking must include stairs", "st1" in pickF2)
+        assertTrue("Upstairs picking must include Floor 2 furniture", "b2" in pickF2)
+        assertFalse("Upstairs picking must still exclude non-stair Floor 1 furniture", "t1" in pickF2)
+
+        val ep = com.example.ui.farm3d.Farm3DWorld.stairEndpoints(stair, 0f, 0f)!!
+        val downPath = com.example.ui.farm3d.Farm3DWorld.findPathTwoFloors(
+            startX = ep.topX, startZ = ep.topZ, startFloor = 2,
+            endX = ep.bottomX, endZ = ep.bottomZ, endFloor = 1,
+            floor1ExtraWalls = emptyList(), floor2Walls = emptyList(), decorItems = listOf(stair)
+        )
+        assertNotNull("Stair click from Floor 2 must compute descending path to Floor 1", downPath)
+        assertEquals(1, downPath!!.last().floor)
 
         renderer.clear()
         cache.clear()

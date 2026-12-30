@@ -73,6 +73,8 @@ class Farm3DSkinnedActorRenderer(
     private var scratchWorldMats: Array<FloatArray> = emptyArray()
     private var scratchSkinMats: Array<FloatArray> = emptyArray()
     private var scratchRetargetedPose: Array<Farm3DSkeleton.LocalBonePose> = emptyArray()
+    private var scratchModifiedSrcPose: Array<Farm3DSkeleton.LocalBonePose> = emptyArray()
+    private var scratchSrcWorldRot: Array<Farm3DSkeleton.Quat> = emptyArray()
 
     // Cached rest-pose world rotation tables keyed by rig identity
     private val restCaches = IdentityHashMap<PreparedGltfRig, Farm3DSkeleton.RigRestCache>()
@@ -81,6 +83,7 @@ class Farm3DSkinnedActorRenderer(
     private val actorPlayers = HashMap<String, Farm3DSkinning.AnimationPlayer>()
     private val actorLastAction = HashMap<String, String>()
     private val actorLastClipName = HashMap<String, String>()
+    private val actorPhaseSec = HashMap<String, Float>()
 
     // Direct asset retention so cache eviction or async swaps can never flash back to procedural/T-pose
     private var retainedUal1Asset: PreparedGltfAsset? = null
@@ -155,9 +158,11 @@ class Farm3DSkinnedActorRenderer(
             "run", "sprint", "jog" -> ual1("Jog_Fwd_Loop") ?: ual1("Sprint_Loop")
             "walk_carry", "carry_meal", "carry_water" -> ual2("Walk_Carry_Loop") ?: ual1("Walk_Loop")
             "idle_carry" -> ual2("Idle_Lantern_Loop") ?: ual1("Idle_Loop")
-            "push_wheelbarrow" -> ual1("Push_Loop") ?: ual1("Walk_Loop")
+            "push_wheelbarrow" -> ual1("Walk_Loop") ?: ual1("Push_Loop")
             "ride_horse" -> ual1("Driving_Loop") ?: ual1("Sitting_Idle_Loop")
-            "climb_stair", "climb_ladder", "stair_climb_up", "stair_climb_down", "ladder_climb" ->
+            "climb_stair", "stair_climb_up", "stair_climb_down" ->
+                ual1("Walk_Loop") ?: ual2("ClimbUp_1m")
+            "climb_ladder", "ladder_climb" ->
                 ual2("ClimbUp_1m") ?: ual1("Walk_Loop")
 
             // Seating, sleeping & transitions
@@ -167,25 +172,29 @@ class Farm3DSkinnedActorRenderer(
                 ual2("LayToIdle", loop = false, holdAtStart = true) ?: ual1("Sitting_Idle_Loop")
             "get_up_bed" -> ual2("LayToIdle", loop = false) ?: ual1("Idle_Loop")
             "stand_up_seat", "step_out_tub" -> ual1("Sitting_Exit", loop = false) ?: ual1("Idle_Loop")
+            "flush_toilet" -> ual2("Farm_Watering", loop = false) ?: ual1("PickUp_Table", loop = false)
             "pull_blanket" -> ual1("Interact", loop = false)
-            "bath" -> ual1("Swim_Idle_Loop") ?: ual1("Sitting_Idle_Loop")
+            "bath" -> ual1("Sitting_Idle_Loop") ?: ual1("Swim_Idle_Loop")
 
             // Kitchen & cozy home actions
             "cook", "stir_pot", "prep_pot", "prep_chop" -> ual1("PickUp_Table", loop = true) ?: ual1("Interact", loop = true)
-            "wash" -> ual1("Interact", loop = true)
+            "wash" -> ual2("Farm_Watering", loop = true) ?: ual1("PickUp_Table", loop = true)
             "sip_tea", "tea", "eat_popcorn", "sip_eat_combo" -> ual2("Consume", loop = true) ?: ual1("Sitting_Idle_Loop")
             "warm_fire" -> ual2("Idle_FoldArms_Loop", loop = true) ?: ual1("Idle_Loop")
-            "open_door", "wardrobe_open" -> ual2("Chest_Open", loop = false) ?: ual1("Interact", loop = false)
+            "open_door", "wardrobe_open" -> ual1("PickUp_Table", loop = false) ?: ual1("Interact", loop = false)
             "tv_remote" -> ual2("Idle_TalkingPhone_Loop", loop = true) ?: ual1("Idle_Loop")
 
             // Farming, forestry & yard chores
             "water_crop", "water", "pour_water", "fill_corner_bowl" -> ual2("Farm_Watering", loop = true) ?: ual1("Interact")
             "draw_water" -> ual1("PickUp_Table", loop = false) ?: ual1("Interact", loop = false)
             "plant_seed", "plant", "plant_tree" -> ual2("Farm_PlantSeed", loop = true) ?: ual1("Interact")
-            "harvest", "harvest_tree", "gather" -> ual2("Farm_Harvest", loop = true) ?: ual1("PickUp_Table")
+            "harvest", "gather" -> ual2("Farm_Harvest", loop = true) ?: ual1("PickUp_Table")
+            "harvest_tree" -> ual2("Farm_Watering", loop = true) ?: ual1("PickUp_Table")
             "chop_wood", "chop_tree", "axe", "pickaxe" -> ual2("TreeChopping_Loop", loop = true) ?: ual1("Push_Loop")
-            "dig" -> ual2("Farm_Harvest", loop = true) ?: ual1("Fixing_Kneeling", loop = true)
-            "rake", "sweep", "clean_mess" -> ual1("Push_Loop", loop = true) ?: ual1("Interact", loop = true)
+            "dig" -> ual2("TreeChopping_Loop", loop = true) ?: ual2("Farm_Harvest", loop = true)
+            "rake", "sweep", "clean_mess" -> ual1("PickUp_Table", loop = true) ?: ual1("Interact", loop = true)
+            "load_logs" -> ual2("Farm_Harvest", loop = true) ?: ual1("PickUp_Table", loop = true)
+            "woodshed_unload", "unload_logs" -> ual1("PickUp_Table", loop = true) ?: ual1("Interact", loop = true)
 
             // Animals, social & emotes
             "pet_animal", "feed_animal", "milk_cow", "shear_sheep" -> ual1("Fixing_Kneeling", loop = true) ?: ual1("Interact")
@@ -202,6 +211,262 @@ class Farm3DSkinnedActorRenderer(
             ?: ual2Rig?.resolveClipByRole("idle")?.let { ClipBinding(it, ual2Rig, true) }
     }
 
+    private fun ensureSrcOverlayScratch(srcCount: Int) {
+        if (scratchModifiedSrcPose.size < srcCount) {
+            scratchModifiedSrcPose = Array(srcCount) { Farm3DSkeleton.LocalBonePose() }
+        }
+        if (scratchSrcWorldRot.size < srcCount) {
+            scratchSrcWorldRot = Array(srcCount) { Farm3DSkeleton.Quat.IDENTITY }
+        }
+    }
+
+    private fun computeSrcWorldRotations(
+        srcRest: Farm3DSkeleton.RigRestCache,
+        pose: Array<Farm3DSkeleton.LocalBonePose>
+    ) {
+        val joints = srcRest.joints
+        for (idx in srcRest.topologicalOrder) {
+            val parent = joints[idx].parentIndex
+            val lq = pose[idx].rotation.normalized()
+            scratchSrcWorldRot[idx] = if (parent in joints.indices && parent != idx) {
+                Farm3DSkeleton.quatMul(scratchSrcWorldRot[parent], lq).normalized()
+            } else {
+                lq
+            }
+        }
+    }
+
+    private fun quatFromTo(
+        fx: Float, fy: Float, fz: Float,
+        tx: Float, ty: Float, tz: Float
+    ): Farm3DSkeleton.Quat {
+        val fl = kotlin.math.sqrt(fx * fx + fy * fy + fz * fz).coerceAtLeast(1e-6f)
+        val tl = kotlin.math.sqrt(tx * tx + ty * ty + tz * tz).coerceAtLeast(1e-6f)
+        val ax = fx / fl; val ay = fy / fl; val az = fz / fl
+        val bx = tx / tl; val by = ty / tl; val bz = tz / tl
+        val dot = ax * bx + ay * by + az * bz
+        if (dot > 0.9998f) return Farm3DSkeleton.Quat.IDENTITY
+        if (dot < -0.9998f) {
+            val ox = if (kotlin.math.abs(ay) < 0.9f) 0f else 1f
+            val oy = if (kotlin.math.abs(ay) < 0.9f) 1f else 0f
+            return Farm3DSkeleton.Quat.fromAxisAngle(ox, oy, 0f, PI.toFloat())
+        }
+        val cx = ay * bz - az * by
+        val cy = az * bx - ax * bz
+        val cz = ax * by - ay * bx
+        return Farm3DSkeleton.Quat(cx, cy, cz, 1f + dot).normalized()
+    }
+
+    private fun rotateBoneInCharSpace(
+        srcRest: Farm3DSkeleton.RigRestCache,
+        pose: Array<Farm3DSkeleton.LocalBonePose>,
+        boneName: String,
+        charDelta: Farm3DSkeleton.Quat,
+        weight: Float = 1f
+    ) {
+        val idx = srcRest.nameToIndex[boneName.lowercase()] ?: return
+        val parent = srcRest.joints[idx].parentIndex
+        val parentWorld = if (parent in srcRest.joints.indices && parent != idx) {
+            scratchSrcWorldRot[parent]
+        } else Farm3DSkeleton.Quat.IDENTITY
+        val curLocal = pose[idx].rotation.normalized()
+        val curWorld = Farm3DSkeleton.quatMul(parentWorld, curLocal).normalized()
+        val targetWorld = Farm3DSkeleton.quatMul(charDelta, curWorld).normalized()
+        val targetLocal = Farm3DSkeleton.quatMul(Farm3DSkeleton.quatInv(parentWorld), targetWorld).normalized()
+        val outLocal = if (weight >= 0.999f) targetLocal else Farm3DSkeleton.slerp(curLocal, targetLocal, weight)
+        pose[idx] = pose[idx].copy(rotation = outLocal)
+        computeSrcWorldRotations(srcRest, pose)
+    }
+
+    private fun aimBoneFromRestInCharSpace(
+        srcRest: Farm3DSkeleton.RigRestCache,
+        pose: Array<Farm3DSkeleton.LocalBonePose>,
+        boneName: String,
+        restDirX: Float, restDirY: Float, restDirZ: Float,
+        targetDirX: Float, targetDirY: Float, targetDirZ: Float,
+        rollRad: Float = 0f,
+        weight: Float = 1f
+    ) {
+        val idx = srcRest.nameToIndex[boneName.lowercase()] ?: return
+        val parent = srcRest.joints[idx].parentIndex
+        val parentWorld = if (parent in srcRest.joints.indices && parent != idx) {
+            scratchSrcWorldRot[parent]
+        } else Farm3DSkeleton.Quat.IDENTITY
+        val qAlign = quatFromTo(restDirX, restDirY, restDirZ, targetDirX, targetDirY, targetDirZ)
+        val qChar = if (kotlin.math.abs(rollRad) > 1e-4f) {
+            Farm3DSkeleton.quatMul(Farm3DSkeleton.Quat.fromAxisAngle(targetDirX, targetDirY, targetDirZ, rollRad), qAlign).normalized()
+        } else qAlign
+        val targetWorld = Farm3DSkeleton.quatMul(qChar, srcRest.restWorldRotations[idx]).normalized()
+        val targetLocal = Farm3DSkeleton.quatMul(Farm3DSkeleton.quatInv(parentWorld), targetWorld).normalized()
+        val curLocal = pose[idx].rotation.normalized()
+        val outLocal = if (weight >= 0.999f) targetLocal else Farm3DSkeleton.slerp(curLocal, targetLocal, weight)
+        pose[idx] = pose[idx].copy(rotation = outLocal)
+        computeSrcWorldRotations(srcRest, pose)
+    }
+
+    private fun applyActionPoseOverlay(
+        srcRig: PreparedGltfRig,
+        rawPose: Array<Farm3DSkeleton.LocalBonePose>,
+        action: String,
+        phaseSec: Float,
+        overlayDoorReach01: Float
+    ): Array<Farm3DSkeleton.LocalBonePose> {
+        val key = action.lowercase().trim()
+        val doorWeight = if (overlayDoorReach01 in 0.001f..0.999f) {
+            sin(overlayDoorReach01 * PI.toFloat()).coerceIn(0f, 1f)
+        } else 0f
+        val needsOverlay = doorWeight > 0.001f || key in setOf(
+            "push_wheelbarrow", "stair_climb_up", "stair_climb_down", "climb_stair",
+            "harvest_tree", "chop_wood", "chop_tree", "axe", "dig",
+            "wash", "rake", "sweep", "clean_mess",
+            "woodshed_unload", "unload_logs", "load_logs",
+            "flush_toilet", "open_door", "wardrobe_open",
+            "bath", "sleep", "bed_sleep", "pull_quilt"
+        )
+        if (!needsOverlay) return rawPose
+
+        val srcCount = minOf(srcRig.joints.size, rawPose.size)
+        ensureSrcOverlayScratch(srcCount)
+        for (i in 0 until srcCount) scratchModifiedSrcPose[i] = rawPose[i]
+        val pose = scratchModifiedSrcPose
+        val rest = getOrBuildRestCache(srcRig)
+        computeSrcWorldRotations(rest, pose)
+
+        fun rotBone(name: String, ax: Float, ay: Float, az: Float, rad: Float, w: Float = 1f) {
+            rotateBoneInCharSpace(rest, pose, name, Farm3DSkeleton.Quat.fromAxisAngle(ax, ay, az, rad), w)
+        }
+        fun aimRight(name: String, tx: Float, ty: Float, tz: Float, roll: Float = 0f, w: Float = 1f) {
+            aimBoneFromRestInCharSpace(rest, pose, name, -1f, 0f, 0f, tx, ty, tz, roll, w)
+        }
+        fun aimLeft(name: String, tx: Float, ty: Float, tz: Float, roll: Float = 0f, w: Float = 1f) {
+            aimBoneFromRestInCharSpace(rest, pose, name, 1f, 0f, 0f, tx, ty, tz, roll, w)
+        }
+
+        when (key) {
+            "push_wheelbarrow" -> {
+                val bob = 0.03f * sin(phaseSec * 7.5f)
+                rotBone("spine_01", 1f, 0f, 0f, 0.08f)
+                rotBone("spine_02", 1f, 0f, 0f, 0.07f)
+                rotBone("Head", 1f, 0f, 0f, -0.09f)
+                aimRight("upperarm_r", -0.18f, -0.78f + bob, 0.60f)
+                aimRight("lowerarm_r", -0.06f, -0.28f + bob * 0.5f, 0.96f)
+                aimLeft("upperarm_l", 0.18f, -0.78f + bob, 0.60f)
+                aimLeft("lowerarm_l", 0.06f, -0.28f + bob * 0.5f, 0.96f)
+            }
+            "stair_climb_up", "climb_stair" -> {
+                rotBone("spine_01", 1f, 0f, 0f, 0.06f)
+                rotBone("spine_02", 1f, 0f, 0f, 0.05f)
+                rotBone("Head", 1f, 0f, 0f, -0.07f)
+            }
+            "stair_climb_down" -> {
+                rotBone("spine_01", 1f, 0f, 0f, -0.04f)
+                rotBone("Head", 1f, 0f, 0f, 0.08f)
+            }
+            "harvest_tree" -> {
+                val shakeX = 0.22f * sin(phaseSec * 13.5f)
+                val shakeY = 0.14f * cos(phaseSec * 13.5f)
+                rotBone("spine_02", 0f, 0f, 1f, 0.06f * sin(phaseSec * 13.5f))
+                rotBone("Head", 1f, 0f, 0f, -0.26f)
+                aimRight("upperarm_r", -0.20f, 0.44f + shakeY * 0.5f, 0.87f)
+                aimRight("lowerarm_r", 0.08f + shakeX, 0.72f + shakeY, 0.68f)
+                aimLeft("upperarm_l", 0.20f, 0.44f - shakeY * 0.5f, 0.87f)
+                aimLeft("lowerarm_l", -0.08f + shakeX, 0.72f - shakeY, 0.68f)
+            }
+            "chop_wood", "chop_tree", "axe", "pickaxe" -> {
+                // Soften overhead wind-up so axe swings cleanly toward trunk height instead of high behind the head
+                rotBone("upperarm_r", 1f, 0f, 0f, 0.54f)
+                rotBone("upperarm_r", 0f, 0f, 1f, 0.34f)
+                rotBone("lowerarm_r", 1f, 0f, 0f, 0.28f)
+            }
+            "dig" -> {
+                rotBone("spine_01", 1f, 0f, 0f, 0.16f)
+                rotBone("spine_02", 1f, 0f, 0f, 0.16f)
+                rotBone("Head", 1f, 0f, 0f, 0.14f)
+                rotBone("upperarm_r", 1f, 0f, 0f, 0.48f)
+                rotBone("upperarm_r", 0f, 0f, 1f, 0.28f)
+                rotBone("lowerarm_r", 1f, 0f, 0f, 0.24f)
+            }
+            "wash" -> {
+                val rub = 0.10f * sin(phaseSec * 10.5f)
+                val upDown = 0.05f * cos(phaseSec * 10.5f)
+                rotBone("spine_01", 1f, 0f, 0f, 0.10f)
+                rotBone("spine_02", 1f, 0f, 0f, 0.10f)
+                rotBone("Head", 1f, 0f, 0f, 0.14f)
+                aimRight("upperarm_r", -0.22f, -0.74f, 0.63f)
+                aimRight("lowerarm_r", 0.56f, -0.06f + upDown, 0.82f + rub * 0.5f)
+                aimLeft("upperarm_l", 0.22f, -0.74f, 0.63f)
+                aimLeft("lowerarm_l", -0.56f, -0.06f - upDown, 0.82f - rub * 0.5f)
+            }
+            "rake" -> {
+                val stroke = sin(phaseSec * 5.8f)
+                rotBone("spine_01", 1f, 0f, 0f, 0.12f + 0.05f * stroke)
+                rotBone("spine_02", 1f, 0f, 0f, 0.10f)
+                rotBone("Head", 1f, 0f, 0f, 0.12f)
+                aimRight("upperarm_r", -0.18f, -0.76f + 0.14f * stroke, 0.60f + 0.18f * stroke)
+                aimRight("lowerarm_r", 0.18f, -0.32f + 0.12f * stroke, 0.93f)
+                aimLeft("upperarm_l", 0.22f, -0.82f + 0.12f * stroke, 0.54f + 0.16f * stroke)
+                aimLeft("lowerarm_l", -0.22f, -0.46f + 0.10f * stroke, 0.86f)
+            }
+            "sweep", "clean_mess" -> {
+                val sw = sin(phaseSec * 6.4f)
+                rotBone("spine_01", 1f, 0f, 0f, 0.08f)
+                rotBone("spine_02", 0f, 1f, 0f, 0.20f * sw)
+                rotBone("Head", 1f, 0f, 0f, 0.10f)
+                aimRight("upperarm_r", -0.18f + 0.18f * sw, -0.78f, 0.60f)
+                aimRight("lowerarm_r", 0.16f + 0.36f * sw, -0.24f, 0.94f)
+                aimLeft("upperarm_l", 0.22f + 0.16f * sw, -0.80f, 0.56f)
+                aimLeft("lowerarm_l", -0.22f + 0.36f * sw, -0.36f, 0.88f)
+            }
+            "load_logs" -> {
+                val lift = 0.5f - 0.5f * cos(phaseSec * 4.5f)
+                rotBone("upperarm_r", 0f, 1f, 0f, 0.22f + 0.25f * lift)
+                rotBone("upperarm_l", 0f, 1f, 0f, -0.22f - 0.25f * lift)
+            }
+            "woodshed_unload", "unload_logs" -> {
+                val lift = 0.5f - 0.5f * cos(phaseSec * 6.0f)
+                rotBone("spine_01", 1f, 0f, 0f, 0.08f - 0.06f * lift)
+                rotBone("spine_02", 1f, 0f, 0f, 0.06f - 0.04f * lift)
+                aimRight("upperarm_r", -0.16f, -0.68f + 0.36f * lift, 0.72f)
+                aimRight("lowerarm_r", 0.24f, -0.05f + 0.42f * lift, 0.90f)
+                aimLeft("upperarm_l", 0.16f, -0.68f + 0.36f * lift, 0.72f)
+                aimLeft("lowerarm_l", -0.24f, -0.05f + 0.42f * lift, 0.90f)
+            }
+            "flush_toilet" -> {
+                val press = 0.5f - 0.5f * cos(phaseSec * 7.5f)
+                rotBone("spine_01", 1f, 0f, 0f, 0.08f)
+                rotBone("Head", 1f, 0f, 0f, 0.10f)
+                aimRight("upperarm_r", -0.14f, -0.44f, 0.88f)
+                aimRight("lowerarm_r", 0.12f, 0.18f - 0.12f * press, 0.97f)
+            }
+            "open_door", "wardrobe_open" -> {
+                val reach = 0.5f - 0.5f * cos(phaseSec * 6.0f)
+                aimRight("upperarm_r", -0.16f, -0.50f + 0.16f * reach, 0.85f)
+                aimRight("lowerarm_r", 0.06f, 0.14f + 0.12f * reach, 0.98f)
+            }
+            "bath" -> {
+                val sway = 0.03f * sin(phaseSec * 1.8f)
+                rotBone("spine_01", 1f, 0f, 0f, -0.20f)
+                rotBone("spine_02", 1f, 0f, 0f, -0.14f + sway)
+                rotBone("Head", 1f, 0f, 0f, 0.12f)
+                aimRight("upperarm_r", -0.28f, -0.82f, 0.50f)
+                aimRight("lowerarm_r", 0.05f, -0.35f, 0.93f)
+                aimLeft("upperarm_l", 0.28f, -0.82f, 0.50f)
+                aimLeft("lowerarm_l", -0.05f, -0.35f, 0.93f)
+            }
+            "sleep", "bed_sleep", "pull_quilt" -> {
+                // Keep elbows tucked gently inside sleeping berth so quilt cleanly drapes over shoulders
+                rotBone("upperarm_r", 0f, 1f, 0f, -0.26f)
+                rotBone("upperarm_l", 0f, 1f, 0f, 0.26f)
+            }
+        }
+
+        if (doorWeight > 0.001f) {
+            aimRight("upperarm_r", -0.16f, -0.48f, 0.86f, w = doorWeight)
+            aimRight("lowerarm_r", 0.06f, 0.16f, 0.98f, w = doorWeight)
+        }
+        return pose
+    }
+
     /**
      * Advances the actor's persistent animation player across BOTH `ual1_standard` and
      * `ual2_standard` and returns the active `(sourceRig, sourceLocalPose)` pair.
@@ -213,7 +478,8 @@ class Farm3DSkinnedActorRenderer(
         playbackRate: Float,
         fallbackRig: PreparedGltfRig,
         assets: AssetManager?,
-        onAssetLoaded: (() -> Unit)?
+        onAssetLoaded: (() -> Unit)?,
+        overlayDoorReach01: Float = 0f
     ): Pair<PreparedGltfRig, Array<Farm3DSkeleton.LocalBonePose>> {
         val ual1Asset = resolveAsset("ual1_standard", assets, onAssetLoaded)?.also {
             retainedUal1Asset = it
@@ -246,12 +512,18 @@ class Farm3DSkinnedActorRenderer(
         if (prevAction != action || prevClip != binding.clip.name || player.holdAtStart != binding.holdAtStart) {
             actorLastAction[actorId] = action
             actorLastClipName[actorId] = binding.clip.name
+            actorPhaseSec[actorId] = 0f
             val fadeSec = if (existingPlayer != null && existingPlayer.rig === targetRig) 0.16f else 0f
             player.crossfadeTo(binding.clip, fadeSec = fadeSec, loop = binding.loop, holdAtStart = binding.holdAtStart)
         }
 
-        player.step(dtSec * playbackRate.coerceAtLeast(0.1f))
-        return targetRig to player.evaluateLocalPose()
+        val scaledDt = dtSec * playbackRate.coerceAtLeast(0.1f)
+        val phaseSec = (actorPhaseSec[actorId] ?: 0f) + scaledDt
+        actorPhaseSec[actorId] = phaseSec
+        player.step(scaledDt)
+        val rawPose = player.evaluateLocalPose()
+        val finalPose = applyActionPoseOverlay(targetRig, rawPose, action, phaseSec, overlayDoorReach01)
+        return targetRig to finalPose
     }
 
     /**
@@ -399,7 +671,8 @@ class Farm3DSkinnedActorRenderer(
         tint: Rgba,
         outDraws: MutableList<SkinnedDrawPrimitive>,
         sizeMorphWeight: Float = 0f,
-        occludedJoints: BooleanArray? = null
+        occludedJoints: BooleanArray? = null,
+        closeEyes: Boolean = false
     ): Boolean {
         var emitted = false
         for ((primIdx, prim) in asset.primitives.withIndex()) {
@@ -414,8 +687,16 @@ class Farm3DSkinnedActorRenderer(
             val dst = acquireVerts15Pool("$actorId:${asset.modelId}:$primIdx", needed15)
             val srcStatic = prim.vertices15
             val matLower = prim.material.name.lowercase()
+            val isEyeMesh = matLower.contains("eye")
+            val applyClosedLids = closeEyes && isEyeMesh
+            var eyeCenterY = 0f
+            if (applyClosedLids) {
+                var sumY = 0f
+                for (v in 0 until vCount) sumY += scratchPos[v * 3 + 1]
+                eyeCenterY = sumY / vCount
+            }
             val outVertexCount: Int
-            if (occludedJoints == null || matLower.contains("eye") || matLower.contains("hair")) {
+            if (occludedJoints == null || isEyeMesh || matLower.contains("hair")) {
                 var p = 0
                 var d = 0
                 for (v in 0 until vCount) {
@@ -425,15 +706,30 @@ class Farm3DSkinnedActorRenderer(
                     dst[d + 3] = scratchNorm[p]
                     dst[d + 4] = scratchNorm[p + 1]
                     dst[d + 5] = scratchNorm[p + 2]
-                    dst[d + 6] = srcStatic[d + 6]
-                    dst[d + 7] = srcStatic[d + 7]
-                    dst[d + 8] = srcStatic[d + 8]
-                    dst[d + 9] = srcStatic[d + 9]
-                    dst[d + 10] = srcStatic[d + 10]
-                    dst[d + 11] = srcStatic[d + 11]
-                    dst[d + 12] = srcStatic[d + 12]
-                    dst[d + 13] = srcStatic[d + 13]
-                    dst[d + 14] = srcStatic[d + 14]
+                    if (applyClosedLids) {
+                        val dy = scratchPos[v * 3 + 1] - eyeCenterY
+                        val onLashCrease = dy in -0.0055f..-0.0012f
+                        dst[d + 6] = if (onLashCrease) 0.22f else 0.88f
+                        dst[d + 7] = if (onLashCrease) 0.14f else 0.96f
+                        dst[d + 8] = if (onLashCrease) 0.10f else 0.82f
+                        dst[d + 9] = srcStatic[d + 9]
+                        dst[d + 10] = srcStatic[d + 10]
+                        dst[d + 11] = 0.05f
+                        dst[d + 12] = Farm3DMaterial.SKIN
+                        // Sample solid flesh-peach corner of T_Eye_Brown so bright sclera & iris disappear
+                        dst[d + 13] = 0.02f
+                        dst[d + 14] = 0.02f
+                    } else {
+                        dst[d + 6] = srcStatic[d + 6]
+                        dst[d + 7] = srcStatic[d + 7]
+                        dst[d + 8] = srcStatic[d + 8]
+                        dst[d + 9] = srcStatic[d + 9]
+                        dst[d + 10] = srcStatic[d + 10]
+                        dst[d + 11] = srcStatic[d + 11]
+                        dst[d + 12] = srcStatic[d + 12]
+                        dst[d + 13] = srcStatic[d + 13]
+                        dst[d + 14] = srcStatic[d + 14]
+                    }
                     p += 3
                     d += PreparedGltfPrimitive.FLOATS_PER_VERTEX
                 }
@@ -517,6 +813,7 @@ class Farm3DSkinnedActorRenderer(
         dtSec: Float,
         scale: Float = 1.0f,
         playbackRate: Float = 1.0f,
+        overlayDoorReach01: Float = 0f,
         assets: AssetManager? = null,
         onAssetLoaded: (() -> Unit)? = null,
         onHandSocketResolved: ((Vec3) -> Unit)? = null,
@@ -559,16 +856,20 @@ class Farm3DSkinnedActorRenderer(
                     actorLastOutfitAsset[actorId] = it
                     gltfCache.pin(requestedOutfit)
                 } ?: actorLastOutfitAsset[actorId]
-            } else null
+            } else {
+                actorLastOutfitAsset.remove(actorId)
+                null
+            }
             if (fullOutfit?.rig != null) listOf(fullOutfit) else resolvedModularParts
         }
 
-        // Advance dual-library (UAL1 + UAL2) animation player
-        val (srcRig, srcPose) = stepAvatarAnimation(actorId, action, dtSec, playbackRate, bodyRig, assets, onAssetLoaded)
+        // Advance dual-library (UAL1 + UAL2) animation player + procedural action overlays
+        val (srcRig, srcPose) = stepAvatarAnimation(actorId, action, dtSec, playbackRate, bodyRig, assets, onAssetLoaded, overlayDoorReach01)
 
         // 1. Retarget onto body's own 65-joint rest pose, masking covered superhero zones
         if (computeRetargetedSkinMatrices(srcRig, srcPose, bodyRig) <= 0) return false
         val occludedJoints = if (renderedOutfits.isEmpty()) null else buildOccludedJointMask(bodyRig, renderedOutfits)
+        val isSleepingEyesClosed = action.lowercase().trim() in setOf("sleep", "bed_sleep", "pull_quilt")
         val emittedBody = emitTexturedPart(
             actorId = actorId,
             asset = bodyAsset,
@@ -579,7 +880,8 @@ class Farm3DSkinnedActorRenderer(
             scale = scale,
             tint = appearance.bodyTint,
             outDraws = outDraws,
-            occludedJoints = occludedJoints
+            occludedJoints = occludedJoints,
+            closeEyes = isSleepingEyesClosed
         )
         if (!emittedBody && renderedOutfits.isEmpty()) return false
 
@@ -761,14 +1063,19 @@ class Farm3DSkinnedActorRenderer(
         val (srcRig, srcPose) = stepAvatarAnimation(actorId, action, dtSec, playbackRate, bodyRig, assets, onAssetLoaded)
         if (computeRetargetedSkinMatrices(srcRig, srcPose, bodyRig) <= 0) return false
 
+        val isSleepingEyesClosed = action.lowercase().trim() in setOf("sleep", "bed_sleep", "pull_quilt")
         var emittedAny = false
         for (prim in bodyAsset.primitives) {
             val skinned = prim.skinnedData ?: continue
             ensureScratch(skinned.vertexCount * 3)
             Farm3DSkinning.skinVertices(skinned, scratchSkinMats, scratchPos, scratchNorm)
-            val matCol = skinColor ?: Rgba(
-                prim.material.baseColorR, prim.material.baseColorG, prim.material.baseColorB, prim.material.baseColorA
-            )
+            val isEyeMesh = prim.material.name.lowercase().contains("eye")
+            val matCol = when {
+                isSleepingEyesClosed && isEyeMesh -> Rgba(0.55f, 0.38f, 0.28f, 1f)
+                else -> skinColor ?: Rgba(
+                    prim.material.baseColorR, prim.material.baseColorG, prim.material.baseColorB, prim.material.baseColorA
+                )
+            }
             b.addSkinnedMesh(
                 positions = scratchPos,
                 normals = scratchNorm,
@@ -776,7 +1083,7 @@ class Farm3DSkinnedActorRenderer(
                 worldX = wx, worldY = wy, worldZ = wz,
                 yawDeg = yawDeg,
                 color = matCol,
-                gloss = prim.material.derivedGloss,
+                gloss = if (isSleepingEyesClosed && isEyeMesh) 0.05f else prim.material.derivedGloss,
                 matId = Farm3DMaterial.SKIN
             )
             emittedAny = true
@@ -960,6 +1267,7 @@ class Farm3DSkinnedActorRenderer(
         actorPlayers.clear()
         actorLastAction.clear()
         actorLastClipName.clear()
+        actorPhaseSec.clear()
         retainedUal1Asset = null
         retainedUal2Asset = null
         actorLastBodyAsset.clear()

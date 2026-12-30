@@ -57,7 +57,7 @@ internal fun treeChopSweep(cycle: Float): Float {
 }
 
 internal fun carriedActionAllowed(cart: Boolean, bucket: Boolean, action: String, zone: String): Boolean {
-    if (cart && (zone != "garden" && zone != "barn" || action !in setOf("idle","walk","push_wheelbarrow","load_logs"))) return false
+    if (cart && (zone != "garden" && zone != "barn" || action !in setOf("idle","walk","push_wheelbarrow","load_logs","woodshed_unload"))) return false
     if (bucket && action !in setOf("idle","walk","carry_water","draw_water","pour_water","fill_trough","fill_corner_bowl")) return false
     return true
 }

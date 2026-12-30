@@ -626,13 +626,13 @@ object Farm3DPropModels {
         b.addRoundedBoxFromBase(0f, 0.34f + lift, 0.04f * ds, w - 0.14f, 0.28f, d - 0.22f, CREAM, bevel = 0.07f)
         val p = quiltProgress.coerceIn(0f, 1f)
         val e = p * p * (3f - 2f * p)
-        val front = (0.37f - 0.75f * e) * ds
-        buildDrapedCloth(b, 0f, w - 0.02f, front, 1.10f * ds, blanket) { x, v ->
-            val body = coverBodyLift(x, 0.46f * ws, 0.095f * ws * ws, occupancy)
-            val liftCloth = 0.16f * body * (1f - 0.48f * v)
+        val front = (0.37f - 0.80f * e) * ds
+        buildDrapedCloth(b, 0f, w - 0.02f, front, 1.15f * ds, blanket) { x, v ->
+            val body = coverBodyLift(x, 0.46f * ws, 0.16f * ws * ws, occupancy)
+            val liftCloth = 0.045f + 0.25f * body * (1f - 0.22f * v)
             val edge = (kotlin.math.abs(x) / (w / 2f)).coerceIn(0f, 1f)
-            0.635f + lift + 0.085f * (1f - e) + e * liftCloth - 0.19f * edge * edge * edge * edge +
-                0.016f * sin(x * 23f + v * 9f)
+            0.64f + lift + 0.085f * (1f - e) + e * liftCloth - 0.19f * edge * edge * edge * edge +
+                0.014f * sin(x * 23f + v * 9f)
         }
         val pillowCount = (w / 0.96f).roundToInt().coerceIn(1, 8)
         val pillowStep = (w - 0.18f) / pillowCount
