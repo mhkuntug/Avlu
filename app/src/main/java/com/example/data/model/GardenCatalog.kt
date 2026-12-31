@@ -290,6 +290,19 @@ object GardenCatalog {
         GardenAccessory("dead_tree_1", "Büyük Kuru Ağaç", "🪵", Color(0xFF826752), 18, -1, -1, description = "Yüksek dallarıyla etkileyici 3D kuru ağaç"),
         GardenAccessory("pine_tree_1", "Kızılçam Ağacı", "🌲", Color(0xFF3E6F46), 30, -1, -1, description = "Klasik konik taçlı 3D kızılçam ağacı"),
         GardenAccessory("pine_tree_5", "İnce Orman Çamı", "🌲", Color(0xFF44774B), 26, -1, -1, description = "Uzun gövdeli narin 3D orman çamı"),
+        *com.example.ui.farm3d.PineVarietyCatalog.catalogVariants.map { v ->
+            GardenAccessory(v.accessoryId, v.label, "🌲", Color(v.iconColorHex), v.price, -1, -1, description = v.description)
+        }.toTypedArray(),
+        *com.example.ui.farm3d.NatureVarietyCatalog.catalogVariants.map { v ->
+            val icon = when (v.accessoryId) {
+                "maple_tree_golden" -> "🍁"
+                "bush_rose" -> "🌹"
+                "bush_lavender" -> "🪻"
+                "bush_boxwood" -> "🌿"
+                else -> "🌳"
+            }
+            GardenAccessory(v.accessoryId, v.label, icon, Color(v.iconColorHex), v.price, -1, -1, description = v.description)
+        }.toTypedArray(),
         GardenAccessory("twisted_tree_3", "Bükümlü Masal Ağacı", "🌳", Color(0xFF587C4C), 42, -1, -1, description = "Masalsı kıvrımlı dallarıyla ihtişamlı 3D ağaç"),
         GardenAccessory("bush_common", "Orman Çalısı", "🌿", Color(0xFF589250), 12, -1, -1, description = "Doğal görünümlü gür yeşil çalı"),
         GardenAccessory("bush_common_flowers", "Mavi Çiçekli Çalı", "💠", Color(0xFF6B9FD6), 16, -1, -1, description = "Mavi kır çiçekleriyle süslü gür bahçe çalısı"),
@@ -311,7 +324,7 @@ object GardenCatalog {
         GardenAccessory("rock_path_square_wide", "Geniş Taş Yolu", "🧱", Color(0xFF9E978B), 14, -1, -1, description = "Avlu geçitleri için geniş taş döşeme yolu"),
         GardenAccessory("mushroom_common", "Orman Mantarı", "🍄", Color(0xFFD15447), 6, -1, -1, description = "Klasik kırmızı benekli masal mantarı"),
         GardenAccessory("mushroom_laetiporus", "Kükürt Mantarı Kümesi", "🍄", Color(0xFFE09A43), 9, -1, -1, description = "Katmanlı turuncu-sarı orman mantarı kümesi")
-    ) + PendingPackCatalog.gardenAccessories()
+    ) + PendingPackCatalog.gardenAccessories() + InteriorCc0PackCatalog.gardenAccessories()
 
     val avatars: List<AvatarPreset> = listOf(
         AvatarPreset("cow_girl", "Cowgirl", "Şapka & kırmızı bandana", 0, 0, Color(0xFFC4714F)),

@@ -22,7 +22,7 @@ class Farm3DGltfCache(
 ) {
     companion object {
         private const val TAG = "Farm3DGltfCache"
-        const val DEFAULT_MAX_MEMORY_BYTES = 96 * 1024 * 1024 // 96 MiB CPU decoded asset budget
+        const val DEFAULT_MAX_MEMORY_BYTES = 48 * 1024 * 1024 // 48 MiB mobile-safe CPU decoded asset budget
     }
 
     private val lock = Any()

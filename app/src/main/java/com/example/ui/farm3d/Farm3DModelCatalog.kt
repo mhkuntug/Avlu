@@ -578,7 +578,7 @@ object Farm3DModelCatalog {
         fruitTreeSpec("orange_3", 2.45f, 1.06f, 1.29f, sway = 0.044f, snow = 0.58f),
         fruitTreeSpec("orange_4", 3.25f, 2.19f, 1.86f, sway = 0.050f, snow = 0.62f),
         fruitTreeSpec("orange_harvested", 3.25f, 2.12f, 1.86f, sway = 0.050f, snow = 0.62f)
-    ) + Farm3DActorCatalog.allSpecs + PendingPackModelSpecs.specs).associateBy { it.modelId }
+    ) + Farm3DActorCatalog.allSpecs + PendingPackModelSpecs.specs + InteriorCc0ModelSpecs.specs).associateBy { it.modelId }
 
     private fun cropSpec(
         id: String,
@@ -679,9 +679,9 @@ object Farm3DModelCatalog {
         treeStage: Int = 3,
         treeHasFruit: Boolean = true
     ): ExternalModelSpec? = when (accessoryId) {
-        "tree_apple", "apple_tree" -> fruitTreeSpecForPrefix("apple", treeStage, treeHasFruit)
-        "tree_orange" -> fruitTreeSpecForPrefix("orange", treeStage, treeHasFruit)
-        else -> entries[accessoryId]
+        "tree_apple", "apple_tree", "tree_cherry" -> fruitTreeSpecForPrefix("apple", treeStage, treeHasFruit)
+        "tree_orange", "tree_lemon", "tree_peach" -> fruitTreeSpecForPrefix("orange", treeStage, treeHasFruit)
+        else -> entries[InteriorCc0ModelSpecs.resolveVisualModelId(accessoryId)]
     }
 
     private fun fruitTreeSpecForPrefix(prefix: String, treeStage: Int, treeHasFruit: Boolean): ExternalModelSpec? {

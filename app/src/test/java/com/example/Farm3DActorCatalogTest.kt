@@ -35,7 +35,7 @@ class Farm3DActorCatalogTest {
 
         val issues = Farm3DModelCatalog.validate()
         assertTrue("Catalog validation issues: $issues", issues.isEmpty())
-        assertTrue("Total registered specs should be 426 (76 nature/crops + 70 actors + 280 pending packs)", Farm3DModelCatalog.allSpecs().size == 426)
+        assertTrue("Total registered specs should be 568 (76 nature/crops + 70 actors + 280 pending packs + 142 CC0 furniture/interior)", Farm3DModelCatalog.allSpecs().size == 568)
 
         val context = ApplicationProvider.getApplicationContext<Context>()
         for (spec in Farm3DActorCatalog.allSpecs) {
@@ -936,6 +936,41 @@ class Farm3DActorCatalogTest {
         )
         assertNotNull("Stair click from Floor 2 must compute descending path to Floor 1", downPath)
         assertEquals(1, downPath!!.last().floor)
+
+        // 11. Compliant spa bath towel wrap + shoulder/chest sockets + active shower_head spray
+        val bathSockets = evalSockets("bath_sockets", "bath", dt = 0.06f, steps = 4)
+        assertNotNull("Bathing sockets must resolve chest socket", bathSockets.chest)
+        assertNotNull("Bathing sockets must resolve upperChest socket", bathSockets.upperChest)
+        assertNotNull("Bathing sockets must resolve leftShoulder socket", bathSockets.leftShoulder)
+        val towelBuilderFemale = Farm3DMeshBuilder(4096)
+        com.example.ui.farm3d.Farm3DActorModels.buildSkinnedBathTowelAndSuds(
+            b = towelBuilderFemale,
+            sockets = bathSockets,
+            yawDeg = 0f,
+            isFemale = true,
+            isInWater = true,
+            animTime = 0.5f
+        )
+        assertTrue("Female minimal chest+pelvis soap foam must emit geometry", towelBuilderFemale.vertexCount > 120)
+        val towelBuilderMale = Farm3DMeshBuilder(4096)
+        com.example.ui.farm3d.Farm3DActorModels.buildSkinnedBathTowelAndSuds(
+            b = towelBuilderMale,
+            sockets = bathSockets,
+            yawDeg = 0f,
+            isFemale = false,
+            isInWater = false,
+            animTime = 0.5f
+        )
+        assertTrue("Male minimal pelvis soap foam must emit geometry", towelBuilderMale.vertexCount > 60)
+        assertTrue("Female chest+pelvis foam must exceed male pelvis-only foam", towelBuilderFemale.vertexCount > towelBuilderMale.vertexCount)
+
+        val showerDecor = com.example.data.model.GardenDecor(id = "sh1", accessoryId = "shower_head", posX = 0.5, posY = 0.5, zone = "house")
+        val showerIdle = Farm3DMeshBuilder(1024)
+        com.example.ui.farm3d.Farm3DPropModels.buildDynamicPropFx(showerIdle, showerDecor, animTime = 1.0f, showerActive = false)
+        assertEquals("Inactive shower_head must emit zero dynamic spray", 0, showerIdle.vertexCount)
+        val showerOn = Farm3DMeshBuilder(1024)
+        com.example.ui.farm3d.Farm3DPropModels.buildDynamicPropFx(showerOn, showerDecor, animTime = 1.0f, showerActive = true)
+        assertTrue("Active shower_head must emit falling water droplets", showerOn.vertexCount > 30)
 
         renderer.clear()
         cache.clear()

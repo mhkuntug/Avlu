@@ -805,3 +805,82 @@ Teknik ayrıntı ve doğrulama listesi: [docs/AVLU-G4-NATURE.md](docs/AVLU-G4-NA
   - **Emülatör/gerçek cihaz görsel kontrolü yapılmadı** (ADB erişimi yok).
 - **Lisans durumu (değişmedi):** 280 model `unverified` — `model_sources/prepared_packs_2026_12/manifest.json` `pendingLicenses` + `RAW_FILES.md` listeleri, paket README'leri ve `AVLU_ASSETS.md` kaydında lisans metni bekleyen olarak işaretli. Lisans metinleri kullanıcı tarafından sağlanınca (veya teyit edilemeyince) ilgili kayıtlar güncellenecek.
 - **Dal / birleştirme:** `codex/avlu-pending-packs-integration` (main `7818935` üstünde). **Commit/merge/push kullanıcı onayını bekliyor** (§3 protokolü; kullanıcı onayı olmadan main'e push/merge yok).
+
+## 44. 142 CC0 Mobilya/Banyo/İç Mekân GLB + Hibrit Değişim + El Araçları GLB + 76/76 G2 Doku (31.12.2026, AI Studio)
+
+- **Onaylı kapsam (kullanıcı kararları):**
+  1. **142 CC0 1.0 model** (`ultimate_furniture` 20 + `ultimate_house_interior` 122: `bathroom/` 11 + `interior/` 111) oyuna ve kataloğa entegre edildi. Kalan 454 CC0 model (`food/`, `kitchen/`, `buildings/`, `props/`) sonraki aşamada işlenecek.
+  2. **Hibrit görsel değişim:** Eşleşen **24 mevcut mobilya/dekor** GLB ile çiziliyor (`visualReplacementMap`: `double_bed→bed_double`, `cozy_sofa→sofa2`, `patio_sofa_set→couch_medium1`, `lounge_set→sofa3`, `bathtub→bathroom_bathtub`, `toilet→bathroom_toilet`, `bathroom_sink→bathroom_sink`, `bathroom_mirror→bathroom_mirror1`, `wardrobe→ufn_closet`, `study_desk→desk`, `dining_table→table2`, `kitchen_chair→ufn_chair`, `fireplace→fireplace`, `bookshelf→bookshelf`, `retro_fridge→kitchen_fridge`, `nightstand→night_stand`, `floor_lamp→light_stand1`, `lamp_post→light_stand2`, `bench→od_bench`, `sleep_mat→bedroll`, `gazebo→od_gazebo`, `rug_living→carpet_1`, `rug_bedroom→carpet_2`, `rug_bathroom→carpet_round`). Etkileşim ID'leri, Firestore verisi, çarpışmalar, dinamik su/ateş/yorgan/lamba/TV/buzdolabı efektleri ve modüler `kitchen_counter`/`kitchen_bar`/`curtain`/`tv_stand`/`coffee_table` korundu. Yön/boy hizalaması (`visualReplacementTransforms`) hem çizime hem `buildWorldPickMesh` seçimine uygulanır.
+  3. **Eldeki GLB araçlar:** **7 el aracı** (`axe→axe`, `pickaxe→pickaxe`, `shovel→sk_shovel`, `chef_knife→chef_knife`, `ladle→laddle`, `cup→od_cup_tea`, `meal_plate→plate_oval`) `Farm3DGltfGpuStore.drawInstanceWithMatrix` + `tryQueueHeldToolGlb` üzerinden karakter el soketlerine bağlandı; yüklenmemiş/eksik araçlarda prosedürel `buildHeldProp` fallback'i çalışır.
+  4. **76/76 G2 doku işleme (`tools/g2_process_all.py`):** `texture_sources/` altındaki tüm **76 ham kaynak** `texture_sources/processed_g2/<aile>/<stem>.webp` (256×256, dikişsiz `maxEdgeDiff=0`, nötr gri, kayıpsız WebP, toplam `2.672.788 B`) ve `manifest_g2.json` (`licenseState: unverified`) olarak işlendi. Aktif `app/src/main/assets/avlu_textures/` atlası **22/30 → 30/30** tam dolu slota çıktı (`8×4 = 2048×1024 = 8 MiB VRAM`): 8 eksik slot dolduruldu (`wood`, `painted_wood`, `metal`, `ceramic`, `wallpaper`, `wood_cathedral`, `wood_pine`, `plastic`), 2 slot yükseltildi (`plaster`, `fabric`).
+- **Uygulanan kod değişiklikleri:**
+  - Yeni `InteriorCc0PackCatalog.kt` (142 kayıt, 139 yeni oyun prop'u; çakışan `bathroom_sink`/`bookshelf`/`fireplace` yalnız spec).
+  - Yeni `InteriorCc0ModelSpecs.kt` (142 `ExternalModelSpec`, 24 `visualReplacementMap`, 11 `visualReplacementTransforms`, 10 `dynamicOverlayProps`, 7 `heldToolModelMap`).
+  - Bağlanan dosyalar: `Farm3DModelCatalog.kt`, `FarmLifeCatalog.kt`, `GardenCatalog.kt`, `FarmSpriteManager.kt`, `ModelCustomizationCatalog.kt`, `Farm3DMath.kt`, `Farm3DPropModels.kt`, `Farm3DGltfGpuStore.kt` (`drawInstanceWithMatrix`, tek paylaşımlı `stagingByteBuf` ve doku trim'i), `Farm3DRenderer.kt` (`tryQueueHeldToolGlb`, `activeHeldToolDraws`, `visualTransformFor`, `topHeightFor`; açılışta 498 statik GLB yerine yalnız çekirdek karakter/kıyafet/hayvan + 7 el aracı ön-yüklendi, yerleşik sahne modelleri isteğe bağlı yüklenir), `Farm3DGltfCache.kt` (`DEFAULT_MAX_MEMORY_BYTES = 48 MiB`), `AndroidManifest.xml` (`android:largeHeap="true"`).
+  - Yeni test: `InteriorCc0AndToolsTest.kt` (4/4 — `48 MiB` mobil önbellek üst sınırı dahil). Güncellenen testler: `Farm3DTextureAtlasTest.kt` (30/30 tile), `Farm3DActorCatalogTest.kt` (568 toplam spec), `Farm3DG4Part2CropsTest.kt` (498 statik spec, testte açık `128 MiB`), `Farm3DG4NaturePackTest.kt` ve `Farm3DG4Part2NatureTest.kt`.
+- **Doğrulama (31.12.2026, AI Studio):**
+  - `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` → **BUILD SUCCESSFUL**, **`SUITES=37 TESTS=271 FAIL=0 ERR=0 SKIP=0`**.
+  - `compile_applet` → **Build succeeded**.
+  - Toplam GLB envanteri: **498 kök + 70 G5–G7 aktör = 568 GLB**.
+  - **OOM düzeltmesi:** Emülatörde açılışta tüm 498 statik GLB'nin aynı anda çözümlenip `192 MiB` heap sınırını doldurarak `Farm3DGltfGpuStore.ensureTexturesUploaded` içinde `OutOfMemoryError` vermesi, açılış ön-yüklemesini yalnızca çekirdek aktör/el araçlarıyla sınırlayarak, `DEFAULT_MAX_MEMORY_BYTES`'ı `48 MiB` seviyesinde tutarak, tek tekrar kullanılabilir `DirectByteBuffer` kullanarak ve `android:largeHeap="true"` ekleyerek giderildi.
+- **Lisans durumu (değişmedi):** 142 yeni model **CC0-1.0** (`licenses/ultimate_furniture`, `ultimate_house_interior`). `texture_sources/` altındaki tüm **76 kaynak doku** ve aktif atlasa alınan 10 yeni/güncel WebP **`unverified`** olarak işaretli kalmaya devam eder.
+
+---
+
+## 45. Orman ve Katalog Çam Çeşitlendirmesi + Eski Prosedürel Çamların Kaldırılması (31.12.2026, AI Studio)
+
+- **Kapsam:** Mevcut 2 hazır çam GLB'si (`pine_tree_1.glb` Kızılçam, `pine_tree_5.glb` İnce Orman Çamı) boyut, gövde/taç oranı, yatay aynalama (`flipX`), hafif X/Z eğimi ve iğne/kabuk renk tonu varyasyonlarıyla çeşitlendirildi; Batı Ormanı'ndaki 13 çam ağacı (`ft_*`, `species == "pine"`) bu modellerle değiştirildi ve eski konili prosedürel çam modelleri kaldırıldı.
+- **Uygulanan değişiklikler:**
+  - Yeni `PineVarietyCatalog.kt`: Batı Ormanı için deterministik `pine_tree_1` / `pine_tree_5` seçimi, bağımsız `scaleY` (`×0,91–1,13`) ve `scaleXZ` (`×0,87–1,10`), `flipX`, 6 iğne tonu (mevsimsel kış donu adaptasyonlu) + 4 kabuk tonu; ayrıca Doğa → Ağaçlar kataloğuna 4 yeni varyant (`pine_tree_silver` Mavi Ladin Çamı, `pine_tree_emerald` Karaçam Ağacı, `pine_tree_alpine` Dağ Çamı, `pine_tree_dwarf` Bodur Fıstık Çamı).
+  - `Farm3DGltfGpuStore.kt`: `drawInstance` ve `buildWorldPickMesh` için `leanXDeg`/`leanZDeg` desteği (orman eğimi ve kesilme/devrilme animasyonu) ve yalnız yaprak/iğne primitiflerine (`MASK` / `Leaves_*`) etki eden `foliageTint` (gövde `Bark_NormalTree` doğal rengini korur).
+  - `Farm3DWorldModels.kt` & `Farm3DPropModels.kt`: Eski konili/saçaklı orman çamı blokları ve `buildPineTreeFallback` tamamen silindi; GLB yüklenirken geçici kompakt stand-in (`buildPineLoadingStandIn`) bırakıldı.
+  - `Farm3DRenderer.kt`: `pine_tree_1` ve `pine_tree_5` başlangıç ön-yüklemesine alındı; orman çamları (normal, büyüyen ve devrilen) gölge, `FarmPickMesh` tıklama/kesme ve `minDrawDistanceMeters = 58f` uzaklık korumasıyla bağlandı.
+  - `InteriorCc0ModelSpecs.kt`, `FarmLifeCatalog.kt`, `GardenCatalog.kt`, `ModelCustomizationCatalog.kt`, `Farm3DMath.kt`: 4 yeni katalog çamının görsel yönlendirmesi (çift `assetPath` olmadan), özelleştirme yetenekleri ve gövde çarpışmaları eklendi.
+- **Doğrulama (31.12.2026, AI Studio):**
+  - Yeni/güncel testler: `PineVarietyCatalogTest` (3/3), `NatureTextureCatalogTest` (4/4 — 27 ağaç).
+  - `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` → **BUILD SUCCESSFUL**, **`274/274` test geçti, 0 hata**.
+  - `compile_applet` → **Build succeeded**.
+
+---
+
+## 46. Tüm Eski Prosedürel Ağaç ve Çalıların Hazır GLB'lerle Değiştirilmesi & Çeşitlendirilmesi (31.12.2026, AI Studio)
+
+- **Kapsam:** Çamlardan (§45) sonra Batı Ormanı'ndaki kalan tüm yapraklı ağaçlar (`11` meşe), orman altı çalılıkları (`9` çalı/eğrelti) ve avlu/mağazadaki eski prosedürel ağaçlar ile çalılar (`oak_tree`, `cypress_tree`, `tree_cherry`, `tree_lemon`, `tree_peach`, `blossom_bush`) hazır CC0 GLB modellerine geçirildi; boyut, gövde/taç oranı, döndürme, aynalama ve yaprak/çiçek/meyve renk tonlarıyla çeşitlendirildi ve eski küme-ağaç prosedürel kurucuları silindi.
+- **Uygulanan değişiklikler:**
+  - Yeni `NatureVarietyCatalog.kt`: Batı Ormanı'ndaki 11 `"oak"` ağacı `5` yapraklı GLB (`common_tree_3`, `common_tree_5`, `maple_tree`, `birch_tree`, `twisted_tree_3`) arasında, orman altı örtüsü (`forestUndergrowthBushes`) ise `5` çalı/eğrelti GLB'si (`bush_common`, `bush_common_flowers`, `flowering_bush`, `leafy_bush`, `fern_1`) arasında rastgele/deterministik boyut, eğim/yön (`yaw`), aynalama (`flipX`), gövde/yaprak/çiçek tonu ve mevsim adaptasyonuyla dağıtıldı.
+  - Mağaza/avlu mirası ve yeni çeşitler: `oak_tree→common_tree_5`, `cypress_tree→pine_tree_5` (ince uzun oran + büyüme ölçeği), `blossom_bush→bush_common_flowers`, `tree_cherry→apple_1..4`/`apple_harvested` (bahar pembe çiçek & parlak kiraz tonu), `tree_lemon→orange_1..4`/`orange_harvested` (limon sarısı meyve & canlı yeşil taç), `tree_peach→orange_1..4`/`orange_harvested` (şeftali meyvesi & bahar çiçeği tonu) bağlandı. Ayrıca kataloğa `6` yeni çeşit eklendi (`oak_tree_ancient` Anıt Meşe, `maple_tree_golden` Altın Akçaağaç, `birch_tree_silver` Gümüş Yapraklı Huş, `bush_rose` Gül Çalısı, `bush_lavender` Mor Çiçekli Çalı, `bush_boxwood` Şimşir Çalısı) — çift `assetPath` olmadan.
+  - `Farm3DGltfGpuStore.kt`: Çiçek ve meyve materyallerini (`Flowers`, `DarkRed`, `Orange`) yapraklardan (`alphaMode=MASK` dahil) ayıran `accentTint` desteği eklendi.
+  - `Farm3DWorldModels.kt` & `Farm3DPropModels.kt`: `drawOakCanopy`, prosedürel orman çalılıkları, `buildTree`, `buildCypressTree`, `buildBlossomBush` ve eski ağır prosedürel ağaç/çalı fallback'leri kaldırıldı; yalnızca GLB yüklenene kadar kullanılan kompakt stand-in geometrileri (`buildDeciduousTreeLoadingStandIn`, `buildBushLoadingStandIn`, `buildCypressLoadingStandIn`, `buildDeadTreeLoadingStandIn`) bırakıldı.
+  - `InteriorCc0ModelSpecs.kt`, `Farm3DModelCatalog.kt`, `Farm3DRenderer.kt`, `FarmLifeCatalog.kt`, `GardenCatalog.kt`, `ModelCustomizationCatalog.kt`, `Farm3DMath.kt`: Orman yapraklı/çalı ön-yüklemesi, 58 m çizim sınırı, gölge, seçilebilir pick mesh, sahne içi büyüme/meyve aşaması yönlendirmesi ve gövde/çalı çarpışmaları bağlandı.
+- **Doğrulama (31.12.2026, AI Studio):**
+  - Yeni/güncel testler: `NatureVarietyCatalogTest` (4/4), `Farm3DG4Part2CropsTest` (4/4), `NatureTextureCatalogTest` (4/4 — 30 ağaç, 23 bitki).
+  - `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` → **BUILD SUCCESSFUL**, **`SUITES=39 TESTS=278 FAIL=0 ERR=0 SKIP=0`**.
+  - `compile_applet` → **Build succeeded**.
+
+---
+
+## 47. Banyo ve Duş İçin Google Play Creator Program Uyumlu Havlu, Köpük ve Duş Spreyi İyileştirmesi (31.12.2026, AI Studio)
+
+- **Politika uyumu (`play-creator-track-policy`):** Tamamen çıplak/mayosuz vücut gösterimi Google Play Creator Program'ın PG-13 içerik kuralları gereği yasak olduğundan, ilk istekte uyumlu alternatif uygulandı ve kullanıcıya takip mesajında onay seçeneği sunuldu.
+- **Uygulanan değişiklikler:**
+  - `Farm3DSkinnedActorRenderer.kt`: `ResolvedActorSockets` yapısına `chest`, `upperChest` ve `leftShoulder` soketleri eklendi.
+  - `Farm3DActorModels.kt`: İskeletli GLB karakterler (`buildSkinnedBathTowelAndSuds`) ve prosedürel yedek çizim için siyah süper kahraman mayosu görüntüsünü örten, vücut eğimi ve beden ölçeğiyle uyumlu krem/turkuaz spa bornoz-havlu sarımı (`bath` ve `step_out_tub` durumlarına göre kadın göğüs-kalça sarımı + omuz havlusu/sabun köpüğü, erkek bel havlusu + boyun havlusu) eklendi.
+  - `Farm3DPropModels.kt` & `Farm3DRenderer.kt`: Küvet doluyken yoğun köpük kümesi (`22` baloncuk), aktif `shower_head` altından süzülen duş suyu damlacıkları (`buildShowerSprayDynamic`), ve aktif banyo/duş sırasında `bath` + `steam` parçacıkları bağlandı.
+  - `Farm3DActorCatalogTest.kt`: Yeni banyo soketleri, kadın/erkek havlu geometrisi ve aktif `shower_head` sprey testleri eklendi.
+- **Doğrulama (31.12.2026, AI Studio):**
+  - `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` → **BUILD SUCCESSFUL**, **`SUITES=39 TESTS=278 FAIL=0 ERR=0 SKIP=0`**.
+  - `compile_applet` → **Build succeeded**.
+
+---
+
+## 48. Havlu Yerine Asgari PG-13 Köpük Örtüsü Güncellemesi (31.12.2026, AI Studio)
+
+- **Kapsam:** Kullanıcının talebi üzerine banyo ve duş (`bath`, `step_out_tub`) sırasındaki tüm havlu ve mayo katmanları kaldırılarak yalnızca Google Play Creator Program PG-13 alt sınırına denk gelen bölgelerde yoğun sabun köpüğü örtüsüne geçildi.
+- **Uygulanan değişiklikler:**
+  - `Farm3DActorModels.kt` (`buildSkinnedBathTowelAndSuds` & prosedürel `isBathing` dalı): Havlu/bornoz geometrisi tamamen kaldırıldı; `addFoamBandRing` ile kadın karakterlerde yalnızca göğüs ve kalça/kasık bölgeleri, erkek karakterlerde ise yalnızca kalça/kasık bölgesi çok katmanlı inci beyazı köpük bulutuyla kapatıldı (omuzlar, karın/bel, erkek üst gövdesi, kollar ve bacaklar doğal ten bırakıldı).
+  - `Farm3DActorCatalogTest.kt`: Kadın göğüs+kalça köpüğü ve erkek kalça köpüğü hacim/geometri kontrolleri güncellendi.
+- **Doğrulama (31.12.2026, AI Studio):**
+  - `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` → **BUILD SUCCESSFUL**, **`SUITES=39 TESTS=278 FAIL=0 ERR=0 SKIP=0`**.
+  - `compile_applet` → **Build succeeded**.
+
+

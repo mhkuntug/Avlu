@@ -4,8 +4,10 @@ import com.example.data.model.FarmLifeCatalog
 import com.example.data.model.GardenPet
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Realistic, proportionally accurate articulated 3D human characters (~6.5 heads tall, ~1.74m)
@@ -828,17 +830,13 @@ object Farm3DActorModels {
             val hipW = if (isFemale) 0.32f else 0.30f
             val waistW = if (isFemale) 0.255f else 0.275f
             val chestW = if (isFemale) 0.325f else 0.365f
-            val swimAccent = Rgba.fromHex(0xF0F5F6)
-            // Full anatomical seated pelvis -> waist -> chest -> shoulders -> neck
+            val inWaterBath = effectiveAction == "bath"
+            // Bare natural torso/shoulders/neck skin silhouette inside tub/shower
             b.setMaterial(Farm3DMaterial.SKIN)
             b.addRoundedBoxFromBase(0f, -0.06f, 0f, hipW, 0.15f, 0.19f, p.skin.shade(0.95f), bevel = 0.055f, gloss = 0.14f)
-            // Modest towel/swim-bottom band around pelvis under water
-            b.setMaterial(Farm3DMaterial.FABRIC)
-            b.addRoundedBoxFromBase(0f, -0.065f, 0f, hipW + 0.014f, 0.12f, 0.20f, swimAccent, bevel = 0.045f, gloss = 0.04f)
-            b.setMaterial(Farm3DMaterial.SKIN)
             b.addRoundedBoxFromBase(0f, 0.07f, 0f, waistW, 0.19f, 0.17f, p.skin.shade(0.98f), bevel = 0.058f, gloss = 0.14f)
             b.addRoundedBoxFromBase(0f, 0.22f, 0f, chestW * breathScale, 0.28f, 0.20f * breathScale, p.skin, bevel = 0.072f, gloss = 0.14f)
-            // Soft trapezius & deltoid caps + neck
+            // Soft trapezius & deltoid caps + neck (natural bare skin)
             b.addEllipsoid(0f, 0.49f, -0.005f, chestW * 0.40f, 0.052f, 0.088f, p.skin.shade(1.02f), 5, 10, gloss = 0.14f)
             b.addEllipsoid(-0.185f, 0.45f, 0f, 0.072f, 0.068f, 0.076f, p.skin.shade(1.02f), 6, 12, gloss = 0.14f)
             b.addEllipsoid(0.185f, 0.45f, 0f, 0.072f, 0.068f, 0.076f, p.skin.shade(1.02f), 6, 12, gloss = 0.14f)
@@ -855,23 +853,18 @@ object Farm3DActorModels {
                 b.rotateX(elbow)
                 b.addCapsuleLimb(0.042f, 0.034f, 0.24f, p.skin.shade(0.98f), 12, gloss = 0.14f, matId = Farm3DMaterial.SKIN)
                 b.addEllipsoid(0f, -0.265f, 0f, 0.044f, 0.056f, 0.034f, p.skin.shade(1.02f), 6, 10, gloss = 0.14f, matId = Farm3DMaterial.SKIN)
-                if (hasFoam) {
-                    b.addEllipsoid(0f, -0.20f, 0.05f, 0.055f, 0.040f, 0.055f, Rgba(0.99f, 0.995f, 1f), 5, 8, gloss = 0.65f, matId = Farm3DMaterial.PLAIN)
+                if (hasFoam && inWaterBath) {
+                    b.addEllipsoid(0f, -0.20f, 0.05f, 0.055f, 0.038f, 0.055f, Rgba(0.99f, 0.995f, 1f), 4, 8, gloss = 0.72f, matId = Farm3DMaterial.PLAIN)
                 }
                 b.pop()
             }
-            // Delicate light soap bubbles floating strictly along waist/sides without hiding body contour!
+            // Minimal PG-13 soap foam clusters (female: chest + pelvis, male: pelvis only; shoulders/waist/arms/legs stay bare skin)
             b.setMaterial(Farm3DMaterial.PLAIN)
             val foamWhite = Rgba(0.99f, 0.995f, 1.0f)
-            val foamPearl = Rgba(0.92f, 0.96f, 1.0f)
-            val lightFoam = listOf(
-                Triple(-0.18f, 0.20f, 0.12f), Triple(0.18f, 0.20f, 0.12f),
-                Triple(-0.22f, 0.18f, 0.02f), Triple(0.22f, 0.18f, 0.02f),
-                Triple(-0.08f, 0.19f, 0.15f), Triple(0.08f, 0.19f, 0.15f)
-            )
-            lightFoam.forEachIndexed { idx, (fx, fy, fz) ->
-                val bob = 0.008f * sin(animTime * 2.4f + idx * 0.9f)
-                b.addEllipsoid(fx, fy + bob, fz, 0.058f, 0.034f, 0.058f, if (idx % 2 == 0) foamWhite else foamPearl, 4, 8, gloss = 0.65f)
+            val foamPearl = Rgba(0.91f, 0.96f, 1.0f)
+            addFoamBandRing(b, cy = 0.015f, rx = hipW * 0.52f, rz = 0.125f, height = 0.18f, count = 12, animTime = animTime, white = foamWhite, pearl = foamPearl)
+            if (isFemale) {
+                addFoamBandRing(b, cy = 0.34f, rx = chestW * 0.50f * breathScale, rz = 0.125f * breathScale, height = 0.14f, count = 12, animTime = animTime + 1.1f, white = foamWhite, pearl = foamPearl)
             }
         } else {
             val leatherC = Rgba.fromHex(0x4E3324)
@@ -1648,6 +1641,119 @@ object Farm3DActorModels {
             b.addEllipsoid(mx - 0.09f * s, my + 0.03f * s, mz - 0.05f * s, 0.09f * s, 0.05f * s, 0.08f * s, darkDung.shade(0.90f), 4, 8, gloss = 0.12f)
             b.addRoundedBoxFromBase(mx + 0.04f * s, my + 0.02f, mz - 0.08f * s, 0.16f * s, 0.025f, 0.035f, strawBit, bevel = 0.008f, matId = Farm3DMaterial.WICKER_STRAW)
             b.addDisc(mx, my + 0.014f, mz, 0.34f * s * pulse, Rgba.fromHex(0xC9A858), segments = 14, matId = Farm3DMaterial.WICKER_STRAW)
+        }
+    }
+
+    private fun addFoamBandRing(
+        b: Farm3DMeshBuilder,
+        cy: Float,
+        rx: Float,
+        rz: Float,
+        height: Float,
+        count: Int,
+        animTime: Float,
+        white: Rgba,
+        pearl: Rgba
+    ) {
+        // Soft inner foam liner prevents dark suit texture pixels peeking between outer bubbles
+        b.push()
+        b.scale(1.0f, 1.0f, (rz / rx.coerceAtLeast(0.05f)).coerceIn(0.6f, 1.0f))
+        b.addCylinder(0f, cy - height * 0.46f, 0f, rx * 0.98f, rx * 0.96f, height * 0.92f, pearl, 16, gloss = 0.68f)
+        b.pop()
+        for (i in 0 until count) {
+            val ang = (i.toFloat() / count) * (2f * PI.toFloat())
+            val px = cos(ang) * rx
+            val pz = sin(ang) * rz
+            val bob = 0.005f * sin(animTime * 2.4f + i * 0.9f)
+            val puffR = 0.072f + (i % 3) * 0.011f
+            val puffH = height * (0.50f + (i % 2) * 0.06f)
+            b.addEllipsoid(
+                px, cy + bob, pz,
+                puffR, puffH, puffR * 0.88f,
+                if (i % 2 == 0) white else pearl,
+                4, 8, gloss = 0.74f
+            )
+        }
+    }
+
+    /**
+     * Minimal PG-13 soap-foam coverage aligned to animated skeletal torso sockets (`pelvis`,
+     * `chest`, `upperChest`) during `bath` and `step_out_tub`:
+     * - Female: fluffy pearlescent soap foam covering strictly chest + hip/pelvis zones (shoulders,
+     *   bare midriff, arms, and legs stay natural skin).
+     * - Male: fluffy pearlescent soap foam covering strictly hip/pelvis zone (chest, shoulders,
+     *   abs, arms, and legs stay natural skin).
+     */
+    fun buildSkinnedBathTowelAndSuds(
+        b: Farm3DMeshBuilder,
+        sockets: ResolvedActorSockets,
+        yawDeg: Float,
+        isFemale: Boolean,
+        isInWater: Boolean,
+        animTime: Float,
+        sizeMorphWeight: Float = 0f
+    ) {
+        val pelvis = sockets.pelvis ?: return
+        val chest = sockets.chest ?: Vec3(pelvis.x, pelvis.y + 0.23f, pelvis.z)
+        val upperChest = sockets.upperChest ?: Vec3(chest.x, chest.y + 0.15f, chest.z)
+        val upX = upperChest.x - pelvis.x
+        val upY = (upperChest.y - pelvis.y).coerceAtLeast(0.18f)
+        val upZ = upperChest.z - pelvis.z
+        val yawRad = yawDeg * (PI.toFloat() / 180f)
+        val fwdX = sin(yawRad)
+        val fwdZ = cos(yawRad)
+        val fwdDot = upX * fwdX + upZ * fwdZ
+        val torsoLeanDeg = Math.toDegrees(atan2(fwdDot.toDouble(), upY.toDouble())).toFloat().coerceIn(-38f, 38f)
+        val spineLen = sqrt(upX * upX + upY * upY + upZ * upZ).coerceIn(0.32f, 0.56f)
+        val morphExpand = 1f + sizeMorphWeight.coerceIn(0f, 1f) * 0.14f
+
+        val foamWhite = Rgba(0.99f, 0.995f, 1f)
+        val foamPearl = Rgba(0.91f, 0.96f, 1f)
+
+        b.push()
+        b.translate(pelvis.x, pelvis.y, pelvis.z)
+        b.rotateY(yawDeg)
+        b.rotateX(torsoLeanDeg)
+        b.setMaterial(Farm3DMaterial.PLAIN)
+
+        // Minimal pelvis/hip foam ring for both female and male
+        val pelvisCy = if (isInWater) 0.022f else 0.005f
+        val pelvisHeight = if (isInWater) 0.22f else 0.24f
+        addFoamBandRing(
+            b = b,
+            cy = pelvisCy,
+            rx = (if (isFemale) 0.184f else 0.182f) * morphExpand,
+            rz = (if (isFemale) 0.134f else 0.132f) * morphExpand,
+            height = pelvisHeight,
+            count = 14,
+            animTime = animTime,
+            white = foamWhite,
+            pearl = foamPearl
+        )
+
+        if (isFemale) {
+            // Minimal chest/bust soap foam band leaving shoulders and midriff completely bare
+            val chestCy = (spineLen * 0.88f).coerceIn(0.30f, 0.37f)
+            addFoamBandRing(
+                b = b,
+                cy = chestCy,
+                rx = 0.168f * morphExpand,
+                rz = 0.128f * morphExpand,
+                height = 0.15f,
+                count = 14,
+                animTime = animTime + 1.2f,
+                white = foamWhite,
+                pearl = foamPearl
+            )
+        }
+        b.pop()
+
+        if (isInWater) {
+            b.setMaterial(Farm3DMaterial.PLAIN)
+            sockets.rightHand?.let { rh ->
+                val bob = 0.007f * sin(animTime * 3.1f)
+                b.addEllipsoid(rh.x, rh.y + 0.02f + bob, rh.z, 0.052f, 0.034f, 0.052f, foamWhite, 4, 8, gloss = 0.72f)
+            }
         }
     }
 }

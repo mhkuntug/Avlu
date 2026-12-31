@@ -86,7 +86,7 @@ class NatureTextureCatalogTest {
             assertEquals("Sub-categories of ${cat.id} must cover entire category", allInCat.toSet(), subIds.toSet())
         }
 
-        // All 23 trees (plantable + G4 3D ornamental + MegaKit + Part 2b orange + pending packs)
+        // All 30 trees (plantable + G4 3D ornamental + MegaKit + pine/nature variants + pending packs)
         // live together under nature -> trees
         val treeIds = FarmLifeCatalog.propsForDecorCategory("nature", "trees").map { it.id }.toSet()
         assertEquals(
@@ -94,6 +94,8 @@ class NatureTextureCatalogTest {
                 "tree_apple", "tree_cherry", "tree_lemon", "tree_peach", "tree_orange",
                 "oak_tree", "cypress_tree", "maple_tree", "birch_tree", "dead_tree", "dead_tree_1",
                 "common_tree_3", "common_tree_5", "pine_tree_1", "pine_tree_5", "twisted_tree_3",
+                "pine_tree_silver", "pine_tree_emerald", "pine_tree_alpine", "pine_tree_dwarf",
+                "oak_tree_ancient", "maple_tree_golden", "birch_tree_silver",
                 // Pending-license prepared packs (license confirmation still pending)
                 "bamboo", "bonsai", "od_tree", "sk_tree", "tree_fall", "tree_fall_large", "tree_large"
             ),
@@ -104,7 +106,8 @@ class NatureTextureCatalogTest {
         assertEquals(
             setOf(
                 "blossom_bush", "flowering_bush", "leafy_bush", "wildflower_clump", "grass_tuft",
-                "bush_common", "bush_common_flowers", "flower_3_group", "flower_4_group",
+                "bush_common", "bush_common_flowers", "bush_rose", "bush_lavender", "bush_boxwood",
+                "flower_3_group", "flower_4_group",
                 "clover_1", "fern_1", "grass_wispy_tall", "grass_common_tall", "plant_1",
                 "mushroom_common", "mushroom_laetiporus",
                 // Pending-license prepared packs (license confirmation still pending)

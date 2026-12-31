@@ -599,6 +599,18 @@ object FarmLifeCatalog {
         IsometricPropDef("dead_tree_1", "Büyük Kuru Ağaç", "nature", 0, 0, "garden", 18, 1, baseSizeDp = 112f, description = "Yüksek dallarıyla etkileyici 3D kuru ağaç"),
         IsometricPropDef("pine_tree_1", "Kızılçam Ağacı", "nature", 1, 0, "garden", 30, 1, baseSizeDp = 128f, description = "Klasik konik taçlı 3D kızılçam ağacı"),
         IsometricPropDef("pine_tree_5", "İnce Orman Çamı", "nature", 1, 0, "garden", 26, 1, baseSizeDp = 132f, description = "Uzun gövdeli narin 3D orman çamı"),
+        *com.example.ui.farm3d.PineVarietyCatalog.catalogVariants.map { v ->
+            IsometricPropDef(v.accessoryId, v.label, "nature", 1, 0, "garden", v.price, 1, baseSizeDp = 128f, description = v.description)
+        }.toTypedArray(),
+        *com.example.ui.farm3d.NatureVarietyCatalog.catalogVariants.map { v ->
+            val spriteCol = when {
+                v.accessoryId == "birch_tree_silver" -> 1
+                v.subCategory == "plants" -> 3
+                else -> 0
+            }
+            val baseDp = if (v.subCategory == "trees") 128f else 76f
+            IsometricPropDef(v.accessoryId, v.label, "nature", spriteCol, 0, "garden", v.price, 1, baseSizeDp = baseDp, description = v.description)
+        }.toTypedArray(),
         IsometricPropDef("twisted_tree_3", "Bükümlü Masal Ağacı", "nature", 0, 0, "garden", 42, 2, baseSizeDp = 136f, description = "Masalsı kıvrımlı dallarıyla ihtişamlı 3D ağaç"),
         IsometricPropDef("bush_common", "Orman Çalısı", "nature", 3, 0, "garden", 12, 1, baseSizeDp = 74f, description = "Doğal görünümlü gür yeşil 3D çalı"),
         IsometricPropDef("bush_common_flowers", "Mavi Çiçekli Çalı", "nature", 3, 0, "garden", 16, 1, baseSizeDp = 76f, description = "Mavi kır çiçekleriyle süslü gür 3D çalı"),
@@ -669,7 +681,7 @@ object FarmLifeCatalog {
         IsometricPropDef("straight_stairs", "Düz Merdiven", "structure", 0, 0, "house", 35, 1, baseSizeDp = 82f, description = "2. kata çıkan korkuluklu düz ahşap merdiven"),
         IsometricPropDef("u_turn_stairs", "Dönüşlü Merdiven", "structure", 0, 0, "house", 45, 1, baseSizeDp = 82f, description = "Yarım kat yükselip sahanlıktan dönerek 2. kata çıkan ahşap merdiven"),
         IsometricPropDef("climb_ladder", "Tırmanma Merdiveni", "structure", 0, 0, "house", 20, 1, baseSizeDp = 64f, description = "Dar alanlar ve özel yapılar için tırmanılabilir merdiven")
-    ) + PendingPackCatalog.placeablePropDefs()
+    ) + PendingPackCatalog.placeablePropDefs() + InteriorCc0PackCatalog.placeablePropDefs()
 
     fun upgradeCostForLevel(currentLevel: Long): Int = when (currentLevel) {
         1L -> 35
@@ -683,13 +695,15 @@ object FarmLifeCatalog {
         "tree_apple", "tree_orange", "tree_cherry", "tree_lemon", "tree_peach", "oak_tree", "cypress_tree",
         "maple_tree", "birch_tree", "dead_tree", "dead_tree_1",
         "common_tree_3", "common_tree_5", "pine_tree_1", "pine_tree_5", "twisted_tree_3"
-    ) + PendingPackCatalog.idsIn("nature", "trees").toSet()
+    ) + com.example.ui.farm3d.PineVarietyCatalog.allCatalogIds() +
+        com.example.ui.farm3d.NatureVarietyCatalog.treeCatalogIds() +
+        PendingPackCatalog.idsIn("nature", "trees").toSet()
     private val naturePlantPropIds = setOf(
         "blossom_bush", "flowering_bush", "leafy_bush", "wildflower_clump", "grass_tuft",
         "bush_common", "bush_common_flowers", "flower_3_group", "flower_4_group",
         "clover_1", "fern_1", "grass_wispy_tall", "grass_common_tall", "plant_1",
         "mushroom_common", "mushroom_laetiporus"
-    ) + PendingPackCatalog.idsIn("nature", "plants").toSet()
+    ) + com.example.ui.farm3d.NatureVarietyCatalog.plantCatalogIds() + PendingPackCatalog.idsIn("nature", "plants").toSet()
     private val natureRockPropIds = setOf(
         "rock_medium_1", "rock_medium_2", "rock_medium_3",
         "pebble_round_1", "pebble_round_4", "pebble_square_1",
@@ -709,21 +723,21 @@ object FarmLifeCatalog {
     ) + PendingPackCatalog.idsIn("garden", "utility").toSet()
     private val houseLivingPropIds = setOf(
         "cozy_sofa", "fireplace", "tv_stand", "coffee_table", "bookshelf", "rug_living"
-    ) + PendingPackCatalog.idsIn("house", "living").toSet()
+    ) + PendingPackCatalog.idsIn("house", "living").toSet() + InteriorCc0PackCatalog.idsIn("living").toSet()
     private val houseKitchenPropIds = setOf(
         "kitchen_counter", "retro_fridge", "upper_cabinet", "range_hood",
         "dining_table", "kitchen_bar", "kitchen_chair", "kitchen_water_barrel"
-    ) + PendingPackCatalog.idsIn("house", "kitchen").toSet()
+    ) + PendingPackCatalog.idsIn("house", "kitchen").toSet() + InteriorCc0PackCatalog.idsIn("kitchen").toSet()
     private val houseBedroomPropIds = setOf(
         "double_bed", "wardrobe", "nightstand", "rug_bedroom"
-    ) + PendingPackCatalog.idsIn("house", "bedroom").toSet()
+    ) + PendingPackCatalog.idsIn("house", "bedroom").toSet() + InteriorCc0PackCatalog.idsIn("bedroom").toSet()
     private val houseBathroomPropIds = setOf(
         "bathtub", "bathroom_sink", "toilet", "shower_head",
         "bathroom_mirror", "towel_shelf", "rug_bathroom"
-    )
+    ) + InteriorCc0PackCatalog.idsIn("bathroom").toSet()
     private val houseStructurePropIds = setOf(
         "curtain", "wall_art_botanical", "wall_art_landscape", "light_switch"
-    )
+    ) + InteriorCc0PackCatalog.idsIn("structure").toSet()
 
     private val subCategorySortOrder = mapOf(
         "trees" to 0,

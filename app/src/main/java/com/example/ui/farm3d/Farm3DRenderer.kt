@@ -276,6 +276,7 @@ class Farm3DRenderer(
     private val activeModelIdsScratch = HashSet<String>(32)
     private val activeSceneSpecsScratch = LinkedHashSet<ExternalModelSpec>(32)
     private val activeCropSpecsScratch = LinkedHashSet<ExternalModelSpec>(32)
+    private val activeForestSpecsScratch = LinkedHashSet<ExternalModelSpec>(4)
 
     private data class ExternalGltfInstance(
         val decorId: String,
@@ -291,14 +292,30 @@ class Farm3DRenderer(
         val tint: Rgba,
         val heightMeters: Float,
         val windSwayStrength: Float,
-        val cullDistanceMeters: Float
+        val cullDistanceMeters: Float,
+        val minDrawDistanceMeters: Float = 0f,
+        val leanXDeg: Float = 0f,
+        val leanZDeg: Float = 0f,
+        val foliageTint: Rgba? = null,
+        val accentTint: Rgba? = null,
+        val shadowRadiusX: Float = 0f,
+        val shadowRadiusZ: Float = 0f
     )
 
     @Volatile private var activeGltfInstances: List<ExternalGltfInstance> = emptyList()
     @Volatile private var activeCropGltfInstances: List<ExternalGltfInstance> = emptyList()
+    @Volatile private var activeForestGltfInstances: List<ExternalGltfInstance> = emptyList()
     private val lastCropGltfBySlot = HashMap<Int, PreparedGltfAsset>()
+    private val lastForestGltfById = HashMap<String, PreparedGltfAsset>()
     private val lastDecorGltfById = HashMap<String, PreparedGltfAsset>()
+    private data class HeldToolGltfDraw(
+        val asset: PreparedGltfAsset,
+        val modelMatrix: FloatArray,
+        val tint: Rgba = Rgba(1f, 1f, 1f, 1f)
+    )
+
     private val activeSkinnedDraws = ArrayList<SkinnedDrawPrimitive>(32)
+    private val activeHeldToolDraws = ArrayList<HeldToolGltfDraw>(4)
 
     init {
         startAtlasPreloadIfNeeded()
@@ -320,8 +337,17 @@ class Farm3DRenderer(
         val assets = textureAssets ?: return
         val coreSpecs = Farm3DActorCatalog.corePreloadSpecs
         val wardrobeSpecs = Farm3DActorCatalog.defaultWardrobePreloadSpecs
+        val heldToolSpecs = InteriorCc0ModelSpecs.heldToolModelMap.values
+            .mapNotNull { Farm3DModelCatalog.specFor(it.modelId) }
+        val forestPineSpecs = PineVarietyCatalog.FOREST_PINE_MODEL_IDS
+            .mapNotNull { Farm3DModelCatalog.specFor(it) }
+        val forestNatureSpecs = (NatureVarietyCatalog.FOREST_OAK_MODEL_IDS + NatureVarietyCatalog.FOREST_BUSH_MODEL_IDS)
+            .distinct()
+            .mapNotNull { Farm3DModelCatalog.specFor(it) }
         gltfCache.pinAll((coreSpecs + wardrobeSpecs).map { it.modelId })
-        gltfCache.preloadAll(Farm3DModelCatalog.staticSceneSpecs() + coreSpecs + wardrobeSpecs, assets) {
+        // Load core actors/outfits + handheld tools + compact forest pines, broadleaf trees, and bushes;
+        // placed yard crops/furniture stream on demand via getOrRequestAsync.
+        gltfCache.preloadAll(coreSpecs + wardrobeSpecs + heldToolSpecs + forestPineSpecs + forestNatureSpecs, assets) {
             boostFps(0.8f)
         }
     }
@@ -555,6 +581,7 @@ class Farm3DRenderer(
         // Old texture/VBO names belong to the previous EGL context.
         gltfGpuStore.onContextLost()
         activeSkinnedDraws.clear()
+        activeHeldToolDraws.clear()
         materialAtlasTexture = 0
         materialLutTexture = 0
         uMaterialAtlas = -1
@@ -594,6 +621,7 @@ class Farm3DRenderer(
         preparedAtlasFuture = null
         skinnedActorRenderer.clear()
         activeSkinnedDraws.clear()
+        activeHeldToolDraws.clear()
         gltfCache.shutdown()
         gltfGpuStore.releaseAll()
         val texToDelete = intArrayOf(materialAtlasTexture, materialLutTexture).filter { it != 0 }.toIntArray()
@@ -1146,20 +1174,58 @@ class Farm3DRenderer(
         // Pending-license prepared packs keep their real prepared height (od_tree reaches ~14.6 m)
         // so tall models are never clipped by the default estimates.
         val pendingH = com.example.data.model.PendingPackCatalog.topHeightFor(id)
+            ?: com.example.data.model.InteriorCc0PackCatalog.topHeightFor(id)
         if (pendingH != null) {
             return (pendingH * decor.scale.toFloat().coerceIn(0.45f, 2.0f)).coerceAtLeast(0.40f)
         }
         val baseH = when (id) {
             "wardrobe", "retro_fridge", "bookshelf", "fireplace", "gazebo",
-            "oak_tree", "pine_tree", "apple_tree", "tree_apple", "tree_orange", "flower_arch",
+            "oak_tree", "cypress_tree", "pine_tree", "apple_tree", "tree_apple", "tree_orange",
+            "tree_cherry", "tree_lemon", "tree_peach", "flower_arch",
             "maple_tree", "birch_tree",
-            "common_tree_3", "common_tree_5", "pine_tree_1", "pine_tree_5", "twisted_tree_3" -> 2.20f
+            "common_tree_3", "common_tree_5", "pine_tree_1", "pine_tree_5", "twisted_tree_3",
+            in PineVarietyCatalog.allCatalogIds(),
+            in NatureVarietyCatalog.treeCatalogIds() -> 2.20f
             "dead_tree", "dead_tree_1" -> 1.50f
             "rock_medium_1", "rock_medium_2", "rock_medium_3" -> 1.00f
             "kitchen_counter", "dining_table", "kitchen_bar", "stove", "tv_stand" -> 0.90f
             else -> 0.68f
         }
         return (baseH * decor.scale.toFloat().coerceIn(0.45f, 2.0f)).coerceAtLeast(0.40f)
+    }
+
+    private fun tryQueueHeldToolGlb(
+        heldProp: String,
+        handPos: Vec3,
+        handMat: FloatArray?,
+        yawDeg: Float,
+        isGrippedTool: Boolean,
+        isSweepingTool: Boolean
+    ): Boolean {
+        if (modelLitProgram == 0) return false
+        val toolSpec = InteriorCc0ModelSpecs.heldToolModelMap[heldProp] ?: return false
+        val modelSpec = Farm3DModelCatalog.specFor(toolSpec.modelId) ?: return false
+        val asset = gltfCache.getOrRequestAsync(modelSpec, textureAssets) { boostFps(0.8f) } ?: return false
+        val m = FloatArray(16)
+        if (isGrippedTool && handMat != null) {
+            System.arraycopy(handMat, 0, m, 0, 16)
+            Matrix.rotateM(m, 0, 180f, 0f, 1f, 0f)
+            Matrix.rotateM(m, 0, 135f, 1f, 0f, 0f)
+        } else {
+            Matrix.setIdentityM(m, 0)
+            Matrix.translateM(m, 0, handPos.x, handPos.y, handPos.z)
+            Matrix.rotateM(m, 0, yawDeg, 0f, 1f, 0f)
+            if (isSweepingTool) Matrix.rotateM(m, 0, -22f, 1f, 0f, 0f)
+        }
+        if (toolSpec.offsetX != 0f || toolSpec.offsetY != 0f || toolSpec.offsetZ != 0f) {
+            Matrix.translateM(m, 0, toolSpec.offsetX, toolSpec.offsetY, toolSpec.offsetZ)
+        }
+        if (toolSpec.rotYDeg != 0f) Matrix.rotateM(m, 0, toolSpec.rotYDeg, 0f, 1f, 0f)
+        if (toolSpec.rotXDeg != 0f) Matrix.rotateM(m, 0, toolSpec.rotXDeg, 1f, 0f, 0f)
+        if (toolSpec.rotZDeg != 0f) Matrix.rotateM(m, 0, toolSpec.rotZDeg, 0f, 0f, 1f)
+        if (toolSpec.scale != 1f) Matrix.scaleM(m, 0, toolSpec.scale, toolSpec.scale, toolSpec.scale)
+        activeHeldToolDraws.add(HeldToolGltfDraw(asset, m))
+        return true
     }
 
     private fun ensureWindowObstacleCache(snap: Farm3DSceneState) {
@@ -2559,10 +2625,22 @@ class Farm3DRenderer(
             }
         }
         val cropGltfLoadedDigest = gltfCache.loadedDigest(activeCropSpecsScratch)
+        activeForestSpecsScratch.clear()
+        for (pid in PineVarietyCatalog.FOREST_PINE_MODEL_IDS) {
+            Farm3DModelCatalog.specFor(pid)?.let { activeForestSpecsScratch.add(it) }
+        }
+        for (nid in NatureVarietyCatalog.FOREST_OAK_MODEL_IDS) {
+            Farm3DModelCatalog.specFor(nid)?.let { activeForestSpecsScratch.add(it) }
+        }
+        for (bid in NatureVarietyCatalog.FOREST_BUSH_MODEL_IDS) {
+            Farm3DModelCatalog.specFor(bid)?.let { activeForestSpecsScratch.add(it) }
+        }
+        val forestGltfLoadedDigest = gltfCache.loadedDigest(activeForestSpecsScratch)
         val cropHealthBucket = if (snap.plots.any { it.species.isNotBlank() }) snap.nowMs / 60_000L else 0L
         val nextWorldKey = arrayOf<Any?>(
             plotsDigest,
             cropGltfLoadedDigest,
+            forestGltfLoadedDigest,
             cropHealthBucket,
             modelLitProgram != 0,
             worldRoofMode,
@@ -2681,8 +2759,158 @@ class Farm3DRenderer(
             roofPickMeshes = roofs
             val housePickMesh = staticWorldBatch.pickMesh(structureStart)
             val forest = mutableListOf<Pair<Farm3DHitResult, FarmPickMesh>>()
+            val nextForestGltfInstances = mutableListOf<ExternalGltfInstance>()
+            val renderedForestTreeIds = HashSet<String>()
+            if (modelLitProgram != 0) {
+                val regrowthMs = com.example.viewmodel.FOREST_REGROWTH_MS.toFloat().coerceAtLeast(1f)
+                for (tree in Farm3DWorld.FOREST_TREES) {
+                    val modelId: String
+                    val scaleXZ: Float
+                    val scaleY: Float
+                    val yawOffsetDeg: Float
+                    val flipX: Boolean
+                    val barkTint: Rgba
+                    val foliageTint: Rgba
+                    val shadowRadiusX: Float
+                    val shadowRadiusZ: Float
+                    if (tree.species == "pine") {
+                        val v = PineVarietyCatalog.forestPineVisual(tree, snap.season)
+                        modelId = v.modelId; scaleXZ = v.scaleXZ; scaleY = v.scaleY
+                        yawOffsetDeg = v.yawOffsetDeg; flipX = v.flipX
+                        barkTint = v.barkTint; foliageTint = v.foliageTint
+                        shadowRadiusX = v.shadowRadiusX; shadowRadiusZ = v.shadowRadiusZ
+                    } else {
+                        val v = NatureVarietyCatalog.forestOakVisual(tree, snap.season)
+                        modelId = v.modelId; scaleXZ = v.scaleXZ; scaleY = v.scaleY
+                        yawOffsetDeg = v.yawOffsetDeg; flipX = v.flipX
+                        barkTint = v.barkTint; foliageTint = v.foliageTint
+                        shadowRadiusX = v.shadowRadiusX; shadowRadiusZ = v.shadowRadiusZ
+                    }
+                    val treeSpec = Farm3DModelCatalog.specFor(modelId) ?: continue
+                    val treeAsset = gltfCache.getOrRequestAsync(treeSpec, textureAssets) { boostFps(0.8f) }?.also {
+                        lastForestGltfById[tree.id] = it
+                    } ?: lastForestGltfById[tree.id] ?: continue
+
+                    val regrowAt = snap.forestCutData[tree.id] ?: 0L
+                    val fallProgress = fallingTrees[tree.id]
+                    val isFalling = fallProgress != null && fallProgress < 1f
+                    val isRegrowing = !isFalling && regrowAt > snap.nowMs
+                    val growth01 = if (isRegrowing) {
+                        (1f - ((regrowAt - snap.nowMs).toFloat() / regrowthMs)).coerceIn(0f, 1f)
+                    } else 1f
+                    val isStumpOnly = isRegrowing && growth01 < 0.16f
+                    renderedForestTreeIds.add(tree.id)
+
+                    if (fallProgress != null && fallProgress < 1f) {
+                        val ease = fallProgress * fallProgress
+                        val stumpPos = Farm3DWorld.forestTreeStumpPos(tree, snap.forestCutData)
+                        nextForestGltfInstances.add(
+                            ExternalGltfInstance(
+                                decorId = "forest_${tree.id}",
+                                asset = treeAsset,
+                                wx = stumpPos.x,
+                                fy = 0.40f * tree.scale,
+                                wz = stumpPos.z,
+                                rotationDeg = tree.yawDeg + yawOffsetDeg,
+                                scaleX = scaleXZ,
+                                scaleY = scaleY,
+                                scaleZ = scaleXZ,
+                                flipX = flipX,
+                                tint = barkTint,
+                                heightMeters = (treeAsset.normalizedBounds.height * scaleY).coerceAtLeast(1.2f),
+                                windSwayStrength = 0f,
+                                cullDistanceMeters = 68f,
+                                minDrawDistanceMeters = 58f,
+                                leanXDeg = tree.leanX,
+                                leanZDeg = tree.leanZ + ease * 85f,
+                                foliageTint = foliageTint
+                            )
+                        )
+                    } else if (!isStumpOnly) {
+                        val growScale = if (isRegrowing) {
+                            val g = ((growth01 - 0.16f) / 0.84f).coerceIn(0f, 1f)
+                            0.22f + 0.78f * (g * (2f - g))
+                        } else 1f
+                        val livePos = Farm3DWorld.forestTreeLivePos(tree, snap.forestCutData)
+                        val effRot = tree.yawDeg + (if (isRegrowing) 38f else 0f) + yawOffsetDeg
+                        val sx = scaleXZ * growScale
+                        val sy = scaleY * growScale
+                        nextForestGltfInstances.add(
+                            ExternalGltfInstance(
+                                decorId = "forest_${tree.id}",
+                                asset = treeAsset,
+                                wx = livePos.x,
+                                fy = 0f,
+                                wz = livePos.z,
+                                rotationDeg = effRot,
+                                scaleX = sx,
+                                scaleY = sy,
+                                scaleZ = sx,
+                                flipX = flipX,
+                                tint = barkTint,
+                                heightMeters = (treeAsset.normalizedBounds.height * sy).coerceAtLeast(1.0f),
+                                windSwayStrength = treeSpec.windSwayStrength,
+                                cullDistanceMeters = 68f,
+                                minDrawDistanceMeters = 58f,
+                                leanXDeg = tree.leanX,
+                                leanZDeg = tree.leanZ,
+                                foliageTint = foliageTint,
+                                shadowRadiusX = shadowRadiusX * growScale,
+                                shadowRadiusZ = shadowRadiusZ * growScale
+                            )
+                        )
+                        gltfGpuStore.buildWorldPickMesh(
+                            prepared = treeAsset,
+                            wx = livePos.x,
+                            fy = 0f,
+                            wz = livePos.z,
+                            rotationDeg = effRot,
+                            scaleX = sx,
+                            scaleY = sy,
+                            scaleZ = sx,
+                            flipX = flipX,
+                            leanXDeg = tree.leanX,
+                            leanZDeg = tree.leanZ
+                        )?.let { pick ->
+                            forest.add(Farm3DHitResult.ForestTreeHit(tree.copy(wx = livePos.x, wz = livePos.z)) to pick)
+                        }
+                    }
+                }
+
+                for (bush in NatureVarietyCatalog.forestUndergrowthBushes(snap.season)) {
+                    val bushSpec = Farm3DModelCatalog.specFor(bush.modelId) ?: continue
+                    val bushAsset = gltfCache.getOrRequestAsync(bushSpec, textureAssets) { boostFps(0.8f) }?.also {
+                        lastForestGltfById[bush.id] = it
+                    } ?: lastForestGltfById[bush.id] ?: continue
+                    nextForestGltfInstances.add(
+                        ExternalGltfInstance(
+                            decorId = bush.id,
+                            asset = bushAsset,
+                            wx = bush.wx,
+                            fy = 0f,
+                            wz = bush.wz,
+                            rotationDeg = bush.yawDeg,
+                            scaleX = bush.scaleXZ,
+                            scaleY = bush.scaleY,
+                            scaleZ = bush.scaleXZ,
+                            flipX = bush.flipX,
+                            tint = Rgba(1f, 1f, 1f, 1f),
+                            heightMeters = (bushAsset.normalizedBounds.height * bush.scaleY).coerceAtLeast(0.4f),
+                            windSwayStrength = bushSpec.windSwayStrength,
+                            cullDistanceMeters = 68f,
+                            minDrawDistanceMeters = 58f,
+                            foliageTint = bush.foliageTint,
+                            accentTint = bush.accentTint,
+                            shadowRadiusX = bush.shadowRadiusX,
+                            shadowRadiusZ = bush.shadowRadiusZ
+                        )
+                    )
+                }
+            }
+            activeForestGltfInstances = nextForestGltfInstances
             Farm3DWorldModels.buildForestGrove(staticWorldBatch, snap.season, snap.forestCutData, snap.nowMs, fallingTrees,
-                lodReduced = lodReduced, onPickMesh = { hit, mesh -> forest.add(hit to mesh) })
+                lodReduced = lodReduced, hasExternalForestTree = { id -> id in renderedForestTreeIds },
+                onPickMesh = { hit, mesh -> forest.add(hit to mesh) })
             forestPickMeshes = forest
             Farm3DWorldModels.buildYardPiles(staticWorldBatch, snap.season, snap.clearedPileIds)
             val barnStart = staticWorldBatch.vertexCount
@@ -3008,15 +3236,22 @@ class Farm3DRenderer(
                     val s = decor.scale.toFloat().coerceIn(0.45f, 2.0f)
                     val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
                     val cSpec = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).clampedTo(cap)
-                    val sx = s * cSpec.widthScale
-                    val sy = s * cSpec.heightScale
-                    val sz = s * (if (gltfSpec.symmetricFootprint || decor.accessoryId == "ceramic_pot") cSpec.widthScale else cSpec.depthScale)
-                    val tint = if (gltfSpec.allowMaterialTint) {
+                    val rXf = InteriorCc0ModelSpecs.visualTransformFor(decor.accessoryId, treeStage, treeGrowth01)
+                    val effRotDeg = decor.rotationDeg.toFloat() + (rXf?.yawOffsetDeg ?: 0f)
+                    val sx = s * cSpec.widthScale * (rXf?.scaleX ?: 1f)
+                    val sy = s * cSpec.heightScale * (rXf?.scaleY ?: 1f)
+                    val sz = s * (if (gltfSpec.symmetricFootprint || decor.accessoryId == "ceramic_pot") cSpec.widthScale else cSpec.depthScale) * (rXf?.scaleZ ?: 1f)
+                    val baseTint = if (gltfSpec.allowMaterialTint) {
                         val overrides = Farm3DMaterialOverrides.overridesForDecor(cap, cSpec)
                         overrides[gltfSpec.defaultMatId]?.color ?: Rgba(1f, 1f, 1f, 1f)
                     } else {
-                        Rgba(1f, 1f, 1f, 1f)
+                        PineVarietyCatalog.placedPineBarkTint(decor.accessoryId)
+                            ?: NatureVarietyCatalog.placedBarkTint(decor.accessoryId)
+                            ?: Rgba(1f, 1f, 1f, 1f)
                     }
+                    val foliageTint = PineVarietyCatalog.placedPineFoliageTint(decor.id, decor.accessoryId, snap.season)
+                        ?: NatureVarietyCatalog.placedFoliageTint(decor.id, decor.accessoryId, snap.season)
+                    val accentTint = NatureVarietyCatalog.placedAccentTint(decor.id, decor.accessoryId, snap.season)
                     nextGltfInstances.add(
                         ExternalGltfInstance(
                             decorId = decor.id,
@@ -3024,15 +3259,17 @@ class Farm3DRenderer(
                             wx = wx,
                             fy = fy,
                             wz = wz,
-                            rotationDeg = decor.rotationDeg.toFloat(),
+                            rotationDeg = effRotDeg,
                             scaleX = sx,
                             scaleY = sy,
                             scaleZ = sz,
                             flipX = decor.flipX,
-                            tint = tint,
+                            tint = baseTint,
                             heightMeters = (gltfAsset.normalizedBounds.height * sy).coerceAtLeast(0.4f),
                             windSwayStrength = gltfSpec.windSwayStrength,
-                            cullDistanceMeters = gltfSpec.cullDistanceMeters
+                            cullDistanceMeters = gltfSpec.cullDistanceMeters,
+                            foliageTint = foliageTint,
+                            accentTint = accentTint
                         )
                     )
                     gltfGpuStore.buildWorldPickMesh(
@@ -3040,7 +3277,7 @@ class Farm3DRenderer(
                         wx = wx,
                         fy = fy,
                         wz = wz,
-                        rotationDeg = decor.rotationDeg.toFloat(),
+                        rotationDeg = effRotDeg,
                         scaleX = sx,
                         scaleY = sy,
                         scaleZ = sz,
@@ -3292,6 +3529,20 @@ class Farm3DRenderer(
         bathFxTimer += dt
         val emitBathFoam = bathOccupied && bathFxTimer > 0.42f
         if (emitBathFoam) bathFxTimer = 0f
+        val bathers = if (bathOccupied) {
+            buildList {
+                if (snap.selfAction == "bath") {
+                    add(Triple(snap.selfTargetX, Farm3DWorld.floorYAt(snap.selfTargetX, snap.selfTargetZ), snap.selfTargetZ))
+                }
+                for (av in snap.avatars) {
+                    if (av.userId != snap.selfUid && av.activeAction == "bath") {
+                        val ax = Farm3DWorld.normToWorldX(av.posX)
+                        val az = Farm3DWorld.normToWorldZ(av.posY)
+                        add(Triple(ax, Farm3DWorld.floorYAt(ax, az), az))
+                    }
+                }
+            }
+        } else emptyList()
 
         val potStirActive = snap.selfAction in setOf("stir_pot", "cook", "prep_pot") && !snap.activeCookingIsPan
         potLidProgress = advanceDoorProgress(potLidProgress, potStirActive || snap.potLidOpenProgress > 0.5f, dt * 1.4f)
@@ -3303,13 +3554,17 @@ class Farm3DRenderer(
             val dwx = Farm3DWorld.normToWorldX(decor.posX)
             val dwz = Farm3DWorld.normToWorldZ(decor.posY)
             val dfy = Farm3DWorld.decorFloorY(decor, snap.houseOffsetX, snap.houseOffsetZ)
-            if (emitBathFoam && decor.accessoryId == "bathtub") {
+            val isBathFixtureActive = bathers.any { (bx, by, bz) ->
+                kotlin.math.abs(by - dfy) < 1.2f && hypot(bx - dwx, bz - dwz) <= 2.45f
+            }
+            if (emitBathFoam && isBathFixtureActive && (decor.accessoryId == "bathtub" || decor.accessoryId == "shower_head")) {
                 particles.emitBurst(dwx, dfy + 0.56f, dwz, "bath")
+                particles.emitBurst(dwx, dfy - 0.25f, dwz, "steam")
             }
             if (!isWorldPointNearView(dwx, dfy + 0.8f, dwz)) continue
             if (decor.accessoryId in setOf(
                     "fireplace", "sprinkler", "wishing_well", "tv_stand",
-                    "retro_fridge", "curtain", "kitchen_counter"
+                    "retro_fridge", "curtain", "kitchen_counter", "shower_head"
                 )
             ) {
                 val cOpen = if (decor.accessoryId == "curtain") {
@@ -3331,7 +3586,8 @@ class Farm3DRenderer(
                     curtainOpenProgress = cOpen,
                     readyMealsCount = snap.readyMealsCount,
                     hideWellBucket = snap.hideWellBucket,
-                    potLidOpenProgress = maxOf(potLidProgress, snap.potLidOpenProgress)
+                    potLidOpenProgress = maxOf(potLidProgress, snap.potLidOpenProgress),
+                    showerActive = decor.accessoryId == "shower_head" && isBathFixtureActive
                 )
             }
             if (decor.accessoryId == "fairy_lights" ||
@@ -3366,6 +3622,11 @@ class Farm3DRenderer(
                 decor.accessoryId == "common_tree_5" -> Triple(1.25f * ds, 1.32f * ds, 0.23f)
                 decor.accessoryId == "pine_tree_1" -> Triple(1.25f * ds, 1.20f * ds, 0.24f)
                 decor.accessoryId == "pine_tree_5" -> Triple(1.42f * ds, 1.38f * ds, 0.24f)
+                PineVarietyCatalog.isPineAccessory(decor.accessoryId) -> {
+                    val v = PineVarietyCatalog.variantForAccessory(decor.accessoryId)
+                    val xs = v?.scaleXZ ?: 1f
+                    Triple(1.32f * ds * xs, 1.28f * ds * xs, 0.24f)
+                }
                 decor.accessoryId == "twisted_tree_3" -> Triple(1.45f * ds, 1.45f * ds, 0.24f)
                 decor.accessoryId == "dead_tree" -> Triple(0.72f * ds, 0.72f * ds, 0.18f)
                 decor.accessoryId == "dead_tree_1" -> Triple(0.95f * ds, 0.90f * ds, 0.19f)
@@ -3384,7 +3645,7 @@ class Farm3DRenderer(
                     Triple(1.65f * ds, 1.45f * ds, 0.22f)
                 decor.accessoryId in listOf("wishing_well", "water_trough", "hay_bale", "wheelbarrow", "birdbath") ->
                     Triple(0.92f * ds, 0.78f * ds, 0.22f)
-                decor.accessoryId in listOf("bench", "coffee_table", "tv_stand", "blossom_bush", "garden_planter", "wardrobe", "bookshelf", "retro_fridge") ->
+                decor.accessoryId in listOf("bench", "coffee_table", "tv_stand", "blossom_bush", "bush_rose", "bush_lavender", "bush_boxwood", "garden_planter", "wardrobe", "bookshelf", "retro_fridge") ->
                     Triple((dDims.width * 0.55f).coerceAtLeast(0.36f), (dDims.depth * 0.55f).coerceAtLeast(0.32f), 0.20f)
                 else -> Triple((dDims.width * 0.62f).coerceAtLeast(0.34f), (dDims.depth * 0.62f).coerceAtLeast(0.34f), 0.18f)
             }
@@ -3396,7 +3657,8 @@ class Farm3DRenderer(
                 decor.accessoryId.startsWith("tree_") || decor.accessoryId in listOf(
                     "oak_tree", "apple_tree", "cypress_tree", "maple_tree", "birch_tree",
                     "common_tree_3", "common_tree_5", "pine_tree_1", "pine_tree_5", "twisted_tree_3", "dead_tree", "dead_tree_1", "gazebo"
-                ) -> 1.15f
+                ) || PineVarietyCatalog.isPineAccessory(decor.accessoryId) ||
+                    decor.accessoryId in NatureVarietyCatalog.treeCatalogIds() -> 1.15f
                 decor.accessoryId in listOf("rock_medium_1", "rock_medium_2", "rock_medium_3", "mushroom_laetiporus") -> 0.45f
                 else -> 0.72f
             }
@@ -3404,6 +3666,20 @@ class Farm3DRenderer(
                 cx = dwx, groundY = dfy, cz = dwz,
                 rx = rx, rz = rz, alpha = alpha,
                 proj = shadowProj, heightScale = shadowHeight, segments = 10
+            )
+        }
+        for (forestInst in activeForestGltfInstances) {
+            if (forestInst.shadowRadiusX <= 0f || !isWorldPointNearView(forestInst.wx, 0.8f, forestInst.wz)) continue
+            blobShadowBatch.addProjectedShadow(
+                cx = forestInst.wx,
+                groundY = 0f,
+                cz = forestInst.wz,
+                rx = forestInst.shadowRadiusX,
+                rz = forestInst.shadowRadiusZ,
+                alpha = 0.24f,
+                proj = shadowProj,
+                heightScale = 1.15f,
+                segments = 10
             )
         }
 
@@ -3548,6 +3824,7 @@ class Farm3DRenderer(
 
         // Self & partner/pet skeletal textured draw list rebuilt each frame on the GL thread
         activeSkinnedDraws.clear()
+        activeHeldToolDraws.clear()
         var skinnedActorsFrame = 0
         var culledActorsFrame = 0
 
@@ -3668,25 +3945,39 @@ class Farm3DRenderer(
             overlayDoorReach01 = if (doorReachActive && selfMoving) doorReachProgress01 else 0f,
             assets = textureAssets,
             onAssetLoaded = { boostFps(0.8f) },
-            onSocketsResolved = if (selfHeldProp != null || activePetReachTarget != null) { sockets ->
+            onSocketsResolved = if (selfHeldProp != null || activePetReachTarget != null || selfIsBathing) { sockets ->
+                if (selfIsBathing) {
+                    Farm3DActorModels.buildSkinnedBathTowelAndSuds(
+                        b = dynamicActorsBatch,
+                        sockets = sockets,
+                        yawDeg = selfYawDeg,
+                        isFemale = selfAppearance.gender == "female",
+                        isInWater = (effectiveSelfAction == "bath" || selfSkinnedAction == "bath"),
+                        animTime = animTime,
+                        sizeMorphWeight = selfAppearance.sizeMorphWeight
+                    )
+                }
                 val handPos = sockets.rightHand
                 val handMat = sockets.rightHandMatrix
                 if (selfHeldProp != null && handPos != null) {
                     val isGrippedTool = selfHeldProp in setOf("axe", "pickaxe", "chef_knife", "ladle", "hammer")
                     val isSweepingTool = selfHeldProp in setOf("broom", "rake", "shovel")
-                    dynamicActorsBatch.push()
-                    if (isGrippedTool && handMat != null) {
-                        dynamicActorsBatch.multiplyMatrix(handMat)
-                        dynamicActorsBatch.rotateY(180f)
-                        dynamicActorsBatch.rotateX(135f)
-                        Farm3DActorModels.buildHeldProp(dynamicActorsBatch, selfHeldProp, 0f, animTime, effectiveSelfAction, isSkinnedSocket = true)
-                    } else {
-                        dynamicActorsBatch.translate(handPos.x, handPos.y, handPos.z)
-                        dynamicActorsBatch.rotateY(selfYawDeg)
-                        if (isSweepingTool) dynamicActorsBatch.rotateX(-22f)
-                        Farm3DActorModels.buildHeldProp(dynamicActorsBatch, selfHeldProp, 0f, animTime, effectiveSelfAction)
+                    val drewGlb = tryQueueHeldToolGlb(selfHeldProp, handPos, handMat, selfYawDeg, isGrippedTool, isSweepingTool)
+                    if (!drewGlb) {
+                        dynamicActorsBatch.push()
+                        if (isGrippedTool && handMat != null) {
+                            dynamicActorsBatch.multiplyMatrix(handMat)
+                            dynamicActorsBatch.rotateY(180f)
+                            dynamicActorsBatch.rotateX(135f)
+                            Farm3DActorModels.buildHeldProp(dynamicActorsBatch, selfHeldProp, 0f, animTime, effectiveSelfAction, isSkinnedSocket = true)
+                        } else {
+                            dynamicActorsBatch.translate(handPos.x, handPos.y, handPos.z)
+                            dynamicActorsBatch.rotateY(selfYawDeg)
+                            if (isSweepingTool) dynamicActorsBatch.rotateX(-22f)
+                            Farm3DActorModels.buildHeldProp(dynamicActorsBatch, selfHeldProp, 0f, animTime, effectiveSelfAction)
+                        }
+                        dynamicActorsBatch.pop()
                     }
-                    dynamicActorsBatch.pop()
                 }
                 val shoulder = sockets.rightShoulder
                 if (activePetReachTarget != null && shoulder != null) {
@@ -3788,13 +4079,14 @@ class Farm3DRenderer(
                 otherHasRemote && other.activeAction == "idle" -> "tv_remote"
                 else -> other.activeAction
             }
+            val otherIsBathing = (otherSkinnedAction == "bath" || other.activeAction == "bath" || other.activeAction == "step_out_tub")
             val otherAppearance = Farm3DActorCatalog.resolveAppearance(
                 avatarId = other.avatarId,
                 outfitTop = other.outfitTop,
                 outfitBottom = other.outfitBottom,
                 outfitHat = other.outfitHat,
                 outfitShoes = other.outfitShoes,
-                isBathing = (otherSkinnedAction == "bath" || other.activeAction == "bath" || other.activeAction == "step_out_tub")
+                isBathing = otherIsBathing
             )
             val otherAnimRate = when (otherSkinnedAction) {
                 "walk", "walk_carry_bucket" -> 2.667f
@@ -3834,25 +4126,39 @@ class Farm3DRenderer(
                 playbackRate = otherAnimRate,
                 assets = textureAssets,
                 onAssetLoaded = { boostFps(0.8f) },
-                onSocketsResolved = if (otherHeldProp != null) { sockets ->
+                onSocketsResolved = if (otherHeldProp != null || otherIsBathing) { sockets ->
+                    if (otherIsBathing) {
+                        Farm3DActorModels.buildSkinnedBathTowelAndSuds(
+                            b = dynamicActorsBatch,
+                            sockets = sockets,
+                            yawDeg = yaw,
+                            isFemale = otherAppearance.gender == "female",
+                            isInWater = (otherSkinnedAction == "bath" || other.activeAction == "bath"),
+                            animTime = animTime + 0.7f,
+                            sizeMorphWeight = otherAppearance.sizeMorphWeight
+                        )
+                    }
                     val handPos = sockets.rightHand
                     val handMat = sockets.rightHandMatrix
-                    if (handPos != null) {
+                    if (otherHeldProp != null && handPos != null) {
                         val isGrippedTool = otherHeldProp in setOf("axe", "pickaxe", "chef_knife", "ladle", "hammer")
                         val isSweepingTool = otherHeldProp in setOf("broom", "rake", "shovel")
-                        dynamicActorsBatch.push()
-                        if (isGrippedTool && handMat != null) {
-                            dynamicActorsBatch.multiplyMatrix(handMat)
-                            dynamicActorsBatch.rotateY(180f)
-                            dynamicActorsBatch.rotateX(135f)
-                            Farm3DActorModels.buildHeldProp(dynamicActorsBatch, otherHeldProp, 0f, animTime + 0.7f, other.activeAction, isSkinnedSocket = true)
-                        } else {
-                            dynamicActorsBatch.translate(handPos.x, handPos.y, handPos.z)
-                            dynamicActorsBatch.rotateY(yaw)
-                            if (isSweepingTool) dynamicActorsBatch.rotateX(-22f)
-                            Farm3DActorModels.buildHeldProp(dynamicActorsBatch, otherHeldProp, 0f, animTime + 0.7f, other.activeAction)
+                        val drewGlb = tryQueueHeldToolGlb(otherHeldProp, handPos, handMat, yaw, isGrippedTool, isSweepingTool)
+                        if (!drewGlb) {
+                            dynamicActorsBatch.push()
+                            if (isGrippedTool && handMat != null) {
+                                dynamicActorsBatch.multiplyMatrix(handMat)
+                                dynamicActorsBatch.rotateY(180f)
+                                dynamicActorsBatch.rotateX(135f)
+                                Farm3DActorModels.buildHeldProp(dynamicActorsBatch, otherHeldProp, 0f, animTime + 0.7f, other.activeAction, isSkinnedSocket = true)
+                            } else {
+                                dynamicActorsBatch.translate(handPos.x, handPos.y, handPos.z)
+                                dynamicActorsBatch.rotateY(yaw)
+                                if (isSweepingTool) dynamicActorsBatch.rotateX(-22f)
+                                Farm3DActorModels.buildHeldProp(dynamicActorsBatch, otherHeldProp, 0f, animTime + 0.7f, other.activeAction)
+                            }
+                            dynamicActorsBatch.pop()
                         }
-                        dynamicActorsBatch.pop()
                     }
                 } else null,
                 outDraws = activeSkinnedDraws
@@ -4099,8 +4405,10 @@ class Farm3DRenderer(
         // --- Render External glTF / GLB Prop, Crop & Skinned Actor Instances (G3-G7) ---
         val gltfList = activeGltfInstances
         val cropGltfList = activeCropGltfInstances
+        val forestGltfList = activeForestGltfInstances
         val skinnedList = activeSkinnedDraws
-        if ((gltfList.isNotEmpty() || cropGltfList.isNotEmpty() || skinnedList.isNotEmpty()) && modelLitProgram != 0) {
+        val heldToolList = activeHeldToolDraws
+        if ((gltfList.isNotEmpty() || cropGltfList.isNotEmpty() || forestGltfList.isNotEmpty() || skinnedList.isNotEmpty() || heldToolList.isNotEmpty()) && modelLitProgram != 0) {
             activeModelIdsScratch.clear()
             for (inst in gltfList) {
                 activeModelIdsScratch.add(inst.asset.modelId)
@@ -4109,6 +4417,14 @@ class Farm3DRenderer(
             for (inst in cropGltfList) {
                 activeModelIdsScratch.add(inst.asset.modelId)
                 gltfGpuStore.ensureUploaded(inst.asset)
+            }
+            for (inst in forestGltfList) {
+                activeModelIdsScratch.add(inst.asset.modelId)
+                gltfGpuStore.ensureUploaded(inst.asset)
+            }
+            for (tool in heldToolList) {
+                activeModelIdsScratch.add(tool.asset.modelId)
+                gltfGpuStore.ensureUploaded(tool.asset)
             }
             for (draw in skinnedList) {
                 activeModelIdsScratch.add(draw.sourceAsset.modelId)
@@ -4158,12 +4474,17 @@ class Farm3DRenderer(
             GLES20.glUniform1f(mUIsShadowPass, 0f)
 
             val weatherWindScale = Farm3DEnvironment.windSwayMultiplier(snap.weatherId, snap.windSpeedKmh)
-            for (pass in 0..1) {
-                val passList = if (pass == 0) gltfList else cropGltfList
+            for (pass in 0..2) {
+                val passList = when (pass) {
+                    0 -> gltfList
+                    1 -> cropGltfList
+                    else -> forestGltfList
+                }
                 for (inst in passList) {
                     val dx = inst.wx - eyeX
                     val dz = inst.wz - eyeZ
-                    val maxDist = minOf(inst.cullDistanceMeters, qualityProfile.maxDrawDistanceMeters)
+                    val effCap = maxOf(qualityProfile.maxDrawDistanceMeters, inst.minDrawDistanceMeters)
+                    val maxDist = minOf(inst.cullDistanceMeters, effCap)
                     if (dx * dx + dz * dz > maxDist * maxDist) continue
                     val nearView = isWorldPointNearView(inst.wx, inst.fy + 0.35f, inst.wz) ||
                         (inst.heightMeters > 1.0f && (
@@ -4207,7 +4528,11 @@ class Farm3DRenderer(
                             heightMeters = inst.heightMeters,
                             windSwayStrength = inst.windSwayStrength,
                             enableWindSway = qualityProfile.enableWindSway
-                        )
+                        ),
+                        leanXDeg = inst.leanXDeg,
+                        leanZDeg = inst.leanZDeg,
+                        foliageTint = inst.foliageTint,
+                        accentTint = inst.accentTint
                     )
                 }
             }
@@ -4225,6 +4550,30 @@ class Farm3DRenderer(
                     yawDeg = draw.yawDeg,
                     scale = draw.scale,
                     tint = draw.tint,
+                    aPos = mAPos,
+                    aNormal = mANormal,
+                    aColor = mAColor,
+                    aSnowMask = mASnowMask,
+                    aGloss = mAGloss,
+                    aMatId = mAMatId,
+                    aTexCoord = mATexCoord,
+                    uMVP = mUMVP,
+                    uModel = mUModel,
+                    uNormalMat = mUNormalMat,
+                    uModelTex = mUModelTex,
+                    uHasModelTex = mUHasModelTex,
+                    uModelTint = mUModelTint,
+                    uAlphaCutoff = mUAlphaCutoff,
+                    uWindSway = mUWindSway,
+                    uPlayerBend = mUPlayerBend
+                )
+            }
+            for (tool in heldToolList) {
+                gltfGpuStore.drawInstanceWithMatrix(
+                    modelId = tool.asset.modelId,
+                    vpMatrix = vpMatrix,
+                    modelMatrix = tool.modelMatrix,
+                    tint = tool.tint,
                     aPos = mAPos,
                     aNormal = mANormal,
                     aColor = mAColor,

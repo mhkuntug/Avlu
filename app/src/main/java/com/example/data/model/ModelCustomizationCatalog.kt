@@ -435,6 +435,8 @@ object ModelCustomizationCatalog {
         "tree_cherry" -> ModelCapability(accessoryId, "Kiraz Ağacı", false, 2.25f, 3.35f, 2.25f, 1.65f, uniformOnly, listOf(MaterialRegion.WOOD))
         "tree_lemon" -> ModelCapability(accessoryId, "Limon Ağacı", false, 2.10f, 3.05f, 2.10f, 1.52f, uniformOnly, listOf(MaterialRegion.WOOD))
         "tree_peach" -> ModelCapability(accessoryId, "Şeftali Ağacı", false, 2.20f, 3.25f, 2.20f, 1.62f, uniformOnly, listOf(MaterialRegion.WOOD))
+        "oak_tree" -> ModelCapability(accessoryId, "Meşe Ağacı", false, 2.29f, 4.20f, 2.63f, 2.10f, uniformOnly, listOf(MaterialRegion.WOOD))
+        "cypress_tree" -> ModelCapability(accessoryId, "Selvi Ağacı", false, 1.39f, 4.69f, 1.35f, 2.34f, uniformOnly, listOf(MaterialRegion.WOOD))
 
         // G4 nature pack (CC0 3D models) — uniform-only scale, natural textures preserved
         "maple_tree" -> ModelCapability(accessoryId, "Kızıl Akçaağaç", false, 3.56f, 3.8f, 2.80f, 1.9f, uniformOnly, listOf(MaterialRegion.WOOD))
@@ -450,6 +452,10 @@ object ModelCustomizationCatalog {
         "dead_tree_1" -> ModelCapability(accessoryId, "Büyük Kuru Ağaç", false, 2.07f, 3.20f, 1.94f, 1.60f, uniformOnly, listOf(MaterialRegion.WOOD))
         "pine_tree_1" -> ModelCapability(accessoryId, "Kızılçam Ağacı", false, 2.64f, 3.90f, 2.42f, 1.95f, uniformOnly, listOf(MaterialRegion.WOOD))
         "pine_tree_5" -> ModelCapability(accessoryId, "İnce Orman Çamı", false, 3.16f, 4.30f, 3.07f, 2.15f, uniformOnly, listOf(MaterialRegion.WOOD))
+        "pine_tree_silver" -> ModelCapability(accessoryId, "Mavi Ladin Çamı", false, 3.32f, 4.64f, 3.22f, 2.32f, uniformOnly, listOf(MaterialRegion.WOOD))
+        "pine_tree_emerald" -> ModelCapability(accessoryId, "Karaçam Ağacı", false, 2.88f, 4.37f, 2.64f, 2.18f, uniformOnly, listOf(MaterialRegion.WOOD))
+        "pine_tree_alpine" -> ModelCapability(accessoryId, "Dağ Çamı", false, 2.81f, 3.66f, 2.73f, 1.83f, uniformOnly, listOf(MaterialRegion.WOOD))
+        "pine_tree_dwarf" -> ModelCapability(accessoryId, "Bodur Fıstık Çamı", false, 2.48f, 3.04f, 2.30f, 1.52f, uniformOnly, listOf(MaterialRegion.WOOD))
         "twisted_tree_3" -> ModelCapability(accessoryId, "Bükümlü Masal Ağacı", false, 3.10f, 4.40f, 3.14f, 2.20f, uniformOnly, listOf(MaterialRegion.WOOD))
         "bush_common" -> ModelCapability(accessoryId, "Orman Çalısı", false, 1.21f, 1.00f, 1.24f, 0.50f, uniformOnly, listOf(MaterialRegion.SURFACE))
         "bush_common_flowers" -> ModelCapability(accessoryId, "Mavi Çiçekli Çalı", false, 1.26f, 1.04f, 1.29f, 0.52f, uniformOnly, listOf(MaterialRegion.SURFACE))
@@ -475,7 +481,22 @@ object ModelCustomizationCatalog {
         "tree_orange" -> ModelCapability(accessoryId, "Portakal Ağacı", false, 2.19f, 3.25f, 1.86f, 1.62f, uniformOnly, listOf(MaterialRegion.WOOD))
         // Pending-license prepared packs: explicit Turkish labels & real prepared bounds,
         // never the generic "Dekor"/"Ağaç" fallback (G8CatalogAuditTest enforces this).
-        else -> PendingPackCatalog.capabilityFor(accessoryId) ?: run {
+        else -> com.example.ui.farm3d.NatureVarietyCatalog.variantForAccessory(accessoryId)?.let { v ->
+            ModelCapability(
+                id = accessoryId,
+                label = v.label,
+                isPlanar = false,
+                refWidth = v.widthMeters,
+                refHeight = v.heightMeters,
+                refDepth = v.depthMeters,
+                centerYOffset = v.heightMeters * 0.5f,
+                allowedAxes = uniformOnly,
+                materialRegions = if (v.subCategory == "trees") listOf(MaterialRegion.WOOD) else listOf(MaterialRegion.SURFACE)
+            )
+        }
+            ?: PendingPackCatalog.capabilityFor(accessoryId)
+            ?: InteriorCc0PackCatalog.capabilityFor(accessoryId)
+            ?: run {
             val isTree = accessoryId.startsWith("tree_") || accessoryId in setOf("oak_tree", "apple_tree", "cypress_tree")
             ModelCapability(
                 id = accessoryId,

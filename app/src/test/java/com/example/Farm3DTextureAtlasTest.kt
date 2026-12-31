@@ -22,19 +22,24 @@ import kotlin.math.sqrt
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class Farm3DTextureAtlasTest {
 
-    // Active production pack = 22 tiles (5 unsuitable plank/checker/mosaic/gingham tiles —
-    // wood, painted_wood, metal, ceramic, wallpaper — were reverted to smooth procedural shaders
-    // pending categorized replacements), fitting cleanly in an 8x4 grid (2048x1024 = 8 MiB VRAM).
+    // Active production pack = all 30 G2 texture slots (including the 8 newly filled slots from
+    // texture_sources/processed_g2 — unverified until source licensing is confirmed), fitting cleanly
+    // in an 8x4 grid (2048x1024 = 8 MiB VRAM).
     private val expectedMaterialIds = listOf(
         Farm3DMaterial.GRASS,
         Farm3DMaterial.SOIL,
         Farm3DMaterial.STONE,
+        Farm3DMaterial.WOOD,
         Farm3DMaterial.PLASTER,
         Farm3DMaterial.ROOF,
         Farm3DMaterial.BRICK,
         Farm3DMaterial.TILE,
         Farm3DMaterial.FABRIC,
         Farm3DMaterial.FLAGSTONE,
+        Farm3DMaterial.PAINTED_WOOD,
+        Farm3DMaterial.METAL,
+        Farm3DMaterial.CERAMIC,
+        Farm3DMaterial.WALLPAPER,
         Farm3DMaterial.WICKER_STRAW,
         Farm3DMaterial.CONCRETE,
         Farm3DMaterial.LEATHER,
@@ -47,7 +52,10 @@ class Farm3DTextureAtlasTest {
         Farm3DMaterial.PALM_BARK,
         Farm3DMaterial.MAPLE_BARK,
         Farm3DMaterial.METAL_MATTE,
-        Farm3DMaterial.METAL_POLISHED
+        Farm3DMaterial.METAL_POLISHED,
+        Farm3DMaterial.WOOD_CATHEDRAL,
+        Farm3DMaterial.WOOD_PINE,
+        Farm3DMaterial.PLASTIC
     ).map { it.toInt() }.toSet()
 
     @Test

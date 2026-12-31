@@ -2,6 +2,7 @@ package com.example.ui.farm3d
 
 import com.example.data.model.FarmSeason
 import com.example.data.model.GardenDecor
+import com.example.data.model.InteriorCc0PackCatalog
 import com.example.data.model.PendingPackCatalog
 import com.example.data.model.floorLevel
 import kotlin.math.PI
@@ -133,23 +134,16 @@ object Farm3DPropModels {
             "ceramic_pot" -> buildCeramicPot(b, ws, hs)
             "anadolu_amphora" -> buildAnadoluAmphora(b, ws, hs)
             "fence" -> buildDecorFence(b, ws, hs)
-            "blossom_bush" -> buildBlossomBush(b, season)
-            // G4 nature pack procedural fallbacks (only used when the GLB fails to load)
-            "maple_tree" -> buildTree(b, "oak", season, 3, false, animTime, growth01 = 1f)
-            "birch_tree" -> buildTree(b, "lemon", season, 3, false, animTime, growth01 = 1f)
-            "dead_tree" -> buildDeadTreeFallback(b)
-            "flowering_bush" -> buildFloweringBushFallback(b, season)
-            "leafy_bush" -> buildLeafyBushFallback(b, season)
+            "blossom_bush", "flowering_bush", "leafy_bush", "bush_common", "bush_common_flowers",
+            in NatureVarietyCatalog.plantCatalogIds() -> buildBushLoadingStandIn(b, season)
+            "maple_tree", "birch_tree", "oak_tree", "common_tree_3", "common_tree_5", "twisted_tree_3",
+            in NatureVarietyCatalog.treeCatalogIds() ->
+                buildDeciduousTreeLoadingStandIn(b, season, treeStage, treeGrowth01)
+            "dead_tree", "dead_tree_1" -> buildDeadTreeLoadingStandIn(b)
             "wildflower_clump" -> buildWildflowerClumpFallback(b, season)
             "grass_tuft" -> buildGrassTuftFallback(b, season)
-            // G4 Part 2: Stylized Nature MegaKit procedural fallbacks (only used when GLB fails to load)
-            "common_tree_3", "common_tree_5" -> buildCommonTreeFallback(b, season)
-            "dead_tree_1" -> buildDeadTreeFallback(b)
-            "pine_tree_1" -> buildPineTreeFallback(b, season, tiers = 4, heightScale = 1.0f)
-            "pine_tree_5" -> buildPineTreeFallback(b, season, tiers = 5, heightScale = 1.12f)
-            "twisted_tree_3" -> buildTwistedTreeFallback(b, season)
-            "bush_common" -> buildBushCommonFallback(b, season, withFlowers = false)
-            "bush_common_flowers" -> buildBushCommonFallback(b, season, withFlowers = true)
+            "pine_tree_1", "pine_tree_5",
+            in PineVarietyCatalog.allCatalogIds() -> buildPineLoadingStandIn(b, season)
             "flower_3_group" -> buildFlowerGroupFallback(b, season, warmPalette = false)
             "flower_4_group" -> buildFlowerGroupFallback(b, season, warmPalette = true)
             "clover_1" -> buildCloverFallback(b, season)
@@ -179,12 +173,9 @@ object Farm3DPropModels {
             "lounge_set" -> buildLoungeSet(b, lvl, ws, ds, ls)
             "patio_sofa_set" -> buildPatioSofaSet(b, lvl, ws, ds, ls)
             "garden_planter" -> buildGardenPlanter(b, season, ws, hs, ds)
-            "tree_apple", "apple_tree" -> buildTree(b, "apple", season, treeStage, treeHasFruit, animTime, treeGrowth01)
-            "tree_cherry" -> buildTree(b, "cherry", season, treeStage, treeHasFruit, animTime, treeGrowth01)
-            "tree_lemon" -> buildTree(b, "lemon", season, treeStage, treeHasFruit, animTime, treeGrowth01)
-            "tree_peach" -> buildTree(b, "peach", season, treeStage, treeHasFruit, animTime, treeGrowth01)
-            "tree_orange" -> buildTree(b, "orange", season, treeStage, treeHasFruit, animTime, treeGrowth01)
-            "cypress_tree" -> buildCypressTree(b, treeStage, animTime, treeGrowth01)
+            "tree_apple", "apple_tree", "tree_cherry", "tree_lemon", "tree_peach", "tree_orange" ->
+                buildDeciduousTreeLoadingStandIn(b, season, treeStage, treeGrowth01)
+            "cypress_tree" -> buildCypressLoadingStandIn(b, season, treeStage, treeGrowth01)
             "rug_living" -> buildAreaRugProp(b, 3.65f * ws, 2.40f * ds, Rgba.fromHex(0xB86D56), Rgba.fromHex(0xE8D4B8), Rgba.fromHex(0x88A38E), withFringe = true)
             "rug_bedroom" -> buildAreaRugProp(b, 2.95f * ws, 1.85f * ds, Rgba.fromHex(0x7F9882), CREAM, Rgba.fromHex(0x5F7862), withFringe = true)
             "rug_bathroom" -> buildAreaRugProp(b, 1.42f * ws, 0.78f * ds, Rgba.fromHex(0x88B2C2), Rgba.fromHex(0xB4D2DE), Rgba.fromHex(0x88B2C2), withFringe = false)
@@ -212,7 +203,9 @@ object Farm3DPropModels {
             // prepared bounds (only used when the pack GLB fails to load).
             in PendingPackCatalog.gamePropIds ->
                 buildPendingPackFallback(b, decor.accessoryId, ws, hs, ds)
-            else -> buildTree(b, "oak", season, treeStage, false, animTime, treeGrowth01)
+            in InteriorCc0PackCatalog.gamePropIds ->
+                buildInteriorCc0Fallback(b, decor.accessoryId, ws, hs, ds)
+            else -> buildDeciduousTreeLoadingStandIn(b, season, treeStage, treeGrowth01)
         }
 
         waterB?.pop()
@@ -253,6 +246,24 @@ object Farm3DPropModels {
         }
     }
 
+    /** Simple category-shaped stand-in for a CC0 interior/furniture prop (used only while GLB loads). */
+    private fun buildInteriorCc0Fallback(
+        b: Farm3DMeshBuilder,
+        id: String,
+        ws: Float,
+        hs: Float,
+        ds: Float
+    ) {
+        val rec = InteriorCc0PackCatalog.gameRecordFor(id) ?: return
+        val w = (rec.widthMeters * ws).coerceAtLeast(0.02f)
+        val h = (rec.heightMeters * hs).coerceAtLeast(0.02f)
+        val d = (rec.depthMeters * ds).coerceAtLeast(0.02f)
+        when (rec.modelCategory) {
+            "FOLIAGE" -> b.addEllipsoid(0f, h * 0.45f, 0f, w * 0.5f, h * 0.45f, d * 0.5f, LEAF)
+            else -> b.addBox(0f, h * 0.5f, 0f, w, h, d, WOOD)
+        }
+    }
+
     /**
      * Lightweight per-frame animated sub-parts (fireplace flame flicker & spinning sprinkler head)
      * drawn separately so static furniture/tree caches never rebuild every frame!
@@ -269,11 +280,12 @@ object Farm3DPropModels {
         curtainOpenProgress: Float = 0f,
         readyMealsCount: Int = 0,
         hideWellBucket: Boolean = false,
-        potLidOpenProgress: Float = 0f
+        potLidOpenProgress: Float = 0f,
+        showerActive: Boolean = false
     ) {
         if (decor.accessoryId !in setOf(
                 "fireplace", "sprinkler", "wishing_well", "tv_stand",
-                "retro_fridge", "curtain", "kitchen_counter"
+                "retro_fridge", "curtain", "kitchen_counter", "shower_head"
             )
         ) return
         val wx = Farm3DWorld.normToWorldX(decor.posX)
@@ -303,8 +315,26 @@ object Farm3DPropModels {
                 buildStovePotLidDynamic(b, lvl, animTime, potLidOpenProgress, cSpec.widthScale, cSpec.heightScale, cSpec.depthScale, cSpec.kitchenSpec)
                 if (readyMealsCount > 0) buildReadyMealBadge(b, lvl, animTime, cSpec.widthScale, cSpec.heightScale, cSpec.kitchenSpec)
             }
+            "shower_head" -> if (showerActive) buildShowerSprayDynamic(b, animTime, cSpec.heightScale)
         }
         b.pop()
+    }
+
+    private fun buildShowerSprayDynamic(b: Farm3DMeshBuilder, t: Float, hs: Float) {
+        val armY = 0.72f + 1.62f * hs - 0.04f
+        val nozzleY = armY - 0.14f
+        val nozzleZ = 0.36f
+        val dropCol = Rgba(0.72f, 0.90f, 1.0f, 0.85f)
+        b.setMaterial(Farm3DMaterial.PLAIN)
+        for (i in 0 until 12) {
+            val phase = ((t * 1.9f + i * 0.23f) % 1.0f)
+            val ang = i * 2.39996f
+            val spread = 0.04f + phase * 0.16f
+            val dx = cos(ang) * spread
+            val dz = nozzleZ + sin(ang) * spread * 0.85f
+            val dy = nozzleY - phase * 1.48f
+            b.addEllipsoid(dx, dy, dz, 0.016f, 0.048f, 0.016f, dropCol, 3, 6, gloss = 0.85f)
+        }
     }
 
     private fun buildStovePotLidDynamic(
@@ -1081,18 +1111,23 @@ object Farm3DPropModels {
         b.addEllipsoid(duckX, duckY + 0.075f, duckZ + 0.045f, 0.062f, 0.058f, 0.062f, Rgba.fromHex(0xFFDC45), 5, 10, gloss = 0.65f)
         b.addCone(duckX, duckY + 0.068f, duckZ + 0.105f, 0.023f, 0.050f, Rgba.fromHex(0xF58A34), 8)
 
-        val foamCount = if (occupied) 12 else 6
+        val foamCount = if (occupied) 22 else 6
         val foamWhite = Rgba(0.99f, 0.995f, 1f)
-        val foamPearl = Rgba(0.91f, 0.97f, 1f)
-        val zLim = (d * 0.5f - 0.18f).coerceAtLeast(0.12f)
+        val foamPearl = Rgba(0.90f, 0.96f, 1f)
+        val zLim = (d * 0.5f - 0.16f).coerceAtLeast(0.12f)
         for (i in 0 until foamCount) {
             val frac = i / foamCount.toFloat()
-            val fx = -w * 0.34f + frac * (w * 0.68f)
-            val edgeSide = if (i % 2 == 0) zLim * 0.85f else -zLim * 0.85f
-            val fz = edgeSide + 0.035f * sin(i * 2.1f)
+            val fx = -w * 0.35f + frac * (w * 0.70f)
+            val fz = if (occupied) {
+                val lane = (i % 5) - 2
+                (lane * (zLim * 0.42f) + 0.03f * sin(i * 1.9f)).coerceIn(-zLim, zLim)
+            } else {
+                val edgeSide = if (i % 2 == 0) zLim * 0.85f else -zLim * 0.85f
+                (edgeSide + 0.035f * sin(i * 2.1f)).coerceIn(-zLim, zLim)
+            }
             val bob = 0.010f * sin(t * 2.4f + i * 0.8f)
-            val r = if (occupied) 0.088f + (i % 3) * 0.016f else 0.078f
-            b.addEllipsoid(fx, waterSurfY + 0.025f + bob, fz.coerceIn(-zLim, zLim), r, r * 0.44f, r, if (i % 2 == 0) foamWhite else foamPearl, 5, 10, gloss = 0.70f)
+            val r = if (occupied) 0.105f + (i % 4) * 0.022f else 0.078f
+            b.addEllipsoid(fx, waterSurfY + 0.026f + bob, fz, r, r * 0.46f, r, if (i % 2 == 0) foamWhite else foamPearl, 5, 10, gloss = 0.72f)
         }
     }
 
@@ -1326,112 +1361,17 @@ object Farm3DPropModels {
         }
     }
 
-    private fun buildBlossomBush(b: Farm3DMeshBuilder, season: FarmSeason) {
-        // Woody base stems beneath crisp trimmed foliage mounds
+    // --- Compact loading stand-ins for GLB trees & bushes (only shown briefly before GLB loads) ---
+
+    private fun buildDeadTreeLoadingStandIn(b: Farm3DMeshBuilder) {
+        val bark = Rgba.fromHex(0x6D5645)
         b.setMaterial(Farm3DMaterial.WOOD)
-        b.addCylinder(-0.14f, 0f, 0.06f, 0.04f, 0.025f, 0.24f, WOOD_DARK, 6)
-        b.addCylinder(0.16f, 0f, -0.05f, 0.04f, 0.025f, 0.22f, WOOD_DARK, 6)
-
-        b.setMaterial(Farm3DMaterial.FOLIAGE)
-        val base = when (season) {
-            FarmSeason.AUTUMN -> Rgba.fromHex(0xC67D3E)
-            FarmSeason.WINTER -> Rgba.fromHex(0x6E8E80)
-            else -> Rgba.fromHex(0x468940)
-        }
-        // Crisp trimmed stylized leaf puffs (fast, clean faceted silhouette!)
-        b.addStylizedCluster(0f, 0.42f, 0f, 0.56f, 0.36f, 0.52f, base.shade(0.95f), segments = 8, snowMask = 0.9f)
-        b.addStylizedCluster(-0.34f, 0.34f, 0.18f, 0.34f, 0.26f, 0.32f, base.shade(0.90f), segments = 7, snowMask = 0.85f)
-        b.addStylizedCluster(0.36f, 0.36f, 0.14f, 0.32f, 0.25f, 0.30f, base.shade(1.04f), segments = 7, snowMask = 0.85f)
-        b.addStylizedCluster(-0.08f, 0.62f, -0.06f, 0.34f, 0.26f, 0.32f, base.shade(1.12f), segments = 7, snowMask = 1.0f)
-
-        // Bright crisp blossoms popping cleanly against the trimmed leaves
-        if (season != FarmSeason.WINTER) {
-            val blossoms = listOf(
-                Triple(-0.32f, 0.54f, 0.28f) to Rgba.fromHex(0xFFF8F5),
-                Triple(0.30f, 0.52f, 0.24f) to Rgba.fromHex(0xFFC5CF),
-                Triple(0.02f, 0.84f, 0.08f) to Rgba.fromHex(0xFFF8F5),
-                Triple(-0.24f, 0.72f, -0.18f) to Rgba.fromHex(0xFFD6DF),
-                Triple(0.26f, 0.66f, -0.20f) to Rgba.fromHex(0xFFF8F5),
-                Triple(0.04f, 0.46f, 0.48f) to Rgba.fromHex(0xFFC5CF)
-            )
-            blossoms.forEach { (pos, c) ->
-                b.addStylizedCluster(pos.first, pos.second, pos.third, 0.095f, 0.065f, 0.095f, c, segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
-            }
-        }
-    }
-
-    // --- G4 nature pack procedural fallbacks (shown only if the GLB asset cannot be loaded) ---
-
-    private fun buildDeadTreeFallback(b: Farm3DMeshBuilder) {
-        val bark = Rgba.fromHex(0x7C6654)
-        val barkDark = Rgba.fromHex(0x5E4B3C)
-        b.setMaterial(Farm3DMaterial.WOOD)
-        for (i in 0 until 3) {
-            b.push()
-            b.rotateY(i * 120f + 18f)
-            b.rotateX(58f)
-            b.addCylinder(0f, 0f, 0f, 0.10f, 0.04f, 0.36f, barkDark, 6)
-            b.pop()
-        }
-        b.addCylinder(0f, 0f, 0f, 0.22f, 0.12f, 1.15f, bark, 8)
-        val branches = listOf(
-            Triple(22f, 52f, 0.88f),
-            Triple(128f, 48f, 0.78f),
-            Triple(224f, 56f, 0.92f),
-            Triple(310f, 44f, 0.70f)
-        )
-        branches.forEachIndexed { idx, (yaw, tilt, len) ->
-            b.push()
-            b.translate(0f, 1.05f + (idx % 2) * 0.10f, 0f)
-            b.rotateY(yaw)
-            b.rotateZ(tilt)
-            b.addCylinder(0f, 0f, 0f, 0.075f, 0.035f, len, bark.shade(0.96f), 6)
-            b.translate(0f, len * 0.62f, 0f)
-            b.rotateX(if (idx % 2 == 0) 30f else -28f)
-            b.addCylinder(0f, 0f, 0f, 0.04f, 0.018f, len * 0.48f, barkDark, 5)
-            b.pop()
-        }
-    }
-
-    private fun buildFloweringBushFallback(b: Farm3DMeshBuilder, season: FarmSeason) {
-        b.setMaterial(Farm3DMaterial.FOLIAGE)
-        val base = when (season) {
-            FarmSeason.AUTUMN -> Rgba.fromHex(0xB9863E)
-            FarmSeason.WINTER -> Rgba.fromHex(0x6E8E80)
-            else -> Rgba.fromHex(0x4E8F48)
-        }
-        b.addStylizedCluster(0f, 0.36f, 0f, 0.52f, 0.34f, 0.50f, base, segments = 8, snowMask = 0.85f)
-        b.addStylizedCluster(-0.30f, 0.30f, 0.14f, 0.30f, 0.24f, 0.28f, base.shade(0.92f), segments = 7, snowMask = 0.8f)
-        b.addStylizedCluster(0.32f, 0.30f, 0.10f, 0.28f, 0.22f, 0.27f, base.shade(1.06f), segments = 7, snowMask = 0.8f)
-        b.addStylizedCluster(-0.06f, 0.54f, -0.06f, 0.30f, 0.24f, 0.29f, base.shade(1.12f), segments = 7, snowMask = 0.95f)
-        if (season != FarmSeason.WINTER) {
-            val blossoms = listOf(
-                Triple(-0.30f, 0.48f, 0.24f) to Rgba.fromHex(0xF07C9C),
-                Triple(0.28f, 0.46f, 0.20f) to Rgba.fromHex(0x8FC4F0),
-                Triple(0.02f, 0.76f, 0.08f) to Rgba.fromHex(0xB88CE0),
-                Triple(-0.22f, 0.64f, -0.16f) to Rgba.fromHex(0xF8D658),
-                Triple(0.24f, 0.60f, -0.18f) to Rgba.fromHex(0xF07C9C),
-                Triple(0.04f, 0.42f, 0.44f) to Rgba.fromHex(0xF8D658)
-            )
-            blossoms.forEach { (pos, c) ->
-                b.addStylizedCluster(pos.first, pos.second, pos.third, 0.09f, 0.06f, 0.09f, c, segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
-            }
-        }
-    }
-
-    private fun buildLeafyBushFallback(b: Farm3DMeshBuilder, season: FarmSeason) {
-        b.setMaterial(Farm3DMaterial.WOOD)
-        b.addCylinder(0f, 0f, 0.04f, 0.035f, 0.02f, 0.20f, WOOD_DARK, 6)
-        b.setMaterial(Farm3DMaterial.FOLIAGE)
-        val base = when (season) {
-            FarmSeason.AUTUMN -> Rgba.fromHex(0xC67D3E)
-            FarmSeason.WINTER -> Rgba.fromHex(0x6E8E80)
-            else -> Rgba.fromHex(0x3F8340)
-        }
-        b.addStylizedCluster(0f, 0.40f, 0f, 0.62f, 0.34f, 0.42f, base, segments = 8, snowMask = 0.85f)
-        b.addStylizedCluster(-0.46f, 0.32f, 0.04f, 0.36f, 0.26f, 0.32f, base.shade(0.90f), segments = 7, snowMask = 0.8f)
-        b.addStylizedCluster(0.46f, 0.34f, -0.02f, 0.36f, 0.27f, 0.32f, base.shade(1.07f), segments = 7, snowMask = 0.8f)
-        b.addStylizedCluster(0.04f, 0.60f, -0.04f, 0.34f, 0.26f, 0.30f, base.shade(1.14f), segments = 7, snowMask = 0.95f)
+        b.addCylinder(0f, 0f, 0f, 0.20f, 0.11f, 1.35f, bark, 8)
+        b.push()
+        b.translate(0f, 1.15f, 0f)
+        b.rotateZ(36f)
+        b.addCylinder(0f, 0f, 0f, 0.08f, 0.035f, 0.72f, bark.shade(0.95f), 8)
+        b.pop()
     }
 
     private fun buildWildflowerClumpFallback(b: Farm3DMeshBuilder, season: FarmSeason) {
@@ -1474,12 +1414,22 @@ object Farm3DPropModels {
         b.addGrassTuft(0.15f, 0f, -0.07f, 0.36f, 0.28f, base.shade(1.06f), tip, yawDeg = 70f, snowMask = 0.38f)
     }
 
-    // --- G4 Part 2 MegaKit procedural fallbacks ---
-
-    private fun buildCommonTreeFallback(b: Farm3DMeshBuilder, season: FarmSeason) {
-        val bark = Rgba.fromHex(0x6E503B)
+    private fun buildDeciduousTreeLoadingStandIn(
+        b: Farm3DMeshBuilder,
+        season: FarmSeason,
+        stage: Int = 3,
+        growth01: Float? = null
+    ) {
+        val g = if (growth01 != null) {
+            0.40f + growth01.coerceIn(0f, 1f) * 0.60f
+        } else {
+            0.52f + stage.coerceIn(0, 3) * 0.16f
+        }
+        b.push()
+        b.scale(g)
+        val bark = Rgba.fromHex(0x684C38)
         b.setMaterial(Farm3DMaterial.WOOD)
-        b.addCylinder(0f, 0f, 0f, 0.24f, 0.14f, 1.55f, bark, 8)
+        b.addCylinder(0f, 0f, 0f, 0.20f, 0.12f, 1.35f, bark, 8)
         val leaf = when (season) {
             FarmSeason.AUTUMN -> Rgba.fromHex(0xCD7A38)
             FarmSeason.WINTER -> Rgba.fromHex(0x739182)
@@ -1487,60 +1437,53 @@ object Farm3DPropModels {
             FarmSeason.SUMMER -> Rgba.fromHex(0x3F8B42)
         }
         b.setMaterial(Farm3DMaterial.FOLIAGE)
-        b.addStylizedCluster(0f, 2.35f, 0f, 0.92f, 0.78f, 0.92f, leaf, segments = 8, snowMask = 0.90f)
-        b.addStylizedCluster(-0.46f, 2.00f, 0.28f, 0.56f, 0.48f, 0.54f, leaf.shade(0.92f), segments = 7, snowMask = 0.85f)
-        b.addStylizedCluster(0.48f, 2.08f, -0.24f, 0.54f, 0.46f, 0.54f, leaf.shade(1.06f), segments = 7, snowMask = 0.85f)
-        b.addStylizedCluster(0f, 3.05f, 0f, 0.62f, 0.55f, 0.62f, leaf.shade(1.12f), segments = 7, snowMask = 0.95f)
+        b.addStylizedCluster(0f, 1.95f, 0f, 0.72f, 0.64f, 0.72f, leaf, segments = 6, snowMask = 0.88f)
+        b.pop()
     }
 
-    private fun buildPineTreeFallback(
+    private fun buildPineLoadingStandIn(
         b: Farm3DMeshBuilder,
-        season: FarmSeason,
-        tiers: Int,
-        heightScale: Float
+        season: FarmSeason
     ) {
         val bark = Rgba.fromHex(0x5E4130)
         b.setMaterial(Farm3DMaterial.WOOD)
-        b.addCylinder(0f, 0f, 0f, 0.22f, 0.10f, 1.35f * heightScale, bark, 8)
+        b.addCylinder(0f, 0f, 0f, 0.20f, 0.12f, 0.90f, bark, 8)
         val needle = when (season) {
-            FarmSeason.AUTUMN -> Rgba.fromHex(0x396844)
-            FarmSeason.WINTER -> Rgba.fromHex(0x476C5D)
-            else -> Rgba.fromHex(0x2E6E46)
+            FarmSeason.AUTUMN -> Rgba.fromHex(0x3F6C48)
+            FarmSeason.WINTER -> Rgba.fromHex(0x496F62)
+            else -> Rgba.fromHex(0x326E48)
         }
         b.setMaterial(Farm3DMaterial.FOLIAGE)
-        for (i in 0 until tiers) {
-            val t = i.toFloat() / tiers.toFloat()
-            val y = (0.95f + i * 0.64f) * heightScale
-            val r = (1.28f - t * 0.68f) * heightScale
-            val h = (1.05f - t * 0.22f) * heightScale
-            b.addCone(0f, y, 0f, r, h, needle.shade(0.90f + t * 0.22f), segments = 8, snowMask = 0.92f)
-        }
+        b.addStylizedCluster(0f, 1.05f, 0f, 0.52f, 0.58f, 0.52f, needle, segments = 6, snowMask = 0.85f)
     }
 
-    private fun buildTwistedTreeFallback(b: Farm3DMeshBuilder, season: FarmSeason) {
-        val bark = Rgba.fromHex(0x5B4739)
-        b.setMaterial(Farm3DMaterial.WOOD)
-        b.addCylinder(0f, 0f, 0f, 0.28f, 0.18f, 1.05f, bark, 8)
-        b.push()
-        b.translate(0f, 0.95f, 0f)
-        b.rotateZ(14f)
-        b.addCylinder(0f, 0f, 0f, 0.18f, 0.11f, 1.05f, bark.shade(0.96f), 8)
-        b.pop()
-        val leaf = when (season) {
-            FarmSeason.AUTUMN -> Rgba.fromHex(0xC26836)
-            FarmSeason.WINTER -> Rgba.fromHex(0x6D8C7D)
-            else -> Rgba.fromHex(0x4B8B46)
-        }
-        b.setMaterial(Farm3DMaterial.FOLIAGE)
-        b.addStylizedCluster(-0.35f, 2.35f, 0.15f, 0.88f, 0.66f, 0.85f, leaf, segments = 8, snowMask = 0.88f)
-        b.addStylizedCluster(0.58f, 2.70f, -0.20f, 0.72f, 0.56f, 0.70f, leaf.shade(1.08f), segments = 7, snowMask = 0.92f)
-        b.addStylizedCluster(-0.08f, 3.25f, 0f, 0.66f, 0.52f, 0.66f, leaf.shade(1.14f), segments = 7, snowMask = 0.96f)
-    }
-
-    private fun buildBushCommonFallback(
+    private fun buildCypressLoadingStandIn(
         b: Farm3DMeshBuilder,
         season: FarmSeason,
-        withFlowers: Boolean
+        stage: Int = 3,
+        growth01: Float? = null
+    ) {
+        val g = if (growth01 != null) {
+            0.40f + growth01.coerceIn(0f, 1f) * 0.64f
+        } else {
+            0.54f + stage.coerceIn(0, 3) * 0.16f
+        }
+        b.push()
+        b.scale(g)
+        b.setMaterial(Farm3DMaterial.WOOD)
+        b.addCylinder(0f, 0f, 0f, 0.16f, 0.10f, 0.88f, Rgba.fromHex(0x5E4130), 8)
+        val foliage = when (season) {
+            FarmSeason.WINTER -> Rgba.fromHex(0x4D7568)
+            else -> Rgba.fromHex(0x3A7446)
+        }
+        b.setMaterial(Farm3DMaterial.FOLIAGE)
+        b.addCone(0f, 0.82f, 0f, 0.44f, 2.35f, foliage, 8, snowMask = 0.90f)
+        b.pop()
+    }
+
+    private fun buildBushLoadingStandIn(
+        b: Farm3DMeshBuilder,
+        season: FarmSeason
     ) {
         val base = when (season) {
             FarmSeason.AUTUMN -> Rgba.fromHex(0xB87E3C)
@@ -1548,21 +1491,7 @@ object Farm3DPropModels {
             else -> Rgba.fromHex(0x458A42)
         }
         b.setMaterial(Farm3DMaterial.FOLIAGE)
-        b.addStylizedCluster(0f, 0.36f, 0f, 0.52f, 0.34f, 0.50f, base, segments = 8, snowMask = 0.86f)
-        b.addStylizedCluster(-0.30f, 0.30f, 0.16f, 0.30f, 0.24f, 0.28f, base.shade(0.92f), segments = 7, snowMask = 0.80f)
-        b.addStylizedCluster(0.32f, 0.32f, -0.10f, 0.28f, 0.22f, 0.28f, base.shade(1.06f), segments = 7, snowMask = 0.80f)
-        b.addStylizedCluster(0f, 0.58f, 0f, 0.32f, 0.24f, 0.32f, base.shade(1.14f), segments = 7, snowMask = 0.92f)
-        if (withFlowers && season != FarmSeason.WINTER) {
-            val blossoms = listOf(
-                Triple(-0.28f, 0.48f, 0.22f) to Rgba.fromHex(0xFFF3B8),
-                Triple(0.28f, 0.48f, 0.18f) to Rgba.fromHex(0xF696AF),
-                Triple(0.02f, 0.78f, 0.06f) to Rgba.fromHex(0xFFF8F0),
-                Triple(-0.18f, 0.62f, -0.18f) to Rgba.fromHex(0xA4CCF6)
-            )
-            blossoms.forEach { (pos, c) ->
-                b.addStylizedCluster(pos.first, pos.second, pos.third, 0.08f, 0.055f, 0.08f, c, segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
-            }
-        }
+        b.addStylizedCluster(0f, 0.38f, 0f, 0.52f, 0.36f, 0.50f, base, segments = 6, snowMask = 0.86f)
     }
 
     private fun buildFlowerGroupFallback(
@@ -2262,171 +2191,6 @@ object Farm3DPropModels {
         }
     }
 
-    private fun buildTree(
-        b: Farm3DMeshBuilder,
-        kind: String,
-        season: FarmSeason,
-        stage: Int,
-        hasFruit: Boolean,
-        @Suppress("UNUSED_PARAMETER") t: Float,
-        growth01: Float? = null
-    ) {
-        val g = if (growth01 != null) {
-            0.34f + growth01.coerceIn(0f, 1f) * 0.78f
-        } else {
-            when (stage.coerceIn(0, 3)) {
-                0 -> 0.46f
-                1 -> 0.72f
-                2 -> 0.94f
-                else -> 1.12f
-            }
-        }
-        b.push()
-        b.scale(g)
-
-        val trunkH = 1.72f
-        val trunkMat = if (kind == "oak") Farm3DMaterial.MAPLE_BARK else Farm3DMaterial.BARK
-        b.setMaterial(trunkMat)
-        // Tapered grounded trunk with 4 flared root buttresses & natural slight crook
-        for (i in 0 until 4) {
-            b.push()
-            b.rotateY(i * 90f + 22f)
-            b.rotateX(62f)
-            b.addCylinder(0f, 0f, 0f, 0.14f, 0.055f, 0.48f, WOOD_DARK.shade(0.92f), 6)
-            b.pop()
-        }
-        b.addCylinder(0f, 0f, 0f, 0.28f, 0.18f, trunkH * 0.62f, WOOD_DARK.shade(1.04f), 9)
-        b.push()
-        b.translate(0f, trunkH * 0.58f, 0f)
-        b.rotateZ(3.5f)
-        b.addCylinder(0f, 0f, 0f, 0.185f, 0.14f, trunkH * 0.44f, WOOD_DARK.shade(1.08f), 8)
-        b.pop()
-
-        // 4 spreading primary boughs with secondary forked twigs reaching into foliage
-        val boughSpecs = listOf(
-            Triple(20f, 40f, 0.86f),
-            Triple(115f, 36f, 0.78f),
-            Triple(208f, 42f, 0.88f),
-            Triple(295f, 34f, 0.74f)
-        )
-        boughSpecs.forEachIndexed { idx, (yaw, tilt, len) ->
-            b.push()
-            b.translate(0f, trunkH - 0.34f + (idx % 2) * 0.10f, 0f)
-            b.rotateY(yaw)
-            b.rotateZ(tilt)
-            b.addCylinder(0f, 0f, 0f, 0.09f, 0.048f, len, WOOD_DARK.shade(0.98f), 6)
-            b.translate(0f, len * 0.58f, 0f)
-            b.rotateX(if (idx % 2 == 0) 26f else -24f)
-            b.addCylinder(0f, 0f, 0f, 0.05f, 0.025f, len * 0.46f, WOOD_DARK.shade(0.90f), 5)
-            b.pop()
-        }
-
-        val canopy = when {
-            kind == "cherry" && season == FarmSeason.SPRING -> Rgba.fromHex(0xF6AFC1)
-            season == FarmSeason.AUTUMN && kind == "oak" -> Rgba.fromHex(0xD87B3A)
-            season == FarmSeason.AUTUMN && kind == "apple" -> Rgba.fromHex(0x7DA149)
-            season == FarmSeason.WINTER && kind == "oak" -> Rgba.fromHex(0x7D9A8E)
-            kind == "lemon" -> Rgba.fromHex(0x4E9E43)
-            kind == "peach" -> Rgba.fromHex(0x5FA84B)
-            else -> Rgba.fromHex(0x48933D)
-        }
-        // Multi-layered organic leaf-frond canopy (deep shaded core + asymmetric bough puffs + tilted leaf fans)
-        b.setMaterial(Farm3DMaterial.FOLIAGE)
-        b.addStylizedCluster(0f, trunkH + 0.52f, 0f, 0.88f, 0.52f, 0.84f, canopy.shade(0.76f), segments = 8, snowMask = 0.45f)
-
-        // Asymmetric mid bough clusters aligned with primary limbs
-        val midClusters = listOf(
-            Triple(-0.66f, trunkH + 0.68f, 0.30f) to Triple(0.58f, 0.38f, 0.52f),
-            Triple(0.68f, trunkH + 0.66f, 0.24f) to Triple(0.56f, 0.36f, 0.50f),
-            Triple(-0.10f, trunkH + 0.72f, -0.60f) to Triple(0.60f, 0.40f, 0.52f),
-            Triple(0.18f, trunkH + 0.62f, 0.60f) to Triple(0.54f, 0.35f, 0.48f)
-        )
-        midClusters.forEachIndexed { idx, (pos, rad) ->
-            val shade = if (idx == 2) 0.86f else 0.94f + idx * 0.04f
-            b.addStylizedCluster(pos.first, pos.second, pos.third, rad.first, rad.second, rad.third, canopy.shade(shade), segments = 7, snowMask = 0.80f)
-        }
-
-        // Overlapping tilted outer leaf-frond fans for lush multi-leaf scalloped silhouette
-        val fanCount = 10
-        for (i in 0 until fanCount) {
-            val a = i * (360f / fanCount) + 12f
-            val radA = a * (PI.toFloat() / 180f)
-            val dist = 0.80f + (i % 3) * 0.16f
-            val fy = trunkH + 0.44f + (i % 3) * 0.25f
-            b.push()
-            b.translate(cos(radA) * dist, fy, sin(radA) * dist)
-            b.rotateY(-a + 90f)
-            b.rotateX(20f + (i % 2) * 16f)
-            b.addStylizedCluster(0f, 0f, 0f, 0.46f, 0.20f, 0.40f, canopy.shade(if (i % 2 == 0) 1.05f else 0.91f), segments = 6, snowMask = 0.88f)
-            b.pop()
-        }
-
-        // Upper crown layered leaf tufts for rich depth
-        val upperLeafCount = 5
-        for (i in 0 until upperLeafCount) {
-            val a = i * (360f / upperLeafCount) + 28f
-            val radA = a * (PI.toFloat() / 180f)
-            b.addStylizedCluster(
-                cos(radA) * 0.42f, trunkH + 1.14f + (i % 2) * 0.10f, sin(radA) * 0.40f,
-                0.42f, 0.26f, 0.38f, canopy.shade(if (i % 2 == 0) 1.14f else 1.06f), segments = 6, snowMask = 0.95f
-            )
-        }
-        // Sunlit layered upper crown tufts
-        b.addStylizedCluster(-0.18f, trunkH + 1.18f, 0.12f, 0.62f, 0.42f, 0.56f, canopy.shade(1.12f), segments = 7, snowMask = 0.95f)
-        b.addStylizedCluster(0.28f, trunkH + 1.12f, -0.14f, 0.50f, 0.36f, 0.48f, canopy.shade(1.18f), segments = 7, snowMask = 1.0f)
-        b.addStylizedCluster(0.02f, trunkH + 1.44f, 0.04f, 0.42f, 0.26f, 0.38f, canopy.shade(1.22f), segments = 6, snowMask = 1.0f)
-
-        // Bright distinct ripe fruits nestled beneath outer sunlit leaf fans
-        if (hasFruit && stage >= 2 && kind in listOf("apple", "cherry", "lemon", "peach", "orange")) {
-            val fruitC = when (kind) {
-                "apple" -> Rgba.fromHex(0xE83E3E)
-                "cherry" -> Rgba.fromHex(0xD42246)
-                "lemon" -> Rgba.fromHex(0xFFDF3E)
-                "orange" -> Rgba.fromHex(0xF57C1F)
-                else -> Rgba.fromHex(0xFF9F66)
-            }
-            val pts = listOf(
-                Triple(-0.92f, trunkH + 0.58f, 0.62f),
-                Triple(0.84f, trunkH + 0.64f, 0.58f),
-                Triple(-0.22f, trunkH + 1.16f, 0.68f),
-                Triple(0.92f, trunkH + 0.50f, -0.16f),
-                Triple(-0.84f, trunkH + 0.72f, -0.40f),
-                Triple(0.32f, trunkH + 1.24f, -0.44f)
-            )
-            pts.forEach { (fx, fy, fz) ->
-                b.addStylizedCluster(fx, fy, fz, 0.135f, 0.135f, 0.135f, fruitC, segments = 6, snowMask = 0f, matId = Farm3DMaterial.PLAIN)
-                b.addCylinder(fx, fy + 0.12f, fz, 0.015f, 0.012f, 0.08f, WOOD_DARK, 4, snowMask = 0f, matId = Farm3DMaterial.WOOD)
-            }
-        }
-        b.pop()
-    }
-
-    private fun buildCypressTree(
-        b: Farm3DMeshBuilder,
-        stage: Int,
-        @Suppress("UNUSED_PARAMETER") t: Float,
-        growth01: Float? = null
-    ) {
-        val g = if (growth01 != null) {
-            0.38f + growth01.coerceIn(0f, 1f) * 0.76f
-        } else {
-            0.54f + stage.coerceIn(0, 3) * 0.20f
-        }
-        b.push()
-        b.scale(g)
-        b.addCylinder(0f, 0f, 0f, 0.18f, 0.11f, 0.90f, WOOD_DARK, 8, matId = Farm3DMaterial.PINE_BARK)
-        b.setMaterial(Farm3DMaterial.FOLIAGE)
-        val cDark = Rgba.fromHex(0x376F3C)
-        val cMid = Rgba.fromHex(0x4A8C4E)
-        val cLight = Rgba.fromHex(0x63AB64)
-        // 4 crisp trimmed stylized cypress tiers — ultra-fast, unmistakable silhouette!
-        b.addStylizedCluster(0f, 1.25f, 0f, 0.66f, 0.68f, 0.64f, cDark, segments = 7, snowMask = 0.6f)
-        b.addStylizedCluster(0f, 2.08f, 0f, 0.56f, 0.62f, 0.54f, cMid, segments = 7, snowMask = 0.8f)
-        b.addStylizedCluster(0f, 2.86f, 0f, 0.44f, 0.54f, 0.42f, cMid.shade(1.08f), segments = 7, snowMask = 0.9f)
-        b.addStylizedCluster(0f, 3.55f, 0f, 0.30f, 0.48f, 0.30f, cLight, segments = 6, snowMask = 1.0f)
-        b.addCone(0f, 3.92f, 0f, 0.18f, 0.52f, cLight.shade(1.06f), 6, snowMask = 1.0f)
-        b.pop()
-    }
 
     private fun buildAreaRugProp(
         b: Farm3DMeshBuilder,

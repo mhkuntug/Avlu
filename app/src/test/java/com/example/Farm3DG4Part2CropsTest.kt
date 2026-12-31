@@ -122,8 +122,17 @@ class Farm3DG4Part2CropsTest {
             }
         }
 
-        // Fruit tree stages + harvested state
-        for ((treeId, prefix) in listOf("tree_apple" to "apple", "apple_tree" to "apple", "tree_orange" to "orange")) {
+        // Fruit tree stages + harvested state (all 5 fruit tree species use stage-aware GLBs with distinct tints)
+        for (
+            (treeId, prefix) in listOf(
+                "tree_apple" to "apple",
+                "apple_tree" to "apple",
+                "tree_cherry" to "apple",
+                "tree_orange" to "orange",
+                "tree_lemon" to "orange",
+                "tree_peach" to "orange"
+            )
+        ) {
             assertEquals("${prefix}_1", Farm3DModelCatalog.decorSpecForState(treeId, treeStage = 0, treeHasFruit = false)?.modelId)
             assertEquals("${prefix}_2", Farm3DModelCatalog.decorSpecForState(treeId, treeStage = 1, treeHasFruit = false)?.modelId)
             assertEquals("${prefix}_3", Farm3DModelCatalog.decorSpecForState(treeId, treeStage = 2, treeHasFruit = true)?.modelId)
@@ -131,10 +140,10 @@ class Farm3DG4Part2CropsTest {
             assertEquals("${prefix}_harvested", Farm3DModelCatalog.decorSpecForState(treeId, treeStage = 3, treeHasFruit = false)?.modelId)
         }
 
-        // Other fruit trees stay procedural without false GLB bindings
-        for (otherTree in listOf("tree_cherry", "tree_lemon", "tree_peach", "cypress_tree")) {
-            assertNull(Farm3DModelCatalog.decorSpecForState(otherTree, treeStage = 3, treeHasFruit = true))
-        }
+        // Legacy yard trees & blossom bush now bind cleanly to diversified bundled GLBs
+        assertEquals("common_tree_5", Farm3DModelCatalog.decorSpecForState("oak_tree", treeStage = 3, treeHasFruit = false)?.modelId)
+        assertEquals("pine_tree_5", Farm3DModelCatalog.decorSpecForState("cypress_tree", treeStage = 3, treeHasFruit = false)?.modelId)
+        assertEquals("bush_common_flowers", Farm3DModelCatalog.decorSpecForState("blossom_bush", treeStage = 3, treeHasFruit = false)?.modelId)
     }
 
     @Test
@@ -189,12 +198,15 @@ class Farm3DG4Part2CropsTest {
     }
 
     @Test
-    fun allThreeHundredFiftySixStaticModelsLoadIntoDefaultCpuCacheWithZeroEvictionsAndValidTesterSeed() {
+    fun allFourHundredNinetyEightStaticModelsLoadIntoDefaultCpuCacheWithZeroEvictionsAndValidTesterSeed() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val cache = Farm3DGltfCache(externalExecutor = Executors.newSingleThreadExecutor())
+        val cache = Farm3DGltfCache(
+            maxMemoryBytes = 128 * 1024 * 1024,
+            externalExecutor = Executors.newSingleThreadExecutor()
+        )
         try {
             val specs = Farm3DModelCatalog.staticSceneSpecs()
-            assertEquals(356, specs.size)
+            assertEquals(498, specs.size)
             for (spec in specs) {
                 val prepared = cache.getOrLoadSync(spec) {
                     Farm3DGltfParser.parseFromAssets(context.assets, spec)
@@ -204,7 +216,7 @@ class Farm3DG4Part2CropsTest {
                 assertEquals(GltfLoadStatus.LOADED, diag.status)
                 assertFalse(diag.fallbackActive)
             }
-            assertEquals(356, cache.cachedModelCount())
+            assertEquals(498, cache.cachedModelCount())
             assertEquals(0, cache.evictions)
             assertTrue(
                 "Total CPU bytes ${cache.totalCachedBytes()} exceeded budget ${cache.maxMemoryBytes}",

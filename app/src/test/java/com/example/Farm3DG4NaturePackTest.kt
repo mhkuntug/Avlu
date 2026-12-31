@@ -304,7 +304,10 @@ class Farm3DG4NaturePackTest {
     @Test
     fun wholeCatalogPreloadsThroughCacheWithinCpuBudgetAndLoadsWithoutFallback() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val cache = Farm3DGltfCache(externalExecutor = Executors.newSingleThreadExecutor())
+        val cache = Farm3DGltfCache(
+            maxMemoryBytes = 128 * 1024 * 1024,
+            externalExecutor = Executors.newSingleThreadExecutor()
+        )
         try {
             var totalNatureBytes = 0
             val sceneSpecs = Farm3DModelCatalog.staticSceneSpecs()

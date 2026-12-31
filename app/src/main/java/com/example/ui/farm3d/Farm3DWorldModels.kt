@@ -1314,7 +1314,8 @@ object Farm3DWorldModels {
         forestCutData: Map<String, Long>,
         nowMs: Long,
         fallingTrees: Map<String, Float> = emptyMap(),
-        lodReduced: Boolean = false,
+        @Suppress("UNUSED_PARAMETER") lodReduced: Boolean = false,
+        hasExternalForestTree: (String) -> Boolean = { false },
         onPickMesh: ((Farm3DHitResult, FarmPickMesh) -> Unit)? = null
     ) {
         val minX = Farm3DWorld.FOREST_MIN_X
@@ -1331,34 +1332,18 @@ object Farm3DWorldModels {
         }
         b.addBoxFromBase(cx, -0.02f, cz, maxX - minX + 2.4f, 0.05f, maxZ - minZ + 2.8f, floorC, snowMask = 0.9f)
 
-        val pineColor = when (season) {
-            FarmSeason.WINTER -> Rgba.fromHex(0x3D6250)
-            FarmSeason.AUTUMN -> Rgba.fromHex(0x466B3F)
-            else -> Rgba.fromHex(0x2F6E3D)
-        }
-        val oakColor = when (season) {
-            FarmSeason.AUTUMN -> Rgba.fromHex(0xC2733A)
-            FarmSeason.WINTER -> Rgba.fromHex(0x76857D)
-            else -> Rgba.fromHex(0x4F9044)
-        }
-
-        // Wild forest undergrowth: mossy boulders, fallen hollow logs, ferns & irregular thorny shrubs
+        // Wild forest undergrowth boulders & mossy caps (GLB bushes & ferns render via activeForestGltfInstances)
         val rockC = Rgba.fromHex(0x787670)
         val mossC = Rgba.fromHex(0x476D39)
         for (i in 0 until 18) {
+            if (i % 3 != 0) continue
             val rx = -25.4f + hashDet(i, 701) * 10.2f
             val rz = -11.4f + hashDet(i, 719) * 22.8f
             if (rz in -1.1f..1.1f) continue
-            if (i % 3 == 0) {
-                b.setMaterial(Farm3DMaterial.FLAGSTONE)
-                val r = 0.28f + hashDet(i, 733) * 0.34f
-                b.addStylizedCluster(rx, r * 0.32f, rz, r * 1.4f, r * 0.72f, r * 1.1f, rockC.shade(0.88f + (i % 2) * 0.14f), segments = 7, snowMask = 0.6f)
-                b.addStylizedCluster(rx + r * 0.2f, r * 0.56f, rz - r * 0.1f, r * 0.75f, r * 0.22f, r * 0.65f, mossC, segments = 6, snowMask = 0.4f, matId = Farm3DMaterial.FOLIAGE)
-            } else {
-                b.setMaterial(Farm3DMaterial.FOLIAGE)
-                val s = 0.35f + hashDet(i, 743) * 0.38f
-                b.addStylizedCluster(rx, s * 0.52f, rz, s * 1.25f, s * 0.85f, s * 1.1f, oakColor.shade(0.75f + (i % 3) * 0.1f), segments = 7, snowMask = 0.55f)
-            }
+            b.setMaterial(Farm3DMaterial.FLAGSTONE)
+            val r = 0.28f + hashDet(i, 733) * 0.34f
+            b.addStylizedCluster(rx, r * 0.32f, rz, r * 1.4f, r * 0.72f, r * 1.1f, rockC.shade(0.88f + (i % 2) * 0.14f), segments = 7, snowMask = 0.6f)
+            b.addStylizedCluster(rx + r * 0.2f, r * 0.56f, rz - r * 0.1f, r * 0.75f, r * 0.22f, r * 0.65f, mossC, segments = 6, snowMask = 0.4f, matId = Farm3DMaterial.FOLIAGE)
         }
         // Decaying fallen forest nurse logs scattered organically
         listOf(
@@ -1390,6 +1375,7 @@ object Farm3DWorldModels {
             val livePos = Farm3DWorld.forestTreeLivePos(tree, forestCutData)
             val stumpPos = Farm3DWorld.forestTreeStumpPos(tree, forestCutData)
             val hasStump = isFalling || isRegrowing
+            val useExternalGlb = hasExternalForestTree(tree.id)
 
             fun drawStumpBase() {
                 b.setMaterial(Farm3DMaterial.WOOD)
@@ -1401,74 +1387,6 @@ object Farm3DWorldModels {
                 b.addCylinder(0f, 0.41f, 0f, 0.22f, 0.22f, 0.03f, Rgba.fromHex(0xC9A06B), segments = 10, snowMask = 0.7f)
             }
 
-            fun drawTreeCanopy(fallAngleDeg: Float, growScale: Float, baseY: Float) {
-                b.push()
-                b.translate(0f, baseY, 0f)
-                b.scale(growScale)
-                b.rotateX(tree.leanX)
-                b.rotateZ(tree.leanZ + fallAngleDeg)
-                b.addCylinder(0f, -0.02f, 0f, 0.24f, 0.14f, if (tree.species == "pine") 2.65f else 1.56f, WOOD_DARK.shade(1.02f), segments = 10, snowMask = 0.2f)
-                b.setMaterial(Farm3DMaterial.FOLIAGE)
-                if (tree.species == "pine") {
-                    val tiers = if (lodReduced) {
-                        listOf(
-                            Triple(0.72f, 1.04f, 0.86f),
-                            Triple(1.42f, 0.86f, 0.96f),
-                            Triple(2.08f, 0.64f, 1.06f),
-                            Triple(2.68f, 0.40f, 1.16f)
-                        )
-                    } else {
-                        listOf(
-                            Triple(0.68f, 1.12f, 0.82f),
-                            Triple(1.24f, 0.98f, 0.90f),
-                            Triple(1.78f, 0.82f, 0.98f),
-                            Triple(2.30f, 0.62f, 1.08f),
-                            Triple(2.80f, 0.42f, 1.18f)
-                        )
-                    }
-                    tiers.forEachIndexed { ti, (ty, rad, sh) ->
-                        b.addCone(0f, ty + 0.08f, 0f, rad * 0.66f, 0.78f - ti * 0.04f, pineColor.shade(sh * 0.82f), 7, snowMask = 0.72f)
-                        val fronds = if (lodReduced) 4 else (6 - (ti / 3))
-                        val yawOff = ti * 31f
-                        for (fi in 0 until fronds) {
-                            val a = fi * (360f / fronds) + yawOff
-                            val rA = a * (PI.toFloat() / 180f)
-                            b.push()
-                            b.translate(cos(rA) * rad * 0.42f, ty + 0.16f, sin(rA) * rad * 0.42f)
-                            b.rotateY(-a + 90f)
-                            b.rotateX(118f - ti * 3f)
-                            b.addStylizedCluster(0f, 0.18f, 0f, rad * 0.36f, rad * 0.48f, 0.14f, pineColor.shade(sh + (fi % 2) * 0.07f), segments = 5, snowMask = 0.92f)
-                            b.pop()
-                        }
-                    }
-                    b.addCone(0f, 3.16f, 0f, 0.24f, 0.68f, pineColor.shade(1.22f), 6, snowMask = 0.96f)
-                } else {
-                    b.setMaterial(Farm3DMaterial.WOOD)
-                    b.push(); b.translate(-0.18f, 1.02f, 0.08f); b.rotateZ(36f); b.addCylinder(0f, 0f, 0f, 0.09f, 0.055f, 0.70f, WOOD_DARK, 7); b.pop()
-                    b.push(); b.translate(0.18f, 1.12f, -0.06f); b.rotateZ(-32f); b.addCylinder(0f, 0f, 0f, 0.08f, 0.05f, 0.64f, WOOD_DARK, 7); b.pop()
-                    b.push(); b.translate(0.02f, 1.08f, 0.18f); b.rotateX(30f); b.addCylinder(0f, 0f, 0f, 0.07f, 0.042f, 0.56f, WOOD_DARK.shade(0.95f), 6); b.pop()
-                    b.setMaterial(Farm3DMaterial.FOLIAGE)
-                    b.addStylizedCluster(0f, 1.76f, 0f, 0.86f, 0.64f, 0.82f, oakColor.shade(0.76f), segments = 8, snowMask = 0.55f)
-                    b.addStylizedCluster(-0.56f, 1.56f, 0.30f, 0.62f, 0.44f, 0.56f, oakColor.shade(0.92f), segments = 7, snowMask = 0.80f)
-                    b.addStylizedCluster(0.54f, 1.98f, -0.22f, 0.58f, 0.42f, 0.54f, oakColor.shade(1.08f), segments = 7, snowMask = 0.82f)
-                    b.addStylizedCluster(0.18f, 1.66f, -0.52f, 0.56f, 0.40f, 0.50f, oakColor.shade(0.86f), segments = 7, snowMask = 0.78f)
-                    if (!lodReduced) {
-                        for (fi in 0 until 5) {
-                            val a = fi * 72f + 16f
-                            val rA = a * (PI.toFloat() / 180f)
-                            b.push()
-                            b.translate(cos(rA) * 0.82f, 1.58f + (fi % 3) * 0.24f, sin(rA) * 0.80f)
-                            b.rotateY(-a + 90f)
-                            b.rotateX(22f)
-                            b.addStylizedCluster(0f, 0f, 0f, 0.40f, 0.16f, 0.34f, oakColor.shade(if (fi % 2 == 0) 1.06f else 0.90f), segments = 5, snowMask = 0.88f)
-                            b.pop()
-                        }
-                    }
-                    b.addStylizedCluster(0.10f, 2.34f, 0.18f, 0.54f, 0.36f, 0.50f, oakColor.shade(1.18f), segments = 7, snowMask = 0.92f)
-                }
-                b.pop()
-            }
-
             if (hasStump) {
                 val stumpPickStart = b.vertexCount
                 b.push()
@@ -1476,10 +1394,6 @@ object Farm3DWorldModels {
                 b.rotateY(tree.yawDeg)
                 b.scale(tree.scale)
                 drawStumpBase()
-                if (isFalling) {
-                    val ease = (fallProgress ?: 0f) * (fallProgress ?: 0f)
-                    drawTreeCanopy(fallAngleDeg = ease * 85f, growScale = 1f, baseY = 0.40f)
-                }
                 b.pop()
                 if (onPickMesh != null) {
                     val hitTree = tree.copy(wx = stumpPos.x, wz = stumpPos.z)
@@ -1487,19 +1401,14 @@ object Farm3DWorldModels {
                 }
             }
 
-            if (!isFalling && !isStumpOnly) {
+            if (!isFalling && !isStumpOnly && !useExternalGlb) {
+                // Grounded stump loading stand-in only before external GLB finishes loading
                 val treePickStart = b.vertexCount
-                val growScale = if (isRegrowing) {
-                    val g = ((growth01 - 0.16f) / 0.84f).coerceIn(0f, 1f)
-                    0.22f + 0.78f * (g * (2f - g))
-                } else 1f
                 b.push()
                 b.translate(livePos.x, 0f, livePos.z)
                 b.rotateY(tree.yawDeg + if (isRegrowing) 38f else 0f)
                 b.scale(tree.scale)
-                // Ground-planted root flare + full trunk/canopy at the new spot (never inside the old stump!)
                 drawStumpBase()
-                drawTreeCanopy(fallAngleDeg = 0f, growScale = growScale, baseY = if (isRegrowing) 0.18f * growScale else 0.40f)
                 b.pop()
                 if (onPickMesh != null) {
                     val hitTree = tree.copy(wx = livePos.x, wz = livePos.z)

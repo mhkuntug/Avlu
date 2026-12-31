@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import com.example.R
 import com.example.data.model.FarmLifeCatalog
 import com.example.data.model.GardenCatalog
+import com.example.data.model.InteriorCc0PackCatalog
 import com.example.data.model.PendingPackCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -100,7 +101,7 @@ object FarmSpriteCache {
             "wardrobe", "kitchen_water_barrel", "woodshed", "corner_feed_bowl", "corner_water_bowl",
             "corn", "tomato", "pumpkin", "wheat", "lettuce", "watermelon", "rice", "bush_berries",
             "straight_stairs", "u_turn_stairs", "climb_ladder"
-        ) + PendingPackCatalog.gamePropIdList
+        ) + PendingPackCatalog.gamePropIdList + InteriorCc0PackCatalog.gamePropIdList
         customIds.forEach { cid ->
             decor[cid] = createCustomPropIcon(cid).asImageBitmap()
         }

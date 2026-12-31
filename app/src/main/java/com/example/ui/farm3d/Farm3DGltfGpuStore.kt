@@ -44,9 +44,22 @@ class Farm3DGltfGpuStore {
     private var dynamicSkinnedVboId: Int = 0
     private var dynamicSkinnedVboCapacityBytes: Int = 0
     private var dynamicSkinnedFloatBuf: java.nio.FloatBuffer? = null
+    private var stagingByteBuf: ByteBuffer? = null
     private val tmpModel = FloatArray(16)
     private val tmpMvp = FloatArray(16)
     private val tmpNormalMat = FloatArray(9)
+
+    private fun acquireStagingByteBuffer(byteCount: Int): ByteBuffer {
+        var buf = stagingByteBuf
+        if (buf == null || buf.capacity() < byteCount) {
+            val alloc = maxOf(byteCount, (buf?.capacity() ?: 0) * 2, 256 * 1024)
+            buf = ByteBuffer.allocateDirect(alloc).order(ByteOrder.nativeOrder())
+            stagingByteBuf = buf
+        }
+        buf.clear()
+        buf.limit(byteCount)
+        return buf
+    }
 
     fun uploadedCount(): Int = uploaded.size
     fun uploadedTextureOnlyCount(): Int = uploadedTexturesOnly.size
@@ -65,6 +78,8 @@ class Farm3DGltfGpuStore {
         uploadedTexturesOnlyBytes.clear()
         dynamicSkinnedVboId = 0
         dynamicSkinnedVboCapacityBytes = 0
+        dynamicSkinnedFloatBuf = null
+        stagingByteBuf = null
     }
 
     /**
@@ -86,6 +101,8 @@ class Farm3DGltfGpuStore {
             dynamicSkinnedVboId = 0
             dynamicSkinnedVboCapacityBytes = 0
         }
+        dynamicSkinnedFloatBuf = null
+        stagingByteBuf = null
     }
 
     /**
@@ -99,6 +116,17 @@ class Farm3DGltfGpuStore {
             if (entry.key !in activeModelIds) {
                 deleteAssetResources(entry.value)
                 it.remove()
+            }
+        }
+        if (totalGpuBytes() <= maxGpuBytes) return
+        val texIt = uploadedTexturesOnly.entries.iterator()
+        while (texIt.hasNext() && totalGpuBytes() > maxGpuBytes) {
+            val entry = texIt.next()
+            if (entry.key !in activeModelIds) {
+                val nonZero = entry.value.second.filter { it != 0 }.toIntArray()
+                if (nonZero.isNotEmpty()) GLES20.glDeleteTextures(nonZero.size, nonZero, 0)
+                uploadedTexturesOnlyBytes.remove(entry.key)
+                texIt.remove()
             }
         }
     }
@@ -121,7 +149,7 @@ class Farm3DGltfGpuStore {
             for ((idx, tex) in prepared.textures.withIndex()) {
                 val id = texIds[idx]
                 if (id == 0) continue
-                val buf = ByteBuffer.allocateDirect(tex.rgbaBytes.size).order(ByteOrder.nativeOrder())
+                val buf = acquireStagingByteBuffer(tex.rgbaBytes.size)
                 buf.put(tex.rgbaBytes)
                 buf.position(0)
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
@@ -151,7 +179,7 @@ class Farm3DGltfGpuStore {
                 val vboId = vboIds[idx]
                 if (vboId == 0 || prim.vertexCount <= 0) continue
                 val byteCount = prim.vertices15.size * 4
-                val fBuf = ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder()).asFloatBuffer()
+                val fBuf = acquireStagingByteBuffer(byteCount).asFloatBuffer()
                 fBuf.put(prim.vertices15)
                 fBuf.position(0)
                 GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vboId)
@@ -198,7 +226,7 @@ class Farm3DGltfGpuStore {
             for ((idx, tex) in prepared.textures.withIndex()) {
                 val id = texIds[idx]
                 if (id == 0) continue
-                val buf = ByteBuffer.allocateDirect(tex.rgbaBytes.size).order(ByteOrder.nativeOrder())
+                val buf = acquireStagingByteBuffer(tex.rgbaBytes.size)
                 buf.put(tex.rgbaBytes)
                 buf.position(0)
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
@@ -377,13 +405,22 @@ class Farm3DGltfGpuStore {
         scaleX: Float,
         scaleY: Float,
         scaleZ: Float,
-        flipX: Boolean
+        flipX: Boolean,
+        leanXDeg: Float = 0f,
+        leanZDeg: Float = 0f
     ): FarmPickMesh? {
         val totalPts = prepared.primitives.sumOf { it.pickPoints.size }
         if (totalPts < 9) return null
         val rad = rotationDeg * (PI.toFloat() / 180f)
         val c = cos(rad)
         val s = sin(rad)
+        val hasLean = leanXDeg != 0f || leanZDeg != 0f
+        val radX = leanXDeg * (PI.toFloat() / 180f)
+        val cX = if (hasLean) cos(radX) else 1f
+        val sX = if (hasLean) sin(radX) else 0f
+        val radZ = leanZDeg * (PI.toFloat() / 180f)
+        val cZ = if (hasLean) cos(radZ) else 1f
+        val sZ = if (hasLean) sin(radZ) else 0f
         val sx = if (flipX) -scaleX else scaleX
 
         val worldPts = FloatArray(totalPts)
@@ -395,9 +432,21 @@ class Farm3DGltfGpuStore {
                 val lx = pts[i] * sx
                 val ly = pts[i + 1] * scaleY
                 val lz = pts[i + 2] * scaleZ
-                worldPts[dst++] = wx + (lx * c + lz * s)
-                worldPts[dst++] = fy + ly
-                worldPts[dst++] = wz + (-lx * s + lz * c)
+                var rx = lx * c + lz * s
+                var ry = ly
+                var rz = -lx * s + lz * c
+                if (hasLean) {
+                    val ryX = ry * cX - rz * sX
+                    val rzX = ry * sX + rz * cX
+                    val rxZ = rx * cZ - ryX * sZ
+                    val ryZ = rx * sZ + ryX * cZ
+                    rx = rxZ
+                    ry = ryZ
+                    rz = rzX
+                }
+                worldPts[dst++] = wx + rx
+                worldPts[dst++] = fy + ry
+                worldPts[dst++] = wz + rz
                 i += 3
             }
         }
@@ -439,11 +488,17 @@ class Farm3DGltfGpuStore {
         playerX: Float = 0f,
         playerY: Float = 0f,
         playerZ: Float = 0f,
-        playerBendRadius: Float = 0f
+        playerBendRadius: Float = 0f,
+        leanXDeg: Float = 0f,
+        leanZDeg: Float = 0f,
+        foliageTint: Rgba? = null,
+        accentTint: Rgba? = null
     ): Boolean {
         val gpu = uploaded[modelId] ?: return false
         Matrix.setIdentityM(tmpModel, 0)
         Matrix.translateM(tmpModel, 0, wx, fy, wz)
+        if (leanZDeg != 0f) Matrix.rotateM(tmpModel, 0, leanZDeg, 0f, 0f, 1f)
+        if (leanXDeg != 0f) Matrix.rotateM(tmpModel, 0, leanXDeg, 1f, 0f, 0f)
         if (rotationDeg != 0f) Matrix.rotateM(tmpModel, 0, rotationDeg, 0f, 1f, 0f)
         val effSx = if (flipX) -scaleX else scaleX
         Matrix.scaleM(tmpModel, 0, effSx, scaleY, scaleZ)
@@ -463,6 +518,29 @@ class Farm3DGltfGpuStore {
         val stride = PreparedGltfPrimitive.BYTES_PER_VERTEX
         try {
             for (prim in gpu.primitives) {
+                if (uModelTint >= 0 && (foliageTint != null || accentTint != null)) {
+                    val matName = prim.material.name
+                    val isAccent = matName.contains("flower", ignoreCase = true) ||
+                        matName.contains("apple", ignoreCase = true) ||
+                        matName.contains("orange", ignoreCase = true) ||
+                        matName.contains("darkred", ignoreCase = true) ||
+                        matName.contains("blossom", ignoreCase = true)
+                    val isFoliage = !isAccent && (
+                        prim.material.alphaMode == GltfAlphaMode.MASK ||
+                            matName.contains("leaf", ignoreCase = true) ||
+                            matName.contains("leaves", ignoreCase = true) ||
+                            matName.contains("foliage", ignoreCase = true) ||
+                            matName.contains("needle", ignoreCase = true) ||
+                            matName.contains("green_tree", ignoreCase = true) ||
+                            matName.contains("bush", ignoreCase = true)
+                        )
+                    val pt = when {
+                        isAccent && accentTint != null -> accentTint
+                        isFoliage && foliageTint != null -> foliageTint
+                        else -> tint
+                    }
+                    GLES20.glUniform4f(uModelTint, pt.r, pt.g, pt.b, pt.a)
+                }
                 val texId = if (prim.material.textureIndex in gpu.textureIds.indices) {
                     gpu.textureIds[prim.material.textureIndex]
                 } else 0
@@ -505,6 +583,112 @@ class Farm3DGltfGpuStore {
                     GLES20.glEnableVertexAttribArray(aTexCoord)
                 }
 
+                val blend = prim.material.alphaMode == GltfAlphaMode.BLEND
+                if (blend) {
+                    GLES20.glEnable(GLES20.GL_BLEND)
+                    GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                    GLES20.glDepthMask(false)
+                }
+                try {
+                    GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, prim.vertexCount)
+                } finally {
+                    if (blend) {
+                        GLES20.glDepthMask(true)
+                        GLES20.glDisable(GLES20.GL_BLEND)
+                    }
+                }
+            }
+        } finally {
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        }
+        return true
+    }
+
+    /**
+     * Draws all primitives of [modelId] using an arbitrary world [modelMatrix] (used for handheld
+     * GLB tools attached directly to character hand socket matrices).
+     */
+    fun drawInstanceWithMatrix(
+        modelId: String,
+        vpMatrix: FloatArray,
+        modelMatrix: FloatArray,
+        tint: Rgba,
+        aPos: Int,
+        aNormal: Int,
+        aColor: Int,
+        aSnowMask: Int,
+        aGloss: Int,
+        aMatId: Int,
+        aTexCoord: Int,
+        uMVP: Int,
+        uModel: Int,
+        uNormalMat: Int,
+        uModelTex: Int,
+        uHasModelTex: Int,
+        uModelTint: Int,
+        uAlphaCutoff: Int = -1,
+        uWindSway: Int = -1,
+        uPlayerBend: Int = -1
+    ): Boolean {
+        val gpu = uploaded[modelId] ?: return false
+        System.arraycopy(modelMatrix, 0, tmpModel, 0, 16)
+        if (uMVP >= 0) {
+            Matrix.multiplyMM(tmpMvp, 0, vpMatrix, 0, tmpModel, 0)
+            GLES20.glUniformMatrix4fv(uMVP, 1, false, tmpMvp, 0)
+        }
+        computeUpperInverseTranspose3x3(tmpModel, tmpNormalMat)
+        GLES20.glUniformMatrix4fv(uModel, 1, false, tmpModel, 0)
+        if (uNormalMat >= 0) GLES20.glUniformMatrix3fv(uNormalMat, 1, false, tmpNormalMat, 0)
+        if (uModelTint >= 0) GLES20.glUniform4f(uModelTint, tint.r, tint.g, tint.b, tint.a)
+        if (uWindSway >= 0) GLES20.glUniform1f(uWindSway, 0f)
+        if (uPlayerBend >= 0) GLES20.glUniform4f(uPlayerBend, 0f, 0f, 0f, 0f)
+
+        val stride = PreparedGltfPrimitive.BYTES_PER_VERTEX
+        try {
+            for (prim in gpu.primitives) {
+                val texId = if (prim.material.textureIndex in gpu.textureIds.indices) {
+                    gpu.textureIds[prim.material.textureIndex]
+                } else 0
+                if (texId != 0 && uModelTex >= 0 && uHasModelTex >= 0) {
+                    GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+                    GLES20.glUniform1i(uModelTex, 2)
+                    GLES20.glUniform1f(uHasModelTex, 1f)
+                } else if (uHasModelTex >= 0) {
+                    GLES20.glUniform1f(uHasModelTex, 0f)
+                }
+                if (uAlphaCutoff >= 0) {
+                    val cutoff = when (prim.material.alphaMode) {
+                        GltfAlphaMode.OPAQUE -> -1f
+                        GltfAlphaMode.MASK -> prim.material.alphaCutoff
+                        GltfAlphaMode.BLEND -> 0.01f
+                    }
+                    GLES20.glUniform1f(uAlphaCutoff, cutoff)
+                }
+                GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, prim.vboId)
+                GLES20.glVertexAttribPointer(aPos, 3, GLES20.GL_FLOAT, false, stride, 0)
+                GLES20.glEnableVertexAttribArray(aPos)
+                GLES20.glVertexAttribPointer(aNormal, 3, GLES20.GL_FLOAT, false, stride, 12)
+                GLES20.glEnableVertexAttribArray(aNormal)
+                GLES20.glVertexAttribPointer(aColor, 4, GLES20.GL_FLOAT, false, stride, 24)
+                GLES20.glEnableVertexAttribArray(aColor)
+                GLES20.glVertexAttribPointer(aSnowMask, 1, GLES20.GL_FLOAT, false, stride, 40)
+                GLES20.glEnableVertexAttribArray(aSnowMask)
+                if (aGloss >= 0) {
+                    GLES20.glVertexAttribPointer(aGloss, 1, GLES20.GL_FLOAT, false, stride, 44)
+                    GLES20.glEnableVertexAttribArray(aGloss)
+                }
+                if (aMatId >= 0) {
+                    GLES20.glVertexAttribPointer(aMatId, 1, GLES20.GL_FLOAT, false, stride, 48)
+                    GLES20.glEnableVertexAttribArray(aMatId)
+                }
+                if (aTexCoord >= 0) {
+                    GLES20.glVertexAttribPointer(aTexCoord, 2, GLES20.GL_FLOAT, false, stride, 52)
+                    GLES20.glEnableVertexAttribArray(aTexCoord)
+                }
                 val blend = prim.material.alphaMode == GltfAlphaMode.BLEND
                 if (blend) {
                     GLES20.glEnable(GLES20.GL_BLEND)

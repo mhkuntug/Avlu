@@ -301,6 +301,7 @@ object Farm3DWorld {
         "woodshed", "garden_water_barrel" -> setOf("garden")
         // Pending-license prepared packs: house kitchen/furniture/bedroom props stay indoors.
         else -> com.example.data.model.PendingPackCatalog.zoneForProp(accessoryId)?.let { setOf(it) }
+            ?: com.example.data.model.InteriorCc0PackCatalog.zoneForProp(accessoryId)?.let { setOf(it) }
             ?: setOf("garden")
     }
 
@@ -1445,7 +1446,9 @@ object Farm3DWorld {
         ) return null
         // Pending-license prepared packs: flat/tiny items (foliage, low rocks, thin cookware)
         // are walkable per PendingPackCatalog and get no solid collision box.
-        if (com.example.data.model.PendingPackCatalog.isWalkableProp(decor.accessoryId)) return null
+        if (com.example.data.model.PendingPackCatalog.isWalkableProp(decor.accessoryId) ||
+            com.example.data.model.InteriorCc0PackCatalog.isWalkableProp(decor.accessoryId)
+        ) return null
         val lvl = decor.level.toInt().coerceIn(1, 3)
         val s = decor.scale.toFloat().coerceIn(0.45f, 2.0f)
         val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
@@ -1494,17 +1497,23 @@ object Farm3DWorld {
                     "maple_tree", "birch_tree" -> 0.34f to 0.34f
                     "dead_tree" -> 0.30f to 0.30f
                     "dead_tree_1" -> 0.34f to 0.34f
-                    "common_tree_3", "common_tree_5", "pine_tree_1", "pine_tree_5" -> 0.36f to 0.36f
+                    "common_tree_3", "common_tree_5", "pine_tree_1", "pine_tree_5",
+                    "pine_tree_silver", "pine_tree_emerald", "pine_tree_alpine", "pine_tree_dwarf",
+                    "oak_tree_ancient", "maple_tree_golden", "birch_tree_silver" -> 0.36f to 0.36f
                     "twisted_tree_3" -> 0.42f to 0.42f
-                    "flowering_bush" -> 0.64f to 0.64f
+                    "flowering_bush", "bush_lavender" -> 0.64f to 0.64f
                     "leafy_bush" -> 0.80f to 0.34f
-                    "bush_common", "bush_common_flowers" -> 0.58f to 0.58f
+                    "bush_boxwood" -> 0.70f to 0.32f
+                    "bush_common", "bush_common_flowers", "bush_rose" -> 0.58f to 0.58f
                     "rock_medium_1" -> 0.72f to 0.66f
                     "rock_medium_2" -> 0.68f to 0.56f
                     "rock_medium_3" -> 0.80f to 0.82f
                     // Pending-license prepared packs carry real prepared collision half extents.
                     else -> com.example.data.model.PendingPackCatalog.halfExtentsFor(decor.accessoryId)
-                        ?.let { (hx, hz) -> hx to hz } ?: (0.44f to 0.44f)
+                        ?.let { (hx, hz) -> hx to hz }
+                        ?: com.example.data.model.InteriorCc0PackCatalog.halfExtentsFor(decor.accessoryId)
+                            ?.let { (hx, hz) -> hx to hz }
+                        ?: (0.44f to 0.44f)
                 }
                 (baseHW * s * ws) to (baseHD * s * ds)
             }

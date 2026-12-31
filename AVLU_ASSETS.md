@@ -374,4 +374,19 @@ Mevcut `.zip` bankasında adım, su, ağaç kesme, ateş, uyku, kapı, UI ve **i
 - **Kayıt:** `prepared_packs_2026_12/manifest.json` (876 kayıt; `renamedIds.phase1/phase2`, `pendingLicenses` rawFilesByCategory, `sharedTextures`, `excluded`, `totals`), `VERIFY_REPORT.txt`, `README.md`, `RAW_FILES.md`, `licenses/` (7 CC0). Ayrıntı: `docs/AVLU-YENI-PAKETLER-PLANI.md` §8.2, `AVLU_PROGRESS.md` §42.
 - **Dal:** `codex/avlu-newpacks-faz2` → `main` merge + push. Sonraki: AI Studio entegrasyonu (APK'ya yalnız lisansı doğrulanmış CC0 596 model; 280 model + 40 doku lisans teyidi bekliyor).
 
+---
+
+## 15. 142 CC0 Mobilya/Banyo/İç Mekân Entegrasyonu + 76/76 İşlenmiş G2 Doku (31.12.2026, AI Studio)
+
+- **Entegre edilen 3D modeller (`app/src/main/assets/avlu_models/`):**
+  - `ultimate_furniture` (20 GLB, **CC0-1.0**) + `ultimate_house_interior` (122 GLB: `bathroom/` 11 + `interior/` 111, **CC0-1.0**) = **+142 statik GLB (`4,38 MiB`)**.
+  - Güncel APK içi toplam: **498 statik kök GLB + 70 G5–G7 aktör GLB = 568 GLB**.
+  - `InteriorCc0PackCatalog` içinde 139 yeni oyun prop'u kataloglandı; çakışan 3 mevcut ID (`bathroom_sink`, `bookshelf`, `fireplace`) yalnız spec olarak eklendi ve `visualReplacementMap` üzerinden 24 mevcut mobilya/dekor ile 7 el aracı GLB görselleştirmeye bağlandı.
+  - Kalan **454 CC0 model** (`food/`, `kitchen/`, `buildings/`, `props/`) `model_sources/prepared_packs_2026_12/` altında sonraki entegrasyon aşamasını bekliyor.
+- **İşlenen G2 dokular (`tools/g2_process_all.py` → `texture_sources/processed_g2/`):**
+  - `texture_sources/` altındaki **76/76** ham kaynak 256×256 nötr gri, tam opak, dikişsiz (`maxEdgeDiff = 0`), kayıpsız WebP formatına dönüştürüldü (`2.672.788 B` + `manifest_g2.json`).
+  - **Aktif atlas (`app/src/main/assets/avlu_textures/`): 30/30 slot dolu** (`8×4 = 2048×1024 = 8 MiB VRAM`). Doldurulan 8 eksik slot: `wood` (`fine_grained_wood_col_1k`), `painted_wood` (`PaintedWood007C`), `metal` (`Metal010`), `ceramic` (`Porcelain001`), `wallpaper` (`Wallpaper002A`), `wood_cathedral` (`natural_walnut_veneer`), `wood_pine` (`coated_pine`), `plastic` (`Plastic013A`). Yükseltilen 2 slot: `plaster` (`plastered_wall_04`), `fabric` (`Fabric036`).
+- **Lisans notu (korundu):** Eklenen 142 model **CC0-1.0** doğrulandı. `texture_sources/` ve `texture_sources/processed_g2/` altındaki **76 dokunun tamamı** ile atlasa alınan 10 yeni/güncel WebP **`unverified`** durumundadır (ticari dağıtım öncesi lisans metni teyidi gerekir).
+- **Çam çeşitlendirmesi (`PineVarietyCatalog`):** `pine_tree_1.glb` ve `pine_tree_5.glb` ek dosya kopyalamadan boyut/orantı/iğne-kabuk tonu varyasyonlarıyla Batı Ormanı'ndaki 13 çamı değiştirir (eski konili prosedürel çam kaldırıldı) ve *Doğa → Ağaçlar* altına 4 yeni çam çeşidi (`pine_tree_silver`, `pine_tree_emerald`, `pine_tree_alpine`, `pine_tree_dwarf`) ekler.
+- **Tüm yapraklı ağaç ve çalı çeşitlendirmesi (`NatureVarietyCatalog`):** Batı Ormanı'ndaki 11 yapraklı ağaç (`common_tree_3/5`, `maple_tree`, `birch_tree`, `twisted_tree_3`), 9 orman altı çalı/eğrelti (`bush_common`, `bush_common_flowers`, `flowering_bush`, `leafy_bush`, `fern_1`) ve avludaki eski prosedürel ağaç/çalılar (`oak_tree`, `cypress_tree`, `tree_cherry`, `tree_lemon`, `tree_peach`, `blossom_bush`) çift GLB kopyalamadan boyut, oran, mevsimsel yaprak/çiçek/meyve tonlarıyla hazır modellere taşındı; eski prosedürel küre-küme ağaç ve çalı kurucuları kaldırıldı ve kataloğa 6 yeni çeşit (`oak_tree_ancient`, `maple_tree_golden`, `birch_tree_silver`, `bush_rose`, `bush_lavender`, `bush_boxwood`) eklendi.
 

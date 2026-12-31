@@ -34,7 +34,10 @@ data class ResolvedActorSockets(
     val head: Vec3? = null,
     val pelvis: Vec3? = null,
     val rightShoulder: Vec3? = null,
-    val rightHandMatrix: FloatArray? = null
+    val rightHandMatrix: FloatArray? = null,
+    val chest: Vec3? = null,
+    val upperChest: Vec3? = null,
+    val leftShoulder: Vec3? = null
 )
 
 /**
@@ -1007,7 +1010,10 @@ class Farm3DSkinnedActorRenderer(
                         head = toWorldSocket(bodyRig.findJointIndex("Head", "head"), Vec3(0f, 0.14f, 0f)),
                         pelvis = toWorldSocket(bodyRig.findJointIndex("pelvis", "hips"), Vec3(0f, 0f, 0f)),
                         rightShoulder = toWorldSocket(bodyRig.findJointIndex("upperarm_r", "rightarm"), Vec3(0f, 0f, 0f)),
-                        rightHandMatrix = rightHandMat
+                        rightHandMatrix = rightHandMat,
+                        chest = toWorldSocket(bodyRig.findJointIndex("spine_02", "spine2", "chest"), Vec3(0f, 0f, 0f)),
+                        upperChest = toWorldSocket(bodyRig.findJointIndex("spine_03", "spine3", "upperchest"), Vec3(0f, 0f, 0f)),
+                        leftShoulder = toWorldSocket(bodyRig.findJointIndex("upperarm_l", "leftarm"), Vec3(0f, 0f, 0f))
                     )
                 )
             }
