@@ -456,24 +456,90 @@ internal fun attachDecor(decor: com.example.data.model.GardenDecor, wall: com.ex
         .withFloor(wall.floor)
 }
 
+internal fun findCurtainWindowOpening(
+    wall: com.example.data.model.HouseWallSegment,
+    offsetNorm: Float
+): com.example.data.model.WallOpening? {
+    val windows = wall.effectiveOpenings.filter { it.kind == "window" }
+    if (windows.isEmpty()) return null
+    val len = kotlin.math.hypot(wall.x1 - wall.x0, wall.z1 - wall.z0).coerceAtLeast(0.01f)
+    return windows.minByOrNull { kotlin.math.abs(it.offset - offsetNorm) * len }?.takeIf { win ->
+        val dims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(win, wallLength = len)
+        kotlin.math.abs(win.offset - offsetNorm) * len <= (dims.width * 0.5f + 0.55f)
+    }
+}
+
+internal fun attachCurtainToWindow(
+    decor: com.example.data.model.GardenDecor,
+    wall: com.example.data.model.HouseWallSegment,
+    window: com.example.data.model.WallOpening,
+    side: Int
+): com.example.data.model.GardenDecor? {
+    val len = kotlin.math.hypot(wall.x1 - wall.x0, wall.z1 - wall.z0).coerceAtLeast(0.01f)
+    val dims = com.example.data.model.ModelCustomizationCatalog.resolvedOpeningDimensions(window, wallLength = len)
+    val curSpec = com.example.data.model.ModelCustomSpec.decode(decor.customSpec)
+    val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor("curtain")
+    val nextWScale = ((dims.width + 0.24f) / cap.refWidth.coerceAtLeast(0.2f)).coerceIn(cap.minScale, cap.maxScale)
+    val nextHScale = ((dims.height + 0.22f) / cap.refHeight.coerceAtLeast(0.2f)).coerceIn(cap.minScale, cap.maxScale)
+    val synced = decor.copy(
+        customSpec = curSpec.copy(widthScale = nextWScale, heightScale = nextHScale, floor = wall.floor).encode()
+    )
+    return attachDecor(synced, wall, window.offset, side, window.sillHeight, checkOpenings = false)
+}
+
+internal fun partitionOrphanCurtains(
+    decorItems: List<com.example.data.model.GardenDecor>,
+    walls: List<com.example.data.model.HouseWallSegment>
+): Pair<List<com.example.data.model.GardenDecor>, List<com.example.data.model.GardenDecor>> {
+    val kept = ArrayList<com.example.data.model.GardenDecor>(decorItems.size)
+    val removed = ArrayList<com.example.data.model.GardenDecor>()
+    for (d in decorItems) {
+        if (d.accessoryId != "curtain") {
+            kept.add(d)
+            continue
+        }
+        val mount = WallMount.decode(d.wallMount)
+        val wall = mount?.let { m -> walls.firstOrNull { it.id == m.wallId } }
+        val win = if (wall != null && mount != null) findCurtainWindowOpening(wall, mount.offset) else null
+        val attached = if (wall != null && mount != null && win != null) attachCurtainToWindow(d, wall, win, mount.side) else null
+        if (attached != null) {
+            kept.add(attached)
+        } else {
+            removed.add(d)
+        }
+    }
+    return kept to removed
+}
+
 internal fun inferWallMount(decor: com.example.data.model.GardenDecor, walls: List<com.example.data.model.HouseWallSegment>): com.example.data.model.GardenDecor? {
     val bounds = mountBounds(decor.accessoryId) ?: return null
-    val targetFloor = decor.floorLevel.coerceIn(1, 2)
-    val sameFloorWalls = walls.filter { it.floor.coerceIn(1, 2) == targetFloor }
+    val targetFloor = decor.floorLevel.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS)
+    val sameFloorWalls = walls.filter { it.floor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS) == targetFloor }
     val x=Farm3DWorld.normToWorldX(decor.posX); val z=Farm3DWorld.normToWorldZ(decor.posY)
     return sameFloorWalls.sortedBy { pointToSegmentDistance(x,z,it.x0,it.z0,it.x1,it.z1) }.firstNotNullOfOrNull { wall ->
         val dx=wall.x1-wall.x0; val dz=wall.z1-wall.z0; val lenSq=dx*dx+dz*dz
         if (lenSq < .01f || pointToSegmentDistance(x,z,wall.x0,wall.z0,wall.x1,wall.z1) > 1.5f) null
-        else attachDecor(decor,wall,((x-wall.x0)*dx+(z-wall.z0)*dz)/lenSq,
-            if ((x-wall.x0)*(-dz)+(z-wall.z0)*dx >= 0f) 1 else -1,
-            bounds.low*decor.scale.toFloat())
+        else {
+            val offset = ((x-wall.x0)*dx+(z-wall.z0)*dz)/lenSq
+            val side = if ((x-wall.x0)*(-dz)+(z-wall.z0)*dx >= 0f) 1 else -1
+            if (decor.accessoryId == "curtain") {
+                val win = findCurtainWindowOpening(wall, offset) ?: return@firstNotNullOfOrNull null
+                attachCurtainToWindow(decor, wall, win, side)
+            } else {
+                attachDecor(decor, wall, offset, side, bounds.low*decor.scale.toFloat())
+            }
+        }
     }
 }
 
 internal fun resolveWallDecor(decor: com.example.data.model.GardenDecor, walls: List<com.example.data.model.HouseWallSegment>): com.example.data.model.GardenDecor? {
     if (!isWallMountedDecor(decor.accessoryId)) return decor
-    val mount = WallMount.decode(decor.wallMount) ?: return inferWallMount(decor,walls) ?: decor
+    val mount = WallMount.decode(decor.wallMount) ?: return inferWallMount(decor,walls) ?: if (decor.accessoryId == "curtain") null else decor
     val wall = walls.firstOrNull { it.id == mount.wallId } ?: return null
+    if (decor.accessoryId == "curtain") {
+        val win = findCurtainWindowOpening(wall, mount.offset) ?: return null
+        return attachCurtainToWindow(decor, wall, win, mount.side)
+    }
     return attachDecor(decor,wall,mount.offset,mount.side,mount.bottom,checkOpenings=false)
 }
 

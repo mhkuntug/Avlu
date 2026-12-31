@@ -285,6 +285,138 @@ object FarmRoofPolygon {
     }
 
     /**
+     * Adjusts a single roof contour edge outward (`deltaM > 0`) or inward (`deltaM < 0`).
+     * Inward drag trims manual extension overhang first (or pulls back the edge cleanly down
+     * to a minimum 0.6m footprint span).
+     */
+    fun adjustRoofEdge(roof: CustomRoofSpec, edge: RoofContourEdge, deltaM: Float): CustomRoofSpec {
+        if (abs(deltaM) <= 0.04f) return roof
+        if (deltaM > 0f) return extendRoofEdge(roof, edge, deltaM)
+        val shrink = -deltaM
+        val eps = 0.08f
+        val newExtensions = ArrayList<RoofRect>()
+        var modified = false
+        for (r in roof.manualExtensionRects) {
+            val matches = when (edge.side) {
+                EdgeSide.NORTH -> abs(r.minZ - edge.coord) <= eps && r.maxX > edge.span0 + eps && r.minX < edge.span1 - eps
+                EdgeSide.SOUTH -> abs(r.maxZ - edge.coord) <= eps && r.maxX > edge.span0 + eps && r.minX < edge.span1 - eps
+                EdgeSide.WEST -> abs(r.minX - edge.coord) <= eps && r.maxZ > edge.span0 + eps && r.minZ < edge.span1 - eps
+                EdgeSide.EAST -> abs(r.maxX - edge.coord) <= eps && r.maxZ > edge.span0 + eps && r.minZ < edge.span1 - eps
+            }
+            if (!matches) {
+                newExtensions.add(r)
+                continue
+            }
+            modified = true
+            val trimmed = when (edge.side) {
+                EdgeSide.NORTH -> r.copy(minZ = r.minZ + shrink)
+                EdgeSide.SOUTH -> r.copy(maxZ = r.maxZ - shrink)
+                EdgeSide.WEST -> r.copy(minX = r.minX + shrink)
+                EdgeSide.EAST -> r.copy(maxX = r.maxX - shrink)
+            }
+            if (trimmed.width >= 0.25f && trimmed.depth >= 0.25f) {
+                newExtensions.add(trimmed)
+            }
+        }
+        if (modified) {
+            return withSyncedBounds(roof.copy(manualExtensionRects = newExtensions))
+        }
+        // Fallback: shrink matching outer footprint rect if user drags past manual extension
+        val base = if (roof.footprintRects.isNotEmpty()) roof.footprintRects
+        else listOf(RoofRect(roof.minX, roof.maxX, roof.minZ, roof.maxZ))
+        val newFootprint = base.map { r ->
+            val matches = when (edge.side) {
+                EdgeSide.NORTH -> abs(r.minZ - edge.coord) <= eps && r.maxX > edge.span0 + eps && r.minX < edge.span1 - eps
+                EdgeSide.SOUTH -> abs(r.maxZ - edge.coord) <= eps && r.maxX > edge.span0 + eps && r.minX < edge.span1 - eps
+                EdgeSide.WEST -> abs(r.minX - edge.coord) <= eps && r.maxZ > edge.span0 + eps && r.minZ < edge.span1 - eps
+                EdgeSide.EAST -> abs(r.maxX - edge.coord) <= eps && r.maxZ > edge.span0 + eps && r.minZ < edge.span1 - eps
+            }
+            if (!matches) r else {
+                val minSpan = 0.8f
+                when (edge.side) {
+                    EdgeSide.NORTH -> r.copy(minZ = (r.minZ + shrink).coerceAtMost(r.maxZ - minSpan))
+                    EdgeSide.SOUTH -> r.copy(maxZ = (r.maxZ - shrink).coerceAtLeast(r.minZ + minSpan))
+                    EdgeSide.WEST -> r.copy(minX = (r.minX + shrink).coerceAtMost(r.maxX - minSpan))
+                    EdgeSide.EAST -> r.copy(maxX = (r.maxX - shrink).coerceAtLeast(r.minX + minSpan))
+                }.also { modified = true }
+            }
+        }
+        if (!modified) return roof
+        return withSyncedBounds(roof.copy(footprintRects = newFootprint))
+    }
+
+    data class RoofEdgeArrowHandle(
+        val edgeIndex: Int,
+        val edge: RoofContourEdge,
+        val anchorWorld: Vec3,
+        val tipWorld: Vec3,
+        val dirWorld: Vec3
+    )
+
+    fun buildRoofEdgeArrowHandles(
+        roof: CustomRoofSpec,
+        roofBaseY: Float
+    ): List<RoofEdgeArrowHandle> {
+        val edges = computeContourEdges(roof)
+        if (edges.isEmpty()) return emptyList()
+        val y = roofBaseY + 0.18f
+        val stem = 0.62f
+        return edges.mapIndexed { idx, edge ->
+            val dir = when (edge.side) {
+                EdgeSide.NORTH -> Vec3(0f, 0f, -1f)
+                EdgeSide.SOUTH -> Vec3(0f, 0f, 1f)
+                EdgeSide.WEST -> Vec3(-1f, 0f, 0f)
+                EdgeSide.EAST -> Vec3(1f, 0f, 0f)
+            }
+            val anchor = Vec3(edge.midX + dir.x * 0.14f, y, edge.midZ + dir.z * 0.14f)
+            val tip = Vec3(anchor.x + dir.x * stem, y, anchor.z + dir.z * stem)
+            RoofEdgeArrowHandle(idx, edge, anchor, tip, dir)
+        }
+    }
+
+    fun buildRoofEdgeArrowsMesh(
+        b: Farm3DMeshBuilder,
+        handles: List<RoofEdgeArrowHandle>,
+        activeEdgeIndex: Int?
+    ) {
+        if (handles.isEmpty()) return
+        b.setMaterial(Farm3DMaterial.PLAIN)
+        val baseCol = Rgba.fromHex(0xF5B942)
+        val concaveCol = Rgba.fromHex(0x3DA5F4)
+        val activeCol = Rgba.fromHex(0xFFFFFF)
+        for (h in handles) {
+            val isActive = h.edgeIndex == activeEdgeIndex
+            val col = when {
+                isActive -> activeCol
+                h.edge.isConcave -> concaveCol
+                else -> baseCol
+            }
+            val shaftW = if (isActive) 0.12f else 0.085f
+            val mx = (h.anchorWorld.x + h.tipWorld.x) * 0.5f
+            val mz = (h.anchorWorld.z + h.tipWorld.z) * 0.5f
+            val sx = if (abs(h.dirWorld.x) > 0.5f) abs(h.tipWorld.x - h.anchorWorld.x) else shaftW
+            val sz = if (abs(h.dirWorld.z) > 0.5f) abs(h.tipWorld.z - h.anchorWorld.z) else shaftW
+            b.addBoxFromBase(mx, h.anchorWorld.y - 0.04f, mz, sx, 0.08f, sz, col, snowMask = 0f, gloss = 0.65f)
+            // Arrowhead diamond / wide wedge at tip
+            val headX = h.tipWorld.x + h.dirWorld.x * 0.14f
+            val headZ = h.tipWorld.z + h.dirWorld.z * 0.14f
+            val perpW = if (isActive) 0.30f else 0.24f
+            val hx = if (abs(h.dirWorld.x) > 0.5f) 0.26f else perpW
+            val hz = if (abs(h.dirWorld.z) > 0.5f) 0.26f else perpW
+            b.addBoxFromBase(headX, h.tipWorld.y - 0.06f, headZ, hx, 0.12f, hz, col, snowMask = 0f, gloss = 0.8f)
+            b.addEllipsoid(
+                headX + h.dirWorld.x * 0.08f,
+                h.tipWorld.y,
+                headZ + h.dirWorld.z * 0.08f,
+                if (isActive) 0.13f else 0.10f,
+                0.08f,
+                if (isActive) 0.13f else 0.10f,
+                col, stacks = 5, slices = 8, snowMask = 0f, gloss = 0.85f
+            )
+        }
+    }
+
+    /**
      * Returns whether an edge segment of rectangle `rect` sits on the roof's outer contour
      * (so interior seams between L/U wings do not sprout awkward overhanging eaves).
      */

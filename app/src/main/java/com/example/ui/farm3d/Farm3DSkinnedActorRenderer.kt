@@ -156,10 +156,13 @@ class Farm3DSkinnedActorRenderer(
             // Locomotion & traversal
             "walk" -> ual1("Walk_Loop") ?: ual1("Jog_Fwd_Loop")
             "run", "sprint", "jog" -> ual1("Jog_Fwd_Loop") ?: ual1("Sprint_Loop")
-            "walk_carry", "carry_meal", "carry_water" -> ual2("Walk_Carry_Loop") ?: ual1("Walk_Loop")
+            "walk_carry", "carry_meal" -> ual2("Walk_Carry_Loop") ?: ual1("Walk_Loop")
+            "walk_carry_bucket", "carry_water" -> ual1("Walk_Loop") ?: ual1("Jog_Fwd_Loop")
             "idle_carry" -> ual2("Idle_Lantern_Loop") ?: ual1("Idle_Loop")
+            "idle_carry_bucket" -> ual1("Idle_Loop") ?: ual2("Idle_FoldArms_Loop")
             "push_wheelbarrow" -> ual1("Walk_Loop") ?: ual1("Push_Loop")
-            "ride_horse" -> ual1("Driving_Loop") ?: ual1("Sitting_Idle_Loop")
+            "hold_wheelbarrow" -> ual1("Idle_Loop") ?: ual2("Idle_FoldArms_Loop")
+            "ride_horse" -> ual1("Sitting_Idle_Loop") ?: ual1("Driving_Loop")
             "climb_stair", "stair_climb_up", "stair_climb_down" ->
                 ual1("Walk_Loop") ?: ual2("ClimbUp_1m")
             "climb_ladder", "ladder_climb" ->
@@ -177,7 +180,7 @@ class Farm3DSkinnedActorRenderer(
             "bath" -> ual1("Sitting_Idle_Loop") ?: ual1("Swim_Idle_Loop")
 
             // Kitchen & cozy home actions
-            "cook", "stir_pot", "prep_pot", "prep_chop" -> ual1("PickUp_Table", loop = true) ?: ual1("Interact", loop = true)
+            "cook", "stir_pot", "stir_pan", "prep_pot", "prep_chop" -> ual1("PickUp_Table", loop = true) ?: ual1("Idle_Loop")
             "wash" -> ual2("Farm_Watering", loop = true) ?: ual1("PickUp_Table", loop = true)
             "sip_tea", "tea", "eat_popcorn", "sip_eat_combo" -> ual2("Consume", loop = true) ?: ual1("Sitting_Idle_Loop")
             "warm_fire" -> ual2("Idle_FoldArms_Loop", loop = true) ?: ual1("Idle_Loop")
@@ -192,11 +195,13 @@ class Farm3DSkinnedActorRenderer(
             "harvest_tree" -> ual2("Farm_Watering", loop = true) ?: ual1("PickUp_Table")
             "chop_wood", "chop_tree", "axe", "pickaxe" -> ual2("TreeChopping_Loop", loop = true) ?: ual1("Push_Loop")
             "dig" -> ual2("TreeChopping_Loop", loop = true) ?: ual2("Farm_Harvest", loop = true)
+            "shovel", "clear_snow", "snow_shovel" -> ual1("Idle_Loop") ?: ual2("Farm_Harvest", loop = true)
             "rake", "sweep", "clean_mess" -> ual1("PickUp_Table", loop = true) ?: ual1("Interact", loop = true)
             "load_logs" -> ual2("Farm_Harvest", loop = true) ?: ual1("PickUp_Table", loop = true)
             "woodshed_unload", "unload_logs" -> ual1("PickUp_Table", loop = true) ?: ual1("Interact", loop = true)
 
             // Animals, social & emotes
+            "pet_horse" -> ual1("Idle_Loop") ?: ual1("Interact", loop = true)
             "pet_animal", "feed_animal", "milk_cow", "shear_sheep" -> ual1("Fixing_Kneeling", loop = true) ?: ual1("Interact")
             "study" -> ual2("Idle_TalkingPhone_Loop", loop = true) ?: ual1("Idle_Loop")
             "tend_prop", "inspect_prop", "interact" -> ual1("Interact", loop = false)
@@ -316,8 +321,13 @@ class Farm3DSkinnedActorRenderer(
             sin(overlayDoorReach01 * PI.toFloat()).coerceIn(0f, 1f)
         } else 0f
         val needsOverlay = doorWeight > 0.001f || key in setOf(
-            "push_wheelbarrow", "stair_climb_up", "stair_climb_down", "climb_stair",
+            "push_wheelbarrow", "hold_wheelbarrow",
+            "walk_carry_bucket", "idle_carry_bucket", "carry_water",
+            "stair_climb_up", "stair_climb_down", "climb_stair",
             "harvest_tree", "chop_wood", "chop_tree", "axe", "dig",
+            "shovel", "clear_snow", "snow_shovel",
+            "prep_chop", "stir_pot", "stir_pan", "cook", "prep_pot",
+            "pet_horse", "ride_horse", "pour_water",
             "wash", "rake", "sweep", "clean_mess",
             "woodshed_unload", "unload_logs", "load_logs",
             "flush_toilet", "open_door", "wardrobe_open",
@@ -343,15 +353,92 @@ class Farm3DSkinnedActorRenderer(
         }
 
         when (key) {
-            "push_wheelbarrow" -> {
-                val bob = 0.03f * sin(phaseSec * 7.5f)
-                rotBone("spine_01", 1f, 0f, 0f, 0.08f)
-                rotBone("spine_02", 1f, 0f, 0f, 0.07f)
-                rotBone("Head", 1f, 0f, 0f, -0.09f)
+            "push_wheelbarrow", "hold_wheelbarrow" -> {
+                val bob = if (key == "push_wheelbarrow") 0.025f * sin(phaseSec * 7.5f) else 0f
+                rotBone("spine_01", 1f, 0f, 0f, 0.05f)
+                rotBone("spine_02", 1f, 0f, 0f, 0.04f)
+                rotBone("Head", 1f, 0f, 0f, -0.05f)
                 aimRight("upperarm_r", -0.18f, -0.78f + bob, 0.60f)
                 aimRight("lowerarm_r", -0.06f, -0.28f + bob * 0.5f, 0.96f)
                 aimLeft("upperarm_l", 0.18f, -0.78f + bob, 0.60f)
                 aimLeft("lowerarm_l", 0.06f, -0.28f + bob * 0.5f, 0.96f)
+            }
+            "walk_carry_bucket", "idle_carry_bucket", "carry_water" -> {
+                // Natural relaxed side-hang grip at hip height — upright torso, NO lantern raise, NO backward lean
+                val sway = if (key == "walk_carry_bucket") 0.03f * sin(phaseSec * 5.6f) else 0f
+                aimRight("upperarm_r", -0.24f, -0.96f, 0.10f + sway)
+                aimRight("lowerarm_r", -0.12f, -0.94f, 0.28f + sway * 0.5f)
+            }
+            "pour_water" -> {
+                val tilt = 0.5f - 0.5f * cos(phaseSec * 4.4f)
+                rotBone("spine_01", 1f, 0f, 0f, 0.10f)
+                rotBone("Head", 1f, 0f, 0f, 0.14f)
+                aimRight("upperarm_r", -0.18f, -0.58f + 0.12f * tilt, 0.78f)
+                aimRight("lowerarm_r", 0.06f, -0.08f + 0.16f * tilt, 0.98f)
+            }
+            "prep_chop" -> {
+                // Crisp vertical knife strokes directly over the counter cutting board
+                val chop = 0.5f - 0.5f * cos(phaseSec * 12.0f)
+                rotBone("spine_01", 1f, 0f, 0f, 0.08f)
+                rotBone("Head", 1f, 0f, 0f, 0.18f)
+                aimRight("upperarm_r", -0.20f, -0.68f + 0.10f * chop, 0.70f)
+                aimRight("lowerarm_r", 0.12f, -0.24f + 0.36f * chop, 0.94f)
+                // Left hand gently steadies food on the board beside the knife
+                aimLeft("upperarm_l", 0.20f, -0.70f, 0.68f)
+                aimLeft("lowerarm_l", -0.22f, -0.20f, 0.94f)
+            }
+            "stir_pot", "cook", "prep_pot" -> {
+                // Circular ladle motion centered right inside the lifted-lid pot on the stove
+                val sx = 0.16f * sin(phaseSec * 5.2f)
+                val sz = 0.12f * cos(phaseSec * 5.2f)
+                rotBone("spine_01", 1f, 0f, 0f, 0.07f)
+                rotBone("Head", 1f, 0f, 0f, 0.14f)
+                aimRight("upperarm_r", -0.18f + sx * 0.4f, -0.62f, 0.76f + sz * 0.3f)
+                aimRight("lowerarm_r", 0.18f + sx, -0.10f, 0.94f + sz)
+                aimLeft("upperarm_l", 0.22f, -0.76f, 0.60f)
+                aimLeft("lowerarm_l", -0.20f, -0.18f, 0.95f)
+            }
+            "stir_pan" -> {
+                // Wider flat sauté motion over a frying pan on the stove burner
+                val sweep = sin(phaseSec * 6.4f)
+                rotBone("spine_01", 1f, 0f, 0f, 0.06f)
+                rotBone("Head", 1f, 0f, 0f, 0.13f)
+                aimRight("upperarm_r", -0.20f + 0.10f * sweep, -0.64f, 0.74f)
+                aimRight("lowerarm_r", 0.16f + 0.22f * sweep, -0.18f, 0.94f)
+            }
+            "pet_horse" -> {
+                // Standing upright reaching smoothly up to horse chest/shoulder height (NO kneeling!)
+                val stroke = sin(phaseSec * 3.8f)
+                rotBone("spine_01", 1f, 0f, 0f, 0.05f)
+                rotBone("Head", 1f, 0f, 0f, -0.06f)
+                aimRight("upperarm_r", -0.16f, -0.18f + 0.08f * stroke, 0.96f)
+                aimRight("lowerarm_r", 0.06f, 0.18f + 0.16f * stroke, 0.98f)
+            }
+            "ride_horse" -> {
+                // Upright balanced rider posture holding reins comfortably
+                rotBone("spine_01", 1f, 0f, 0f, 0.04f)
+                rotBone("spine_02", 1f, 0f, 0f, 0.02f)
+                aimRight("upperarm_r", -0.20f, -0.70f, 0.68f)
+                aimRight("lowerarm_r", 0.14f, -0.08f, 0.98f)
+                aimLeft("upperarm_l", 0.20f, -0.70f, 0.68f)
+                aimLeft("lowerarm_l", -0.14f, -0.08f, 0.98f)
+            }
+            "shovel", "clear_snow", "snow_shovel" -> {
+                // Distinct scoop forward -> lift snow -> toss aside cycle
+                val cycle = (phaseSec * 0.72f) % 1.0f
+                val scoop = when {
+                    cycle < 0.35f -> cycle / 0.35f // bend & push blade into snow
+                    cycle < 0.70f -> 1f - (cycle - 0.35f) / 0.35f * 0.8f // lift load
+                    else -> 0.2f * (1f - (cycle - 0.70f) / 0.30f) // return
+                }
+                val tossYaw = if (cycle in 0.45f..0.85f) 0.42f * sin(((cycle - 0.45f) / 0.40f) * PI.toFloat()) else 0f
+                rotBone("spine_01", 1f, 0f, 0f, 0.22f * scoop)
+                rotBone("spine_02", 0f, 1f, 0f, tossYaw)
+                rotBone("Head", 1f, 0f, 0f, 0.14f * scoop)
+                aimRight("upperarm_r", -0.18f + tossYaw * 0.3f, -0.76f + 0.16f * (1f - scoop), 0.62f + 0.18f * scoop)
+                aimRight("lowerarm_r", 0.14f + tossYaw * 0.4f, -0.26f + 0.22f * (1f - scoop), 0.94f)
+                aimLeft("upperarm_l", 0.22f + tossYaw * 0.3f, -0.82f + 0.18f * scoop, 0.56f)
+                aimLeft("lowerarm_l", -0.18f + tossYaw * 0.3f, -0.34f + 0.20f * (1f - scoop), 0.90f)
             }
             "stair_climb_up", "climb_stair" -> {
                 rotBone("spine_01", 1f, 0f, 0f, 0.06f)

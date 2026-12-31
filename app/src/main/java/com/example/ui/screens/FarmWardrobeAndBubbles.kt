@@ -436,6 +436,9 @@ fun FloatingAnchoredBubbleOverlay(
                                     BubbleActionPill("Al / Ye ($count)", Icons.Rounded.Restaurant, Modifier.fillMaxWidth()) {
                                         onAction("eat_retro_fridge")
                                     }
+                                    BubbleActionPill("Masaya Servis Et", Icons.Rounded.Restaurant, Modifier.fillMaxWidth()) {
+                                        onAction("fridge_serve_table")
+                                    }
                                 }
                             }
                             "dining_table" -> {

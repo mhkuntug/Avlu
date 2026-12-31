@@ -110,6 +110,7 @@ fun Farm3DWorldView(
     isWallAddEnabled: Boolean = true,
     onWallHandleExtend: (wallId: String, end: String, deltaAlongAxis: Float) -> Unit = { _, _, _ -> },
     onWallHandleHeight: (wallId: String, deltaY: Float) -> Unit = { _, _ -> },
+    onRoofEdgeDragCommit: (edge: FarmRoofPolygon.RoofContourEdge, deltaM: Float) -> Unit = { _, _ -> },
     onSelectRoomTap: (wallId: String) -> Unit = {},
     isNatureTexturePaint: Boolean = false
 ) {
@@ -162,6 +163,7 @@ fun Farm3DWorldView(
     val currentIsWallAddEnabled by rememberUpdatedState(isWallAddEnabled)
     val currentOnWallHandleExtend by rememberUpdatedState(onWallHandleExtend)
     val currentOnWallHandleHeight by rememberUpdatedState(onWallHandleHeight)
+    val currentOnRoofEdgeDragCommit by rememberUpdatedState(onRoofEdgeDragCommit)
     val currentOnSelectRoomTap by rememberUpdatedState(onSelectRoomTap)
     val currentIsNatureTexturePaint by rememberUpdatedState(isNatureTexturePaint)
     val gestureRotating = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
@@ -275,6 +277,9 @@ fun Farm3DWorldView(
             private var activeWallHandle: Farm3DRenderer.WallEditHandle? = null
             private var wallHandleStartParam: Float = 0f
             private var wallHandleLastParam: Float = 0f
+            private var activeRoofHandle: FarmRoofPolygon.RoofEdgeArrowHandle? = null
+            private var roofHandleStartParam: Float = 0f
+            private var roofHandleLastParam: Float = 0f
             private val handleCaptureRadiusPx = 48f * resources.displayMetrics.density
 
             private fun startOpeningDrag(hit: Farm3DRenderer.WallHitInfo, x: Float, y: Float) {
@@ -312,6 +317,13 @@ fun Farm3DWorldView(
                 val tCur = FarmCustomizeHandles.closestAxisParam(ray, wh.anchorWorld, wh.dirWorld) ?: return
                 wallHandleLastParam = tCur
                 renderer.setActiveWallEditHandle(wh.kind, tCur - wallHandleStartParam)
+            }
+
+            private fun updateRoofHandleAt(x: Float, y: Float) {
+                val rh = activeRoofHandle ?: return
+                val ray = renderer.screenRay(x, y) ?: return
+                val tCur = FarmCustomizeHandles.closestAxisParam(ray, rh.anchorWorld, rh.dirWorld) ?: return
+                roofHandleLastParam = tCur
             }
 
             private var downOnSelectedDecor = false
@@ -706,6 +718,18 @@ fun Farm3DWorldView(
                             return true
                         }
                     }
+                    val rh = renderer.hitTestRoofEdgeHandle(event.x, event.y, handleCaptureRadiusPx)
+                    if (rh != null && ray != null) {
+                        val t0 = FarmCustomizeHandles.closestAxisParam(ray, rh.anchorWorld, rh.dirWorld)
+                        if (t0 != null) {
+                            activeRoofHandle = rh
+                            roofHandleStartParam = t0
+                            roofHandleLastParam = t0
+                            renderer.setActiveRoofEdgeHandle(rh.edgeIndex)
+                            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                            return true
+                        }
+                    }
                 }
                 if (currentIsCustomizeMode && event.actionMasked == MotionEvent.ACTION_DOWN) {
                     val h = renderer.hitTestCustomizeHandle(event.x, event.y, handleCaptureRadiusPx)
@@ -798,6 +822,11 @@ fun Farm3DWorldView(
                             lastDragScreenY = event.y
                             startEdgeAutoPan()
                             updateWallHandleAt(event.x, event.y)
+                            return true
+                        }
+                        val rh = activeRoofHandle
+                        if (rh != null && event.pointerCount == 1 && !isScaling && !isTwoFingerRotating) {
+                            updateRoofHandleAt(event.x, event.y)
                             return true
                         }
                         if (currentIsCustomizeMode && customizeOrbitEligible &&
@@ -899,6 +928,20 @@ fun Farm3DWorldView(
                                             Farm3DRenderer.WallEditHandleKind.HEIGHT -> currentOnWallHandleHeight(wh.wallId, delta)
                                         }
                                     }
+                                }
+                            }
+                        }
+                        val rh = activeRoofHandle
+                        if (rh != null) {
+                            if (event.actionMasked == MotionEvent.ACTION_UP) {
+                                updateRoofHandleAt(event.x, event.y)
+                            }
+                            activeRoofHandle = null
+                            renderer.setActiveRoofEdgeHandle(null)
+                            if (event.actionMasked == MotionEvent.ACTION_UP) {
+                                val delta = roofHandleLastParam - roofHandleStartParam
+                                if (kotlin.math.abs(delta) >= 0.12f) {
+                                    post { currentOnRoofEdgeDragCommit(rh.edge, delta) }
                                 }
                             }
                         }

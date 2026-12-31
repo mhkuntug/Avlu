@@ -112,6 +112,8 @@ fun SimsDecorTransformBar(
     onDelete: () -> Unit,
     onDone: () -> Unit,
     onCustomize: (() -> Unit)? = null,
+    stairMaxFloor: Int = 0,
+    onSelectStairTargetFloor: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val prop = FarmLifeCatalog.propById(decor.accessoryId)
@@ -185,6 +187,21 @@ fun SimsDecorTransformBar(
                 if (prop.fruitId != null) {
                     item {
                         GizmoChip("Meyve Topla", Icons.Rounded.Favorite, highlighted = true, onClick = onHarvestTree)
+                    }
+                }
+                if (com.example.data.model.isStairProp(decor.accessoryId) && onSelectStairTargetFloor != null && stairMaxFloor >= 2) {
+                    val baseFloor = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).floor
+                    val curTarget = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).stairTargetFloor ?: (baseFloor + 1)
+                    for (fl in (baseFloor + 1)..stairMaxFloor.coerceAtMost(com.example.data.model.MAX_HOUSE_FLOORS)) {
+                        item(key = "stair_target_$fl") {
+                            GizmoChip(
+                                label = "Hedef: $fl. Kat",
+                                icon = Icons.Rounded.ArrowUpward,
+                                highlighted = curTarget == fl,
+                                testTag = "stair_target_floor_$fl",
+                                onClick = { onSelectStairTargetFloor(fl) }
+                            )
+                        }
                     }
                 }
             }

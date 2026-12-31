@@ -1173,10 +1173,11 @@ object Farm3DActorModels {
                 b.pop(); b.pop()
             }
             "water_bucket" -> {
-                val pourTilt = if (action == "pour_water") 38f + sin(animTime * 4.2f) * 10f else 0f
+                val pourTilt = if (action == "pour_water") 56f + sin(animTime * 4.4f) * 8f else 0f
                 b.push()
                 b.rotateX(-totalArmPitchDeg + pourTilt)
                 b.setMaterial(Farm3DMaterial.METAL)
+                // Wire bail handle top rests directly inside palm (0, 0, 0) so bucket hangs straight down by gravity
                 b.addRoundedBoxFromBase(0f, -0.011f, 0f, 0.28f, 0.022f, 0.022f, darkSteel, bevel = 0.005f, gloss = 0.65f)
                 b.addBoxFromBase(-0.135f, -0.11f, 0f, 0.020f, 0.11f, 0.020f, darkSteel, snowMask = 0f)
                 b.addBoxFromBase(0.135f, -0.11f, 0f, 0.020f, 0.11f, 0.020f, darkSteel, snowMask = 0f)
@@ -1187,6 +1188,25 @@ object Farm3DActorModels {
                 b.addCylinder(0f, -0.29f, 0f, 0.130f, 0.130f, 0.022f, darkSteel, 12, gloss = 0.65f)
                 b.addCylinder(0f, -0.16f, 0f, 0.146f, 0.146f, 0.024f, darkSteel, 12, gloss = 0.65f)
                 b.addInnerDisk(0f, -0.145f, 0f, 0.115f, Rgba(0.24f, 0.65f, 0.84f), 10, gloss = 0.80f, matId = Farm3DMaterial.PLAIN)
+                if (action == "pour_water") {
+                    // Visible water arc pouring directly from the bucket rim into the target barrel/bowl
+                    b.setMaterial(Farm3DMaterial.PLAIN)
+                    b.addCylinder(0f, -0.22f, 0.16f, 0.024f, 0.042f, 0.34f, Rgba(0.30f, 0.72f, 0.94f, 0.85f), 8, gloss = 0.9f)
+                }
+                b.pop()
+            }
+            "meal_plate" -> {
+                b.push()
+                b.rotateX(-totalArmPitchDeg)
+                b.setMaterial(Farm3DMaterial.CERAMIC)
+                // Wide ceramic plate carried level in front of palms
+                b.addCylinder(0f, -0.02f, 0.06f, 0.145f, 0.175f, 0.032f, Rgba.fromHex(0xFAF4E8), 14, gloss = 0.78f)
+                b.addInnerDisk(0f, 0.014f, 0.06f, 0.138f, Rgba.fromHex(0xEDE2CF), 12, gloss = 0.5f)
+                // Warm served meal mound & savory garnish
+                b.setMaterial(Farm3DMaterial.PLAIN)
+                b.addEllipsoid(0f, 0.048f, 0.06f, 0.110f, 0.048f, 0.098f, Rgba.fromHex(0xC96F38), 6, 12, gloss = 0.35f)
+                b.addEllipsoid(-0.04f, 0.072f, 0.08f, 0.036f, 0.024f, 0.036f, Rgba.fromHex(0x5F9E4A), 5, 8)
+                b.addEllipsoid(0.04f, 0.070f, 0.04f, 0.034f, 0.022f, 0.034f, Rgba.fromHex(0xE8B94A), 5, 8)
                 b.pop()
             }
             "broom" -> {

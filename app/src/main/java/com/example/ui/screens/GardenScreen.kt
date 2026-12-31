@@ -77,7 +77,9 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Roofing
+import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.Speed
@@ -232,6 +234,12 @@ import com.example.viewmodel.setBuildingFloorWallsHeight
 import com.example.viewmodel.setWallHeight
 import com.example.viewmodel.paintFloorTile
 import com.example.viewmodel.pickupForestLogs
+import com.example.viewmodel.addHouseFloor
+import com.example.viewmodel.cleanupOrphanCurtains
+import com.example.viewmodel.deleteHouseFloor
+import com.example.viewmodel.floorDeleteImpact
+import com.example.viewmodel.setStairTargetFloor
+import com.example.viewmodel.transferServedMealFromFridge
 import com.example.viewmodel.placeSecondFloorSlab
 import com.example.viewmodel.remainingBucketAfterBarrelPour
 import com.example.viewmodel.KITCHEN_BARREL_CAPACITY
@@ -345,6 +353,7 @@ fun GardenScreen(
     val windSpeedKmh by viewModel.windSpeedKmh.collectAsStateWithLifecycle()
     val readyMealNotification by viewModel.readyMealNotification.collectAsStateWithLifecycle()
     val canUndo by viewModel.canUndo.collectAsStateWithLifecycle()
+    val canRedo by viewModel.canRedo.collectAsStateWithLifecycle()
     val testerSeasonOverride by viewModel.testerSeasonOverride.collectAsStateWithLifecycle()
     val testerWeatherOverride by viewModel.testerWeatherOverride.collectAsStateWithLifecycle()
     val testerPhaseOverride by viewModel.testerPhaseOverride.collectAsStateWithLifecycle()
@@ -530,36 +539,13 @@ fun GardenScreen(
     }
 
     fun cycleFloorMode(built: Int) {
+        val safeBuilt = built.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS)
         val prevFloor = selectedFloor
         val prevRoofPreview = showRoofPreview
         when {
-            built <= 1 -> {
-                val res = cycleHouseFloor(currentFloor = if (prevRoofPreview) 2 else 1, builtFloors = 1)
-                if (res.warning != null) viewModel.showHint(res.warning)
-                if (res.showRoof) {
-                    floor1RoofMode = roofMode
-                    selectedFloor = 1
-                    showRoofPreview = true
-                    lastLocalRoofChangeMs = System.currentTimeMillis()
-                    if (roofMode != "closed") {
-                        roofMode = "closed"
-                        audioManager.playRecorded("curtain", 0.36f)
-                        viewModel.setRoofMode("closed")
-                    }
-                } else {
-                    selectedFloor = 1
-                    showRoofPreview = false
-                    if (roofMode == "closed" && floor1RoofMode != "closed") {
-                        lastLocalRoofChangeMs = System.currentTimeMillis()
-                        roofMode = floor1RoofMode
-                        audioManager.playRecorded("curtain", 0.36f)
-                        viewModel.setRoofMode(floor1RoofMode)
-                    }
-                }
-            }
-            prevFloor <= 1 && !prevRoofPreview -> {
-                floor1RoofMode = roofMode
-                selectedFloor = 2
+            !prevRoofPreview && prevFloor < safeBuilt -> {
+                if (prevFloor <= 1) floor1RoofMode = roofMode
+                selectedFloor = prevFloor + 1
                 showRoofPreview = false
                 if (roofMode == "closed") {
                     lastLocalRoofChangeMs = System.currentTimeMillis()
@@ -567,8 +553,9 @@ fun GardenScreen(
                     viewModel.setRoofMode("cutaway")
                 }
             }
-            prevFloor >= 2 && !prevRoofPreview -> {
-                selectedFloor = 2
+            !prevRoofPreview -> {
+                if (prevFloor <= 1) floor1RoofMode = roofMode
+                selectedFloor = safeBuilt
                 showRoofPreview = true
                 lastLocalRoofChangeMs = System.currentTimeMillis()
                 if (roofMode != "closed") {
@@ -578,7 +565,6 @@ fun GardenScreen(
                 }
             }
             else -> {
-                viewModel.showHint("3. kat yok.")
                 selectedFloor = 1
                 showRoofPreview = false
                 if (roofMode == "closed" && floor1RoofMode != "closed") {
@@ -702,6 +688,9 @@ fun GardenScreen(
     var wallDragPreview by remember { mutableStateOf<WallDragPreview?>(null) }
     var buildWarningText by remember { mutableStateOf<String?>(null) }
     var wellAnimActive by remember { mutableStateOf(false) }
+    var wellBucketTakenOrigin by remember { mutableStateOf<Pair<Float, Float>?>(null) }
+    var pendingFloorDelete by remember { mutableStateOf<Int?>(null) }
+    var orphanCurtainsCleaned by remember { mutableStateOf(false) }
     var ridingHorsePetId by remember { mutableStateOf<String?>(null) }
     var pendingArrivalAction by remember { mutableStateOf<PendingArrivalAction?>(null) }
     var selectedStairPropId by remember { mutableStateOf("straight_stairs") }
@@ -2063,6 +2052,19 @@ fun GardenScreen(
         val activeChat = chat ?: return
         activeBubble = null // Always close immediately on picking an action!
         if (isParkingWheelbarrow || isTransferringBucket) return
+        val mountedBlockedAction = ridingHorsePetId != null && (
+            actionKey in setOf(
+                "forest_chop", "logs_load", "pile_clear", "wb_take", "wb_drop", "woodshed_unload",
+                "well_take_bucket", "barrel_pour_kitchen", "barrel_pour_garden", "bowl_feed", "bowl_water",
+                "trough_fill", "sofa_tv", "bed_sleep", "tub_bath", "prep_chop", "cook", "stir_pot",
+                "fridge_toggle", "eat_retro_fridge", "fridge_serve_table", "toilet_use", "curtain_toggle"
+            ) || target is AnchoredBubbleTarget.ForestTree || target is AnchoredBubbleTarget.YardPile ||
+                target is AnchoredBubbleTarget.ForestLogPile
+            )
+        if (mountedBlockedAction) {
+            viewModel.showHint("Bunun için önce attan inmelisin.")
+            return
+        }
         val cartCompatible = actionKey in setOf("wb_drop", "woodshed_unload", "forest_chop") || target is AnchoredBubbleTarget.ForestLogPile
         val bucketCompatible = actionKey in setOf("barrel_pour_kitchen","barrel_pour_garden","bowl_water","trough_fill","pet_water") ||
             target is AnchoredBubbleTarget.CornerBowl && actionKey != "bowl_feed"
@@ -2106,6 +2108,7 @@ fun GardenScreen(
                         walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg) {
                             audioManager.performHaptic(view, FarmHaptic.CONFIRM)
                             wellAnimActive = true
+                            wellBucketTakenOrigin = Farm3DWorld.normToWorldX(d.posX) to Farm3DWorld.normToWorldZ(d.posY)
                             scope.launch { delay(2200L); wellAnimActive = false }
                             localWaterBucketOverride = 5L
                             viewModel.takeWaterBucketFromWell(activeChat, effectiveSelfAvatar, currentUserName)
@@ -2302,6 +2305,43 @@ fun GardenScreen(
                             if (viewModel.consumeServedMeal(activeChat, targetId, currentUserName)) {
                                 audioManager.playRecorded("chew", 0.50f)
                                 audioManager.performHaptic(view, FarmHaptic.CONFIRM)
+                            }
+                        }
+                    }
+                    "fridge_serve_table" -> {
+                        val stored = activeChat.servedMealsData.mapNotNull { ServedMeal.decode(it) }
+                            .firstOrNull { it.target == "retro_fridge" && it.servings > 0 }
+                        val destDecor = mergedDecorItems.firstOrNull { it.accessoryId == "dining_table" }
+                            ?: mergedDecorItems.firstOrNull { it.accessoryId == "kitchen_counter" }
+                            ?: mergedDecorItems.firstOrNull { it.accessoryId == "kitchen_bar" }
+                        if (stored == null || destDecor == null) {
+                            viewModel.showHint("Taşınacak yemek veya masa bulunamadı.")
+                            return
+                        }
+                        val fridgeAnchor = Farm3DWorld.standingInteractionAnchor(d, 0f, 0.46f, 0.44f, yawOffsetDeg = 180f)
+                        val destTargetId = destDecor.accessoryId
+                        val (destHd, destClr) = when (destTargetId) {
+                            "dining_table" -> 0.54f to 0.36f
+                            "kitchen_bar" -> 0.36f to 0.52f
+                            else -> 0.43f to 0.45f
+                        }
+                        val destAnchor = Farm3DWorld.standingInteractionAnchor(destDecor, 0f, destHd, destClr, yawOffsetDeg = 180f)
+                        walkAndRunAtArrival(fridgeAnchor.wx, fridgeAnchor.wz, "idle", true, d.zone, fridgeAnchor.yawDeg, targetDecorIdOverride = d.id) {
+                            scope.launch {
+                                val liveAtFridge = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+                                localFridgeOpenOverride = true
+                                viewModel.setFridgeOpen(liveAtFridge, true, currentUserName)
+                                audioManager.playRecorded("cabinet", 0.56f)
+                                delay(280L)
+                                localFridgeOpenOverride = false
+                                viewModel.setFridgeOpen(liveAtFridge, false, currentUserName)
+                                audioManager.playRecorded("cabinet", 0.52f)
+                                walkAndRunAtArrival(destAnchor.wx, destAnchor.wz, "carry_meal", true, destDecor.zone, destAnchor.yawDeg, targetDecorIdOverride = destDecor.id) {
+                                    val liveAtDest = (viewModel.chatState.value as? UiState.Success)?.data ?: liveAtFridge
+                                    val ok = viewModel.transferServedMealFromFridge(liveAtDest, stored.id, destTargetId, currentUserName)
+                                    if (ok) audioManager.play(FarmSfx.INTERACT, view, FarmHaptic.CONFIRM)
+                                    sendAvatarAction(destAnchor.wx, destAnchor.wz, "idle", true, destDecor.zone, facingYawDeg = destAnchor.yawDeg, cancelTasks = false)
+                                }
                             }
                         }
                     }
@@ -2974,22 +3014,23 @@ fun GardenScreen(
                     activeChat.houseOffsetX.toFloat(),
                     activeChat.houseOffsetZ.toFloat()
                 ) ?: return
-                val destFloor = if (selfFloor >= 2) 1 else 2
-                val destX = if (destFloor >= 2) ep.topX else ep.bottomX
-                val destZ = if (destFloor >= 2) ep.topZ else ep.bottomZ
+                val destFloor = if (selfFloor >= ep.targetFloor || kotlin.math.abs(selfFloor - ep.targetFloor) < kotlin.math.abs(selfFloor - ep.baseFloor)) {
+                    ep.baseFloor
+                } else {
+                    ep.targetFloor
+                }
+                val destX = if (destFloor == ep.targetFloor) ep.topX else ep.bottomX
+                val destZ = if (destFloor == ep.targetFloor) ep.topZ else ep.bottomZ
                 audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
-                if (destFloor >= 2 && selectedFloor < 2) {
-                    floor1RoofMode = roofMode
-                    selectedFloor = 2
+                if (destFloor != selectedFloor) {
+                    if (selectedFloor == 1 && destFloor >= 2) floor1RoofMode = roofMode
+                    selectedFloor = destFloor
                     showRoofPreview = false
-                    if (roofMode == "closed") {
+                    if (destFloor >= 2 && roofMode == "closed") {
                         lastLocalRoofChangeMs = System.currentTimeMillis()
                         roofMode = "cutaway"
                         viewModel.setRoofMode("cutaway")
                     }
-                } else if (destFloor == 1 && selectedFloor >= 2) {
-                    selectedFloor = 1
-                    showRoofPreview = false
                 }
                 selfTargetFloor = destFloor
                 sendAvatarAction(destX, destZ, "idle", continuous = true, zone = decor.zone, targetFloor = destFloor)
@@ -3000,6 +3041,10 @@ fun GardenScreen(
 
     fun handlePlotTap(slotIndex: Int) {
         val activeChat = chat ?: return
+        if (ridingHorsePetId != null) {
+            viewModel.showHint("Tarım için önce attan inmelisin.")
+            return
+        }
         if (!handsFree()) {
             if (selectedTool == FarmTool.HAND) {
                 val point = Farm3DWorld.plotWorldCenter(slotIndex)
@@ -3552,28 +3597,29 @@ fun GardenScreen(
                 } else {
                     selectedDecorId = null
                     clearStructureSelections()
-                    if (selectedFloor >= 2 && hit.floor >= 2) {
+                    if (hit.floor >= 2) {
                         if (isPushingWheelbarrow) {
                             viewModel.showHint("El arabası merdivenden çıkarılamaz.")
                             return
                         }
-                        val hasStair = mergedDecorItems.any {
-                            com.example.data.model.ModelCustomSpec.decode(it.customSpec).floor <= 1 &&
+                        if (hit.floor != selfFloor) {
+                            val hasStair = mergedDecorItems.any {
                                 com.example.data.model.isStairProp(it.accessoryId)
+                            }
+                            if (!hasStair) {
+                                viewModel.showHint("Önce üst kata çıkan bir merdiven yerleştir.")
+                                return
+                            }
                         }
-                        if (!hasStair) {
-                            viewModel.showHint("Önce üst kata çıkan bir merdiven yerleştir.")
-                            return
-                        }
-                        selfTargetFloor = 2
+                        selfTargetFloor = hit.floor
                         leaveActiveFurnitureIfNeeded {
-                            sendAvatarAction(hit.worldX, hit.worldZ, "idle", continuous = true, zone = hit.zone, pendingDecorId = null)
+                            sendAvatarAction(hit.worldX, hit.worldZ, "idle", continuous = true, zone = hit.zone, pendingDecorId = null, targetFloor = hit.floor)
                         }
                     } else {
                         selfTargetFloor = 1
                         val targetAction = if (ridingHorsePetId != null && hit.zone != "house") "ride_horse" else "idle"
                         leaveActiveFurnitureIfNeeded {
-                            sendAvatarAction(hit.worldX, hit.worldZ, targetAction, continuous = true, zone = hit.zone, pendingDecorId = null)
+                            sendAvatarAction(hit.worldX, hit.worldZ, targetAction, continuous = true, zone = hit.zone, pendingDecorId = null, targetFloor = 1)
                         }
                     }
                 }
@@ -3763,6 +3809,12 @@ fun GardenScreen(
             houseOffsetZ = (chat?.houseOffsetZ ?: 0.0).toFloat(),
             barnOffsetX = (chat?.barnOffsetX ?: 0.0).toFloat(),
             barnOffsetZ = (chat?.barnOffsetZ ?: 0.0).toFloat(),
+            hideWellBucket = wellBucketTakenOrigin != null,
+            activeCookingIsPan = chat?.activeCookingData.orEmpty().any { raw ->
+                val l = raw.lowercase()
+                l.contains("omlet") || l.contains("egg") || l.contains("pan") || l.contains("krep") || l.contains("tavuk")
+            },
+            activePetSpecies = pets.firstOrNull { it.id == activePetId }?.species.orEmpty(),
             selectedWallIds = selectedWallIdsForHighlight,
             selectedRoofId = selectedRoofSpec?.id,
             selectedBuildingKind = selectedBuildingKind,
@@ -4007,6 +4059,14 @@ fun GardenScreen(
                         val curH = allEditableWalls.firstOrNull { it.id == wid }?.height ?: com.example.data.model.WallOpeningGeometry.WALL_HEIGHT
                         viewModel.setWallHeight(activeChat, wid, curH + deltaY)
                     },
+                    onRoofEdgeDragCommit = { edge, deltaM ->
+                        val activeChat = chat ?: return@Farm3DWorldView
+                        val selRoof = selectedRoofSpec ?: return@Farm3DWorldView
+                        audioManager.playRecorded("hammer", 0.54f)
+                        viewModel.extendCustomRoofEdge(activeChat, selRoof.id, edge, deltaM)?.let {
+                            selectedRoofSpec = it
+                        }
+                    },
                     onSelectRoomTap = { wid ->
                         selectBuildingByKey("room:$wid")
                     },
@@ -4215,8 +4275,10 @@ fun GardenScreen(
                         val source = GardenDecor(accessoryId=selectedPropId)
                         val bounds = mountBounds(source.accessoryId) ?: return@Farm3DWorldView
                         val attached = attachDecor(source,wall,offset,side,height-(bounds.high-bounds.low)*source.scale.toFloat()/2f)
-                        if (attached == null) viewModel.showHint("Bu noktada dekor için yeterli duvar alanı yok.")
-                        else viewModel.placeDecor(
+                        if (attached == null) {
+                            val msg = if (selectedPropId == "curtain") "Perde yalnızca pencerelerin üzerine yerleştirilebilir." else "Bu noktada dekor için yeterli duvar alanı yok."
+                            viewModel.showHint(msg)
+                        } else viewModel.placeDecor(
                             activeChat, selectedPropId, attached.posX, attached.posY, currentUserName,
                             attached.zone, attached.wallMount, attached.rotationDeg, customSpec = attached.customSpec
                         )
@@ -4477,6 +4539,11 @@ fun GardenScreen(
                                                 cycleRoofMode()
                                             }
                                         )
+                                        val builtFloorsNow = Farm3DWorld.builtFloorCount(
+                                            chat?.houseFloorsData.orEmpty(),
+                                            chat?.houseWallsData.orEmpty(),
+                                            mergedDecorItems
+                                        )
                                         CompactOptionPill(
                                             label = if (showRoofPreview) "Çatı" else "$selectedFloor. Kat",
                                             selected = selectedFloor > 1 || showRoofPreview,
@@ -4485,15 +4552,58 @@ fun GardenScreen(
                                             testTag = "floor_cycle_chip",
                                             onClick = {
                                                 audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
-                                                cycleFloorMode(
-                                                    Farm3DWorld.builtFloorCount(
-                                                        chat?.houseFloorsData.orEmpty(),
-                                                        chat?.houseWallsData.orEmpty(),
-                                                        mergedDecorItems
-                                                    )
-                                                )
+                                                cycleFloorMode(builtFloorsNow)
                                             }
                                         )
+                                        if (isBuildMode || isEditMode) {
+                                            IconButton(
+                                                onClick = {
+                                                    val activeChat = chat ?: return@IconButton
+                                                    audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                                    val added = viewModel.addHouseFloor(activeChat, mergedDecorItems, currentUserName)
+                                                    if (added != null) {
+                                                        selectedFloor = added
+                                                        showRoofPreview = false
+                                                        if (roofMode == "closed") {
+                                                            lastLocalRoofChangeMs = System.currentTimeMillis()
+                                                            roofMode = "cutaway"
+                                                            viewModel.setRoofMode("cutaway")
+                                                        }
+                                                    }
+                                                },
+                                                enabled = builtFloorsNow < com.example.data.model.MAX_HOUSE_FLOORS,
+                                                modifier = Modifier.testTag("add_floor_btn")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Add,
+                                                    contentDescription = "Kat Ekle"
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    val activeChat = chat ?: return@IconButton
+                                                    val targetFloor = selectedFloor
+                                                    if (targetFloor <= 1) {
+                                                        viewModel.showHint("Zemin kat silinemez.")
+                                                        return@IconButton
+                                                    }
+                                                    val impact = floorDeleteImpact(activeChat, mergedDecorItems, targetFloor)
+                                                    if (impact.hasContent) {
+                                                        pendingFloorDelete = targetFloor
+                                                    } else {
+                                                        viewModel.deleteHouseFloor(activeChat, targetFloor, mergedDecorItems, currentUserName)
+                                                        selectedFloor = (targetFloor - 1).coerceAtLeast(1)
+                                                    }
+                                                },
+                                                enabled = selectedFloor >= 2 && builtFloorsNow >= 2,
+                                                modifier = Modifier.testTag("delete_floor_btn")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Remove,
+                                                    contentDescription = "Kat Sil"
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -4505,22 +4615,38 @@ fun GardenScreen(
                                 tonalElevation = 4.dp,
                                 shadowElevation = 4.dp
                             ) {
-                                CompactOptionPill(
-                                    label = "Geri Al",
-                                    selected = false,
-                                    enabled = canUndo,
-                                    icon = Icons.AutoMirrored.Rounded.Undo,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    verticalPadding = 6.dp,
-                                    testTag = "top_undo_btn",
-                                    onClick = {
-                                        audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
-                                        viewModel.undoLastEdit()
-                                        clearStructureSelections()
-                                        selectedDecorId = null
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(
+                                        onClick = {
+                                            audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                            viewModel.undoLastEdit()
+                                            clearStructureSelections()
+                                            selectedDecorId = null
+                                        },
+                                        enabled = canUndo,
+                                        modifier = Modifier.testTag("top_undo_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.Undo,
+                                            contentDescription = "Geri Al"
+                                        )
                                     }
-                                )
+                                    IconButton(
+                                        onClick = {
+                                            audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                                            viewModel.redoLastEdit()
+                                            clearStructureSelections()
+                                            selectedDecorId = null
+                                        },
+                                        enabled = canRedo,
+                                        modifier = Modifier.testTag("top_redo_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.Redo,
+                                            contentDescription = "İleri Al"
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -4997,7 +5123,15 @@ fun GardenScreen(
                         },
                         onDelete = { decorToDelete = selectedDecor },
                         onDone = { selectedDecorId = null },
-                        onCustomize = { openDecorCustomize(selectedDecor) }
+                        onCustomize = { openDecorCustomize(selectedDecor) },
+                        stairMaxFloor = Farm3DWorld.builtFloorCount(
+                            chat.houseFloorsData,
+                            chat.houseWallsData,
+                            mergedDecorItems
+                        ),
+                        onSelectStairTargetFloor = { targetFl ->
+                            viewModel.setStairTargetFloor(chat, selectedDecor, targetFl, currentUserName)
+                        }
                     )
                 } else if (showPaintBar && chat != null) {
                     val roomKey = if (activeRoomId in listOf("living", "bedroom", "kitchen", "bathroom", "hallway")) activeRoomId else "living"
@@ -5042,6 +5176,57 @@ fun GardenScreen(
     }
 
     // --- Dialogs & Sheets ---
+    LaunchedEffect(chat?.id, serverDecorItems.size, allAnchorWalls.size) {
+        val activeChat = chat ?: return@LaunchedEffect
+        if (!orphanCurtainsCleaned && allAnchorWalls.isNotEmpty()) {
+            orphanCurtainsCleaned = true
+            viewModel.cleanupOrphanCurtains(activeChat, serverDecorItems, allAnchorWalls)
+        }
+    }
+    LaunchedEffect(selfTargetX, selfTargetZ, wellBucketTakenOrigin) {
+        val origin = wellBucketTakenOrigin ?: return@LaunchedEffect
+        if (kotlin.math.hypot(selfTargetX - origin.first, selfTargetZ - origin.second) >= 2.6f) {
+            wellBucketTakenOrigin = null
+        }
+    }
+    val floorToConfirmDelete = pendingFloorDelete
+    if (floorToConfirmDelete != null && chat != null) {
+        val impact = remember(chat.houseFloorsData, chat.houseWallsData, chat.houseRoofsData, mergedDecorItems, floorToConfirmDelete) {
+            floorDeleteImpact(chat, mergedDecorItems, floorToConfirmDelete)
+        }
+        AlertDialog(
+            onDismissRequest = { pendingFloorDelete = null },
+            title = { Text("$floorToConfirmDelete. Katı Sil") },
+            text = {
+                Text(
+                    buildString {
+                        append("$floorToConfirmDelete. kat ve üzerindeki tüm içerikler silinsin mi?\n")
+                        if (impact.wallCount > 0) append("• ${impact.wallCount} duvar\n")
+                        if (impact.decorCount > 0) append("• ${impact.decorCount} eşya\n")
+                        if (impact.tileCount > 0) append("• ${impact.tileCount} zemin karosu")
+                    }.trim()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingFloorDelete = null
+                        viewModel.deleteHouseFloor(chat, floorToConfirmDelete, mergedDecorItems, currentUserName)
+                        selectedFloor = (floorToConfirmDelete - 1).coerceAtLeast(1)
+                        showRoofPreview = false
+                        clearStructureSelections()
+                        selectedDecorId = null
+                    }
+                ) {
+                    Text("Sil", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingFloorDelete = null }) { Text("Vazgeç") }
+            }
+        )
+    }
+
     GardenScopedSection {
     GardenDialogsHost(
         chat = chat,
