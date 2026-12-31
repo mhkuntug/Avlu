@@ -153,6 +153,7 @@ Bunlar kesinleşmiş satın alma/entegrasyon kararları değil; ilk araştırma 
 - **Character Pack:** [Quaternius Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) araştırma için aday. Ücretsiz sürümün kapsamı ile yüz/vücut özelleştirme olanakları ayrıca doğrulanmalı; görsel tarzı beğenilirse kullanılabilir.
 - **Animation Pack:** [Quaternius Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) uyumlu humanoid iskeletler için aday. Karakter seçimi ve oyun ihtiyaçlarıyla birlikte değerlendirilmeli.
 - **UI / GUI Pack ve Icon Pack:** Cottagecore, krem/yeşil, sıcak ve renkli çizimli varlıklar araştırılacak. Kesin paket seçimi henüz yapılmadı.
+- **Yeni paket teslimi (31.12.2026):** Kullanıcının indirdiği 12 paket (~880 model: yiyecek/mutfak, mobilya/iç mekân, çiftlik yapıları, fantasy/ortaçağ props, dış dekor) envanteri çıkarıldı; 7'si CC0 doğrulandı, 5'i lisans teyidi bekliyor. Envanter, 4 fazlı hazırlık ve oyun entegrasyon planı: [§15](#15-yeni-model-paketleri-31122026--envanter-hazırlık-ve-entegrasyon-planı) ve `docs/AVLU-YENI-PAKETLER-PLANI.md`.
 
 Tüm varlıkları topluca indirip oyuna eklemek zorunlu değildir. İlk örnekleri oyun içinde test etmek, görsel uyum ve teknik yeterliliği kontrol etmek, ardından seçimi genişletmek daha az tekrar iş çıkarabilir.
 
@@ -220,5 +221,21 @@ Görevin sonunda kısa bir özet yeterlidir: yapılan değişiklik, gerekçesi, 
 - Karakter ölçü aralıkları, hareket hızı dengelemesi, katalogdaki kesin malzeme/renk seçenekleri gibi detayların prototiplere göre belirlenmesi.
 
 Bu açık konular, ilk aşamada yeni bir soru listesi çıkarılmasını zorunlu kılmaz. Gerçek bir ürün kararı veya önemli maliyet farkı oluştuğunda kullanıcıya seçenek sunulabilir. Küçük teknik seçimler, kaliteli sonuç ve mevcut işlevleri koruma hedefiyle geliştiriciye bırakılmıştır.
+
+## 15. Yeni model paketleri (31.12.2026) — envanter, hazırlık ve entegrasyon planı
+
+Kullanıcının `Avlu ham\model\yeni modeller` altına indirdiği 12 paket (~880 model) tarandı; envanter, lisans taraması ve faz planı tamamlandı. **Ayrıntılar: `docs/AVLU-YENI-PAKETLER-PLANI.md`** (veri sözleşmesi + AI Studio görev listesi). Özet:
+
+| Paket grubu | Paketler (model) | Hedef oyun sistemi | G aşaması |
+|---|---|---|---|
+| Yiyecek / mutfak | Ultimate Food (103), Kenney Food Kit (200), Cooking Assets (130, `unverified`) | Tarif/pişirme döngüsü, tabak sunumu, mutfak dolgusu (`FarmLifeCatalog`, M5 tezgah) | Faz 1 |
+| Mobilya / iç mekân | Ultimate Furniture (20), Ultimate House Interior (123 — **küvet, fırın, buzdolabı**), Furniture Pack (23, `unverified`) | Mobilya kataloğu, banyo/mutfak görsel yükseltme, oturma/çarpışma | Faz 2 (G8) |
+| Çiftlik yapıları | Farm Buildings (13: Barn ×4, ChickenCoop, Silo, Windmill, Well...) | Dış sahne dekor/yapı kataloğu; çit sistemiyle uyum denetimi | Faz 3 |
+| Dekor / props | Fantasy Props MegaKit (94), Medieval Village (44), Outdoor Decorations (52, `unverified`), Survival Kit/Pack (75, `unverified`) | `GardenCatalog` dekor seçkisi (stil uyumu kullanıcı onayına bağlı) | Faz 4 |
+
+- **Lisans:** 7 paket / 597 model **CC0 1.0 doğrulandı**; 5 paket / 280 model **`unverified`** (arşivlerde lisans metni yok — APK'ya alınmadan teyit zorunlu).
+- **Hazırlık (OpenCode):** G5–G7 hattı deseniyle `tools/newpacks/` altında `prepare_packs.py`/`verify_packs.py` yazılacak; çıktı `model_sources/prepared_packs_2026_12/` (manifest + doğrulama raporu ile). Kenney GLB'lerindeki harici `colormap.png` gömülecek; `Mesh Strainer` (23.786 üçgen) gibi aşanlar decimate edilecek.
+- **Entegrasyon (AI Studio):** katalog kayıtları, pişirme durumu modelleri, küvet/cihaz görsel yükseltmeleri, oturma/çarpışma, bütçe/LRU izleme, her faz için birim + emülatör görsel testleri.
+- **Sıra önerisi:** Faz 1 (yemek) → Faz 2 (mobilya) → Faz 3 (yapılar) → Faz 4 (dekor seçkisi); kullanıcı onayıyla başlar. APK'ya yalnız doğrulanmış CC0 modeller girer.
 
 **Özet:** Avlu'nun temel amacı; özgürce inşa/dekor yapılabilen, doğal ve sıcak Anadolu/Akdeniz esintili, hand-painted ağırlıklı, canlı ve performanslı bir mobil yaşam simülasyonu oluşturmaktır. Mevcut Kotlin/OpenGL iş akışında kalınacak; hazır varlıklar ve ortak altyapı geliştirmeyi hızlandıracak, ancak oyunun dinamik özelleştirme ve etkileşimlerini sınırlamayacaktır. Bu rehber bir tasarım pusulasıdır; güncel kod incelemesi, yaratıcılık ve doğrulanabilir mühendislik kararlarıyla birlikte kullanılmalıdır.

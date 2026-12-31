@@ -1,4 +1,4 @@
-# G4–G7 — Ham ve hazır 3D model kaynakları
+# G4–G7 ve yeni paketler — Ham ve hazır 3D model kaynakları
 
 Bu klasör Android APK'sına girmez; kaynak takibi, lisans ve AI Studio entegrasyon hazırlığı içindir.
 
@@ -11,6 +11,28 @@ Bu klasör Android APK'sına girmez; kaynak takibi, lisans ve AI Studio entegras
 | `Ultimate_Crops/` | Ultimate Crops kaynak paketi. Ham FBX/Blend arşivi main'de tutulmaz; klasörde `License.txt` korunur. | CC0 1.0 (`License.txt`) |
 | `prepared_g4/` | G4 part 2 teslimi: 170 optimize edilmiş, doğrulanmış GLB + `manifest.json` + `VERIFY_REPORT.txt` + kısa README. Oyunun kullanacağı modeller AI Studio tarafından `app/src/main/assets/avlu_models/` altına katalog/test entegrasyonuyla alınır. | Türetilmiş; kaynak paket lisanslarına (CC0) tabidir |
 | `prepared_g5_g7/` | G5–G7 hazırlık teslimi: 6 CC0 paketinden **70 optimize ve doğrulanmış GLB** (2 gövde, 16 saç, 4 tam + 26 modüler kıyafet, 3 animasyon/manken, 12 animasyonlu + 7 çiftlik hayvanı) + `manifest.json` + `VERIFY_REPORT.txt` + kısa README + `licenses/` altında 6 CC0 1.0 metni. Henüz oyuna eklenmedi; entegrasyon AI Studio'ya aittir. | Türetilmiş; kaynak paketler CC0 1.0 (`prepared_g5_g7/licenses/`) |
+
+## Yeni paketler (31.12.2026) — envanter tamam, hazırlık fazlara bölündü
+
+Ham arşivleri `Avlu ham\model\yeni modeller` altında tutulur; depoya yalnız lisans metinleri/unverified README'leri girer. Ayrıntılı envanter, hazırlık hattı sözleşmesi ve 4 fazlı oyun entegrasyon planı: `docs/AVLU-YENI-PAKETLER-PLANI.md` (özet: ~880 model; 597 model CC0 doğrulamalı, 280 model lisans teyidi bekliyor).
+
+| Klasör | İçerik | Model | Lisans |
+|---|---|---:|---|
+| `farm_buildings/` | Barn ×4, ChickenCoop, Silo ×2, Windmill ×2, WaterTower, Well, Fence ×2 (`.blend`+`.fbx`) | 13 | CC0 1.0 (`License.txt`) |
+| `furniture/` | Yatak/kitaplık/sandalye/koltuk/masa/lamba/vazo seti (`.blend`+`.fbx`) | 23 | **`unverified`** (arşivde lisans yok; `README.md`) |
+| `medieval_village/` | 10 bina + 34 prop (kuyu, tezgah, fıçı, bank, ateş...) (`.blend`+`.fbx`+`.obj`) | 44 | CC0 1.0 (`License.txt`) |
+| `ultimate_food/` | 103 yemek/içecek; ham/pişmiş/yanmış varyantlar (`.blend`+`.fbx`) | 103 | CC0 1.0 (`License.txt`) |
+| `ultimate_furniture/` | 20 mobilya (yatak, kanepe, masa, kapı...) (`.blend`+`.fbx`) | 20 | CC0 1.0 (`License.txt`) |
+| `ultimate_house_interior/` | 123 iç mekân (Bathroom 11 — küvet dahil, Kitchen 10 — fırın/buzdolabı/lavabo, Couch 8, Light 20, Door 10...) (`.blend`+`.fbx`) | 123 | CC0 1.0 (`License.txt`) |
+| `fantasy_props_megakit/` | 94 fantasy prop (örs, fıçı, sandık, mum, iksir, FarmCrate...) (`.gltf`+`.bin`) | 94 | CC0 1.0 (`License_Standard.txt`; Quaternius Standard bedava sürüm) |
+| `kenney_food_kit/` | 200 yemek GLB; dokular harici `colormap.png` (512²) → hazırlıkta gömülecek | 200 | CC0 1.0 (Kenney Food Kit 2.0, `License.txt`) |
+| `cooking_assets/` | 130 mutfak aracı GLB (22'si rastgele sonekli kopya) | 130 | **`unverified`** (Sketchfab toplu indirme; `README.md`) |
+| `outdoor_decorations/` | 52 dış dekor GLB (bank, kuş yuvası, saksı, ağaç...) | 52 | **`unverified`** (`README.md`) |
+| `survival_kit/` | 43 kamp/araç GLB (kamp ateşi, iş bench, varil...) | 43 | **`unverified`** (`README.md`) |
+| `survival_pack/` | 32 araç GLB (balta, sırt çantası, rafta...) | 32 | **`unverified`** (`README.md`) |
+
+- Envanter/arac: `tools/newpacks/extract_packs.ps1` + `inspect_glb_packs.py`; hazırlık hattı (`prepare_packs.py`, `verify_packs.py`, `run_packs.ps1`) G5–G7 deseniyle yazılacak.
+- `unverified` paketlerden APK'ya model alınmaz; lisans teyidi `docs/AVLU-YENI-PAKETLER-PLANI.md` §6'daki engel tablosunda izlenir.
 
 ## Kurallar ve yeniden üretim
 

@@ -250,6 +250,16 @@ Bu bölüm, Kiro'nun Part 2 hazırlık teslimi ile AI Studio'nun Part 2a/2b ente
 
 ---
 
+## 11. Yeni model paketleri — envanter ve lisans kaydı (31.12.2026)
+
+- **Kapsam:** Kullanıcının `Avlu ham\model\yeni modeller` altına indirdiği 12 paket (~880 model): yiyecek/mutfak (Ultimate Food 103, Kenney Food Kit 200, Cooking Assets 130), mobilya/iç mekân (Furniture Pack 23, Ultimate Furniture 20, Ultimate House Interior 123 — küvet, fırın, buzdolabı dahil), çiftlik yapıları (Farm Buildings 13), fantasy/ortaçağ props (Fantasy Props MegaKit 94, Medieval Village 44), dış dekor/kamp (Outdoor Decorations 52, Survival Kit 43, Survival Pack 32). Ham arşivler depoya girmez; `model_sources/<paket>/` altında yalnız lisans metinleri ve unverified README'leri tutulur.
+- **Lisans durumu:** **CC0 1.0 doğrulandı (7 paket / 597 model):** `farm_buildings`, `medieval_village`, `ultimate_food`, `ultimate_furniture`, `ultimate_house_interior` (Quaternius `License.txt`), `fantasy_props_megakit` (Quaternius `License_Standard.txt`, Standard bedava sürüm), `kenney_food_kit` (Kenney Food Kit 2.0). **`unverified` (5 paket / 280 model):** `furniture` (arşivde lisans dosyası yok), `cooking_assets`, `outdoor_decorations`, `survival_kit`, `survival_pack` (Sketchfab toplu GLB indirmeleri, lisans metni yok) — **APK'ya model alınmadan teyit zorunludur.**
+- **Teknik ön bulgular:** Kenney Food Kit GLB'leri harici `Textures/colormap.png` (512²) referansı kullanır → hazırlıkta gömülmeli; GLB paketleri bütçe dostu (en yüksek `Mesh Strainer` 23.786 üçgen — decimation gerekir; kenney medyan 124 üçgen); Sketchfab rastgele sonekli kopyalar içerik-hash ile ayıklanacak.
+- **Kayıt ve plan:** Envanter + 4 fazlı hazırlık/entegrasyon planı: [docs/AVLU-YENI-PAKETLER-PLANI.md](docs/AVLU-YENI-PAKETLER-PLANI.md) (Faz 1 yiyecek/mutfak → Faz 2 mobilya/iç mekân → Faz 3 çiftlik yapıları → Faz 4 dekor seçkisi). Envanter aracı: `tools/newpacks/` (`extract_packs.ps1`, `inspect_glb_packs.py`).
+- **Dal:** `codex/avlu-new-packs-prep` — **push edilmedi**; AI Studio ile çakışma önlemek için yerel hazırlık, kullanıcı onayıyla merge/push edilecek.
+
+---
+
 ## 11. İndirilen paket tamamlama ve görsel doku denetimi (30.12.2026)
 
 ### 11.1 `model_sources/prepared_g4/` tamamlandı — 26/26 MegaKit GLB
