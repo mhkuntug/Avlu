@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Avlu new model packs - independent verifier for prepared static GLBs (Phase 1).
+"""Avlu new model packs - independent verifier for prepared static GLBs (Phase 1 + Phase 2).
 
 Checks every GLB + manifest record + README/licenses, and (when --extract/--work are
 given) cross-checks each prepared model against its source (triangles, material colours,
@@ -32,28 +32,93 @@ COMP_DTYPE = {
 }
 TYPE_NCOMP = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 ALLOWED_ATTRS = {"POSITION", "NORMAL", "TEXCOORD_0"}
-EXPECTED_PACKS = {"ultimate_food": 103, "kenney_food_kit": 200, "cooking_assets": 130}
-EXPECTED_SUB = {"food": 236, "kitchen": 197}
-PACK_SCALE = {"ultimate_food": 0.1, "kenney_food_kit": 1.0, "cooking_assets": 0.05}
+FANTASY_PACK = "fantasy_props_megakit"
+EXPECTED_PACKS = {
+    # faz1
+    "ultimate_food": 103, "kenney_food_kit": 200, "cooking_assets": 130,
+    # faz2
+    "ultimate_house_interior": 122, "ultimate_furniture": 20, "furniture": 23,
+    "farm_buildings": 13, "medieval_village": 44, FANTASY_PACK: 94,
+    "outdoor_decorations": 52, "survival_kit": 43, "survival_pack": 32,
+}
+EXPECTED_SUB = {"food": 236, "kitchen": 197, "furniture": 43, "bathroom": 11,
+                "interior": 111, "buildings": 23, "decor": 52, "props": 203}
+PACK_SCALE = {"ultimate_food": 0.1, "kenney_food_kit": 1.0, "cooking_assets": 0.05,
+              "ultimate_house_interior": 0.5, "ultimate_furniture": 0.5, "furniture": 1.0,
+              "farm_buildings": 1.0, "medieval_village": 1.0, FANTASY_PACK: 1.0,
+              "outdoor_decorations": 1.0, "survival_kit": 3.0, "survival_pack": 0.15}
+# ultimate_furniture small items already sit at metre scale (per-file x1.0 override).
+UF_SCALE_ONE = {"chair", "desk", "night_stand", "office_chair", "stool", "table", "table2"}
 PACK_LICENSE = {
     "ultimate_food": "CC0-1.0",
     "kenney_food_kit": "CC0-1.0",
     "cooking_assets": "unverified",
+    "ultimate_house_interior": "CC0-1.0",
+    "ultimate_furniture": "CC0-1.0",
+    "furniture": "unverified",
+    "farm_buildings": "CC0-1.0",
+    "medieval_village": "CC0-1.0",
+    FANTASY_PACK: "CC0-1.0",
+    "outdoor_decorations": "unverified",
+    "survival_kit": "unverified",
+    "survival_pack": "unverified",
 }
-PENDING_LICENSE_PACKS = ("cooking_assets",)
+PENDING_LICENSE_PACKS = ("cooking_assets", "furniture", "outdoor_decorations",
+                         "survival_kit", "survival_pack")
+# renamedIds.phase1 (faz1 contract, unchanged)
 EXPECTED_COLLISIONS = 37
 EXPECTED_LEGACY_COLLISIONS = 26
 EXPECTED_NEW_COLLISIONS = 11
+# renamedIds.phase2 (faz2 contract)
+EXPECTED_COLLISIONS2 = 32
+EXPECTED_NEWVNEW2 = 24
+EXPECTED_NEWVSEXISTING2 = 11
+EXPECTED_EXCLUDED2 = 1  # Drawer_4 empty scene
 EXPECTED_DECIMATED = 2
 TEXTURE_RULES = {
     "colormap": {"format": "jpg", "mimeType": "image/jpeg", "dims": (512, 512)},
     "cook_ramp": {"format": "png", "mimeType": "image/png", "dims": (256, 1)},
+    "fpm_metal": {"format": "jpg", "mimeType": "image/jpeg", "dims": (512, 512)},
+    "fpm_furniture": {"format": "jpg", "mimeType": "image/jpeg", "dims": (512, 512)},
+    "fpm_props": {"format": "jpg", "mimeType": "image/jpeg", "dims": (512, 512)},
+    "fpm_cloth": {"format": "jpg", "mimeType": "image/jpeg", "dims": (512, 512)},
+    "fpm_page": {"format": "jpg", "mimeType": "image/jpeg", "dims": (512, 512)},
 }
+FPM_TEX_NAMES = ("fpm_metal", "fpm_furniture", "fpm_props", "fpm_cloth", "fpm_page")
 EXPECTED_SAMPLERS = {
     "colormap": {"magFilter": 9728, "minFilter": 9984},
     "cook_ramp": {"magFilter": 9729, "minFilter": 9729, "wrapS": 10497, "wrapT": 10497},
+    "fpm_metal": {"magFilter": 9729, "minFilter": 9985, "wrapS": 10497, "wrapT": 10497},
+    "fpm_furniture": {"magFilter": 9729, "minFilter": 9985, "wrapS": 10497, "wrapT": 10497},
+    "fpm_props": {"magFilter": 9729, "minFilter": 9985, "wrapS": 10497, "wrapT": 10497},
+    "fpm_cloth": {"magFilter": 9729, "minFilter": 9985, "wrapS": 10497, "wrapT": 10497},
+    "fpm_page": {"magFilter": 9729, "minFilter": 9985, "wrapS": 10497, "wrapT": 10497},
 }
 ID_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+# blend packs: prepared record -> (extract-relative source blend dir, work blender dir)
+BLEND_WORK_DIRS = {
+    "ultimate_house_interior": "ultimate_house_interior",
+    "ultimate_furniture": "ultimate_furniture",
+    "furniture": "furniture",
+    "farm_buildings": "farm_buildings",
+}
+
+
+def snake(name):
+    s = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name)
+    s = re.sub(r"[^A-Za-z0-9]+", "_", s)
+    s = re.sub(r"_+", "_", s).strip("_").lower()
+    return s
+
+
+def expected_scale(rec):
+    """Per-file scale rules on top of PACK_SCALE (must mirror prepare_packs.scale_faz2)."""
+    pack = rec["pack"]
+    if pack == "ultimate_furniture" and snake(rec["sourceModel"]) in UF_SCALE_ONE:
+        return 1.0
+    if pack == "medieval_village" and rec["subcategory"] == "props":
+        return 3.0
+    return PACK_SCALE[pack]
 
 
 def srgb_encode(c):
@@ -271,8 +336,9 @@ def validate_model(rec, prepared_root, errors, work=None):
             err("non-decimated model has decimateRatio %r" % (rec["decimateRatio"],))
         if rec["sourceTriangles"] != rec["triangles"]:
             err("sourceTriangles %r != triangles %r" % (rec["sourceTriangles"], rec["triangles"]))
-    if abs(float(rec["scaleApplied"]) - PACK_SCALE.get(rec["pack"], 1.0)) > 1e-9:
-        err("scaleApplied %r != pack scale %r" % (rec["scaleApplied"], PACK_SCALE.get(rec["pack"])))
+    if abs(float(rec["scaleApplied"]) - expected_scale(rec)) > 1e-9:
+        err("scaleApplied %r != expected scale %r for pack %r" % (
+            rec["scaleApplied"], expected_scale(rec), rec["pack"]))
     if not rec["optimizations"]:
         err("optimizations list empty")
 
@@ -414,9 +480,15 @@ def validate_model(rec, prepared_root, errors, work=None):
             else:
                 ref = pbr["baseColorTexture"]
                 if set(ref.keys()) != {"index"}:
-                    err("textured material %r baseColorTexture keys %r (only index 0 allowed)" % (mname, sorted(ref.keys())))
-                if ref.get("index") != 0:
-                    err("textured material %r baseColorTexture index %r != 0" % (mname, ref.get("index")))
+                    err("textured material %r baseColorTexture keys %r (only index allowed)" % (mname, sorted(ref.keys())))
+                tidx = ref.get("index")
+                glb_texs = js.get("textures") or []
+                if not isinstance(tidx, int) or tidx < 0 or tidx >= len(glb_texs):
+                    err("textured material %r baseColorTexture index %r out of range (%d textures)" % (
+                        mname, tidx, len(glb_texs)))
+                elif mm.get("texture") != glb_texs[tidx].get("name"):
+                    err("textured material %r texture %r != GLB texture %d name %r" % (
+                        mname, mm.get("texture"), tidx, glb_texs[tidx].get("name")))
             if not close_list(bcf, [1.0, 1.0, 1.0, 1.0], 1e-6):
                 err("textured material %r baseColorFactor %r != [1,1,1,1]" % (mname, bcf))
             if abs(float(pbr.get("roughnessFactor", -1)) - 1.0) > 1e-6:
@@ -432,13 +504,22 @@ def validate_model(rec, prepared_root, errors, work=None):
     samplers = js.get("samplers") or []
     mtexs = rec["textures"]
     tex_dims = []
-    allowed_tex = {"ultimate_food": (), "kenney_food_kit": ("colormap",), "cooking_assets": ("cook_ramp",)}.get(rec["pack"])
+    allowed_tex = {
+        "ultimate_food": (), "kenney_food_kit": ("colormap",), "cooking_assets": ("cook_ramp",),
+        "ultimate_house_interior": (), "ultimate_furniture": (), "furniture": (),
+        "farm_buildings": (), "medieval_village": (), FANTASY_PACK: FPM_TEX_NAMES,
+        "outdoor_decorations": (), "survival_kit": (), "survival_pack": (),
+    }.get(rec["pack"])
     if allowed_tex is not None:
         for t in mtexs:
             if t.get("name") not in allowed_tex:
                 err("pack %s has unexpected texture %r" % (rec["pack"], t.get("name")))
         if rec["pack"] == "kenney_food_kit" and [t.get("name") for t in mtexs] != ["colormap"]:
             err("kenney_food_kit model must embed exactly one colormap")
+        if rec["pack"] == FANTASY_PACK:
+            fpm_names = [t.get("name") for t in mtexs]
+            if len(set(fpm_names)) != len(fpm_names):
+                err("%s model embeds duplicate texture names %r" % (FANTASY_PACK, fpm_names))
     if not mtexs:
         if texs or images or samplers:
             err("GLB has textures/images/samplers but manifest textures is empty")
@@ -498,34 +579,34 @@ def validate_model(rec, prepared_root, errors, work=None):
         for ti, t in enumerate(texs):
             if not isinstance(t.get("source"), int) or t["source"] >= len(images):
                 err("texture %d bad source" % ti)
-            if "sampler" in t:
-                if not isinstance(t["sampler"], int) or t["sampler"] >= len(samplers):
-                    err("texture %d bad sampler" % ti)
-            if "name" in t and mtexs and t["name"] != mtexs[0].get("name"):
-                err("texture %d name %r != manifest %r" % (ti, t.get("name"), mtexs[0].get("name")))
+            if t.get("sampler") != ti:
+                err("texture %d sampler index %r != %d" % (ti, t.get("sampler"), ti))
+            if "name" in t and ti < len(mtexs) and t["name"] != mtexs[ti].get("name"):
+                err("texture %d name %r != manifest %r" % (ti, t.get("name"), mtexs[ti].get("name")))
         for si, s in enumerate(samplers):
             if set(s.keys()) - {"magFilter", "minFilter", "wrapS", "wrapT"}:
                 err("sampler %d unexpected keys" % si)
             for k, allowed in (("magFilter", (9728, 9729)), ("minFilter", (9728, 9729, 9984, 9985, 9986, 9987))):
                 if k in s and s[k] not in allowed:
                     err("sampler %d bad %s %r" % (si, k, s[k]))
-        if mtexs:
-            tname = mtexs[0].get("name")
-            exp_s = EXPECTED_SAMPLERS.get(tname)
-            if exp_s is not None and samplers:
-                if samplers[0] != exp_s:
-                    err("sampler %r != expected %r for %s" % (samplers[0], exp_s, tname))
+        for ti, mt in enumerate(mtexs):
+            exp_s = EXPECTED_SAMPLERS.get(mt.get("name"))
+            if exp_s is not None and ti < len(samplers) and samplers[ti] != exp_s:
+                err("sampler %d %r != expected %r for %s" % (ti, samplers[ti], exp_s, mt.get("name")))
     if work:
         for mt in mtexs:
             wpath = None
-            if mt.get("name") == "colormap":
+            tname = mt.get("name")
+            if tname == "colormap":
                 wpath = os.path.join(work, "textures", "colormap.jpg")
-            elif mt.get("name") == "cook_ramp":
+            elif tname == "cook_ramp":
                 wpath = os.path.join(work, "textures", "cook_ramp.png")
+            elif tname in FPM_TEX_NAMES:
+                wpath = os.path.join(work, "textures", tname + ".jpg")
             if wpath and os.path.isfile(wpath):
                 blob = open(wpath, "rb").read()
                 if hashlib.sha256(blob).hexdigest() != mt.get("sha256"):
-                    err("%s embedded sha256 != %s" % (mt.get("name"), wpath))
+                    err("%s embedded sha256 != %s" % (tname, wpath))
 
     # ---- mesh primitives -----------------------------------------------------------------
     prims = mesh.get("primitives") or []
@@ -541,8 +622,11 @@ def validate_model(rec, prepared_root, errors, work=None):
         if prim.get("mode", 4) != 4:
             err("primitive %d mode %r != 4" % (pi, prim.get("mode")))
         attrs = prim.get("attributes") or {}
-        if set(attrs.keys()) - ALLOWED_ATTRS:
-            err("primitive %d disallowed attributes %r" % (pi, sorted(set(attrs.keys()) - ALLOWED_ATTRS)))
+        allowed_attrs = ALLOWED_ATTRS | ({"COLOR_0"} if rec["pack"] == FANTASY_PACK else set())
+        if set(attrs.keys()) - allowed_attrs:
+            err("primitive %d disallowed attributes %r" % (pi, sorted(set(attrs.keys()) - allowed_attrs)))
+        if rec["pack"] != FANTASY_PACK and "COLOR_0" in attrs:
+            err("primitive %d COLOR_0 outside %s" % (pi, FANTASY_PACK))
         for need in ("POSITION", "NORMAL"):
             if need not in attrs:
                 err("primitive %d lacks %s" % (pi, need))
@@ -565,7 +649,7 @@ def validate_model(rec, prepared_root, errors, work=None):
             err("primitive %d POSITION accessor type mismatch" % pi)
         if "min" not in pos_a or "max" not in pos_a:
             err("primitive %d POSITION accessor lacks min/max" % pi)
-        for av in (attrs["POSITION"], attrs["NORMAL"]):
+        for av in (attrs["POSITION"], attrs["NORMAL"]) + ((attrs["COLOR_0"],) if "COLOR_0" in attrs else ()):
             if views[accs[av]["bufferView"]].get("target") != ARRAY_BUFFER:
                 err("primitive %d attribute accessor %d view target != 34962" % (pi, av))
         pos = read_accessor(js, buf, attrs["POSITION"]).astype(np.float64)
@@ -603,6 +687,15 @@ def validate_model(rec, prepared_root, errors, work=None):
                 err("primitive %d TEXCOORD_0 non-finite" % pi)
             elif not (np.abs(uv[:, 0]).max() > 1e-5 or np.abs(uv[:, 1]).max() > 1e-5):
                 err("primitive %d TEXCOORD_0 all zero" % pi)
+        if "COLOR_0" in attrs:
+            c0_a = accs[attrs["COLOR_0"]]
+            if (c0_a.get("componentType"), c0_a.get("type")) != (5126, "VEC4"):
+                err("primitive %d COLOR_0 accessor type mismatch" % pi)
+            c0 = read_accessor(js, buf, attrs["COLOR_0"])
+            if c0.shape != (len(pos), 4):
+                err("primitive %d COLOR_0 shape mismatch" % pi)
+            elif not np.all(np.isfinite(c0)):
+                err("primitive %d COLOR_0 non-finite" % pi)
         if "indices" not in prim:
             err("primitive %d lacks indices" % pi)
             continue
@@ -679,6 +772,24 @@ def validate_model(rec, prepared_root, errors, work=None):
     return audit
 
 
+def read_gltf_files(path):
+    """Load an external-buffer glTF (fantasy source) as (js, bin_bytes)."""
+    js = json.load(open(path, encoding="utf-8"))
+    bufs = js.get("buffers") or []
+    if len(bufs) != 1:
+        raise ValueError("expected single buffer in %s, got %d" % (path, len(bufs)))
+    uri = bufs[0].get("uri")
+    if not uri or uri.startswith("data:"):
+        raise ValueError("gltf buffer without file uri: %s" % path)
+    bpath = os.path.join(os.path.dirname(path), uri.replace("\\", "/"))
+    if not os.path.isfile(bpath):
+        raise ValueError("gltf buffer missing: %s" % bpath)
+    blob = open(bpath, "rb").read()
+    if len(blob) < bufs[0].get("byteLength", len(blob)):
+        raise ValueError("gltf buffer shorter than declared byteLength")
+    return js, blob
+
+
 def cross_check_source(rec, audit, extract, work, errors):
     rid = rec["id"]
     def err(msg):
@@ -687,8 +798,14 @@ def cross_check_source(rec, audit, extract, work, errors):
     if not os.path.isfile(src_path):
         err("missing source file %s" % rec["sourceFile"])
         return
+    work_dir = BLEND_WORK_DIRS.get(rec["pack"])
     if rec["pack"] == "ultimate_food":
-        sglb = os.path.join(work, "blender", "ultimate_food", rec["sourceModel"] + ".glb")
+        work_dir = "ultimate_food"
+    elif rec["pack"] == "medieval_village":
+        work_dir = ("medieval_village_buildings" if rec["subcategory"] == "buildings"
+                    else "medieval_village_props")
+    if work_dir:
+        sglb = os.path.join(work, "blender", work_dir, rec["sourceModel"] + ".glb")
         if not os.path.isfile(sglb):
             err("missing Blender export %s" % sglb)
             return
@@ -700,7 +817,10 @@ def cross_check_source(rec, audit, extract, work, errors):
             return
         src_path = sglb
     try:
-        sjs, sbuf, _ = read_glb(src_path)
+        if src_path.lower().endswith(".gltf"):
+            sjs, sbuf = read_gltf_files(src_path)
+        else:
+            sjs, sbuf, _ = read_glb(src_path)
     except Exception as exc:
         err("source GLB parse error: %s" % exc)
         return
@@ -787,27 +907,53 @@ def main():
     print("verify: manifest records=%d" % len(records))
 
     # ---- global checks ---------------------------------------------------------------------
-    if manifest.get("phase") != "faz1":
-        errors.append("manifest phase %r != faz1" % manifest.get("phase"))
+    if manifest.get("phase") != "faz1+faz2":
+        errors.append("manifest phase %r != faz1+faz2" % manifest.get("phase"))
     if manifest.get("licenses") != PACK_LICENSE:
         errors.append("manifest licenses unexpected: %r" % manifest.get("licenses"))
     pend = manifest.get("pendingLicenses") or {}
     if sorted(pend) != sorted(PENDING_LICENSE_PACKS):
         errors.append("manifest.pendingLicenses keys %r != %r" % (sorted(pend), sorted(PENDING_LICENSE_PACKS)))
     else:
+        pack_source_basenames = {}
+        for r in records:
+            pack_source_basenames.setdefault(r.get("pack"), set()).add(os.path.basename(r.get("sourceFile", "")))
         for p in PENDING_LICENSE_PACKS:
             info = pend.get(p) or {}
             if info.get("license") != PACK_LICENSE[p] or info.get("models") != EXPECTED_PACKS.get(p):
                 errors.append("pendingLicenses[%s] unexpected: %r" % (p, info))
+            rfc = info.get("rawFilesByCategory") or {}
+            listed = set()
+            for cat, names in rfc.items():
+                if cat not in EXPECTED_SUB:
+                    errors.append("pendingLicenses[%s] rawFilesByCategory unknown category %r" % (p, cat))
+                for fn in names:
+                    listed.add(fn)
+            if listed != pack_source_basenames.get(p, set()):
+                errors.append("pendingLicenses[%s] rawFilesByCategory lists %d files != %d record source files" % (
+                    p, len(listed), len(pack_source_basenames.get(p, ()))))
     ex = manifest.get("excluded") or {}
-    if ex.get("count") != len(ex.get("items") or []) or ex.get("count") != 0:
-        errors.append("manifest.excluded unexpected: count=%r items=%d" % (ex.get("count"), len(ex.get("items") or [])))
+    if ex.get("count") != len(ex.get("items") or []) or ex.get("count") != EXPECTED_EXCLUDED2:
+        errors.append("manifest.excluded unexpected: count=%r items=%d (expected %d)" % (
+            ex.get("count"), len(ex.get("items") or []), EXPECTED_EXCLUDED2))
+    else:
+        item = (ex.get("items") or [{}])[0]
+        if item.get("pack") != "ultimate_house_interior" or item.get("sourceModel") != "Drawer_4":
+            errors.append("manifest.excluded item unexpected: %r" % item)
     ramp_shas = {t.get("sha256") for r in records for t in r.get("textures", []) if t.get("name") == "cook_ramp"}
     st = (manifest.get("sharedTextures") or {}).get("cook_ramp")
     if (not isinstance(st, dict) or len(ramp_shas) != 1 or st.get("sha256") not in ramp_shas
             or st.get("sourceModels") != EXPECTED_PACKS.get("cooking_assets")
             or st.get("width") != 256 or st.get("height") != 1 or st.get("format") != "png"):
         errors.append("sharedTextures.cook_ramp missing/inconsistent: %r" % (st,))
+    shared = manifest.get("sharedTextures") or {}
+    for key in FPM_TEX_NAMES:
+        stf = shared.get(key)
+        fpm_shas = {t.get("sha256") for r in records for t in r.get("textures", []) if t.get("name") == key}
+        if (not isinstance(stf, dict) or stf.get("format") != "jpg" or stf.get("width") != 512
+                or stf.get("height") != 512 or stf.get("sourceModels") != EXPECTED_PACKS.get(FANTASY_PACK)
+                or len(fpm_shas) != 1 or stf.get("sha256") not in fpm_shas):
+            errors.append("sharedTextures.%s missing/inconsistent: %r" % (key, stf))
     ids = [r.get("id") for r in records]
     files = [r.get("file") for r in records]
     if len(set(ids)) != len(ids):
@@ -815,7 +961,7 @@ def main():
     if len(set(files)) != len(files):
         errors.append("duplicate files in manifest")
     disk_glbs = set()
-    for area in ("food", "kitchen"):
+    for area in EXPECTED_SUB:
         d = os.path.join(prepared, area)
         if os.path.isdir(d):
             for f in os.listdir(d):
@@ -840,37 +986,73 @@ def main():
     if manifest.get("packs") != packs:
         errors.append("manifest.packs %r != computed %r" % (manifest.get("packs"), packs))
     rid = manifest.get("renamedIds") or {}
-    coll = rid.get("collisions")
+    prefixes = rid.get("prefixes") or {}
+    if set(prefixes) != set(EXPECTED_PACKS):
+        errors.append("renamedIds.prefixes keys %r != 12 packs" % sorted(prefixes))
+    p1 = rid.get("phase1") or {}
+    coll = p1.get("collisions")
     if not isinstance(coll, list) or len(coll) != EXPECTED_COLLISIONS:
-        errors.append("renamedIds.collisions should list %d collisions (got %r)" % (
+        errors.append("renamedIds.phase1.collisions should list %d collisions (got %r)" % (
             EXPECTED_COLLISIONS, len(coll) if isinstance(coll, list) else coll))
     else:
-        legacy = rid.get("legacy") or []
-        new = rid.get("new") or []
+        legacy = p1.get("legacy") or []
+        new = p1.get("new") or []
         if len(legacy) != EXPECTED_LEGACY_COLLISIONS or len(new) != EXPECTED_NEW_COLLISIONS:
-            errors.append("renamedIds legacy/new counts %d/%d != %d/%d" % (
+            errors.append("renamedIds.phase1 legacy/new counts %d/%d != %d/%d" % (
                 len(legacy), len(new), EXPECTED_LEGACY_COLLISIONS, EXPECTED_NEW_COLLISIONS))
         if set(legacy) | set(new) != set(coll) or (set(legacy) & set(new)):
-            errors.append("renamedIds legacy/new do not partition collisions")
-        mapping = rid.get("mapping") or {}
-        prefixes = rid.get("prefixes") or {}
+            errors.append("renamedIds.phase1 legacy/new do not partition collisions")
+        mapping = p1.get("mapping") or {}
+        p1_prefixes = p1.get("prefixes") or {}
         if set(mapping) != set(coll):
-            errors.append("renamedIds.mapping keys != collisions")
+            errors.append("renamedIds.phase1.mapping keys != collisions")
         for c in coll:
             mm = mapping.get(c) or {}
             if len(mm) < 2 or len(set(mm.values())) != len(mm):
-                errors.append("collision %r mapping not distinct per pack: %r" % (c, mm))
+                errors.append("phase1 collision %r mapping not distinct per pack: %r" % (c, mm))
             for p, mid in mm.items():
                 if mid not in ids:
-                    errors.append("collision id %s missing from manifest" % mid)
+                    errors.append("phase1 collision id %s missing from manifest" % mid)
                 if p == "cooking_assets":
                     want = "ca_%s" % c
                 elif c in legacy:
-                    want = "%s_%s" % (prefixes.get(p), c)
+                    want = "%s_%s" % (p1_prefixes.get(p), c)
                 else:
                     want = c
                 if mid != want:
-                    errors.append("collision %r pack %s id %r != expected %r" % (c, p, mid, want))
+                    errors.append("phase1 collision %r pack %s id %r != expected %r" % (c, p, mid, want))
+    p2 = rid.get("phase2") or {}
+    coll2 = p2.get("collisions")
+    if not isinstance(coll2, list) or len(coll2) != EXPECTED_COLLISIONS2:
+        errors.append("renamedIds.phase2.collisions should list %d collisions (got %r)" % (
+            EXPECTED_COLLISIONS2, len(coll2) if isinstance(coll2, list) else coll2))
+    else:
+        n2 = p2.get("newVsNew") or []
+        e2 = p2.get("newVsExisting") or []
+        if len(n2) != EXPECTED_NEWVNEW2 or len(e2) != EXPECTED_NEWVSEXISTING2:
+            errors.append("renamedIds.phase2 newVsNew/newVsExisting counts %d/%d != %d/%d" % (
+                len(n2), len(e2), EXPECTED_NEWVNEW2, EXPECTED_NEWVSEXISTING2))
+        if set(n2) | set(e2) != set(coll2):
+            errors.append("renamedIds.phase2 newVsNew|newVsExisting != collisions")
+        mapping2 = p2.get("mapping") or {}
+        if set(mapping2) != set(coll2):
+            errors.append("renamedIds.phase2.mapping keys != collisions")
+        faz1_ids = {r["id"] for r in records
+                    if r.get("pack") in ("ultimate_food", "kenney_food_kit", "cooking_assets")}
+        for c in coll2:
+            mm = mapping2.get(c) or {}
+            if not mm or len(set(mm.values())) != len(mm):
+                errors.append("phase2 collision %r mapping not distinct per pack: %r" % (c, mm))
+            if c in n2 and len(mm) < 2:
+                errors.append("phase2 newVsNew collision %r has fewer than 2 faz2 packs: %r" % (c, mm))
+            for p, mid in mm.items():
+                if mid not in ids:
+                    errors.append("phase2 collision id %s missing from manifest" % mid)
+                want = "%s_%s" % (prefixes.get(p), c)
+                if mid != want:
+                    errors.append("phase2 collision %r pack %s id %r != expected %r" % (c, p, mid, want))
+            if c in e2 and c not in faz1_ids:
+                errors.append("phase2 newVsExisting collision %r has no faz1 counterpart id" % c)
     # licenses
     lic_dir = os.path.join(prepared, "licenses")
     for p in EXPECTED_PACKS:
@@ -893,6 +1075,14 @@ def main():
             p = f[:-len("_License.txt")]
             if p not in EXPECTED_PACKS:
                 errors.append("unexpected license file in licenses/: %s" % f)
+    raw_md = os.path.join(prepared, "RAW_FILES.md")
+    if not os.path.isfile(raw_md):
+        errors.append("RAW_FILES.md missing")
+    else:
+        raw_text = open(raw_md, encoding="utf-8").read()
+        for p in PENDING_LICENSE_PACKS:
+            if p not in raw_text:
+                errors.append("RAW_FILES.md does not mention pending pack %s" % p)
 
     # ---- per-model checks -------------------------------------------------------------------
     audits = {}
@@ -932,7 +1122,7 @@ def main():
 
     # ---- report ------------------------------------------------------------------------------
     lines = []
-    lines.append("Avlu new model packs (faz1: food & kitchen + cooking_assets license pending) prepared verification")
+    lines.append("Avlu new model packs (faz1+faz2: food, kitchen, furniture, bathroom, interior, buildings, decor, props) prepared verification")
     lines.append("root: model_sources/prepared_packs_2026_12/")
     lines.append("phase: %s" % manifest.get("phase"))
     found = len(disk_glbs)
@@ -985,10 +1175,17 @@ def main():
         lines.append("source cross-check: %d/%d models vs source (triangles, vertices, primitives, material colours, bounds)" % (
             len(audits), len(records)))
     rid = manifest.get("renamedIds") or {}
-    lines.append("collisions: %d names (%d legacy prefixed uf_/kf_ in both packs; %d new: cooking_assets side prefixed ca_ only)" % (
-        len(rid.get("collisions") or []), len(rid.get("legacy") or []), len(rid.get("new") or [])))
+    p1r = rid.get("phase1") or {}
+    p2r = rid.get("phase2") or {}
+    lines.append("collisions: phase1 %d names (%d legacy prefixed uf_/kf_ in both packs; %d new: cooking_assets side prefixed ca_ only)" % (
+        len(p1r.get("collisions") or []), len(p1r.get("legacy") or []), len(p1r.get("new") or [])))
+    lines.append("collisions: phase2 %d names (%d new-vs-new across faz2 packs, %d new-vs-existing vs faz1 ids; every faz2 side prefixed with its pack prefix; faz1 ids untouched)" % (
+        len(p2r.get("collisions") or []), len(p2r.get("newVsNew") or []), len(p2r.get("newVsExisting") or [])))
+    exm = manifest.get("excluded") or {}
+    for item in (exm.get("items") or []):
+        lines.append("excluded source: %s/%s - %s" % (item.get("pack"), item.get("sourceModel"), item.get("reason")))
     for p in PENDING_LICENSE_PACKS:
-        lines.append("license pending: %s - %d models, license 'unverified'; listed in manifest.pendingLicenses, kept in prepared catalog, NOT for APK ingestion until the license text is verified" % (
+        lines.append("license pending: %s - %d models, license 'unverified'; raw file names listed per category in manifest.pendingLicenses + RAW_FILES.md; kept in prepared catalog, NOT for APK ingestion until the license text is verified" % (
             p, EXPECTED_PACKS.get(p, 0)))
     lines.append("ERRORS: %d" % len(errors))
     for e in errors:

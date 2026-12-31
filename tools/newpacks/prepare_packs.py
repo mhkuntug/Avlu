@@ -65,34 +65,117 @@ ATTR_ORDER = ["POSITION", "NORMAL", "TEXCOORD_0"]
 
 PHASES = {
     "faz1": ["ultimate_food", "kenney_food_kit", "cooking_assets"],
+    "faz2": ["ultimate_house_interior", "ultimate_furniture", "furniture", "farm_buildings",
+             "medieval_village", "fantasy_props_megakit", "outdoor_decorations",
+             "survival_kit", "survival_pack"],
 }
-PACK_PREFIX = {"ultimate_food": "uf", "kenney_food_kit": "kf", "cooking_assets": "ca"}
+PACK_PREFIX = {"ultimate_food": "uf", "kenney_food_kit": "kf", "cooking_assets": "ca",
+               "ultimate_house_interior": "uhi", "ultimate_furniture": "ufn", "furniture": "fur",
+               "farm_buildings": "fb", "medieval_village": "mv", "fantasy_props_megakit": "fpm",
+               "outdoor_decorations": "od", "survival_kit": "sk", "survival_pack": "sp"}
 # Packs whose license text is required in --licenses-dir before packing.
-REQUIRED_CC0_PACKS = ("ultimate_food", "kenney_food_kit")
+REQUIRED_CC0_PACKS = ("ultimate_food", "kenney_food_kit",
+                      "ultimate_house_interior", "ultimate_furniture", "farm_buildings",
+                      "medieval_village", "fantasy_props_megakit")
 # Packs whose license text is not in the repository yet (listed as "unverified").
-UNVERIFIED_PACKS = ("cooking_assets",)
+UNVERIFIED_PACKS = ("cooking_assets", "furniture", "outdoor_decorations",
+                    "survival_kit", "survival_pack")
 PACK_LICENSE = {
     "ultimate_food": "CC0-1.0",
     "kenney_food_kit": "CC0-1.0",
     "cooking_assets": "unverified",
+    "ultimate_house_interior": "CC0-1.0",
+    "ultimate_furniture": "CC0-1.0",
+    "furniture": "unverified",
+    "farm_buildings": "CC0-1.0",
+    "medieval_village": "CC0-1.0",
+    "fantasy_props_megakit": "CC0-1.0",
+    "outdoor_decorations": "unverified",
+    "survival_kit": "unverified",
+    "survival_pack": "unverified",
 }
 PACK_LICENSE_NOTE = {
     "cooking_assets": "license text not present in the archive; user is supplying it; "
                       "listed as pending and excluded from APK ingestion until verified",
+    "furniture": "license text not present in the archive; user is supplying it; "
+                 "listed as pending and excluded from APK ingestion until verified",
+    "outdoor_decorations": "license text not present in the archive; user is supplying it; "
+                           "listed as pending and excluded from APK ingestion until verified",
+    "survival_kit": "license text not present in the archive; user is supplying it; "
+                    "listed as pending and excluded from APK ingestion until verified",
+    "survival_pack": "license text not present in the archive; user is supplying it; "
+                     "listed as pending and excluded from APK ingestion until verified",
 }
-PACK_SCALE = {"ultimate_food": 0.1, "kenney_food_kit": 1.0, "cooking_assets": 0.05}
+# License file name inside model_sources/<pack>/ (fantasy ships License_Standard.txt).
+LICENSE_FILE = {"fantasy_props_megakit": "License_Standard.txt"}
+PACK_SCALE = {"ultimate_food": 0.1, "kenney_food_kit": 1.0, "cooking_assets": 0.05,
+              "ultimate_house_interior": 0.5, "ultimate_furniture": 0.5, "furniture": 1.0,
+              "farm_buildings": 1.0, "medieval_village": 1.0, "fantasy_props_megakit": 1.0,
+              "outdoor_decorations": 1.0, "survival_kit": 3.0, "survival_pack": 0.15}
 PACK_SCALE_NOTE = {
     "ultimate_food": "source decimetre scale -> metres",
     "kenney_food_kit": "source metre scale kept",
     "cooking_assets": "source unit 0.05 m -> metres (fridge 1.66 m, microwave 0.50 m, beer mug 0.14 m)",
+    "ultimate_house_interior": "source ~2x oversized -> metres x0.5 (door 2.10 m, bed 1.98 m, fridge 1.66 m, bookshelf 2.22 m, bathtub 1.95 m)",
+    "ultimate_furniture": "mixed Quaternius scale: large items x0.5 (bed 2.13 m, sofa 2.12 m, bookcase 1.69 m); small items x1.0 (chair 1.07 m, desk 0.92 m, nightstand 0.51 m, stool 0.58 m, table 0.82 m)",
+    "furniture": "source metre scale kept (chair 0.99 m, lamp 1.04 m, table 0.62 m, bookcase 1.53 m)",
+    "farm_buildings": "source metre scale kept (windmill 11.20 m, silo 9.07 m, barn 6.01 m)",
+    "medieval_village": "buildings x1.0 (bell tower 4.76 m, inn 3.49 m); props x3.0 miniature -> metres (gazebo 4.05 m, well 3.75 m, door 2.16 m, barrel 0.60 m)",
+    "fantasy_props_megakit": "source metre scale kept (banner 2.39 m, bed 2.41 m, anvil 0.56 m, coin 0.07 m)",
+    "outdoor_decorations": "source metre scale kept (tree 14.64 m, bench 0.52 m, cup 0.32 m)",
+    "survival_kit": "miniature scale -> metres x3 (barrel 1.02 m, chest 0.78 m, campfire 0.84 m)",
+    "survival_pack": "oversized source -> metres x0.15 (tent 3.73 m, raft 3.55 m, axe 0.49 m, backpack 0.50 m, match 0.09 m)",
 }
 TEXTURE_SAMPLERS = {
     "colormap": {"magFilter": 9728, "minFilter": 9984},
     "cook_ramp": {"magFilter": 9729, "minFilter": 9729, "wrapS": 10497, "wrapT": 10497},
+    "fpm_metal": {"magFilter": 9729, "minFilter": 9985, "wrapS": 10497, "wrapT": 10497},
+    "fpm_furniture": {"magFilter": 9729, "minFilter": 9985, "wrapS": 10497, "wrapT": 10497},
+    "fpm_props": {"magFilter": 9729, "minFilter": 9985, "wrapS": 10497, "wrapT": 10497},
+    "fpm_cloth": {"magFilter": 9729, "minFilter": 9985, "wrapS": 10497, "wrapT": 10497},
+    "fpm_page": {"magFilter": 9729, "minFilter": 9985, "wrapS": 10497, "wrapT": 10497},
 }
-TEXTURE_SAMPLER_NAMES = {"colormap": "nearest-mipmap", "cook_ramp": "linear-repeat"}
+TEXTURE_SAMPLER_NAMES = {"colormap": "nearest-mipmap", "cook_ramp": "linear-repeat",
+                        "fpm_metal": "linear-mipmap-repeat", "fpm_furniture": "linear-mipmap-repeat",
+                        "fpm_props": "linear-mipmap-repeat", "fpm_cloth": "linear-mipmap-repeat",
+                        "fpm_page": "linear-mipmap-repeat"}
 SKETCHFAB_SUFFIX_RE = re.compile(r"^(.*)-([A-Za-z0-9]{10})$")
 DECIMATED_DIR = ("decimated", "cooking_assets")
+
+# --- faz2 source layout -------------------------------------------------------------------
+# blend packs: (source blend dir under extract, work blender dir)
+BLEND_PACKS = {
+    "ultimate_house_interior": ("ultimate_house_interior/blends/Blends", "ultimate_house_interior"),
+    "ultimate_furniture": ("ultimate_furniture/blends/Blends", "ultimate_furniture"),
+    "furniture": ("furniture/blends/Blends", "furniture"),
+    "farm_buildings": ("farm_buildings/blends/Blend", "farm_buildings"),
+}
+# medieval_village ships two sub-packs (buildings + props) but is ONE licensed pack.
+MV_SUBPACKS = {
+    "buildings": ("medieval_village/buildings/Buildings/Blends", "medieval_village_buildings", "buildings"),
+    "props": ("medieval_village/props/Props/Blends", "medieval_village_props", "props"),
+}
+# Sketchfab GLB packs (flat materials, embedded nothing; suffix copies de-duplicated by content).
+SKETCHFAB_PACKS = ("outdoor_decorations", "survival_kit", "survival_pack")
+# fantasy_props_megakit: external glTF + .bin; 5 shared trim textures (BaseColor only).
+FANTASY_GLTF_DIR = "fantasy_props_megakit/Exports/glTF"
+FANTASY_TEX_SOURCES = {
+    "fpm_metal": "fantasy_props_megakit/Exports/glTF/T_Trim_Metal_BaseColor.png",
+    "fpm_furniture": "fantasy_props_megakit/Exports/glTF/T_Trim_Furniture_BaseColor.png",
+    "fpm_props": "fantasy_props_megakit/Exports/glTF/T_Trim_Props_BaseColor.png",
+    "fpm_cloth": "fantasy_props_megakit/Exports/glTF/T_Trim_Cloth_BaseColor.png",
+    "fpm_page": "fantasy_props_megakit/Exports/glTF/T_Page_Noise.png",
+}
+FANTASY_TEX_BY_URI = {
+    "T_Trim_Metal_BaseColor.png": "fpm_metal",
+    "T_Trim_Furniture_BaseColor.png": "fpm_furniture",
+    "T_Trim_Props_BaseColor.png": "fpm_props",
+    "T_Trim_Cloth_BaseColor.png": "fpm_cloth",
+    "T_Page_Noise.png": "fpm_page",
+}
+# ultimate_furniture small items already sit at metre scale (override the pack x0.5).
+UF_SCALE_ONE = {"chair", "desk", "night_stand", "office_chair", "stool", "table", "table2"}
+FAZ1_PACKS = ("ultimate_food", "kenney_food_kit", "cooking_assets")
 
 # --- classification (food/ vs kitchen/) ------------------------------------------------
 # kitchen/ = tools, cookware, empty tableware, storage containers, packaging, serving tools.
@@ -143,6 +226,38 @@ def classify(pack, base_id):
     raise ValueError("unknown pack %r" % pack)
 
 
+def classify_faz2(pack, stem, sub=None):
+    """faz2 subcategory: furniture/bathroom/interior/buildings/decor/props."""
+    if pack == "ultimate_house_interior":
+        return "bathroom" if stem.startswith("Bathroom_") else "interior"
+    if pack in ("ultimate_furniture", "furniture"):
+        return "furniture"
+    if pack == "farm_buildings":
+        return "buildings"
+    if pack == "medieval_village":
+        if sub not in ("buildings", "props"):
+            raise ValueError("medieval_village sub %r" % sub)
+        return sub
+    if pack == "fantasy_props_megakit":
+        return "props"
+    if pack == "outdoor_decorations":
+        return "decor"
+    if pack in ("survival_kit", "survival_pack"):
+        return "props"
+    raise ValueError("unknown faz2 pack %r" % pack)
+
+
+def scale_faz2(pack, base, sub=None):
+    """Per-file scale overrides on top of PACK_SCALE."""
+    if pack == "ultimate_furniture" and base in UF_SCALE_ONE:
+        return 1.0, ("Quaternius UF small items already at metre scale (chair 1.07 m, desk 0.92 m, "
+                     "nightstand 0.51 m, office chair 1.13 m, stool 0.58 m, table 0.82 m)")
+    if pack == "medieval_village" and sub == "props":
+        return 3.0, ("Quaternius MV props miniature scale -> metres x3 (gazebo 4.05 m, well 3.75 m, "
+                     "door 2.16 m, market stand 3.15 m, barrel 0.60 m)")
+    return PACK_SCALE[pack], PACK_SCALE_NOTE[pack]
+
+
 # --- GLB I/O ---------------------------------------------------------------------------
 def load_glb(path):
     data = open(path, "rb").read()
@@ -169,6 +284,33 @@ def load_glb(path):
         if "uri" in b:
             raise ValueError("external buffer not supported: %s" % path)
     return js, bins
+
+
+def load_gltf(path):
+    """Load an external-buffer glTF (fantasy_props_megakit): JSON + sibling .bin files.
+
+    Returns (js, [bin_bytes, ...]) like load_glb so the rest of the pipeline is shared.
+    Image URIs stay external; build_model re-embeds them from the shared trim textures.
+    """
+    js = json.load(open(path, encoding="utf-8"))
+    base_dir = os.path.dirname(path)
+    bufs = []
+    for b in js.get("buffers", []):
+        uri = b.get("uri")
+        if not uri:
+            raise ValueError("gltf buffer without uri: %s" % path)
+        if uri.startswith("data:"):
+            raise ValueError("data-uri buffer not supported: %s" % path)
+        bpath = os.path.join(base_dir, uri.replace("\\", "/"))
+        if not os.path.isfile(bpath):
+            raise FileNotFoundError("gltf buffer missing: %s" % bpath)
+        blob = open(bpath, "rb").read()
+        if len(blob) < b.get("byteLength", len(blob)):
+            raise ValueError("gltf buffer %s shorter than declared byteLength" % bpath)
+        bufs.append(blob)
+    if not bufs:
+        raise ValueError("gltf without buffers: %s" % path)
+    return js, bufs
 
 
 def embedded_images(js, bufs):
@@ -381,7 +523,7 @@ def image_dims(blob, mime):
 
 
 # --- texture preparation ---------------------------------------------------------------
-def collect_textures(jobs, work, resize_script):
+def collect_textures(jobs, work, resize_script, extra_textures=None):
     """Returns {texture_key: {path, name, format, width, height, bytes, source, sha256}}."""
     tex_dir = os.path.join(work, "textures")
     os.makedirs(tex_dir, exist_ok=True)
@@ -390,6 +532,10 @@ def collect_textures(jobs, work, resize_script):
         key = job.get("textureKey")
         if key and key not in wanted:
             wanted[key] = job["textureSourcePath"]
+    if extra_textures:
+        for key, src in extra_textures.items():
+            if key not in wanted:
+                wanted[key] = src
     out = {}
     ps_jobs = []
     for key, src in sorted(wanted.items()):
@@ -575,6 +721,152 @@ def build_jobs(phase, extract, work):
     return jobs, collision_info, excluded, shared_ramp
 
 
+def build_jobs_faz2(extract, work, out_root):
+    """faz2 job list: 9 packs -> furniture/bathroom/interior/buildings/decor/props.
+
+    Collision rule (vs the 433 already-published faz1 ids): a faz1 id never changes; every
+    faz2 side of a collision (new-vs-new across packs, or new-vs-existing vs faz1) gets its
+    pack prefix. Sketchfab suffix copies are de-duplicated by content signature.
+    Returns (jobs, collision_info, excluded).
+    """
+    jobs = []
+    excluded = []
+    # faz1 published ids (for new-vs-existing collision resolution); idempotent re-runs keep
+    # only faz1 records from a previous merged manifest.
+    faz1_ids = set()
+    prev_manifest = os.path.join(out_root, "manifest.json")
+    if os.path.isfile(prev_manifest):
+        prev = json.load(open(prev_manifest, encoding="utf-8"))
+        faz1_ids = {r["id"] for r in prev.get("models", []) if r.get("pack") in FAZ1_PACKS}
+
+    def add_blend_jobs(pack, src_rel, work_dir, sub=None):
+        src_dir = os.path.join(extract, src_rel.replace("/", os.sep))
+        wdir = os.path.join(work, "blender", work_dir)
+        if not os.path.isdir(src_dir):
+            raise FileNotFoundError("blend source dir missing: %s" % src_dir)
+        for stem in sorted(os.path.splitext(f)[0] for f in os.listdir(src_dir) if f.endswith(".blend")):
+            base = snake(stem)
+            glb = os.path.join(wdir, stem + ".glb")
+            if not os.path.isfile(glb):
+                excluded.append({
+                    "pack": pack, "sourceModel": stem,
+                    "sourceFile": "%s/%s.blend" % (src_rel, stem),
+                    "reason": "empty scene - blender_export_static.py produced no GLB (no renderable mesh)",
+                })
+                continue
+            scale, note = scale_faz2(pack, base, sub)
+            jobs.append({
+                "pack": pack, "sourceModel": stem, "baseId": base,
+                "sourceFile": "%s/%s.blend" % (src_rel, stem),
+                "srcGlb": glb, "origGlb": glb, "decimated": False,
+                "scale": scale, "scaleNote": note, "textureKey": None,
+                "subcategory": classify_faz2(pack, stem, sub),
+                "keepColor0": False, "fantasyTextures": False,
+            })
+
+    for pack, (src_rel, work_dir) in BLEND_PACKS.items():
+        add_blend_jobs(pack, src_rel, work_dir)
+    # medieval_village: two sub-packs, one licensed pack
+    for sub, (src_rel, work_dir, _) in MV_SUBPACKS.items():
+        add_blend_jobs("medieval_village", src_rel, work_dir, sub=sub)
+
+    # fantasy_props_megakit: external glTF + .bin, per-material trim textures, COLOR_0 kept
+    fdir = os.path.join(extract, FANTASY_GLTF_DIR.replace("/", os.sep))
+    if not os.path.isdir(fdir):
+        raise FileNotFoundError("fantasy glTF dir missing: %s" % fdir)
+    for stem in sorted(os.path.splitext(f)[0] for f in os.listdir(fdir) if f.lower().endswith(".gltf")):
+        base = snake(stem)
+        jobs.append({
+            "pack": "fantasy_props_megakit", "sourceModel": stem, "baseId": base,
+            "sourceFile": "%s/%s.gltf" % (FANTASY_GLTF_DIR, stem),
+            "srcGlb": os.path.join(fdir, stem + ".gltf"),
+            "origGlb": os.path.join(fdir, stem + ".gltf"),
+            "decimated": False,
+            "scale": PACK_SCALE["fantasy_props_megakit"],
+            "scaleNote": PACK_SCALE_NOTE["fantasy_props_megakit"],
+            "textureKey": None,
+            "subcategory": classify_faz2("fantasy_props_megakit", stem),
+            "keepColor0": True, "fantasyTextures": True,
+        })
+
+    # Sketchfab GLB packs: flat materials, suffix copies de-duplicated by content signature
+    for pack in SKETCHFAB_PACKS:
+        src_dir = os.path.join(extract, pack)
+        if not os.path.isdir(src_dir):
+            raise FileNotFoundError("source dir missing: %s" % src_dir)
+        raw_files = sorted(f for f in os.listdir(src_dir) if f.lower().endswith(".glb"))
+        if not raw_files:
+            raise FileNotFoundError("no %s GLB files in %s" % (pack, src_dir))
+        groups = {}
+        for fn in raw_files:
+            stem = os.path.splitext(fn)[0]
+            m = SKETCHFAB_SUFFIX_RE.match(stem)
+            base_name = m.group(1) if m else stem
+            suffix = m.group(2) if m else None
+            groups.setdefault(base_name, []).append((suffix, stem, fn))
+        for base_name in sorted(groups):
+            items = sorted(groups[base_name], key=lambda t: (t[0] is not None, t[0] or ""))
+            canonical = items[0]
+            canon_sig = glb_content_signature(os.path.join(src_dir, canonical[2]))
+            kept = [canonical]
+            for item in items[1:]:
+                sig = glb_content_signature(os.path.join(src_dir, item[2]))
+                if sig == canon_sig:
+                    excluded.append({
+                        "pack": pack, "sourceModel": item[1],
+                        "sourceFile": "%s/%s.glb" % (pack, item[1]),
+                        "reason": "content-identical duplicate of %s.glb (geometry, normals, UVs, materials); dropped" % canonical[1],
+                    })
+                else:
+                    kept.append(item)
+            for idx, (suffix, stem, fn) in enumerate(kept):
+                base = snake(base_name) + ("" if idx == 0 else "_%d" % (idx + 1))
+                scale, note = scale_faz2(pack, base)
+                jobs.append({
+                    "pack": pack, "sourceModel": stem, "baseId": base,
+                    "sourceFile": "%s/%s" % (pack, fn),
+                    "srcGlb": os.path.join(src_dir, fn),
+                    "origGlb": os.path.join(src_dir, fn),
+                    "decimated": False,
+                    "scale": scale, "scaleNote": note, "textureKey": None,
+                    "subcategory": classify_faz2(pack, stem),
+                    "keepColor0": False, "fantasyTextures": False,
+                })
+
+    # ---- collision resolution -------------------------------------------------------------
+    counts = {}
+    for job in jobs:
+        counts.setdefault(job["baseId"], set()).add(job["pack"])
+    collisions = sorted(k for k, v in counts.items() if len(v) > 1 or k in faz1_ids)
+    new_vs_new = sorted(k for k in collisions if len(counts[k]) > 1)
+    new_vs_existing = sorted(k for k in collisions if k in faz1_ids)
+    for job in jobs:
+        base = job["baseId"]
+        job["id"] = (PACK_PREFIX[job["pack"]] + "_" + base) if base in collisions else base
+    seen_final = {}
+    for job in jobs:
+        if job["id"] in seen_final:
+            raise RuntimeError("duplicate id %r from %r and %r" % (job["id"], seen_final[job["id"]], job["sourceFile"]))
+        seen_final[job["id"]] = job["sourceFile"]
+        job["dst"] = "%s/%s.glb" % (job["subcategory"], job["id"])
+    mapping = {}
+    for base in collisions:
+        mapping[base] = {job["pack"]: job["id"] for job in jobs if job["baseId"] == base}
+        if len(set(mapping[base].values())) != len(mapping[base]):
+            raise RuntimeError("collision %r did not produce distinct ids: %r" % (base, mapping[base]))
+    collision_info = {
+        "collisions": collisions,
+        "newVsNew": new_vs_new,
+        "newVsExisting": new_vs_existing,
+        "prefixes": {p: PACK_PREFIX[p] for p in PHASES["faz2"]},
+        "mapping": mapping,
+        "rule": ("faz1 published ids stay unchanged; every faz2 side of a collision "
+                 "(new-vs-new across packs or new-vs-existing vs faz1) receives its pack prefix"),
+    }
+    jobs.sort(key=lambda j: j["dst"])
+    return jobs, collision_info, excluded
+
+
 def glb_scene_triangles(path):
     """Total triangle count of all mesh primitives in a GLB."""
     js, _ = load_glb(path)
@@ -591,7 +883,11 @@ def glb_scene_triangles(path):
 # --- model build -----------------------------------------------------------------------
 def build_model(job, ctx):
     t0 = time.time()
-    src_js, src_bufs = load_glb(job["srcGlb"])
+    src_path = job["srcGlb"]
+    if src_path.lower().endswith(".gltf"):
+        src_js, src_bufs = load_gltf(src_path)
+    else:
+        src_js, src_bufs = load_glb(src_path)
     nodes = src_js.get("nodes", [])
     scenes = src_js.get("scenes") or [{"nodes": []}]
     scene = scenes[src_js.get("scene", 0)]
@@ -627,8 +923,10 @@ def build_model(job, ctx):
     manifest_materials = []
     src_to_out = {}
     used_mat_names = {}
-    has_texture_out = False
+    used_tex_keys = []
+    tex_key_to_idx = {}
     tex_key = job.get("textureKey")
+    fantasy = job.get("fantasyTextures", False)
     for prim, world, smi in prims:
         if smi in src_to_out:
             continue
@@ -642,15 +940,26 @@ def build_model(job, ctx):
         else:
             used_mat_names[name] = 1
         if "baseColorTexture" in pbr:
-            if not tex_key:
+            mat_key = tex_key
+            if fantasy:
+                t = src_js["textures"][pbr["baseColorTexture"]["index"]]
+                img = src_js["images"][t["source"]]
+                uri_base = os.path.basename(str(img.get("uri", "")).replace("\\", "/"))
+                mat_key = FANTASY_TEX_BY_URI.get(uri_base)
+                if mat_key is None:
+                    raise ValueError("%s: unknown fantasy texture %r" % (job["sourceFile"], uri_base))
+            if not mat_key:
                 raise ValueError("%s: material %r has a texture but no texture override" % (job["sourceFile"], src_name))
-            has_texture_out = True
-            tex_name = ctx["textures"][tex_key]["name"]
+            if mat_key not in tex_key_to_idx:
+                tex_key_to_idx[mat_key] = len(used_tex_keys)
+                used_tex_keys.append(mat_key)
+            tex_idx = tex_key_to_idx[mat_key]
+            tex_name = ctx["textures"][mat_key]["name"]
             out_materials.append({
                 "name": name, "doubleSided": True, "alphaMode": "OPAQUE",
                 "pbrMetallicRoughness": {
                     "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
-                    "baseColorTexture": {"index": 0},
+                    "baseColorTexture": {"index": tex_idx},
                     "metallicFactor": 0,
                     "roughnessFactor": TEXTURED_ROUGHNESS,
                 },
@@ -717,6 +1026,15 @@ def build_model(job, ctx):
             uv = read_accessor(src_js, src_bufs, src_attrs["TEXCOORD_0"]).astype(np.float32)
             if uv.shape != (len(pos), 2):
                 raise ValueError("%s: TEXCOORD_0 shape %r" % (job["sourceFile"], uv.shape))
+        c0 = None
+        if job.get("keepColor0") and "COLOR_0" in src_attrs:
+            c0 = read_accessor(src_js, src_bufs, src_attrs["COLOR_0"]).astype(np.float32)
+            if c0.ndim != 2 or c0.shape[0] != len(pos):
+                raise ValueError("%s: COLOR_0 shape %r" % (job["sourceFile"], c0.shape))
+            if c0.shape[1] == 3:
+                c0 = np.concatenate([c0, np.ones((len(c0), 1), dtype=np.float32)], axis=1)
+            if c0.shape[1] != 4:
+                raise ValueError("%s: COLOR_0 component count %r" % (job["sourceFile"], c0.shape[1]))
         if "indices" in prim:
             idx = read_accessor(src_js, src_bufs, prim["indices"]).reshape(-1).astype(np.int64)
         else:
@@ -730,7 +1048,7 @@ def build_model(job, ctx):
             flipped += 1
         raw_min = np.minimum(raw_min, pos_w.min(axis=0))
         raw_max = np.maximum(raw_max, pos_w.max(axis=0))
-        baked.append({"pos": pos_w, "nrm": nrm_w, "uv": uv, "idx": idx,
+        baked.append({"pos": pos_w, "nrm": nrm_w, "uv": uv, "c0": c0, "idx": idx,
                       "mat": src_to_out[smi], "textured": is_textured})
 
     scale = float(job["scale"])
@@ -751,6 +1069,8 @@ def build_model(job, ctx):
         attrs = {"POSITION": pos_acc, "NORMAL": nrm_acc}
         if b["textured"]:
             attrs["TEXCOORD_0"] = builder.add_accessor(b["uv"], "VEC2", 5126, target=ARRAY_BUFFER)
+        if b.get("c0") is not None:
+            attrs["COLOR_0"] = builder.add_accessor(b["c0"], "VEC4", 5126, target=ARRAY_BUFFER)
         idx = b["idx"]
         if int(idx.max()) <= 65535:
             idx_arr = idx.astype(np.uint16)
@@ -769,8 +1089,8 @@ def build_model(job, ctx):
     out_images = []
     out_samplers = []
     manifest_textures = []
-    if has_texture_out:
-        tinfo = ctx["textures"][tex_key]
+    for tk in used_tex_keys:
+        tinfo = ctx["textures"][tk]
         blob = open(tinfo["path"], "rb").read()
         mime = tinfo["mimeType"]
         w, h = image_dims(blob, mime)
@@ -778,12 +1098,12 @@ def build_model(job, ctx):
             raise ValueError("texture %s out of budget: %dx%d" % (tinfo["name"], w, h))
         view_idx = builder.add_blob(blob)
         out_images.append({"name": tinfo["name"], "mimeType": mime, "bufferView": view_idx})
-        out_textures.append({"source": 0, "sampler": 0, "name": tinfo["name"]})
-        out_samplers.append(dict(TEXTURE_SAMPLERS[tex_key]))
+        out_textures.append({"source": len(out_images) - 1, "sampler": len(out_textures), "name": tinfo["name"]})
+        out_samplers.append(dict(TEXTURE_SAMPLERS[tk]))
         manifest_textures.append({
             "name": tinfo["name"], "format": tinfo["format"], "width": w, "height": h,
             "bytes": len(blob), "alpha": False, "source": tinfo["source"], "sha256": tinfo["sha256"],
-            "sampler": TEXTURE_SAMPLER_NAMES[tex_key],
+            "sampler": TEXTURE_SAMPLER_NAMES[tk],
         })
 
     out_js = {
@@ -847,15 +1167,23 @@ def build_model(job, ctx):
         decimate_ratio = None
     opt = []
     if manifest_textures:
-        if tex_key == "colormap":
+        first_tex = manifest_textures[0]["name"]
+        if first_tex == "colormap":
             opt.append("external Textures/colormap.png embedded as %dx%d JPEG q%d" % (
                 manifest_textures[0]["width"], manifest_textures[0]["height"], TEXTURE_JPEG_QUALITY))
             opt.append("TANGENT, COLOR_0, TEXCOORD_1+ and identity KHR_texture_transform removed")
             opt.append("baseColorFactor [1,1,1,1] + sRGB baseColor texture (JPEG q%d)" % TEXTURE_JPEG_QUALITY)
-        else:
+        elif first_tex == "cook_ramp":
             opt.append("embedded source colour-ramp PNG (%dx%d, identical in all source GLBs) kept as shared 'cook_ramp' PNG" % (
                 manifest_textures[0]["width"], manifest_textures[0]["height"]))
             opt.append("baseColorFactor [1,1,1,1] + sRGB baseColor texture (PNG, linear repeat sampler)")
+        else:
+            opt.append("shared trim texture(s) %s embedded as 512x512 JPEG q%d from source BaseColor PNG (2048/4096 px downscaled); normal/ORM maps dropped" % (
+                ", ".join("`%s`" % t["name"] for t in manifest_textures), TEXTURE_JPEG_QUALITY))
+            opt.append("baseColorFactor [1,1,1,1] + sRGB baseColor texture; linear-mipmap-repeat sampler")
+            if job.get("keepColor0"):
+                opt.append("COLOR_0 vertex colours kept (float32 VEC4): vertex-tinted trim materials multiply colour x texture (Avlu shader vColor x texel)")
+            opt.append("TANGENT, TEXCOORD_1+, skins, animations and KHR extensions dropped")
     else:
         opt.append("no textures embedded (flat baseColorFactor)")
         opt.append("flat material colours sRGB-encoded into baseColorFactor for Avlu shader")
@@ -1113,7 +1441,7 @@ def copy_licenses(out_root, licenses_dir, packs):
         if pack in UNVERIFIED_PACKS:
             # listed in manifest.pendingLicenses + README; no license text is committed yet
             continue
-        src = os.path.join(licenses_dir, pack, "License.txt")
+        src = os.path.join(licenses_dir, pack, LICENSE_FILE.get(pack, "License.txt"))
         if not os.path.isfile(src):
             raise FileNotFoundError("license text missing: %s" % src)
         text = open(src, encoding="utf-8").read()
@@ -1127,8 +1455,12 @@ def copy_licenses(out_root, licenses_dir, packs):
             os.remove(os.path.join(lic_out, f))
 
 
-def clean_stale(out_root, keep_files):
-    for area in ("food", "kitchen"):
+SUBCATEGORIES = ("food", "kitchen", "furniture", "bathroom", "interior",
+                 "buildings", "decor", "props")
+
+
+def clean_stale(out_root, keep_files, areas):
+    for area in areas:
         d = os.path.join(out_root, area)
         if not os.path.isdir(d):
             continue
@@ -1137,6 +1469,175 @@ def clean_stale(out_root, keep_files):
                 rel = "%s/%s" % (area, f)
                 if rel not in keep_files:
                     os.remove(os.path.join(d, f))
+
+
+def raw_files_by_category(records, pack):
+    """{subcategory: [raw source file basenames]} for one pack (user directive: unverified
+    packs list their raw file names per category)."""
+    out = {}
+    for r in records:
+        if r.get("pack") != pack:
+            continue
+        out.setdefault(r["subcategory"], []).append(os.path.basename(r["sourceFile"]))
+    for k in out:
+        out[k] = sorted(out[k])
+    return out
+
+
+def write_raw_files_md(out_root, manifest):
+    lines = []
+    lines.append("# Ham dosya listesi — lisansı net olmayan paketler")
+    lines.append("")
+    lines.append("Kullanıcı talimatı: lisansı teyit edilmeyen paketler kapsam dışı değildir; `unverified` (\"lisansı net değil\") olarak işaretlenir ve ham dosya isimleri hedef kategori altında listelenir. Lisans metni kullanıcı tarafından sağlanana kadar bu paketler **APK'ya model alınmaz** (`model_sources/` ve bu katalogda kalır).")
+    lines.append("")
+    pend = manifest.get("pendingLicenses") or {}
+    total = 0
+    for p in sorted(pend):
+        info = pend[p]
+        lines.append("## `%s` — %d model, `unverified`" % (p, info.get("models", 0)))
+        lines.append("")
+        rfc = info.get("rawFilesByCategory") or {}
+        for cat in sorted(rfc):
+            files = rfc[cat]
+            total += len(files)
+            lines.append("### `%s/` (%d ham dosya)" % (cat, len(files)))
+            lines.append("")
+            for fn in files:
+                lines.append("- `%s`" % fn)
+            lines.append("")
+    lines.append("Toplam %d ham dosya listelendi." % total)
+    lines.append("")
+    path = os.path.join(out_root, "RAW_FILES.md")
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("\n".join(lines))
+
+
+def write_readme_merged(out_root, manifest):
+    t = manifest["totals"]
+
+    def mib(n):
+        return ("%.2f MiB" % (n / (1024.0 * 1024.0))).replace(".", ",")
+
+    def fmt(n):
+        return format(int(n), ",").replace(",", ".")
+
+    sub = t["subcategoryBreakdown"]
+    pk = manifest["packs"]
+    lic = manifest["licenses"]
+    cc0 = sorted(p for p in pk if lic[p] == "CC0-1.0")
+    pending = sorted(p for p in pk if lic[p] != "CC0-1.0")
+    desc = {
+        "food": "Yenilebilir/içilebilir ürünler, hazır yemekler, servis çanakları, baharat/kavanoz ürünleri (Faz 1)",
+        "kitchen": "Mutfak aletleri, pişirme kapları, boş sofra eşyaları, saklama kapları, ambalaj, mutfak cihazları (Faz 1)",
+        "furniture": "Ev mobilyası: yatak, sandalye, masa, koltuk, bookcase, komodin, ofis sandalyesi, tabure (Faz 2)",
+        "bathroom": "Banyo: küvet, duş, lavabo, tuvalet, çamaşır makinesi, ayna, havlu (Faz 2)",
+        "interior": "Ev iç mekânı: kapı, kolon, perde, halı, bitki, aydınlatma, mutfak cihazı, yerinde sabit mobilya (Faz 2)",
+        "buildings": "Bina: çiftlik yapısı, silo, değirmen, ahır, han, çan kulesi, ahşap ev (Faz 2)",
+        "decor": "Dış mekân dekoru: ağaç, çiçek, taş, bank, çeşme, kümes, sansar, Bambu (Faz 2)",
+        "props": "Genel statik prop: fantezi/ortaçağ prop kiti, hayatta kalma kitleri, küçük eşyalar (Faz 2)",
+    }
+    lines = []
+    lines.append("# Yeni model paketleri — Faz 1 + Faz 2 hazır kaynakları")
+    lines.append("")
+    lines.append("Bu klasör **12 kaynaktan** üretilmiş **%d GLB** modelini, `manifest.json` kaydını, `VERIFY_REPORT.txt` doğrulama raporunu, `RAW_FILES.md` ham dosya listesini ve `licenses/` altındaki **%d CC0** lisans metnini içerir. Modeller henüz oyuna eklenmemiştir; `model_sources/` APK'ya girmez. AI Studio seçtiği modelleri katalog ve test entegrasyonuyla `app/src/main/assets/avlu_models/` altına alır." % (
+        t["models"], len(cc0)))
+    lines.append("")
+    lines.append("Lisans metni bekleyen **%d paket** kapsam içindedir ancak teyidine kadar APK'ya alınmaz: %s ( ham dosya listesi `RAW_FILES.md` + `manifest.json` → `pendingLicenses`)." % (
+        len(pending), ", ".join("`%s`" % p for p in pending)))
+    lines.append("")
+    lines.append("## Kategoriler")
+    lines.append("")
+    lines.append("| Klasör | Model | İçerik |")
+    lines.append("|---|---:|---|")
+    for area in ("food", "kitchen", "furniture", "bathroom", "interior", "buildings", "decor", "props"):
+        if area in sub:
+            lines.append("| `%s/` | %d | %s |" % (area, sub[area]["models"], desc.get(area, "")))
+    lines.append("")
+    lines.append("## Paket dağılımı")
+    lines.append("")
+    lines.append("| Paket | Model | Lisans | Üçgen | GLB bayt | Dokulu model |")
+    lines.append("|---|---:|---|---:|---:|---:|")
+    for p in sorted(pk):
+        pb = t["packBreakdown"][p]
+        lt = lic[p] if lic[p] == "CC0-1.0" else "`%s` (lisans metni bekliyor)" % lic[p]
+        lines.append("| `%s` | %d | %s | %s | %s | %d |" % (
+            p, pk[p], lt, fmt(pb["triangles"]), fmt(pb["glbBytes"]), pb["texturedModels"]))
+    lines.append("")
+    lines.append("- **Toplam:** %d GLB, %s bayt (%s); %s üçgen, %s köşe." % (
+        t["models"], fmt(t["glbBytes"]), mib(t["glbBytes"]), fmt(t["triangles"]), fmt(t["vertices"])))
+    tex_stats = {}
+    for r in manifest["models"]:
+        for tx in r["textures"]:
+            d = tex_stats.setdefault(tx["name"], {"format": tx["format"], "dims": "%dx%d" % (tx["width"], tx["height"]), "models": 0, "bytes": tx["bytes"], "shas": set()})
+            d["models"] += 1
+            d["shas"].add(tx["sha256"])
+    if tex_stats:
+        parts = []
+        for name, d in sorted(tex_stats.items()):
+            parts.append("`%s` %s %s (%d benzersiz, %d modelde, %d bayt)" % (
+                name, d["format"].upper(), d["dims"].replace("x", "×"), len(d["shas"]), d["models"], d["bytes"]))
+        lines.append("- **Dokular:** %d modelde %d gömülü doku (%s benzersiz): %s." % (
+            t["texturedModels"], t["embeddedTextures"], t["uniqueTextures"], "; ".join(parts)))
+        lines.append("  - `cook_ramp` (Faz 1 `cooking_assets`): 256×1 PNG, tüm kaynak GLB'lerde aynı, paylaşılan. `fpm_*` (Faz 2 `fantasy_props_megakit`): 5 paylaşılan trim dokusu (Metal/Furniture/Props/Cloth/Page BaseColor), 2048/4096 px kaynak → 512×512 JPEG q85; normal/ORM haritaları atıldı.")
+    lines.append("")
+    lines.append("## Ad çakışmaları")
+    lines.append("")
+    rid = manifest.get("renamedIds") or {}
+    p1 = rid.get("phase1") or {}
+    p2 = rid.get("phase2") or {}
+    lines.append("- **Faz 1 (%d çakışma):** 303 modelli teslimdeki %d eski çakışma (`uf_`/`kf_` her iki pakete önekli) + `cooking_assets` ile gelen %d yeni çakışma (mevcut id korunur, yalnız `ca_` tarafı önekli)." % (
+        len(p1.get("collisions", [])), len(p1.get("legacy", [])), len(p1.get("new", []))))
+    lines.append("- **Faz 2 (%d çakışma):** faz1'i yayımlanmış %d id değişmez; çakışan her faz2 tarafı (paketler arası **%d yeni-vs-yeni** veya faz1'e karşı **%d yeni-vs-mevcut**) kendi paket önekini alır (`uhi`/`ufn`/`fur`/`fb`/`mv`/`fpm`/`od`/`sk`/`sp`). Tam liste `manifest.json` → `renamedIds.phase2.mapping`." % (
+        len(p2.get("collisions", [])), len(p1.get("collisions", [])), len(p2.get("newVsNew", [])), len(p2.get("newVsExisting", []))))
+    lines.append("")
+    lines.append("## Ölçek")
+    lines.append("")
+    lines.append("- `ultimate_house_interior` ×0.5 (kapı 2.10 m, yatak 1.98 m, buzdolabı 1.66 m); `ultimate_furniture` karma: büyük ×0.5 (yatak 2.13 m, koltuk 2.12 m), küçük ×1.0 (sandalye 1.07 m, masa 0.82 m); `furniture` ×1.0 (sandalye 0.99 m, lamba 1.04 m); `farm_buildings` ×1.0 (yel değirmeni 11.20 m); `medieval_village` bina ×1.0 (çan kulesi 4.76 m) / prop ×3.0 (küçük ölçek → metre, kümbet 4.05 m, kuyu 3.75 m); `fantasy_props_megakit` ×1.0 (afiş 2.39 m, örs 0.56 m, sikke 0.07 m); `outdoor_decorations` ×1.0 (ağaç 14.64 m); `survival_kit` ×3.0 (varil 1.02 m); `survival_pack` ×0.15 (çadır 3.73 m, balta 0.49 m). Faz 1: `ultimate_food` ×0.1, `cooking_assets` ×0.05, `kenney_food_kit` ×1.0. `scaleApplied` her kayıtta; hedef boy normalizasyonu yok (`targetHeightMeters = null`).")
+    lines.append("- **Pivot:** tüm modeller `BOTTOM_CENTER` — geometri X/Z sınır merkezine, zemin `minY = 0`.")
+    lines.append("")
+    lines.append("## Materyal ve optimizasyon kuralları")
+    lines.append("")
+    lines.append("- `alphaMode OPAQUE`, `metallicFactor 0`, `doubleSided true`, yalnız baseColor. Düz renkler kaynak lineer değerden sRGB `baseColorFactor`'a çevrilir (Avlu shader geleneği).")
+    lines.append("- `fantasy_props_megakit`: `COLOR_0` köşe renkleri float32 VEC4 olarak korunur (vertex-tinted trim materyalleri Avlu shader'da `vColor × texel` çarpılır); her materyal kendi 512×512 trim dokusunu taşır (bir modelde çoklu doku desteklidir).")
+    lines.append("- Nitelikler: `POSITION`, `NORMAL`, dokulu primitive'lerde `TEXCOORD_0`, yalnız fantasy'de `COLOR_0`. `TANGENT`, `TEXCOORD_1+`, normal/ORM, skin/animasyon ve KHR eklentileri atıldı (`Chest_Wood` bind pozu ile statikleşti).")
+    lines.append("- Düğüm dönüşümleri geometriye gömüldü; sahne tek kimlik kök düğüm + tek mesh.")
+    lines.append("")
+    lines.append("## Bütçe")
+    lines.append("")
+    b = t["budget"]
+    lines.append("- PROP bütçesi: **≤ %d üçgen**, **≤ %d px doku**, **≤ %d MiB CPU**; %d/%d model uyumlu (`budget.fits = true`)." % (
+        b["maxTriangles"], b["maxTexturePx"], b["maxCpuBytes"] // (1024 * 1024), t["models"], t["models"]))
+    lines.append("- En büyük GLB: `%s` (%s); en çok üçgen: `%s` (%d); en yüksek CPU: `%s` (%s)." % (
+        t["largestGlb"]["file"], fmt(t["largestGlb"]["bytes"]), t["maxTriangles"]["file"], t["maxTriangles"]["triangles"],
+        t["maxCpuBytesEstimate"]["file"], fmt(t["maxCpuBytesEstimate"]["bytes"])))
+    lines.append("- Decimation uygulanmadı (`decimatedModels = %d`); Faz 1'in 2 `cooking_assets` modeli hariç tüm faz2 kaynakları 12.000 üçgen eşiğinin altında." % t["decimatedModels"])
+    lines.append("")
+    lines.append("## Dosyalar")
+    lines.append("")
+    lines.append("- `manifest.json` — %d model kaydı + `renamedIds.phase1/phase2`, `pendingLicenses` (rawFilesByCategory), `sharedTextures`, `excluded`, `totals`." % t["models"])
+    lines.append("- `VERIFY_REPORT.txt` — `tools/newpacks/verify_packs.py` özeti (yapısal + kaynak çapraz kontrol).")
+    lines.append("- `RAW_FILES.md` — lisansı net olmayan %d paketin ham dosya listesi (kategoriye göre)." % len(pending))
+    lines.append("- `licenses/` — %d CC0 1.0 metni (%s)." % (len(cc0), ", ".join(p + "_License.txt" for p in cc0)))
+    lines.append("")
+    lines.append("## Lisans metni bekleyen paketler (kapsam dışı değil)")
+    lines.append("")
+    lines.append("| Paket | Model | Durum |")
+    lines.append("|---|---:|---|")
+    for p in pending:
+        pinfo = (manifest.get("pendingLicenses") or {}).get(p) or {}
+        lines.append("| `%s` | %d | `unverified` — lisans metni bekliyor; teyide kadar APK'ya alınmaz |" % (p, pinfo.get("models", 0)))
+    lines.append("")
+    lines.append("## Yeniden üretim")
+    lines.append("")
+    lines.append("```powershell")
+    lines.append("powershell -NoProfile -ExecutionPolicy Bypass -File tools/newpacks/run_packs.ps1 -Phase faz2")
+    lines.append("```")
+    lines.append("")
+    lines.append("Ara adımlar: `extract_packs.ps1` → `blender_export_static.py` (6 blend paketi → çalışma GLB'leri; boş sahne `Drawer_4` atlanır) → `prepare_packs.py --phase faz2` (faz1 manifest'i ile birleştirir) → `verify_packs.py`. Blender + gömülü Python depoya girmez.")
+    lines.append("")
+    path = os.path.join(out_root, "README.md")
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("\n".join(lines))
 
 
 def main():
@@ -1150,74 +1651,157 @@ def main():
     args = ap.parse_args()
 
     t0 = time.time()
-    jobs, collision_info, excluded, shared_ramp = build_jobs(args.phase, args.extract, args.work)
-    ctx = {
-        "out_root": args.out,
-        "textures": collect_textures(jobs, args.work, args.resize_script),
-        "licenses": PACK_LICENSE,
-    }
-    print("AVLU_NP_START phase=%s jobs=%d textures=%d excluded=%d" % (
-        args.phase, len(jobs), len(ctx["textures"]), len(excluded)))
-    records = []
-    for job in jobs:
-        records.append(build_model(job, ctx))
-
-    packs = PHASES[args.phase]
     os.makedirs(args.out, exist_ok=True)
-    clean_stale(args.out, {r["file"] for r in records})
-    copy_licenses(args.out, args.licenses_dir, packs)
 
-    totals = build_totals(records)
-    pack_counts = {}
-    for r in records:
-        pack_counts[r["pack"]] = pack_counts.get(r["pack"], 0) + 1
-    shared_textures = {}
-    if shared_ramp:
-        shared_textures["cook_ramp"] = {
-            "name": "cook_ramp", "format": "png", "mimeType": "image/png",
-            "width": shared_ramp["width"], "height": shared_ramp["height"],
-            "bytes": shared_ramp["bytes"], "sha256": shared_ramp["sha256"],
-            "sourceModels": shared_ramp["sourceModels"],
+    if args.phase == "faz1":
+        jobs, collision_info, excluded, shared_ramp = build_jobs("faz1", args.extract, args.work)
+        ctx = {"out_root": args.out,
+               "textures": collect_textures(jobs, args.work, args.resize_script),
+               "licenses": PACK_LICENSE}
+        print("AVLU_NP_START phase=faz1 jobs=%d textures=%d excluded=%d" % (
+            len(jobs), len(ctx["textures"]), len(excluded)))
+        records = [build_model(job, ctx) for job in jobs]
+        packs = PHASES["faz1"]
+        clean_stale(args.out, {r["file"] for r in records}, ("food", "kitchen"))
+        copy_licenses(args.out, args.licenses_dir, packs)
+        totals = build_totals(records)
+        pack_counts = {}
+        for r in records:
+            pack_counts[r["pack"]] = pack_counts.get(r["pack"], 0) + 1
+        shared_textures = {}
+        if shared_ramp:
+            shared_textures["cook_ramp"] = {
+                "name": "cook_ramp", "format": "png", "mimeType": "image/png",
+                "width": shared_ramp["width"], "height": shared_ramp["height"],
+                "bytes": shared_ramp["bytes"], "sha256": shared_ramp["sha256"],
+                "sourceModels": shared_ramp["sourceModels"],
+            }
+        exclude_reason = "none in phase 1"
+        if excluded:
+            exclude_reason = "content-identical duplicate source GLBs dropped (see items)"
+        elif "cooking_assets" in packs:
+            exclude_reason = ("none: all 22 Sketchfab suffix copies in cooking_assets differ in content "
+                              "(geometry/normals/UVs/materials/texture) and were kept as _2/_3; "
+                              "Kenney FBX/OBJ copies and alternate formats are not ingested")
+        manifest = {
+            "generatedFor": "Avlu new model packs - Phase 1 (Food & Kitchen: 2 CC0 packs + cooking_assets license pending)",
+            "phase": "faz1",
+            "preparedRoot": "model_sources/prepared_packs_2026_12/",
+            "packs": pack_counts,
+            "licenses": {p: PACK_LICENSE[p] for p in sorted(packs)},
+            "pendingLicenses": {
+                p: {"license": PACK_LICENSE[p], "note": PACK_LICENSE_NOTE[p],
+                    "models": pack_counts.get(p, 0),
+                    "rawFilesByCategory": raw_files_by_category(records, p),
+                    "reason": "no license text in the source archive; user will supply it; "
+                              "not eligible for APK ingestion until verified"}
+                for p in sorted(packs) if p in UNVERIFIED_PACKS
+            },
+            "sharedTextures": shared_textures,
+            "totals": totals,
+            "renamedIds": collision_info,
+            "excluded": {"count": len(excluded), "reason": exclude_reason, "items": excluded},
+            "models": records,
         }
-    exclude_reason = "none in phase 1"
-    if excluded:
-        exclude_reason = "content-identical duplicate source GLBs dropped (see items)"
-    elif "cooking_assets" in packs:
-        exclude_reason = ("none: all 22 Sketchfab suffix copies in cooking_assets differ in content "
-                          "(geometry/normals/UVs/materials/texture) and were kept as _2/_3; "
-                          "Kenney FBX/OBJ copies and alternate formats are not ingested")
+        with open(os.path.join(args.out, "manifest.json"), "w", encoding="utf-8", newline="\n") as fh:
+            json.dump(manifest, fh, indent=1, ensure_ascii=False)
+            fh.write("\n")
+        write_readme(args.out, manifest, "faz1", collision_info)
+        print("AVLU_NP_DONE models=%d bytes=%d tris=%d collisions=%d decimated=%d excluded=%d time=%.1fs" % (
+            totals["models"], totals["glbBytes"], totals["triangles"], len(collision_info["collisions"]),
+            totals["decimatedModels"], len(excluded), time.time() - t0))
+        return
+
+    # ---- faz2: build 9 packs, then merge with the existing (faz1) manifest ----------------
+    jobs, collision_info, excluded = build_jobs_faz2(args.extract, args.work, args.out)
+    extra_textures = None
+    n_fantasy = sum(1 for j in jobs if j["pack"] == "fantasy_props_megakit")
+    if n_fantasy:
+        extra_textures = {k: os.path.join(args.extract, v.replace("/", os.sep))
+                          for k, v in FANTASY_TEX_SOURCES.items()}
+    ctx = {"out_root": args.out,
+           "textures": collect_textures(jobs, args.work, args.resize_script, extra_textures),
+           "licenses": PACK_LICENSE}
+    print("AVLU_NP_START phase=faz2 jobs=%d textures=%d excluded=%d" % (
+        len(jobs), len(ctx["textures"]), len(excluded)))
+    faz2_records = [build_model(job, ctx) for job in jobs]
+
+    prev_manifest_path = os.path.join(args.out, "manifest.json")
+    faz1_records = []
+    prev_renamed = {"collisions": [], "legacy": [], "new": [], "mapping": {}, "prefixes": {}}
+    prev_shared = {}
+    prev_excluded = []
+    if os.path.isfile(prev_manifest_path):
+        prev = json.load(open(prev_manifest_path, encoding="utf-8"))
+        # faz1 records/renamed info are carried over verbatim; excluded items are only
+        # taken from a pure faz1 manifest (a previous faz1+faz2 run recomputes them).
+        prev_phase = prev.get("phase")
+        faz1_records = [r for r in prev.get("models", []) if r.get("pack") in FAZ1_PACKS]
+        rid = prev.get("renamedIds") or {}
+        if "phase1" in rid:
+            prev_renamed = rid["phase1"]
+        else:
+            prev_renamed = {"collisions": rid.get("collisions", []), "legacy": rid.get("legacy", []),
+                            "new": rid.get("new", []), "mapping": rid.get("mapping", {}),
+                            "prefixes": rid.get("prefixes", {})}
+        prev_shared = prev.get("sharedTextures") or {}
+        if prev_phase == "faz1":
+            prev_excluded = (prev.get("excluded") or {}).get("items", [])
+    all_records = faz1_records + faz2_records
+    all_records.sort(key=lambda r: r["file"])
+
+    clean_stale(args.out, {r["file"] for r in all_records}, SUBCATEGORIES)
+    copy_licenses(args.out, args.licenses_dir, tuple(PHASES["faz1"]) + tuple(PHASES["faz2"]))
+
+    totals = build_totals(all_records)
+    pack_counts = {}
+    for r in all_records:
+        pack_counts[r["pack"]] = pack_counts.get(r["pack"], 0) + 1
+    shared_textures = dict(prev_shared)
+    for key in FANTASY_TEX_SOURCES:
+        ti = ctx["textures"].get(key)
+        if ti:
+            shared_textures[key] = {"name": ti["name"], "format": ti["format"], "mimeType": ti["mimeType"],
+                                    "width": ti["width"], "height": ti["height"], "bytes": ti["bytes"],
+                                    "sha256": ti["sha256"], "source": ti["source"], "sourceModels": n_fantasy}
+    merged_excluded = prev_excluded + excluded
+    exclude_reason = (" Faz1: 0 eleme. Faz2: bos sahne (Drawer_4) + icerik bakimindan özdeş Sketchfab sonek kopyalari elendi (items)."
+                      if excluded else " Faz1+2: eleme yok.")
+    all_packs = tuple(PHASES["faz1"]) + tuple(PHASES["faz2"])
+    renamed = {"prefixes": dict(prev_renamed.get("prefixes", {})),
+               "phase1": prev_renamed,
+               "phase2": collision_info}
+    # merge prefixes so all 12 packs are listed
+    for p in all_packs:
+        renamed["prefixes"][p] = PACK_PREFIX[p]
     manifest = {
-        "generatedFor": "Avlu new model packs - Phase 1 (Food & Kitchen: 2 CC0 packs + cooking_assets license pending)",
-        "phase": args.phase,
+        "generatedFor": "Avlu new model packs - Phase 1+2 (Food, Kitchen, Furniture, Bathroom, Interior, Buildings, Decor, Props; 7 CC0 packs + 5 license pending)",
+        "phase": "faz1+faz2",
         "preparedRoot": "model_sources/prepared_packs_2026_12/",
         "packs": pack_counts,
-        "licenses": {p: PACK_LICENSE[p] for p in sorted(packs)},
+        "licenses": {p: PACK_LICENSE[p] for p in sorted(all_packs)},
         "pendingLicenses": {
-            p: {
-                "license": PACK_LICENSE[p], "note": PACK_LICENSE_NOTE[p],
+            p: {"license": PACK_LICENSE[p], "note": PACK_LICENSE_NOTE[p],
                 "models": pack_counts.get(p, 0),
+                "rawFilesByCategory": raw_files_by_category(all_records, p),
                 "reason": "no license text in the source archive; user will supply it; "
-                          "not eligible for APK ingestion until verified",
-            }
-            for p in sorted(packs) if p in UNVERIFIED_PACKS
+                          "not eligible for APK ingestion until verified"}
+            for p in sorted(all_packs) if p in UNVERIFIED_PACKS
         },
         "sharedTextures": shared_textures,
         "totals": totals,
-        "renamedIds": collision_info,
-        "excluded": {
-            "count": len(excluded),
-            "reason": exclude_reason,
-            "items": excluded,
-        },
-        "models": records,
+        "renamedIds": renamed,
+        "excluded": {"count": len(merged_excluded), "reason": exclude_reason.strip(), "items": merged_excluded},
+        "models": all_records,
     }
     with open(os.path.join(args.out, "manifest.json"), "w", encoding="utf-8", newline="\n") as fh:
         json.dump(manifest, fh, indent=1, ensure_ascii=False)
         fh.write("\n")
-    write_readme(args.out, manifest, args.phase, collision_info)
-    print("AVLU_NP_DONE models=%d bytes=%d tris=%d collisions=%d decimated=%d excluded=%d time=%.1fs" % (
-        totals["models"], totals["glbBytes"], totals["triangles"], len(collision_info["collisions"]),
-        totals["decimatedModels"], len(excluded), time.time() - t0))
+    write_readme_merged(args.out, manifest)
+    write_raw_files_md(args.out, manifest)
+    print("AVLU_NP_DONE models=%d (faz1=%d faz2=%d) bytes=%d tris=%d collisions2=%d excluded=%d time=%.1fs" % (
+        totals["models"], len(faz1_records), len(faz2_records), totals["glbBytes"], totals["triangles"],
+        len(collision_info["collisions"]), len(merged_excluded), time.time() - t0))
 
 
 if __name__ == "__main__":
