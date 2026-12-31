@@ -6,3 +6,5 @@ Kaynak: `C:\Users\MHKun\Avlu ham\model\yeni modeller\Low Poly Outdoor Decoration
 - **Lisans: `unverified`** — arşivde lisans dosyası yok. APK'ya model alınmadan önce lisans teyidi **zorunludur**.
 - Geometri bütçesi: üçgen medyan 450, en yüksek 7.612 (`Hanging Flower Pot`); doku yok (düz renkli materyaller).
 - Plan: `docs/AVLU-YENI-PAKETLER-PLANI.md`, Faz 4 (dış dekor).
+
+- **Kapsam:** Paket kapsam dışı değildir; hazırlık kuyruğundadır. Lisans metni kullanıcı tarafından `model_sources/outdoor_decorations/` altına konup doğrulanana kadar hazırlık kataloğunda `unverified` + "lisans metni bekleyenler" listesinde gösterilir ve APK'ya alınmaz.

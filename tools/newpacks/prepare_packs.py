@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
 """Avlu new model packs - static prop GLB preparation (Phase 1: food & kitchen).
 
-Ingests two CC0 1.0 packs from the prep workspace:
-  * ultimate_food   103 Blender saves -> GLBs exported beforehand by
+Ingests three packs from the prep workspace:
+  * ultimate_food   103 CC0 Blender saves -> GLBs exported beforehand by
                     tools/newpacks/blender_export_static.py into
                     <work>/blender/ultimate_food/<Model>.glb
-  * kenney_food_kit 200 source GLBs (Models/GLB format/*.glb) with an EXTERNAL
+  * kenney_food_kit 200 CC0 source GLBs (Models/GLB format/*.glb) with an EXTERNAL
                     Textures/colormap.png that is embedded as 512x512 JPEG q85
                     (via tools/newpacks/resize_textures.ps1 / GDI+).
+  * cooking_assets  130 source GLBs (license text still pending: "unverified",
+                    user will supply the license). Every model embeds the same
+                    256x1 colour-ramp PNG (all 130 identical) which is kept as a
+                    shared PNG "cook_ramp"; suffix copies are de-duplicated by
+                    content; models over 12000 triangles are pre-decimated by
+                    tools/newpacks/blender_decimate.py into
+                    <work>/decimated/cooking_assets/<source>.glb.
 
 Rules (same contract as G4/G5-G7, see docs/AVLU-YENI-PAKETLER-PLANI.md section 3):
   * materials: alphaMode OPAQUE, metallicFactor 0, doubleSided true, baseColor only;
@@ -15,10 +22,12 @@ Rules (same contract as G4/G5-G7, see docs/AVLU-YENI-PAKETLER-PLANI.md section 3
     materials baseColorFactor [1,1,1,1] + embedded JPEG q85 (<= 512 px);
   * attributes: POSITION + NORMAL (+ TEXCOORD_0 only on textured primitives);
     TANGENT / vertex colours / extra UV sets / KHR_texture_transform dropped;
-  * uniform scale (ultimate_food x0.1: source authored at decimetre scale),
+  * uniform scale (ultimate_food x0.1, cooking_assets x0.05, kenney_food_kit x1.0),
     BOTTOM_CENTER pivot (XZ bounds centre at origin, minY = 0);
   * single identity root node, single mesh, one primitive per source primitive;
-  * ids snake_case; cross-pack collisions get a pack prefix (uf_ / kf_);
+  * ids snake_case; cross-pack collisions get a pack prefix (uf_ / kf_ / ca_);
+    ids already published in the 303-model delivery stay unchanged, only the new
+    cooking_assets side gets the ca_ prefix for collisions newly introduced by it;
   * budget (PROP): <= 12000 triangles, <= 512 px textures, <= 6 MiB CPU estimate;
   * output: <out>/food|kitchen/<id>.glb + manifest.json + README.md + licenses/.
 
@@ -55,11 +64,35 @@ TYPE_NCOMP = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 ATTR_ORDER = ["POSITION", "NORMAL", "TEXCOORD_0"]
 
 PHASES = {
-    "faz1": ["ultimate_food", "kenney_food_kit"],
+    "faz1": ["ultimate_food", "kenney_food_kit", "cooking_assets"],
 }
-PACK_PREFIX = {"ultimate_food": "uf", "kenney_food_kit": "kf"}
-PACK_LICENSE = {"ultimate_food": "CC0-1.0", "kenney_food_kit": "CC0-1.0"}
-PACK_SCALE = {"ultimate_food": 0.1, "kenney_food_kit": 1.0}
+PACK_PREFIX = {"ultimate_food": "uf", "kenney_food_kit": "kf", "cooking_assets": "ca"}
+# Packs whose license text is required in --licenses-dir before packing.
+REQUIRED_CC0_PACKS = ("ultimate_food", "kenney_food_kit")
+# Packs whose license text is not in the repository yet (listed as "unverified").
+UNVERIFIED_PACKS = ("cooking_assets",)
+PACK_LICENSE = {
+    "ultimate_food": "CC0-1.0",
+    "kenney_food_kit": "CC0-1.0",
+    "cooking_assets": "unverified",
+}
+PACK_LICENSE_NOTE = {
+    "cooking_assets": "license text not present in the archive; user is supplying it; "
+                      "listed as pending and excluded from APK ingestion until verified",
+}
+PACK_SCALE = {"ultimate_food": 0.1, "kenney_food_kit": 1.0, "cooking_assets": 0.05}
+PACK_SCALE_NOTE = {
+    "ultimate_food": "source decimetre scale -> metres",
+    "kenney_food_kit": "source metre scale kept",
+    "cooking_assets": "source unit 0.05 m -> metres (fridge 1.66 m, microwave 0.50 m, beer mug 0.14 m)",
+}
+TEXTURE_SAMPLERS = {
+    "colormap": {"magFilter": 9728, "minFilter": 9984},
+    "cook_ramp": {"magFilter": 9729, "minFilter": 9729, "wrapS": 10497, "wrapT": 10497},
+}
+TEXTURE_SAMPLER_NAMES = {"colormap": "nearest-mipmap", "cook_ramp": "linear-repeat"}
+SKETCHFAB_SUFFIX_RE = re.compile(r"^(.*)-([A-Za-z0-9]{10})$")
+DECIMATED_DIR = ("decimated", "cooking_assets")
 
 # --- classification (food/ vs kitchen/) ------------------------------------------------
 # kitchen/ = tools, cookware, empty tableware, storage containers, packaging, serving tools.
@@ -104,6 +137,9 @@ def classify(pack, base_id):
         return "kitchen" if base_id in UF_KITCHEN else "food"
     if pack == "kenney_food_kit":
         return "kitchen" if base_id in KF_KITCHEN else "food"
+    if pack == "cooking_assets":
+        # every model in the pack is a tool, piece of cookware, tableware item or appliance
+        return "kitchen"
     raise ValueError("unknown pack %r" % pack)
 
 
@@ -133,6 +169,74 @@ def load_glb(path):
         if "uri" in b:
             raise ValueError("external buffer not supported: %s" % path)
     return js, bins
+
+
+def embedded_images(js, bufs):
+    """Returns [(mime, bytes)] for embedded (bufferView) images in a GLB."""
+    out = []
+    for im in js.get("images", []):
+        if "bufferView" not in im:
+            raise ValueError("external image uri not supported: %r" % im)
+        view = js["bufferViews"][im["bufferView"]]
+        buf = bufs[view.get("buffer", 0)]
+        start = view.get("byteOffset", 0)
+        blob = buf[start:start + view["byteLength"]]
+        out.append((im.get("mimeType", "application/octet-stream"), bytes(blob)))
+    return out
+
+
+def glb_content_signature(path):
+    """Semantic content hash (geometry, materials, embedded images) for duplicate detection.
+
+    Ignores file-level metadata such as node/mesh names so a Sketchfab suffix copy with
+    identical geometry and textures is still recognised as a duplicate.
+    """
+    js, bufs = load_glb(path)
+    h = hashlib.sha256()
+    for mesh in js.get("meshes", []):
+        for prim in mesh.get("primitives", []):
+            attrs = prim.get("attributes", {})
+            for key in ("POSITION", "NORMAL", "TEXCOORD_0"):
+                if key not in attrs:
+                    continue
+                arr = read_accessor(js, bufs, attrs[key])
+                h.update(key.encode("ascii"))
+                h.update(str(arr.dtype).encode("ascii"))
+                h.update(str(arr.shape).encode("ascii"))
+                h.update(np.ascontiguousarray(arr).tobytes())
+            if "indices" in prim:
+                idx = read_accessor(js, bufs, prim["indices"]).reshape(-1)
+                h.update(b"INDICES")
+                h.update(str(idx.dtype).encode("ascii"))
+                h.update(np.ascontiguousarray(idx).tobytes())
+            else:
+                h.update(b"NO_INDICES")
+    for m in js.get("materials", []):
+        pbr = m.get("pbrMetallicRoughness") or {}
+        keep = {k: pbr[k] for k in sorted(pbr) if k != "baseColorTexture"}
+        h.update(json.dumps({
+            "name": m.get("name"), "alphaMode": m.get("alphaMode", "OPAQUE"),
+            "doubleSided": bool(m.get("doubleSided", False)), "pbr": keep,
+        }, sort_keys=True).encode("utf-8"))
+    for mime, blob in embedded_images(js, bufs):
+        h.update(mime.encode("ascii"))
+        h.update(blob)
+    return h.hexdigest()
+
+
+def extract_shared_ramp(src_glb, dst_png):
+    """Extract the embedded 256x1 colour-ramp PNG from a cooking_assets GLB."""
+    js, bufs = load_glb(src_glb)
+    images = embedded_images(js, bufs)
+    if len(images) != 1 or images[0][0] != "image/png":
+        raise RuntimeError("%s: expected one embedded PNG image, got %r" % (src_glb, [(m, len(b)) for m, b in images]))
+    blob = images[0][1]
+    w, h = image_dims(blob, "image/png")
+    os.makedirs(os.path.dirname(dst_png), exist_ok=True)
+    with open(dst_png, "wb") as fh:
+        fh.write(blob)
+    return {"path": dst_png, "width": w, "height": h, "bytes": len(blob),
+            "sha256": hashlib.sha256(blob).hexdigest()}
 
 
 def read_accessor(js, bufs, idx):
@@ -291,27 +395,40 @@ def collect_textures(jobs, work, resize_script):
     for key, src in sorted(wanted.items()):
         if not os.path.isfile(src):
             raise FileNotFoundError("texture source missing: %s" % src)
+        if key == "cook_ramp":
+            # 256x1 colour ramp: keep the source PNG as-is (tiny; JPEG would not help)
+            blob = open(src, "rb").read()
+            w, h = image_dims(blob, "image/png")
+            dst = os.path.join(tex_dir, key + ".png")
+            with open(dst, "wb") as fh:
+                fh.write(blob)
+            out[key] = {
+                "path": dst, "name": key, "format": "png", "mimeType": "image/png",
+                "width": w, "height": h, "bytes": len(blob),
+                "sha256": hashlib.sha256(blob).hexdigest(), "source": os.path.basename(src),
+            }
+            continue
         dst = os.path.join(tex_dir, key + ".jpg")
         ps_jobs.append({"src": src, "out": dst, "maxPx": TEXTURE_MAX_PX, "format": "jpg", "quality": TEXTURE_JPEG_QUALITY})
-        out[key] = {"path": dst, "name": key, "format": "jpg", "source": os.path.basename(src)}
-    if not ps_jobs:
-        return {}
-    jobs_file = os.path.join(tex_dir, "resize_jobs.json")
-    with open(jobs_file, "w", encoding="utf-8") as fh:
-        json.dump(ps_jobs, fh, indent=1)
-    cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", resize_script, "-JobsFile", jobs_file]
-    res = subprocess.run(cmd, capture_output=True, text=True)
-    if res.returncode != 0:
-        raise RuntimeError("resize_textures.ps1 failed:\n%s\n%s" % (res.stdout[-2000:], res.stderr[-2000:]))
-    lines = [ln for ln in res.stdout.splitlines() if ln.startswith("RESIZED ")]
-    if len(lines) != len(ps_jobs):
-        raise RuntimeError("resize_textures.ps1 produced %d/%d outputs\n%s" % (len(lines), len(ps_jobs), res.stdout[-2000:]))
-    for key, info in out.items():
-        if not os.path.isfile(info["path"]):
-            raise RuntimeError("resized texture missing: %s" % info["path"])
-        blob = open(info["path"], "rb").read()
-        w, h = image_dims(blob, "image/jpeg")
-        info.update({"width": w, "height": h, "bytes": len(blob), "sha256": hashlib.sha256(blob).hexdigest()})
+        out[key] = {"path": dst, "name": key, "format": "jpg", "mimeType": "image/jpeg", "source": os.path.basename(src)}
+    if ps_jobs:
+        jobs_file = os.path.join(tex_dir, "resize_jobs.json")
+        with open(jobs_file, "w", encoding="utf-8") as fh:
+            json.dump(ps_jobs, fh, indent=1)
+        cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", resize_script, "-JobsFile", jobs_file]
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode != 0:
+            raise RuntimeError("resize_textures.ps1 failed:\n%s\n%s" % (res.stdout[-2000:], res.stderr[-2000:]))
+        lines = [ln for ln in res.stdout.splitlines() if ln.startswith("RESIZED ")]
+        if len(lines) != len(ps_jobs):
+            raise RuntimeError("resize_textures.ps1 produced %d/%d outputs\n%s" % (len(lines), len(ps_jobs), res.stdout[-2000:]))
+        for key in [k for k, v in out.items() if v["format"] == "jpg"]:
+            info = out[key]
+            if not os.path.isfile(info["path"]):
+                raise RuntimeError("resized texture missing: %s" % info["path"])
+            blob = open(info["path"], "rb").read()
+            w, h = image_dims(blob, "image/jpeg")
+            info.update({"width": w, "height": h, "bytes": len(blob), "sha256": hashlib.sha256(blob).hexdigest()})
     return out
 
 
@@ -319,6 +436,8 @@ def collect_textures(jobs, work, resize_script):
 def build_jobs(phase, extract, work):
     packs = PHASES[phase]
     jobs = []
+    excluded = []
+    shared_ramp = {}
     for pack in packs:
         if pack == "ultimate_food":
             src_dir = os.path.join(extract, "ultimate_food", "blends", "Blends")
@@ -332,7 +451,10 @@ def build_jobs(phase, extract, work):
                     "pack": pack, "sourceModel": stem, "baseId": base,
                     "sourceFile": "ultimate_food/blends/Blends/%s.blend" % stem,
                     "srcGlb": glb,
+                    "origGlb": glb,
+                    "decimated": False,
                     "scale": PACK_SCALE[pack],
+                    "scaleNote": PACK_SCALE_NOTE[pack],
                     "textureKey": None,
                 })
         elif pack == "kenney_food_kit":
@@ -345,27 +467,104 @@ def build_jobs(phase, extract, work):
                     "pack": pack, "sourceModel": stem, "baseId": base,
                     "sourceFile": "kenney_food_kit/Models/GLB format/%s.glb" % stem,
                     "srcGlb": os.path.join(src_dir, stem + ".glb"),
+                    "origGlb": os.path.join(src_dir, stem + ".glb"),
+                    "decimated": False,
                     "scale": PACK_SCALE[pack],
+                    "scaleNote": PACK_SCALE_NOTE[pack],
                     "textureKey": "colormap",
                     "textureSourcePath": colormap,
                 })
+        elif pack == "cooking_assets":
+            src_dir = os.path.join(extract, "cooking_assets")
+            raw_files = sorted(f for f in os.listdir(src_dir) if f.lower().endswith(".glb"))
+            if not raw_files:
+                raise FileNotFoundError("no cooking_assets GLB files in %s" % src_dir)
+            groups = {}
+            for fn in raw_files:
+                stem = os.path.splitext(fn)[0]
+                m = SKETCHFAB_SUFFIX_RE.match(stem)
+                base_name = m.group(1) if m else stem
+                suffix = m.group(2) if m else None
+                groups.setdefault(base_name, []).append((suffix, stem, fn))
+            # one shared colour-ramp PNG (all source GLBs carry the same 256x1 image)
+            ramp = extract_shared_ramp(os.path.join(src_dir, raw_files[0]),
+                                       os.path.join(work, "textures_src", "cook_ramp.png"))
+            shared_ramp.update(ramp)
+            shared_ramp["sourceModels"] = len(raw_files)
+            # suffix copies: keep the unsuffixed canonical file, drop content-identical copies,
+            # keep genuinely different variants as base_2, base_3, ...
+            decimated_dir = os.path.join(work, *DECIMATED_DIR)
+            for base_name in sorted(groups):
+                items = sorted(groups[base_name], key=lambda t: (t[0] is not None, t[0] or ""))
+                canonical = items[0]
+                canon_sig = glb_content_signature(os.path.join(src_dir, canonical[2]))
+                kept = [canonical]
+                for item in items[1:]:
+                    sig = glb_content_signature(os.path.join(src_dir, item[2]))
+                    if sig == canon_sig:
+                        excluded.append({
+                            "pack": pack, "sourceModel": item[1],
+                            "sourceFile": "cooking_assets/%s.glb" % item[1],
+                            "reason": "content-identical duplicate of %s.glb (geometry, normals, UVs, materials, texture); dropped" % canonical[1],
+                        })
+                    else:
+                        kept.append(item)
+                for idx, (suffix, stem, fn) in enumerate(kept):
+                    base = snake(base_name) + ("" if idx == 0 else "_%d" % (idx + 1))
+                    dec_glb = os.path.join(decimated_dir, stem + ".glb")
+                    decimated = os.path.isfile(dec_glb)
+                    jobs.append({
+                        "pack": pack, "sourceModel": stem, "baseId": base,
+                        "sourceFile": "cooking_assets/%s" % fn,
+                        "origGlb": os.path.join(src_dir, fn),
+                        "srcGlb": dec_glb if decimated else os.path.join(src_dir, fn),
+                        "decimated": decimated,
+                        "scale": PACK_SCALE[pack],
+                        "scaleNote": PACK_SCALE_NOTE[pack],
+                        "textureKey": "cook_ramp",
+                        "textureSourcePath": ramp["path"],
+                    })
         else:
             raise ValueError("unsupported pack %r" % pack)
-    # cross-pack collision detection -> prefix every colliding id with its pack prefix
+    # cross-pack collision handling. Any base id used by two or more packs collides.
+    #  * legacy collisions (the 26 ids already colliding between ultimate_food and
+    #    kenney_food_kit in the 303-model delivery): every participating pack is prefixed.
+    #  * new collisions introduced by cooking_assets: existing ids stay stable and only
+    #    the cooking_assets side receives the ca_ prefix.
     counts = {}
     for job in jobs:
         counts.setdefault(job["baseId"], set()).add(job["pack"])
     collisions = sorted(k for k, v in counts.items() if len(v) > 1)
-    collision_set = set(collisions)
-    seen_final = {}
+    legacy = {k for k in collisions if {"ultimate_food", "kenney_food_kit"} <= counts[k]}
     for job in jobs:
         base = job["baseId"]
-        job["id"] = (PACK_PREFIX[job["pack"]] + "_" + base) if base in collision_set else base
+        if base in legacy:
+            job["id"] = PACK_PREFIX[job["pack"]] + "_" + base
+        elif base in counts and len(counts[base]) > 1:
+            job["id"] = (PACK_PREFIX[job["pack"]] + "_" + base) if job["pack"] == "cooking_assets" else base
+        else:
+            job["id"] = base
+    seen_final = {}
+    for job in jobs:
         if job["id"] in seen_final:
             raise RuntimeError("duplicate id %r from %r and %r" % (job["id"], seen_final[job["id"]], job["sourceFile"]))
         seen_final[job["id"]] = job["sourceFile"]
+        base = job["baseId"]
         job["subcategory"] = classify(job["pack"], base)
         job["dst"] = "%s/%s.glb" % (job["subcategory"], job["id"])
+    mapping = {}
+    for base in collisions:
+        mapping[base] = {job["pack"]: job["id"] for job in jobs if job["baseId"] == base}
+        # every colliding base id must produce distinct ids per participating pack
+        if len(set(mapping[base].values())) != len(mapping[base]):
+            raise RuntimeError("collision %r did not produce distinct ids: %r" % (base, mapping[base]))
+    collision_info = {
+        "collisions": collisions,
+        "legacy": sorted(legacy),
+        "new": sorted(k for k in collisions if k not in legacy),
+        "prefixes": PACK_PREFIX,
+        "mapping": mapping,
+    }
     # sanity for classification sets: every override id must be a real base id of its pack
     for pack, override in (("ultimate_food", UF_KITCHEN), ("kenney_food_kit", KF_KITCHEN)):
         pack_ids = {j["baseId"] for j in jobs if j["pack"] == pack}
@@ -373,7 +572,20 @@ def build_jobs(phase, extract, work):
         if bad:
             raise RuntimeError("%s classification override has unknown ids: %r" % (pack, sorted(bad)))
     jobs.sort(key=lambda j: j["dst"])
-    return jobs, collisions
+    return jobs, collision_info, excluded, shared_ramp
+
+
+def glb_scene_triangles(path):
+    """Total triangle count of all mesh primitives in a GLB."""
+    js, _ = load_glb(path)
+    total = 0
+    for mesh in js.get("meshes", []):
+        for prim in mesh.get("primitives", []):
+            if "indices" in prim:
+                total += js["accessors"][prim["indices"]]["count"] // 3
+            else:
+                total += js["accessors"][prim["attributes"]["POSITION"]]["count"] // 3
+    return total
 
 
 # --- model build -----------------------------------------------------------------------
@@ -446,7 +658,7 @@ def build_model(job, ctx):
             manifest_materials.append({
                 "name": name, "baseColorSrgb": [1.0, 1.0, 1.0], "baseColorLinear": [1.0, 1.0, 1.0],
                 "roughness": TEXTURED_ROUGHNESS, "metallic": 0.0, "alphaMode": "OPAQUE",
-                "texture": tex_name,
+                "texture": tex_name, "sourceAlphaMode": sm.get("alphaMode", "OPAQUE"),
             })
         else:
             lin = [float(x) for x in (pbr.get("baseColorFactor") or [1.0, 1.0, 1.0, 1.0])[:3]]
@@ -463,6 +675,7 @@ def build_model(job, ctx):
             manifest_materials.append({
                 "name": name, "baseColorSrgb": srgb, "baseColorLinear": [round(c, 4) for c in lin],
                 "roughness": round(rough, 4), "metallic": 0.0, "alphaMode": "OPAQUE", "texture": None,
+                "sourceAlphaMode": sm.get("alphaMode", "OPAQUE"),
             })
         src_to_out[smi] = len(out_materials) - 1
 
@@ -559,16 +772,18 @@ def build_model(job, ctx):
     if has_texture_out:
         tinfo = ctx["textures"][tex_key]
         blob = open(tinfo["path"], "rb").read()
-        w, h = image_dims(blob, "image/jpeg")
-        if w > TEXTURE_MAX_PX or h > TEXTURE_MAX_PX or w != h:
+        mime = tinfo["mimeType"]
+        w, h = image_dims(blob, mime)
+        if w > TEXTURE_MAX_PX or h > TEXTURE_MAX_PX:
             raise ValueError("texture %s out of budget: %dx%d" % (tinfo["name"], w, h))
         view_idx = builder.add_blob(blob)
-        out_images.append({"name": tinfo["name"], "mimeType": "image/jpeg", "bufferView": view_idx})
+        out_images.append({"name": tinfo["name"], "mimeType": mime, "bufferView": view_idx})
         out_textures.append({"source": 0, "sampler": 0, "name": tinfo["name"]})
-        out_samplers.append({"magFilter": 9728, "minFilter": 9984})
+        out_samplers.append(dict(TEXTURE_SAMPLERS[tex_key]))
         manifest_textures.append({
-            "name": tinfo["name"], "format": "jpg", "width": w, "height": h, "bytes": len(blob),
-            "alpha": False, "source": tinfo["source"], "sha256": tinfo["sha256"],
+            "name": tinfo["name"], "format": tinfo["format"], "width": w, "height": h,
+            "bytes": len(blob), "alpha": False, "source": tinfo["source"], "sha256": tinfo["sha256"],
+            "sampler": TEXTURE_SAMPLER_NAMES[tex_key],
         })
 
     out_js = {
@@ -623,12 +838,24 @@ def build_model(job, ctx):
     # ---- manifest record --------------------------------------------------------------
     size = out_max - out_min
     area = job["subcategory"]
+    decimated = bool(job.get("decimated"))
+    if decimated:
+        source_triangles = glb_scene_triangles(job["origGlb"])
+        decimate_ratio = round(float(triangles) / float(source_triangles), 4)
+    else:
+        source_triangles = triangles
+        decimate_ratio = None
     opt = []
     if manifest_textures:
-        opt.append("external Textures/colormap.png embedded as %dx%d JPEG q%d" % (
-            manifest_textures[0]["width"], manifest_textures[0]["height"], TEXTURE_JPEG_QUALITY))
-        opt.append("baseColorFactor [1,1,1,1] + sRGB baseColor texture (JPEG q%d)" % TEXTURE_JPEG_QUALITY)
-        opt.append("TANGENT, COLOR_0, TEXCOORD_1+ and identity KHR_texture_transform removed")
+        if tex_key == "colormap":
+            opt.append("external Textures/colormap.png embedded as %dx%d JPEG q%d" % (
+                manifest_textures[0]["width"], manifest_textures[0]["height"], TEXTURE_JPEG_QUALITY))
+            opt.append("TANGENT, COLOR_0, TEXCOORD_1+ and identity KHR_texture_transform removed")
+            opt.append("baseColorFactor [1,1,1,1] + sRGB baseColor texture (JPEG q%d)" % TEXTURE_JPEG_QUALITY)
+        else:
+            opt.append("embedded source colour-ramp PNG (%dx%d, identical in all source GLBs) kept as shared 'cook_ramp' PNG" % (
+                manifest_textures[0]["width"], manifest_textures[0]["height"]))
+            opt.append("baseColorFactor [1,1,1,1] + sRGB baseColor texture (PNG, linear repeat sampler)")
     else:
         opt.append("no textures embedded (flat baseColorFactor)")
         opt.append("flat material colours sRGB-encoded into baseColorFactor for Avlu shader")
@@ -637,10 +864,16 @@ def build_model(job, ctx):
         flat_mats = [m for m in manifest_materials if m["texture"] is None]
         if flat_mats:
             opt.append("flat overlay material(s) %s: alpha dropped to opaque (source BLEND)" % ",".join(m["name"] for m in flat_mats))
+        blend_tex = [m for m in manifest_materials if m["texture"] is not None and m.get("sourceAlphaMode") == "BLEND"]
+        if blend_tex:
+            opt.append("source alphaMode BLEND (glass/secondary overlays) rendered OPAQUE on material(s): %s" % ",".join(m["name"] for m in blend_tex))
         opt.append("TEXCOORD_0 kept on textured primitives only")
     opt.append("node transforms baked into POSITION/NORMAL; single identity root node")
     if abs(scale - 1.0) > 1e-12:
-        opt.append("uniform scale x%.4g applied (source decimetre scale -> metres)" % scale)
+        opt.append("uniform scale x%.4g applied (%s)" % (scale, job.get("scaleNote", "source units -> metres")))
+    if decimated:
+        opt.append("Blender 4.2 Decimate (COLLAPSE, triangulate) applied before packing: %d -> %d triangles (ratio %.4f)" % (
+            source_triangles, triangles, decimate_ratio))
     opt.append("BOTTOM_CENTER pivot: geometry recentred on X/Z and grounded at Y=0")
     if flipped:
         opt.append("negative-determinant node matrix(es) re-wound (%d)" % flipped)
@@ -660,7 +893,7 @@ def build_model(job, ctx):
         "pack": job["pack"],
         "sourceModel": job["sourceModel"],
         "sourceFile": job["sourceFile"],
-        "license": PACK_LICENSE[job["pack"]],
+        "license": ctx["licenses"][job["pack"]],
         "category": "PROP",
         "subcategory": area,
         "rigType": "static",
@@ -683,9 +916,9 @@ def build_model(job, ctx):
         "scaleApplied": scale,
         "pivotMode": "BOTTOM_CENTER",
         "glbBytes": glb_bytes,
-        "decimated": False,
-        "sourceTriangles": triangles,
-        "decimateRatio": None,
+        "decimated": decimated,
+        "sourceTriangles": source_triangles,
+        "decimateRatio": decimate_ratio,
         "optimizations": opt,
         "cpuBytesEstimate": cpu_est,
         "budget": {
@@ -743,51 +976,82 @@ def build_totals(records):
     return totals
 
 
-def write_readme(out_root, manifest, phase, collisions):
+def write_readme(out_root, manifest, phase, collision_info):
     t = manifest["totals"]
-    models = manifest["models"]
     def mib(n):
         return ("%.2f MiB" % (n / (1024.0 * 1024.0))).replace(".", ",")
     def fmt(n):
         return format(int(n), ",").replace(",", ".")
     sub = t["subcategoryBreakdown"]
+    pk_counts = manifest["packs"]
+    cc0 = sorted(p for p in pk_counts if manifest["licenses"][p] == "CC0-1.0")
+    pending = sorted(p for p in pk_counts if manifest["licenses"][p] != "CC0-1.0")
+    coll = collision_info["collisions"]
+    legacy = collision_info["legacy"]
+    new_coll = collision_info["new"]
+    tex_stats = {}
+    for r in manifest["models"]:
+        for tx in r["textures"]:
+            d = tex_stats.setdefault(tx["name"], {
+                "format": tx["format"], "dims": "%dx%d" % (tx["width"], tx["height"]),
+                "bytes": tx["bytes"], "models": 0, "shas": set(), "samplers": set(),
+            })
+            d["models"] += 1
+            d["shas"].add(tx["sha256"])
+            d["samplers"].add(tx.get("sampler"))
     lines = []
     lines.append("# Yeni model paketleri — Faz 1 (Yiyecek & Mutfak) hazır kaynakları")
     lines.append("")
-    lines.append("Bu klasör, 2 CC0 1.0 paketten üretilmiş **%d GLB** modelini, `manifest.json` kaydını, `VERIFY_REPORT.txt` doğrulama raporunu ve `licenses/` altındaki 2 lisans metnini içerir. Modeller henüz oyuna eklenmemiştir; `model_sources/` APK'ya girmez. AI Studio seçtiği modelleri `app/src/main/assets/avlu_models/` altına katalog ve test entegrasyonuyla alır." % t["models"])
+    lines.append("Bu klasör, %d kaynaktan üretilmiş **%d GLB** modelini, `manifest.json` kaydını, `VERIFY_REPORT.txt` doğrulama raporunu ve `licenses/` altındaki %d CC0 lisans metnini içerir. Modeller henüz oyuna eklenmemiştir; `model_sources/` APK'ya girmez. AI Studio seçtiği modelleri `app/src/main/assets/avlu_models/` altına katalog ve test entegrasyonuyla alır. %s kapsam içindedir ancak lisans teyidine kadar APK'ya alınmaz (aşağıdaki liste)." % (
+        len(pk_counts), t["models"], len(cc0),
+        (", ".join("`%s`%s" % (p, " (lisans metni bekliyor)" if p in pending else "") for p in sorted(pk_counts) if p in pending) + " paketi") if pending else "Lisans metni bekleyen paket yok;"))
     lines.append("")
     lines.append("## İçerik")
     lines.append("")
     lines.append("| Klasör | Model | İçerik |")
     lines.append("|---|---:|---|")
     lines.append("| `food/` | %d | Yenilebilir/içilebilir ürünler, hazır yemekler, tabak/tencere içinde servis edilen çanaklar, baharat/kavanoz ürünleri |" % sub.get("food", {}).get("models", 0))
-    lines.append("| `kitchen/` | %d | Mutfak aletleri, pişirme kapları, boş sofra eşyaları, saklama kapları, ambalaj ve servis araçları |" % sub.get("kitchen", {}).get("models", 0))
+    lines.append("| `kitchen/` | %d | Mutfak aletleri, pişirme kapları, boş sofra eşyaları, saklama kapları, ambalaj, servis araçları ve mutfak cihazları (buzdolabı, fırın, ocak, mikrodalga, blender vb.) |" % sub.get("kitchen", {}).get("models", 0))
     lines.append("")
     lines.append("Paket dağılımı:")
     lines.append("")
-    lines.append("| Paket | Model | Lisans | Üçgen | GLB bayt | Doku |")
+    lines.append("| Paket | Model | Lisans | Üçgen | GLB bayt | Dokulu model |")
     lines.append("|---|---:|---|---:|---:|---:|")
-    for pk, d in manifest["packs"].items():
+    for pk, d in pk_counts.items():
         pb = t["packBreakdown"][pk]
+        lic = manifest["licenses"][pk]
+        lic_txt = lic if lic == "CC0-1.0" else "`%s` (lisans metni bekliyor)" % lic
         lines.append("| `%s` | %d | %s | %s | %s | %d |" % (
-            pk, d, manifest["licenses"][pk], fmt(pb["triangles"]), fmt(pb["glbBytes"]), pb["texturedModels"]))
+            pk, d, lic_txt, fmt(pb["triangles"]), fmt(pb["glbBytes"]), pb["texturedModels"]))
     lines.append("")
     lines.append("- **Toplam:** %d GLB, %s bayt (%s); %s üçgen, %s köşe." % (
         t["models"], fmt(t["glbBytes"]), mib(t["glbBytes"]), fmt(t["triangles"]), fmt(t["vertices"])))
-    lines.append("- **Dokular:** %d modelde %d gömülü JPEG (`colormap`, 512×512 q85; %d benzersiz, toplam %s bayt). Yalnız `kenney_food_kit` modelleri dokuludur; `ultimate_food` tamamen düz renktir." % (
-        t["texturedModels"], t["embeddedTextures"], t["uniqueTextures"], fmt(t["embeddedTextureBytes"])))
-    lines.append("- **Ad çakışmaları (%d):** İki pakette de bulunan adlar her iki tarafta paket ön ekiyle ayrıştırıldı (`uf_` = ultimate_food, `kf_` = kenney_food_kit; ör. `food/uf_apple.glb`, `food/kf_apple.glb`). Çakışmayan adlar ön eksizdir. Tam liste `manifest.json` → `renamedIds`." % len(collisions))
-    lines.append("- **Ölçek:** `ultimate_food` kaynak dosyaları 10× desimetre ölçeğinde olduğundan ×0.1 ile metreye çevrildi (elma ≈ 0.085 m, pizza ≈ 0.337 m); `kenney_food_kit` kaynak metre ölçeğini korur (elma ≈ 0.191 m). `scaleApplied` her kayıtta yazılıdır; hedef boy normalizasyonu yoktur (`targetHeightMeters = null`).")
+    if tex_stats:
+        parts = []
+        for name, d in sorted(tex_stats.items()):
+            parts.append("`%s` %s %s (%d benzersiz, %s modelde, %d bayt; örnekleyici %s)" % (
+                name, d["format"].upper(), d["dims"].replace("x", "×"), len(d["shas"]), d["models"], d["bytes"],
+                "/".join(sorted(s or "?" for s in d["samplers"]))))
+        lines.append("- **Dokular:** %d modelde %d gömülü doku (%s benzersiz doku, toplam %s bayt): %s. `ultimate_food` tamamen düz renktir." % (
+            t["texturedModels"], t["embeddedTextures"], t["uniqueTextures"], fmt(t["embeddedTextureBytes"]), "; ".join(parts)))
+    lines.append("- **Ad çakışmaları (%d):** Önceki 303 modelli teslimdeki %d çakışma (`uf_`/`kf_`) değişmedi. `cooking_assets` ile gelen %d çakışmada mevcut id korunur, yalnız yeni taraf `ca_` öneki alır (ör. `kitchen/mug.glb` + `kitchen/ca_mug.glb`; `frying_pan` üç pakette de olduğu için `uf_frying_pan`, `kf_frying_pan`, `ca_frying_pan`). Çakışmayan adlar ön eksizdir. Tam liste `manifest.json` → `renamedIds`." % (
+        len(coll), len(legacy), len(new_coll)))
+    lines.append("- **Ölçek:** `ultimate_food` kaynak dosyaları 10× desimetre ölçeğinde olduğundan ×0.1 ile metreye çevrildi (elma ≈ 0.085 m, pizza ≈ 0.337 m); `kenney_food_kit` kaynak metre ölçeğini korur (elma ≈ 0.191 m); `cooking_assets` kaynak birimi 5 cm olduğundan ×0.05 (buzdolabı 1.66 m, ocak 0.66 m, mikrodalga 0.50 m, bira bardağı 0.14 m). `scaleApplied` her kayıtta yazılıdır; hedef boy normalizasyonu yoktur (`targetHeightMeters = null`).")
     lines.append("- **Pivot:** Tüm modeller `BOTTOM_CENTER` — geometri X/Z sınır merkezine taşınır, zemin `minY = 0`'dır (`Farm3DGltfManifest` kurallarına uygun).")
     lines.append("")
     lines.append("## Materyal ve optimizasyon kuralları")
     lines.append("")
     lines.append("- `alphaMode OPAQUE`, `metallicFactor 0`, `doubleSided true`, yalnız baseColor. Düz renkler kaynak lineer değerden sRGB `baseColorFactor`'a çevrilir (Avlu shader geleneği); kaynak lineer değer manifestte `baseColorLinear` olarak da kayıtlıdır.")
-    lines.append("- Dokulu materyaller `baseColorFactor [1,1,1,1]` + gömülü **JPEG q85** `colormap` (512×512) kullanır; `roughnessFactor 1.0`. Kenney'nin harici `Textures/colormap.png` dosyası (palet PNG, alfasız) her modele gömüldü; örnekleyici kaynaktaki gibi nearest (`magFilter 9728`, `minFilter 9984`).")
-    lines.append("- Düz renkli materyallerde kaynak `roughnessFactor` korunur (Quaternius 0.5; Kenney cam kapları 0.5). Kaynak `emissiveFactor` alanları atılır.")
+    if "kenney_food_kit" in pk_counts:
+        lines.append("- Dokulu materyaller `baseColorFactor [1,1,1,1]` + gömülü **JPEG q85** `colormap` (512×512) kullanır; `roughnessFactor 1.0`. Kenney'nin harici `Textures/colormap.png` dosyası (palet PNG, alfasız) her modele gömüldü; örnekleyici kaynaktaki gibi nearest (`magFilter 9728`, `minFilter 9984`).")
+    if "cooking_assets" in pk_counts:
+        lines.append("- `cooking_assets` modellerinin tamamı gömülü renk rampasıyla dokuludur (150 materyalin 148'i dokulu, 2'si düz). 130 kaynak dosyadaki aynı **256×1 PNG** rampa tek paylaşılan `cook_ramp` dokusu olarak (755 bayt, JPEG'e çevrilmeden) gömüldü; örnekleyici kaynaktaki gibi doğrusal + repeat (`magFilter 9729`, `minFilter 9729`, `wrapS/T 10497`). Kaynak `alphaMode BLEND` materyaller (cam/bardak/parlak cihazlar, 33 materyal) sözleşme gereği **opak** (`OPAQUE`, alfa 1) çizilir; dokulu materyallerde `roughnessFactor 1.0`, düz olanlarda kaynak roughness (0.775) ve `baseColorFactor` sRGB'ye çevrilir.")
+    lines.append("- Düz renkli materyallerde kaynak `roughnessFactor` korunur (Quaternius 0.5; Kenney cam kapları 0.5; cooking_assets 0.775). Kaynak `emissiveFactor` alanları atılır.")
     lines.append("- `frying_pan_lid` ve `pot_stew_lid` (Kenney) kaynakta yarı saydam cam (`alphaMode BLEND`, `metallicFactor 0.5`) kullanır; sözleşme gereği **opak** düz renge çevrildi (alfa 1, metalik 0).")
     lines.append("- Nitelikler: yalnız `POSITION`, `NORMAL` ve yalnız dokulu primitive'lerde `TEXCOORD_0`. `TANGENT`, `COLOR_0`, `TEXCOORD_1+` ve kimlik amaçlı `KHR_texture_transform` atıldı; düz renkli modellerde UV katmanı yoktur.")
-    lines.append("- Düğüm dönüşümleri geometriye gömüldü; sahne tek kimlik kök düğüm + tek mesh'tir (Kenney'nin çok köklü ve çocuk düğümlü sahneleri tek mesh'te primitive'lere birleştirildi).")
+    lines.append("- Düğüm dönüşümleri geometriye gömüldü; sahne tek kimlik kök düğüm + tek mesh'tir (Kenney ve cooking_assets'in çok köklü sahneleri tek mesh'te primitive'lere birleştirildi).")
+    if "cooking_assets" in pk_counts:
+        lines.append("- `cooking_assets` Sketchfab sonekli kopyaları (15 ad grubunda 22 dosya): içerik hash'i (geometri + normal + UV + indeks + materyal + doku) karşılaştırıldı; hepsi farklı olduğundan hiçbiri atılmadı, sonek temizlenip `_2`, `_3` ... olarak korundu (`excluded.count = 0`).")
     lines.append("")
     lines.append("## Bütçe")
     lines.append("")
@@ -797,19 +1061,36 @@ def write_readme(out_root, manifest, phase, collisions):
     lines.append("- En büyük GLB: `%s` (%s bayt); en çok üçgen: `%s` (%d); en yüksek CPU tahmini: `%s` (%s bayt)." % (
         t["largestGlb"]["file"], fmt(t["largestGlb"]["bytes"]), t["maxTriangles"]["file"], t["maxTriangles"]["triangles"],
         t["maxCpuBytesEstimate"]["file"], fmt(t["maxCpuBytesEstimate"]["bytes"])))
-    lines.append("- Decimation uygulanmadı (Faz 1'de eşiği aşan model yok; `decimatedModels = 0`).")
+    dec = [r for r in manifest["models"] if r["decimated"]]
+    if dec:
+        lines.append("- Decimation (`decimatedModels = %d`): %s. Eşiği (12.000 üçgen) aşan modeller paketlemeden önce Blender 4.2 `Decimate` (COLLAPSE, triangulate) ile indirildi; kayıtlarda `sourceTriangles` ve `decimateRatio` korunur." % (
+            len(dec), "; ".join("`%s` %d → %d (oran %.4f)" % (r["id"], r["sourceTriangles"], r["triangles"], r["decimateRatio"]) for r in dec)))
+    else:
+        lines.append("- Decimation uygulanmadı (`decimatedModels = 0`).")
     lines.append("")
     lines.append("## Dosyalar")
     lines.append("")
-    lines.append("- `manifest.json` — %d modelin kayıtları: kimlik, dosya, paket/kaynak, lisans, kategori/alt kategori, üçgen/köşe/nitelik, materyaller (sRGB + lineer renk, roughness, doku), dokular (boyut/sha256), sınırlar, ölçek, optimizasyonlar, CPU tahmini, bütçe, `renamedIds`." % t["models"])
+    lines.append("- `manifest.json` — %d modelin kayıtları: kimlik, dosya, paket/kaynak, lisans, kategori/alt kategori, üçgen/köşe/nitelik, materyaller (sRGB + lineer renk, roughness, doku), dokular (boyut/sha256), sınırlar, ölçek, optimizasyonlar, CPU tahmini, bütçe, `renamedIds`, `pendingLicenses`, `excluded`." % t["models"])
     lines.append("- `VERIFY_REPORT.txt` — `tools/newpacks/verify_packs.py` özet raporu (yapısal + kaynak çapraz kontrolü).")
-    lines.append("- `licenses/` — 2 kaynak paketin CC0 1.0 lisans metinleri.")
+    lines.append("- `licenses/` — %d CC0 1.0 lisans metni (%s)." % (len(cc0), ", ".join(p + "_License.txt" for p in cc0)))
     lines.append("")
-    lines.append("## Kapsam dışı / sonraki fazlar")
+    lines.append("## Lisans metni bekleyen paketler (kapsam dışı değil)")
     lines.append("")
-    lines.append("- `cooking_assets` (130 GLB, Tekken/Sketchfab toplu indirme) lisans metni beklediği için Faz 1'e alınmadı; lisans teyidinden sonra `kitchen/` altına eklenebilir.")
-    lines.append("- Faz 2: `ultimate_furniture` + `ultimate_house_interior` (mobilya, banyo, mutfak cihazları) → `furniture/`, `bathroom/`, `interior/`.")
-    lines.append("- Faz 3: `farm_buildings` → `buildings/`. Faz 4: `fantasy_props_megakit`, `medieval_village` (stil onayı alındı) + lisans teyidi sonrası `outdoor_decorations`, `survival_kit`, `survival_pack` → `decor/`, `props/`.")
+    lines.append("Aşağıdaki paketler hazırlık kapsamındadır; arşivlerinde lisans metni bulunmadığı için `unverified` olarak işaretlenir ve kullanıcı lisans metnini bulup yükleyene kadar **APK'ya model alınmaz** (`model_sources/` ve bu katalogda kalır):")
+    lines.append("")
+    lines.append("| Paket | Model | Durum |")
+    lines.append("|---|---:|---|")
+    for p, info in sorted(manifest.get("pendingLicenses", {}).items()):
+        lines.append("| `%s` | %d | `unverified` — kaynak arşivde lisans metni yok; kullanıcı lisans metnini bulup yükleyecek; teyide kadar APK'ya alınmaz (`model_sources/` ve bu katalogda kalır) |" % (p, info.get("models", 0)))
+    lines.append("| `furniture` | 23 | `unverified` — henüz hazırlanmadı (Faz 2); lisans metni bekliyor |")
+    lines.append("| `outdoor_decorations` | 52 | `unverified` — henüz hazırlanmadı (Faz 4); lisans metni bekliyor |")
+    lines.append("| `survival_kit` | 43 | `unverified` — henüz hazırlanmadı (Faz 4); lisans metni bekliyor |")
+    lines.append("| `survival_pack` | 32 | `unverified` — henüz hazırlanmadı (Faz 4); lisans metni bekliyor |")
+    lines.append("")
+    lines.append("## Sonraki fazlar (kapsam)")
+    lines.append("")
+    lines.append("- Faz 2: `ultimate_furniture` + `ultimate_house_interior` (mobilya, banyo, mutfak cihazları) + lisans metni bekleyen `furniture` → `furniture/`, `bathroom/`, `interior/`.")
+    lines.append("- Faz 3: `farm_buildings` → `buildings/`. Faz 4: `fantasy_props_megakit`, `medieval_village` (stil onayı alındı) + lisans metni bekleyen `outdoor_decorations`, `survival_kit`, `survival_pack` → `decor/`, `props/`.")
     lines.append("")
     lines.append("## Yeniden üretim")
     lines.append("")
@@ -817,7 +1098,7 @@ def write_readme(out_root, manifest, phase, collisions):
     lines.append("powershell -NoProfile -ExecutionPolicy Bypass -File tools/newpacks/run_packs.ps1 -Phase faz1")
     lines.append("```")
     lines.append("")
-    lines.append("Ara adımlar: `extract_packs.ps1` (arşivleri `%TEMP%\\opencode\\newpacks\\extract` altına açar) → `blender_export_static.py` (Blender 4.2 headless, `ultimate_food` 103 `.blend` → çalışma GLB'leri) → `prepare_packs.py` (bu klasör) → `verify_packs.py` (`VERIFY_REPORT.txt`). Blender + gömülü Python depoya girmez; sabit yollar `run_packs.ps1` parametreleridir.")
+    lines.append("Ara adımlar: `extract_packs.ps1` (arşivleri `%TEMP%\\opencode\\newpacks\\extract` altına açar) → `blender_export_static.py` (Blender 4.2 headless, `ultimate_food` 103 `.blend` → çalışma GLB'leri) → `blender_decimate.py` (Blender 4.2 Decimate, 12.000 üçgen üstü `cooking_assets` modelleri → `%TEMP%\\opencode\\newpacks\\work\\decimated\\cooking_assets\\`) → `prepare_packs.py` (bu klasör) → `verify_packs.py` (`VERIFY_REPORT.txt`). Blender + gömülü Python depoya girmez; sabit yollar `run_packs.ps1` parametreleridir.")
     lines.append("")
     path = os.path.join(out_root, "README.md")
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
@@ -827,14 +1108,23 @@ def write_readme(out_root, manifest, phase, collisions):
 def copy_licenses(out_root, licenses_dir, packs):
     lic_out = os.path.join(out_root, "licenses")
     os.makedirs(lic_out, exist_ok=True)
+    keep = set()
     for pack in sorted(packs):
+        if pack in UNVERIFIED_PACKS:
+            # listed in manifest.pendingLicenses + README; no license text is committed yet
+            continue
         src = os.path.join(licenses_dir, pack, "License.txt")
         if not os.path.isfile(src):
             raise FileNotFoundError("license text missing: %s" % src)
         text = open(src, encoding="utf-8").read()
         if "CC0" not in text.upper():
             raise RuntimeError("license text for %s does not mention CC0" % pack)
-        shutil.copyfile(src, os.path.join(lic_out, pack + "_License.txt"))
+        name = pack + "_License.txt"
+        shutil.copyfile(src, os.path.join(lic_out, name))
+        keep.add(name)
+    for f in sorted(os.listdir(lic_out)):
+        if f.endswith(".txt") and f not in keep:
+            os.remove(os.path.join(lic_out, f))
 
 
 def clean_stale(out_root, keep_files):
@@ -860,12 +1150,14 @@ def main():
     args = ap.parse_args()
 
     t0 = time.time()
-    jobs, collisions = build_jobs(args.phase, args.extract, args.work)
+    jobs, collision_info, excluded, shared_ramp = build_jobs(args.phase, args.extract, args.work)
     ctx = {
         "out_root": args.out,
         "textures": collect_textures(jobs, args.work, args.resize_script),
+        "licenses": PACK_LICENSE,
     }
-    print("AVLU_NP_START phase=%s jobs=%d textures=%d" % (args.phase, len(jobs), len(ctx["textures"])))
+    print("AVLU_NP_START phase=%s jobs=%d textures=%d excluded=%d" % (
+        args.phase, len(jobs), len(ctx["textures"]), len(excluded)))
     records = []
     for job in jobs:
         records.append(build_model(job, ctx))
@@ -879,30 +1171,53 @@ def main():
     pack_counts = {}
     for r in records:
         pack_counts[r["pack"]] = pack_counts.get(r["pack"], 0) + 1
+    shared_textures = {}
+    if shared_ramp:
+        shared_textures["cook_ramp"] = {
+            "name": "cook_ramp", "format": "png", "mimeType": "image/png",
+            "width": shared_ramp["width"], "height": shared_ramp["height"],
+            "bytes": shared_ramp["bytes"], "sha256": shared_ramp["sha256"],
+            "sourceModels": shared_ramp["sourceModels"],
+        }
+    exclude_reason = "none in phase 1"
+    if excluded:
+        exclude_reason = "content-identical duplicate source GLBs dropped (see items)"
+    elif "cooking_assets" in packs:
+        exclude_reason = ("none: all 22 Sketchfab suffix copies in cooking_assets differ in content "
+                          "(geometry/normals/UVs/materials/texture) and were kept as _2/_3; "
+                          "Kenney FBX/OBJ copies and alternate formats are not ingested")
     manifest = {
-        "generatedFor": "Avlu new model packs - Phase 1 (Food & Kitchen, CC0 packs)",
+        "generatedFor": "Avlu new model packs - Phase 1 (Food & Kitchen: 2 CC0 packs + cooking_assets license pending)",
         "phase": args.phase,
         "preparedRoot": "model_sources/prepared_packs_2026_12/",
         "packs": pack_counts,
         "licenses": {p: PACK_LICENSE[p] for p in sorted(packs)},
-        "totals": totals,
-        "renamedIds": {
-            "collisions": collisions,
-            "prefixes": PACK_PREFIX,
-            "mapping": {c: {p: "%s_%s" % (PACK_PREFIX[p], c) for p in sorted(packs)} for c in collisions},
+        "pendingLicenses": {
+            p: {
+                "license": PACK_LICENSE[p], "note": PACK_LICENSE_NOTE[p],
+                "models": pack_counts.get(p, 0),
+                "reason": "no license text in the source archive; user will supply it; "
+                          "not eligible for APK ingestion until verified",
+            }
+            for p in sorted(packs) if p in UNVERIFIED_PACKS
         },
+        "sharedTextures": shared_textures,
+        "totals": totals,
+        "renamedIds": collision_info,
         "excluded": {
-            "count": 0,
-            "reason": "none in phase 1; Kenney FBX/OBJ copies and alternate formats are not ingested",
+            "count": len(excluded),
+            "reason": exclude_reason,
+            "items": excluded,
         },
         "models": records,
     }
     with open(os.path.join(args.out, "manifest.json"), "w", encoding="utf-8", newline="\n") as fh:
         json.dump(manifest, fh, indent=1, ensure_ascii=False)
         fh.write("\n")
-    write_readme(args.out, manifest, args.phase, collisions)
-    print("AVLU_NP_DONE models=%d bytes=%d tris=%d collisions=%d time=%.1fs" % (
-        totals["models"], totals["glbBytes"], totals["triangles"], len(collisions), time.time() - t0))
+    write_readme(args.out, manifest, args.phase, collision_info)
+    print("AVLU_NP_DONE models=%d bytes=%d tris=%d collisions=%d decimated=%d excluded=%d time=%.1fs" % (
+        totals["models"], totals["glbBytes"], totals["triangles"], len(collision_info["collisions"]),
+        totals["decimatedModels"], len(excluded), time.time() - t0))
 
 
 if __name__ == "__main__":

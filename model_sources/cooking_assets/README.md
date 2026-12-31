@@ -3,6 +3,8 @@
 Kaynak: `C:\Users\MHKun\Avlu ham\model\yeni modeller\Cooking Assets-glb.zip` (Sketchfab toplu GLB indirmesi).
 İçerik: mutfak araçları (Beer Mug, Big Spoon, Blender, Boning Knife, Grater, Strainer...) — 108 benzersiz ad + 22 rastgele sonekli (`-abcdefgh`) kopya.
 
-- **Lisans: `unverified`** — arşivde lisans dosyası yok. APK'ya model alınmadan önce lisans teyidi **zorunludur**.
-- Geometri bütçesi: üçgen medyan 412, en yüksek 23.786 (`Mesh Strainer` — decimation gerekir); 130/130 modelde gömülü doku var.
-- Sonekli kopyalar içerik-hash ile ayıklanacak (bkz. `docs/AVLU-YENI-PAKETLER-PLANI.md`, Faz 1).
+- **Lisans: `unverified` — lisans metni bekliyor.** Arşivde lisans dosyası yok; kullanıcı lisans metnini bulup yükleyecek. APK'ya model alınmadan önce lisans teyidi **zorunludur**; o zamana kadar hazırlık kataloğunda (`model_sources/prepared_packs_2026_12/kitchen/`, `manifest.pendingLicenses`) kalır ve README'deki "Lisans metni bekleyen paketler" listesinde gösterilir. Lisans metni `model_sources/cooking_assets/` altına konduğunda hazırlık hattı lisansı doğrular ve APK girişi AI Studio'da açılır.
+- **Faz 1'e dahil edildi (31.12.2026):** 130 GLB, `kitchen/` altında üretildi (mevcut 303 modelin id'leri değişmedi). Çakışan 12 adın CA tarafı `ca_` öneki alır: 11 yeni çakışma (`ca_chopsticks`, `ca_cutting_board`, `ca_fork`, `ca_glass`, `ca_mug`, `ca_pan`, `ca_pizza_cutter`, `ca_plate_rectangle`, `ca_rolling_pin`, `ca_spoon`, `ca_whisk`) + üç pakette de olan `frying_pan` (`ca_frying_pan`; `uf_frying_pan`, `kf_frying_pan`). Ölçek **×0.05** (kaynak birim 5 cm), `BOTTOM_CENTER`, 130/130 gömülü `cook_ramp` 256×1 **PNG** (755 B, sha256 `eba4c31150db…`, shared texture).
+- **Geometri bütçesi:** 130 model, 121.637 üçgen (decimation sonrası). Üçgen medyan 412; eşiği (12.000) aşan 2 model Blender 4.2 `Decimate` ile indirildi: `Mesh Strainer` 23.786 → 11.800 (`mesh_strainer`), `Strainer` 12.512 → 11.799 (`strainer`). 130/130 modelde gömülü doku var.
+- **Sonekli kopyalar:** 15 ad grubundaki 22 kopya semantik içerik hash'iyle (geometri + normal + UV + indeks + materyal + doku) karşılaştırıldı; hepsi farklı → hiçbiri atılmadı, `_2`/`_3`/`_4` adlarıyla korundu (`excluded.count = 0`).
+- Ayrıntı: `docs/AVLU-YENI-PAKETLER-PLANI.md` §8.1, `AVLU_PROGRESS.md` §41, `model_sources/prepared_packs_2026_12/README.md`.
