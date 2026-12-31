@@ -24,3 +24,7 @@ debug.keystore
 *.p12
 *.keystore
 app/google-services.json
+
+# Python tooling caches (tools/newpacks etc.)
+__pycache__/
+*.pyc

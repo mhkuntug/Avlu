@@ -229,13 +229,14 @@ Bu bölüm, Kiro'nun Part 2 hazırlık teslimi ile AI Studio'nun Part 2a/2b ente
 
 ---
 
-## 9. Doku paketi part 2 — ham kaynak teslimi (29.12.2026)
+## 9. Doku paketi part 2 — ham kaynak teslimi (29.12.2026; ikinci parti 31.12.2026)
 
-- **Kapsam:** `texture_sources/` altında 36 ham baseColor doku + `manifest.json` + `README.md`; aileler: `fabrics` 12, `metals` 6, `marble` 3, `wood` 3, `walls` 4, `tiles` 2, `ground` 1, `snow` 3, `leaves` 2. Bu klasör APK'ya girmez; AI Studio mevcut G2 kurallarıyla işleyip `avlu_textures/` altına alacaktır.
+- **Kapsam:** `texture_sources/` altında **76** ham baseColor doku + `manifest.json` + `README.md`; aileler: `fabrics` 12, `metals` 7, `marble` 3, `wood` 37, `walls` 8, `tiles` 3, `ground` 1, `snow` 3, `leaves` 2. Bu klasör APK'ya girmez; AI Studio mevcut G2 kurallarıyla işleyip `avlu_textures/` altına alacaktır.
+- **İkinci parti (31.12.2026):** `C:\Users\MHKun\Avlu ham` kökündeki **40 JPEG** (`*_diff_1k.jpg` ahşap/kabuk/parke/veneer ailesi 33 + `Metal010`, `PaintedWood007C`, `Plastic013A`, `Plastic_worn003`, `Plastic_worn010`, `Porcelain001`, `Wallpaper002A`) aile klasörlerine kopyalandı: wood +34, walls +4 (`Wallpaper002A` + 3 plastik yüzey), metals +1, tiles +1. `manifest.json`: `fileCount 36→76`, `totalBytes 75.245.702`; mevcut 36 girdi bayt bayt aynı; kare olmayan 2 yeni kaynak işaretli (`jolcham_oak_bark_01` 1024×2048, `wood_cabinet_worn_long` 1024×512).
 - **Tier 3 eksikleri için birincil adaylar:** `velvet` ← `fabrics/velour_velvet_diff_1k.jpg`; `marble` ← `marble/Marble016_1K-JPG_Color.jpg` (alternatif `012/023`); `metal_matte` ← `metals/Metal009_1K-JPG_Color.jpg`; `metal_polished` ← `metals/Metal011_1K-JPG_Color.jpg`.
-- **Karar bekleyen gruplar:** kumaş/deri desen ailesi ve boyalı ahşap/bambu/beton/metal sac-pas varyantları yeni slot veya model bazlı materyal seçeneği olarak değerlendirilecek; `snow` ailesi G10 kış zemin katmanı adayıdır (atlas tint slotu değildir); `leaves` ailesi 4K kaynak olup foliage/yaprak atlası için hedef çözünürlüğe küçültülecektir.
-- **İşleme notları:** kare olmayan altı kaynak (`crepe_satin`, `curly_teddy_checkered`, `faux_fur`, `ribbed_corduroy`, `velour_velvet`, `waffle_pique`) merkez kırpımla karelenir; zengin desenli dokular nötr griye çevrilmez; yalnız tint atlasına girecek yüzeyler G2 normalize kurallarına tabidir.
-- **Lisans:** `licenseState: unverified` — kaynak paketin lisans belgesi henüz yüklenmedi; APK'ya doku alınmadan her aile için lisans teyidi zorunludur (ad kalıpları Quaternius CC0 paketleriyle uyumlu).
+- **Karar bekleyen gruplar:** kumaş/deri desen ailesi ve boyalı ahşap/bambu/beton/metal sac-pas varyantları yeni slot veya model bazlı materyal seçeneği olarak değerlendirilecek; `snow` ailesi G10 kış zemin katmanı adayıdır (atlas tint slotu değildir); `leaves` ailesi 4K kaynak olup foliage/yaprak atlası için hedef çözünürlüğe küçültülecektir. İkinci partide `Wallpaper002A` (duvar kağıdı slotu) ve `Plastic*` (plastik slotu) eksik slot adaylarıdır; `Porcelain001` porselen/seramik alternatifi.
+- **İşleme notları:** kare olmayan kaynaklar (`crepe_satin`, `curly_teddy_checkered`, `faux_fur`, `ribbed_corduroy`, `velour_velvet`, `waffle_pique` + ikinci parti `jolcham_oak_bark_01`, `wood_cabinet_worn_long`) merkez kırpımla karelenir; zengin desenli dokular nötr griye çevrilmez; yalnız tint atlasına girecek yüzeyler G2 normalize kurallarına tabidir.
+- **Lisans:** `licenseState: unverified` — kaynak paketin lisans belgesi henüz yüklenmedi; APK'ya doku alınmadan her aile için lisans teyidi zorunludur (ad kalıpları Quaternius CC0 paketleriyle uyumlu). **İkinci parti 40 dosya için de lisans metni kullanıcı tarafından sağlanana kadar `unverified` korunur ve APK'ya alınmaz.**
 - **Geçici ham yığın notu:** optimize oyun varlıkları (`avlu_textures/`) üretildikten sonra `texture_sources/` yığını önceki model kaynakları gibi main'den sadeleştirilebilir; manifest ve lisans kayıtları korunmalıdır.
 
 ---
@@ -356,5 +357,21 @@ Mevcut `.zip` bankasında adım, su, ağaç kesme, ateş, uyku, kapı, UI ve **i
 
 ### 12.6 UI / İkon / Menü Varlıkları (G11–G12 — Kullanıcı talimatıyla bekletildi)
 - Cottagecore 9-slice panel dokuları, özel düğme/rozet çerçeveleri, renkli envanter/mutfak/gardırop simge seti (`UI-01`, `ICON-01`) henüz başlanmadı; 3D model ve doku fazı tamamlandıktan sonra ele alınacak.
+
+---
+
+## 14. Yeni paketler Faz 2+3+4 hazır model teslimi — `model_sources/prepared_packs_2026_12/` (mobilya/iç mekân, yapılar, dekor/props; 31.12.2026)
+
+- **Kapsam:** Kalan 9 paket (`ultimate_house_interior` 123→122 GLB, `ultimate_furniture` 20, `furniture` 23, `farm_buildings` 13, `medieval_village` 44, `fantasy_props_megakit` 94, `outdoor_decorations` 52, `survival_kit` 43, `survival_pack` 32) `run_packs.ps1 -Phase faz2` ile hazırlandı: **+443 statik GLB / 26.082.716 B**. Toplam katalog **876 GLB / 37.024.524 B (35,31 MiB)** — `food/` 236, `kitchen/` 197, `furniture/` 43, `bathroom/` 11, `interior/` 111, `buildings/` 23, `decor/` 52, `props/` 203. `Drawer_4` boş sahne → `excluded` (kaynak 123, GLB 122). APK'ya girmez; oyun kodu/kataloglar/`avlu_models/` değişmedi, entegrasyon AI Studio'ya aittir.
+- **Lisans:** 5 CC0 paket daha doğrulandı → `licenses/` altında **7 CC0 metni** (yeni: `farm_buildings`, `medieval_village`, `ultimate_furniture`, `ultimate_house_interior`, `fantasy_props_megakit_License.txt`). **`unverified` 5 paket / 280 model** (`cooking_assets` 130, `furniture` 23, `outdoor_decorations` 52, `survival_kit` 43, `survival_pack` 32) kapsamda; ham dosya isimleri kategori bazında `prepared_packs_2026_12/RAW_FILES.md` + `manifest.pendingLicenses.<paket>.rawFilesByCategory` listelerinde; lisans metni teyit edilene kadar **APK'ya alınmaz**.
+- **Ölçek/pivot (kilitli tablo):** `ultimate_house_interior` ×0.5 (temel id'ler {chair, desk, night_stand, office_chair, stool, table, table2} ×1.0), `ultimate_furniture` ×0.5, `furniture`/`farm_buildings`/`fantasy_props_megakit`/`outdoor_decorations` ×1.0, `medieval_village` bina ×1.0 / prop ×3.0, `survival_kit` ×3.0, `survival_pack` ×0.15. Yükseklikler 0,002–14,643 m (ağaç); çadır 3,73 m, balta 0,49 m, yel değirmeni 11,20 m. Tümü `BOTTOM_CENTER` (`minY = 0`).
+- **Fantasy kuralları:** 5 paylaşılan trim dokusu (`fpm_metal`/`fpm_furniture`/`fpm_props`/`fpm_cloth` 2048² + `fpm_page` 4096² → 512² JPEG q85, lineer + repeat) `manifest.sharedTextures` altında; `COLOR_0` float32 VEC4 korundu (Avlu shader `vColor × uModelTint × texel`); bir modelde çoklu doku destekli; `Chest_Wood` bind pozuyla statikleşti; normal/ORM atıldı.
+- **Ad çakışmaları (32):** faz1'in 433 id'si/dosyası değişmedi; çakışan her faz2 tarafı paket öneki alır (`uhi`/`ufn`/`fur`/`fb`/`mv`/`fpm`/`od`/`sk`/`sp`). 24 çakışma faz2 paketleri arası, 11'i faz1 id'lerine karşı (`bag`/`barrel`/`knife`/`cup` vb.). Tam eşleme `manifest.json` → `renamedIds.phase2.mapping`.
+- **Bütçe:** 876/876 PROP uyumlu (≤12.000 üçgen, ≤512 px, ≤6 MiB CPU); faz2'de decimation gerekmedi (en yüksek `buildings/` 11.799 üçgen). En büyük GLB `furniture/bookcase_books.glb` (534.620 B); en yüksek CPU `props/chandelier.glb` (4.372.608 B).
+- **Dokular:** 424 modelde 482 gömülü harita (7 benzersiz): faz1 `colormap` (200) + `cook_ramp` (130) + faz2 `fpm_*` (152 modelde 5 paylaşılan trim). Toplam 7.475.565 B.
+- **Doğrulama:** `run_packs.ps1 -Phase faz2` → `AVLU_NP_DONE models=876 (faz1=433 faz2=443) bytes=37024524 tris=636505 collisions2=32 excluded=1`; `verify_packs.py` → **876/876 GLB, `ERRORS: 0`** (876/876 kaynak çapraz kontrolü: blend work GLB / fantasy `.gltf+bin` / Sketchfab kaynak GLB; kategori+ölçek+çakışma+lisans+`RAW_FILES.md` kontrolleri). **Android derlemesi/testleri ve emülatör görsel kontrolü yapılmadı.**
+- **Doku ikinci parti:** 40 JPEG `texture_sources/` altına eklendi (bkz. §9) — `texture_sources/` artık 76 dosya / 75.245.702 B; hepsi `unverified`.
+- **Kayıt:** `prepared_packs_2026_12/manifest.json` (876 kayıt; `renamedIds.phase1/phase2`, `pendingLicenses` rawFilesByCategory, `sharedTextures`, `excluded`, `totals`), `VERIFY_REPORT.txt`, `README.md`, `RAW_FILES.md`, `licenses/` (7 CC0). Ayrıntı: `docs/AVLU-YENI-PAKETLER-PLANI.md` §8.2, `AVLU_PROGRESS.md` §42.
+- **Dal:** `codex/avlu-newpacks-faz2` → `main` merge + push. Sonraki: AI Studio entegrasyonu (APK'ya yalnız lisansı doğrulanmış CC0 596 model; 280 model + 40 doku lisans teyidi bekliyor).
 
 

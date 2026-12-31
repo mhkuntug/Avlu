@@ -86,12 +86,32 @@ def peek_glb(path):
 
 
 def clean_material(mat):
-    """Make the material export as a plain linear baseColorFactor (metallic 0, roughness 0.5)."""
+    """Make the material export as a plain linear baseColorFactor (metallic 0, roughness 0.5).
+
+    Reads color from the first unlinked node among BSDF_PRINCIPLED (Base Color),
+    BSDF_DIFFUSE (Color), BSDF_TRANSPARENT (Color), or EMISSION (Color).
+    Falls back to mat.diffuse_color when no node color is found.
+    """
     base = None
     if mat.use_nodes and mat.node_tree is not None:
         for node in mat.node_tree.nodes:
             if node.type == "BSDF_PRINCIPLED":
                 inp = node.inputs.get("Base Color")
+                if inp is not None and not inp.is_linked and len(inp.default_value) >= 3:
+                    base = [float(inp.default_value[i]) for i in range(3)]
+                break
+            if node.type == "BSDF_DIFFUSE":
+                inp = node.inputs.get("Color")
+                if inp is not None and not inp.is_linked and len(inp.default_value) >= 3:
+                    base = [float(inp.default_value[i]) for i in range(3)]
+                break
+            if node.type == "BSDF_TRANSPARENT":
+                inp = node.inputs.get("Color")
+                if inp is not None and not inp.is_linked and len(inp.default_value) >= 3:
+                    base = [float(inp.default_value[i]) for i in range(3)]
+                break
+            if node.type == "EMISSION":
+                inp = node.inputs.get("Color")
                 if inp is not None and not inp.is_linked and len(inp.default_value) >= 3:
                     base = [float(inp.default_value[i]) for i in range(3)]
                 break
@@ -111,9 +131,22 @@ def export_one(src, dst, summary_path):
     scene = bpy.context.scene
     scene.frame_set(1)
     meshes = [o for o in scene.objects if o.type == "MESH"]
-    if not meshes:
-        raise RuntimeError("%s: no mesh objects" % src)
     non_mesh = [o for o in scene.objects if o.type != "MESH"]
+    if not meshes:
+        # Empty scene (e.g. Drawer_4): write a summary marker, skip GLB export.
+        info = {
+            "id": os.path.splitext(os.path.basename(src))[0],
+            "src": src, "dst": dst,
+            "triangles": 0, "vertices": 0, "glbBytes": 0,
+            "nodes": 0, "meshes": 0, "materials": [],
+            "hasSkins": False, "hasAnimations": False, "hasImages": False,
+            "attrs": [], "empty": True,
+            "nonMeshObjects": [{"name": o.name, "type": o.type} for o in non_mesh],
+        }
+        os.makedirs(os.path.dirname(summary_path), exist_ok=True)
+        with open(summary_path, "w", encoding="utf-8") as fh:
+            json.dump(info, fh, indent=1, ensure_ascii=False)
+        return info
     for ob in meshes:
         if ob.data is None:
             raise RuntimeError("%s: mesh object %r has no data" % (src, ob.name))
@@ -196,15 +229,21 @@ def main():
         raise SystemExit("no .blend files in %s" % src_dir)
     t0 = time.time()
     total_tris = 0
+    skipped = 0
     for f in files:
         stem = os.path.splitext(os.path.basename(f))[0]
         dst = os.path.join(dst_dir, stem + ".glb")
         summary = os.path.join(summary_dir, stem + ".json")
         info = export_one(f, dst, summary)
+        if info.get("empty"):
+            skipped += 1
+            print("AVLU_STATIC_SKIPPED_EMPTY %-24s (no mesh objects in source)" % stem)
+            continue
         total_tris += info["triangles"]
         print("AVLU_STATIC_EXPORTED %-24s tris=%5d verts=%6d bytes=%7d mats=%d" % (
             stem, info["triangles"], info["vertices"], info["glbBytes"], len(info["materials"])))
-    print("AVLU_STATIC_DONE files=%d tris=%d time=%.1fs" % (len(files), total_tris, time.time() - t0))
+    print("AVLU_STATIC_DONE files=%d exported=%d skipped_empty=%d tris=%d time=%.1fs" % (
+        len(files), len(files) - skipped, skipped, total_tris, time.time() - t0))
 
 
 if __name__ == "__main__":

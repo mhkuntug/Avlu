@@ -1,20 +1,41 @@
-Avlu new model packs (faz1: food & kitchen + cooking_assets license pending) prepared verification
+Avlu new model packs (faz1+faz2: food, kitchen, furniture, bathroom, interior, buildings, decor, props) prepared verification
 root: model_sources/prepared_packs_2026_12/
-phase: faz1
-GLBs: 433 expected, 433 found, 433 validated
-bytes: 10941808
-licenses: 2/2 CC0 1.0 texts under licenses/; 1 pending (cooking_assets - unverified, not for APK until license text verified)
+phase: faz1+faz2
+GLBs: 876 expected, 876 found, 876 validated
+bytes: 37024524
+licenses: 7/7 CC0 1.0 texts under licenses/; 5 pending (cooking_assets,furniture,outdoor_decorations,survival_kit,survival_pack - unverified, not for APK until license text verified)
+  bathroom             11 models     112580 B  maxTris=  652  maxCpu=  140832  maxHeight=1.774
+  buildings            23 models    4157152 B  maxTris=11799  maxCpu= 2548584  maxHeight=11.413
+  decor                52 models    2746444 B  maxTris= 7612  maxCpu= 1644192  maxHeight=14.643
   food                236 models    5280380 B  maxTris= 1498  maxCpu= 1345792  maxHeight=0.847
+  furniture            43 models    3355268 B  maxTris=10948  maxCpu= 2364768  maxHeight=1.686
+  interior            111 models    1687436 B  maxTris= 3596  maxCpu=  776736  maxHeight=2.714
   kitchen             197 models    5661428 B  maxTris=11800  maxCpu= 2549824  maxHeight=1.664
+  props               203 models   14023836 B  maxTris= 5738  maxCpu= 4372608  maxHeight=5.133
   pack cooking_assets  130 models    4592764 B  tris=121637  textured=130
+  pack fantasy_props_megakit   94 models   11907708 B  tris=121603  textured=94
+  pack farm_buildings   13 models    1405236 B  tris= 31508  textured=0
+  pack furniture       23 models     563436 B  tris= 10784  textured=0
   pack kenney_food_kit  200 models    3857164 B  tris= 34545  textured=200
+  pack medieval_village   44 models    3512312 B  tris= 89006  textured=0
+  pack outdoor_decorations   52 models    2746444 B  tris= 47320  textured=0
+  pack survival_kit    43 models     488160 B  tris=  9054  textured=0
+  pack survival_pack   32 models     867572 B  tris= 14745  textured=0
   pack ultimate_food  103 models    2491880 B  tris= 43795  textured=0
-textures: 330 embedded maps (jpg/png) across 330 models, 1564950 bytes (2 unique: colormap JPG 512x512 sha256 c743b1b8c8ed, cook_ramp PNG 256x1 sha256 eba4c31150db)
-materials: 231 flat + 348 textured across 433 models (OPAQUE, metallic 0, doubleSided true)
-budget: max triangles 12000, max texture 512 px, max CPU 6291456; 433/433 fit (max tris=11800, max cpu=2549824)
-bounds: BOTTOM_CENTER grounded minY=0, XZ centred; heights 0.002..1.664 m
+  pack ultimate_furniture   20 models    2791832 B  tris= 56594  textured=0
+  pack ultimate_house_interior  122 models    1800016 B  tris= 55914  textured=0
+textures: 482 embedded maps (jpg/png) across 424 models, 7475565 bytes (7 unique: colormap JPG 512x512 sha256 c743b1b8c8ed, cook_ramp PNG 256x1 sha256 eba4c31150db, fpm_cloth JPG 512x512 sha256 20ce04ae4243, fpm_furniture JPG 512x512 sha256 4df849bde86f, fpm_metal JPG 512x512 sha256 b1482707f3d5, fpm_page JPG 512x512 sha256 446a817ce133, fpm_props JPG 512x512 sha256 aa168be06d97)
+materials: 1134 flat + 500 textured across 876 models (OPAQUE, metallic 0, doubleSided true)
+budget: max triangles 12000, max texture 512 px, max CPU 6291456; 876/876 fit (max tris=11800, max cpu=4372608)
+bounds: BOTTOM_CENTER grounded minY=0, XZ centred; heights 0.002..14.643 m
 decimated: 2 models (mesh_strainer, strainer)
-source cross-check: 433/433 models vs source (triangles, vertices, primitives, material colours, bounds)
-collisions: 37 names (26 legacy prefixed uf_/kf_ in both packs; 11 new: cooking_assets side prefixed ca_ only)
-license pending: cooking_assets - 130 models, license 'unverified'; listed in manifest.pendingLicenses, kept in prepared catalog, NOT for APK ingestion until the license text is verified
+source cross-check: 876/876 models vs source (triangles, vertices, primitives, material colours, bounds)
+collisions: phase1 37 names (26 legacy prefixed uf_/kf_ in both packs; 11 new: cooking_assets side prefixed ca_ only)
+collisions: phase2 32 names (24 new-vs-new across faz2 packs, 11 new-vs-existing vs faz1 ids; every faz2 side prefixed with its pack prefix; faz1 ids untouched)
+excluded source: ultimate_house_interior/Drawer_4 - empty scene - blender_export_static.py produced no GLB (no renderable mesh)
+license pending: cooking_assets - 130 models, license 'unverified'; raw file names listed per category in manifest.pendingLicenses + RAW_FILES.md; kept in prepared catalog, NOT for APK ingestion until the license text is verified
+license pending: furniture - 23 models, license 'unverified'; raw file names listed per category in manifest.pendingLicenses + RAW_FILES.md; kept in prepared catalog, NOT for APK ingestion until the license text is verified
+license pending: outdoor_decorations - 52 models, license 'unverified'; raw file names listed per category in manifest.pendingLicenses + RAW_FILES.md; kept in prepared catalog, NOT for APK ingestion until the license text is verified
+license pending: survival_kit - 43 models, license 'unverified'; raw file names listed per category in manifest.pendingLicenses + RAW_FILES.md; kept in prepared catalog, NOT for APK ingestion until the license text is verified
+license pending: survival_pack - 32 models, license 'unverified'; raw file names listed per category in manifest.pendingLicenses + RAW_FILES.md; kept in prepared catalog, NOT for APK ingestion until the license text is verified
 ERRORS: 0

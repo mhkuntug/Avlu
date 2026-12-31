@@ -1,0 +1,310 @@
+# Ham dosya listesi — lisansı net olmayan paketler
+
+Kullanıcı talimatı: lisansı teyit edilmeyen paketler kapsam dışı değildir; `unverified` ("lisansı net değil") olarak işaretlenir ve ham dosya isimleri hedef kategori altında listelenir. Lisans metni kullanıcı tarafından sağlanana kadar bu paketler **APK'ya model alınmaz** (`model_sources/` ve bu katalogda kalır).
+
+## `cooking_assets` — 130 model, `unverified`
+
+### `kitchen/` (130 ham dosya)
+
+- `Beer Mug.glb`
+- `Big Spoon-sq7hMbCwna.glb`
+- `Big Spoon.glb`
+- `Blender.glb`
+- `Boning Knife.glb`
+- `Bottle Opener.glb`
+- `Box Grater.glb`
+- `Bread Knife.glb`
+- `Brush.glb`
+- `Bullet Blender.glb`
+- `Butter Knife-BKnBHbosy0.glb`
+- `Butter Knife.glb`
+- `Can Opener.glb`
+- `Casserole Pot.glb`
+- `Cast Iron Skillet.glb`
+- `Ceramic Pot Large.glb`
+- `Champagne Flute.glb`
+- `Charcuterie Board.glb`
+- `Chef Knife.glb`
+- `Chopsticks.glb`
+- `Cleaver.glb`
+- `Cloche.glb`
+- `Cocktail Glass.glb`
+- `Cognac Glass.glb`
+- `Cooler Box.glb`
+- `Cutensils Asian Turn.glb`
+- `Cutting Board-eyGrmZeG0C.glb`
+- `Cutting Board-inI21Gcs8E.glb`
+- `Cutting Board.glb`
+- `Dutch Oven.glb`
+- `Electric Oven.glb`
+- `Filleting Knife.glb`
+- `Food Processor.glb`
+- `Food Thermometer.glb`
+- `Footed Pilsner.glb`
+- `Fork.glb`
+- `Frying Pan.glb`
+- `Funnel.glb`
+- `Glass.glb`
+- `Goblet.glb`
+- `Grater.glb`
+- `Hurricane Glass.glb`
+- `Ice cream Scooper.glb`
+- `Immersion Blender.glb`
+- `Induction Stove.glb`
+- `Irish Coffee Glass.glb`
+- `Juicer-u163YY9Vc1.glb`
+- `Juicer.glb`
+- `Kettle.glb`
+- `Laddle-M4oByFc7tv.glb`
+- `Laddle.glb`
+- `Loaf Pan.glb`
+- `Margarita Glass.glb`
+- `Measuring Cup-q6i3XL52ge.glb`
+- `Measuring Cup.glb`
+- `Measuring Spoon-QivyLZPgyP.glb`
+- `Measuring Spoon-ZQxVJBNhzt.glb`
+- `Measuring Spoon-jswx1SrKlY.glb`
+- `Measuring Spoon.glb`
+- `Measuring Spoons-32oypFuMuX.glb`
+- `Measuring Spoons-CYDutjpiBg.glb`
+- `Measuring Spoons-IfAc3pnISo.glb`
+- `Measuring Spoons.glb`
+- `Meat Mallet.glb`
+- `Melon Baller.glb`
+- `Mesh Strainer.glb`
+- `Microwave.glb`
+- `Misc Hanger.glb`
+- `Misc Ice Tray.glb`
+- `Mixing Bowl.glb`
+- `Mortar and pestle.glb`
+- `Muffin Tray.glb`
+- `Mug-54cOZNS04L.glb`
+- `Mug.glb`
+- `Naikiri Knife.glb`
+- `Oven mitts.glb`
+- `Pan Saute Pan.glb`
+- `Pan Skillet.glb`
+- `Pan Wok.glb`
+- `Pan.glb`
+- `Paring Knife.glb`
+- `Pasta Spoon.glb`
+- `Peeler.glb`
+- `Peeling Knife-SwX8v2Epgo.glb`
+- `Peeling Knife-hrjJOzkYs2.glb`
+- `Peeling Knife.glb`
+- `Pepper Grinder.glb`
+- `Pizza Cutter.glb`
+- `Plate Oval-06WhCScuAF.glb`
+- `Plate Oval.glb`
+- `Plate Rectangle.glb`
+- `Pot Holder.glb`
+- `Refrigerator.glb`
+- `Rice Cooker.glb`
+- `Rice Paddle.glb`
+- `Rolling Pin.glb`
+- `Rubber Spatula.glb`
+- `Salmon Knife.glb`
+- `Salt Shaker.glb`
+- `Santoku Knife.glb`
+- `Sauce Pan-4oMIMFY6l5.glb`
+- `Sauce Pan.glb`
+- `Scissors.glb`
+- `Serving Bowl-3T563uwrc2.glb`
+- `Serving Bowl-u03bgUQiBI.glb`
+- `Serving Bowl.glb`
+- `Shot Glass.glb`
+- `Skimmer.glb`
+- `Spatula-7Dtbkkz9pe.glb`
+- `Spatula.glb`
+- `Spoon.glb`
+- `Steak Knife.glb`
+- `Stock Pot.glb`
+- `Stove Oven.glb`
+- `Stove.glb`
+- `Stovetop.glb`
+- `Strainer.glb`
+- `Teacup.glb`
+- `Toaster Oven.glb`
+- `Toaster.glb`
+- `Tomato Knife.glb`
+- `Tongs-zQfZF9oMga.glb`
+- `Tongs.glb`
+- `Utility Knife.glb`
+- `Vodka Glass.glb`
+- `Weizen Glass.glb`
+- `Whisk.glb`
+- `Wine Glass.glb`
+- `Wooden Pad.glb`
+- `Wooden Spoon.glb`
+
+## `furniture` — 23 model, `unverified`
+
+### `furniture/` (23 ham dosya)
+
+- `Bed.blend`
+- `BedKing.blend`
+- `BookCase.blend`
+- `BookCaseBooks.blend`
+- `BookCaseLarge.blend`
+- `BookCaseLargeBooks.blend`
+- `Chair.blend`
+- `ChairCushioned.blend`
+- `ChairHandle.blend`
+- `Closet.blend`
+- `Closet2.blend`
+- `Coffee Table 2.blend`
+- `CoffeeTable.blend`
+- `Lamp.blend`
+- `Lamp2.blend`
+- `Plant.blend`
+- `Sofa.blend`
+- `SofaDouble.blend`
+- `SofaLong.blend`
+- `Stool.blend`
+- `Table.blend`
+- `Vase.blend`
+- `Vase2.blend`
+
+## `outdoor_decorations` — 52 model, `unverified`
+
+### `decor/` (52 ham dosya)
+
+- `Bamboo.glb`
+- `Bench.glb`
+- `Bird House.glb`
+- `Bonsai.glb`
+- `Bottle.glb`
+- `Bridge.glb`
+- `Chair.glb`
+- `Chiminea.glb`
+- `Cup Tea.glb`
+- `Cup.glb`
+- `Fan.glb`
+- `Fire Place.glb`
+- `Flower Bed-dM9hXXth1I.glb`
+- `Flower Bed-eUCvK3Oq9z.glb`
+- `Flower Bed-kxvm53IIIU.glb`
+- `Flower Bed-wibWtE6p8L.glb`
+- `Flower Bed.glb`
+- `Flower Pot-F8zLx6wGG8.glb`
+- `Flower Pot-FNqGPLKY0V.glb`
+- `Flower Pot-Kgt363WkKd.glb`
+- `Flower Pot-k1FsCQTgWu.glb`
+- `Flower Pot-oUUQhKrSUL.glb`
+- `Flower Pot-u0CrZnpykb.glb`
+- `Flower Pot.glb`
+- `Flowers.glb`
+- `Garden Lamp.glb`
+- `Gazebo.glb`
+- `Grill.glb`
+- `Hanging Flower Pot.glb`
+- `Japanese Sedge.glb`
+- `Lamp.glb`
+- `Parasol.glb`
+- `Pillar.glb`
+- `Rock-UkxWNmiFFj.glb`
+- `Rock-exqqSHbNeN.glb`
+- `Rock-fM90QFMNtS.glb`
+- `Rock-p5J3xclZRY.glb`
+- `Rock.glb`
+- `Sleepbed.glb`
+- `Statue-0Mkdl3SJDT.glb`
+- `Statue-JXmywADgSk.glb`
+- `Statue-NZo0rzQExF.glb`
+- `Statue-OoxOKtoXsO.glb`
+- `Statue-VerAznL5lK.glb`
+- `Statue-YMO2Qq75Nh.glb`
+- `Statue-gieXYyUTYr.glb`
+- `Statue.glb`
+- `Table-MuBw2WmVTU.glb`
+- `Table-wAaFESADdd.glb`
+- `Table.glb`
+- `Tree.glb`
+- `Water Fountain.glb`
+
+## `survival_kit` — 43 model, `unverified`
+
+### `props/` (43 ham dosya)
+
+- `Barrel Open.glb`
+- `Barrel.glb`
+- `Bedroll Frame.glb`
+- `Bedroll-efwd5fjuMU.glb`
+- `Bedroll.glb`
+- `Box Open.glb`
+- `Box.glb`
+- `Campfire.glb`
+- `Chest.glb`
+- `Fence Fortified.glb`
+- `Fence Frame.glb`
+- `Fish.glb`
+- `Fishing Stand.glb`
+- `Floor.glb`
+- `Grass-uEgE0AfnPF.glb`
+- `Grass.glb`
+- `Pickaxe.glb`
+- `Resource Stone.glb`
+- `Rock Flat Grass.glb`
+- `Rock Flat.glb`
+- `Rock-cBqdRdLDDL.glb`
+- `Rock-iEKF2FGasY.glb`
+- `Rock.glb`
+- `Shovel.glb`
+- `Signpost Single.glb`
+- `Signpost.glb`
+- `Structure Base.glb`
+- `Structure Cloth.glb`
+- `Structure Roof.glb`
+- `Structure.glb`
+- `Tent Frame.glb`
+- `Tent Half.glb`
+- `Tent.glb`
+- `Tool Axe.glb`
+- `Tool Hoe.glb`
+- `Tree Fall Large.glb`
+- `Tree Fall.glb`
+- `Tree Large.glb`
+- `Tree.glb`
+- `Twig.glb`
+- `Workbench Anvil.glb`
+- `Workbench Grind.glb`
+- `Workbench.glb`
+
+## `survival_pack` — 32 model, `unverified`
+
+### `props/` (32 ham dosya)
+
+- `Axe.glb`
+- `Backpack.glb`
+- `Battery-MYa3uWdwPU.glb`
+- `Battery.glb`
+- `Bear Trap.glb`
+- `Bonfire.glb`
+- `Can Broken.glb`
+- `Can Red.glb`
+- `Can.glb`
+- `Compass.glb`
+- `First Aid Kit-wP00rePSRD.glb`
+- `First Aid Kit.glb`
+- `Flare Gun.glb`
+- `Gas Can.glb`
+- `Knife.glb`
+- `Match Burnt.glb`
+- `Match.glb`
+- `Matchbox.glb`
+- `Pan.glb`
+- `Phone.glb`
+- `Pot-fyweVKYu0K.glb`
+- `Pot.glb`
+- `Propane Tank.glb`
+- `Radio.glb`
+- `Raft Paddle.glb`
+- `Raft.glb`
+- `Shovel.glb`
+- `Tent.glb`
+- `Torch.glb`
+- `Water Bottle.glb`
+- `Wood Log.glb`
+- `Wooden Torch.glb`
+
+Toplam 280 ham dosya listelendi.
