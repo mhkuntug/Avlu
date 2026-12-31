@@ -1686,9 +1686,11 @@ object Farm3DWorldModels {
         } else {
             // 2nd floor structural slab with stairwell cutouts so stairs/ladders open cleanly upward.
             val slabT = Farm3DWorld.FLOOR_2_SLAB_THICKNESS
-            val f2Overrides = floorOverrides.filter { it.floor >= 2 }
+            val f2Overrides = floorOverrides.filter { it.floor == floorFilter }
             val houseF2Cells = Farm3DWorld.houseElevatedFloor2Cells(f2Overrides, hox, hoz)
-            val f2BoundaryWalls = customWalls.filter { it.floor >= 2 || (it.floor <= 1 && it.isExterior && !it.id.startsWith("hw_")) }
+            val f2BoundaryWalls = customWalls.filter {
+                it.floor == floorFilter || (floorFilter == 2 && it.floor <= 1 && it.isExterior && !it.id.startsWith("hw_"))
+            }
             val activeF2All = HashSet<Pair<Int, Int>>(f2Overrides.size)
             val cellMap = HashSet<Pair<Int, Int>>(f2Overrides.size)
             for (ov in f2Overrides) {
@@ -1720,7 +1722,7 @@ object Farm3DWorldModels {
                 tz0 = clippedF2[2]
                 tz1 = clippedF2[3]
                 if (tx1 <= tx0 + 0.02f || tz1 <= tz0 + 0.02f) continue
-                val topY = Farm3DWorld.floorBaseY(2, isHouseElev, (tx0 + tx1) * 0.5f, (tz0 + tz1) * 0.5f)
+                val topY = Farm3DWorld.floorBaseY(floorFilter, isHouseElev, (tx0 + tx1) * 0.5f, (tz0 + tz1) * 0.5f)
                 val slabBaseY = topY - slabT
                 val style = FarmLifeCatalog.floorStyleById(ov.styleId)
                 val mat = floorMaterialForStyle(style.id)
@@ -1794,12 +1796,14 @@ object Farm3DWorldModels {
             }
         }
 
-        val activeWalls = customWalls.filter { if (floorFilter <= 1) it.floor <= 1 else it.floor >= 2 }
+        val activeWalls = customWalls.filter {
+            if (floorFilter <= 1) it.floor <= 1 else it.floor == floorFilter
+        }
         val houseConnectedF1Ids = if (floorFilter <= 1) {
             Farm3DWorld.houseConnectedFloor1WallIds(activeWalls, hox, hoz)
         } else emptySet()
         val sectionHeights = Farm3DWorld.customCutawayHeights(activeWalls, roofMode, cameraYaw)
-        val topologyFloor = if (floorFilter <= 1) 1 else 2
+        val topologyFloor = if (floorFilter <= 1) 1 else floorFilter
         val wallTopology = FarmWallTopology.classifyFloor(
             walls = activeWalls,
             floor = topologyFloor,
@@ -1817,7 +1821,7 @@ object Farm3DWorldModels {
             val cx = (w.x0 + w.x1) * 0.5f
             val cz = (w.z0 + w.z1) * 0.5f
             val baseY = if (w.floor >= 2) {
-                Farm3DWorld.floorBaseY(2, isBaseHouse || Farm3DWorld.isPointOnHouseFloor2(cx, cz, hox, hoz), cx, cz)
+                Farm3DWorld.floorBaseY(w.floor, isBaseHouse || Farm3DWorld.isPointOnHouseFloor2(cx, cz, hox, hoz), cx, cz)
             } else if (isBaseHouse || isHouseWingWall) fy else 0f
             val thickness = if (isInteriorMid) 0.22f else Farm3DWorld.WALL_THICKNESS
             if (isHouseWingWall) {
@@ -2092,10 +2096,10 @@ object Farm3DWorldModels {
         }
         // Clean square corner connector posts where perpendicular walls snap together (prepares corners for future trim).
         if (roofMode != "open" && roofMode != "full_cutaway") {
-            val corners = FarmWallGeometry.computeCornerJoints(activeWalls, if (floorFilter <= 1) 1 else 2)
+            val corners = FarmWallGeometry.computeCornerJoints(activeWalls, if (floorFilter <= 1) 1 else floorFilter)
             for ((jx, jz, maxH) in corners) {
                 val postBaseY = if (floorFilter >= 2) {
-                    Farm3DWorld.floorBaseY(2, Farm3DWorld.isPointOnHouseFloor2(jx, jz, hox, hoz), jx, jz)
+                    Farm3DWorld.floorBaseY(floorFilter, Farm3DWorld.isPointOnHouseFloor2(jx, jz, hox, hoz), jx, jz)
                 } else if (Farm3DWorld.isInsideHouse(jx, jz, hox, hoz)) fy else 0f
                 val nearbyIds = activeWalls.filter { w ->
                     val minX = minOf(w.x0, w.x1) - 0.30f; val maxX = maxOf(w.x0, w.x1) + 0.30f

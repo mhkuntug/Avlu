@@ -103,7 +103,10 @@ object FarmWallGeometry {
         snapRadius: Float = DEFAULT_SNAP_RADIUS,
         ignoreWallId: String? = null
     ): SnappedWallResult {
-        val candidates = existingWalls.filter { it.floor.coerceIn(1, 2) == floor.coerceIn(1, 2) && it.id != ignoreWallId }
+        val candidates = existingWalls.filter {
+            it.floor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS) == floor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS) &&
+                it.id != ignoreWallId
+        }
         val connected = mutableSetOf<String>()
 
         fun snapPoint(px: Float, pz: Float): Triple<Float, Float, Boolean> {
@@ -174,7 +177,9 @@ object FarmWallGeometry {
         val (sx0, sz0, sHit) = snapPoint(x0, z0)
         val (sx1, sz1, eHit) = snapPoint(x1, z1)
 
-        // Keep strictly horizontal or vertical if the original draw was axis-aligned
+        // Keep strictly horizontal or vertical if the original draw was axis-aligned.
+        // When both ends snap, prefer the endpoint that sits on a perpendicular wall face or corner
+        // rather than averaging both coords (which can pull intersecting walls slightly apart).
         val origHoriz = abs(x1 - x0) >= abs(z1 - z0)
         val finalX0: Float
         val finalZ0: Float
@@ -184,6 +189,7 @@ object FarmWallGeometry {
             val zAligned = when {
                 sHit && !eHit -> sz0
                 eHit && !sHit -> sz1
+                sHit && eHit && abs(sz0 - sz1) <= snapRadius -> sz0
                 else -> (sz0 + sz1) * 0.5f
             }
             finalX0 = sx0; finalZ0 = zAligned; finalX1 = sx1; finalZ1 = zAligned
@@ -191,27 +197,47 @@ object FarmWallGeometry {
             val xAligned = when {
                 sHit && !eHit -> sx0
                 eHit && !sHit -> sx1
+                sHit && eHit && abs(sx0 - sx1) <= snapRadius -> sx0
                 else -> (sx0 + sx1) * 0.5f
             }
             finalX0 = xAligned; finalZ0 = sz0; finalX1 = xAligned; finalZ1 = sz1
         }
 
-        // Also record any walls physically intersecting the final segment body
-        val minSegX = min(finalX0, finalX1) - 0.08f
-        val maxSegX = max(finalX0, finalX1) + 0.08f
-        val minSegZ = min(finalZ0, finalZ1) - 0.08f
-        val maxSegZ = max(finalZ0, finalZ1) + 0.08f
+        // Also record any walls physically intersecting the final segment body & tighten L/T joints
+        val minSegX = min(finalX0, finalX1) - 0.12f
+        val maxSegX = max(finalX0, finalX1) + 0.12f
+        val minSegZ = min(finalZ0, finalZ1) - 0.12f
+        val maxSegZ = max(finalZ0, finalZ1) + 0.12f
         for (w in candidates) {
-            val wMinX = min(w.x0, w.x1) - 0.08f
-            val wMaxX = max(w.x0, w.x1) + 0.08f
-            val wMinZ = min(w.z0, w.z1) - 0.08f
-            val wMaxZ = max(w.z0, w.z1) + 0.08f
+            val wMinX = min(w.x0, w.x1) - 0.12f
+            val wMaxX = max(w.x0, w.x1) + 0.12f
+            val wMinZ = min(w.z0, w.z1) - 0.12f
+            val wMaxZ = max(w.z0, w.z1) + 0.12f
             if (maxSegX >= wMinX && minSegX <= wMaxX && maxSegZ >= wMinZ && minSegZ <= wMaxZ) {
                 connected.add(w.id)
             }
         }
 
         return SnappedWallResult(finalX0, finalZ0, finalX1, finalZ1, sHit, eHit, connected)
+    }
+
+    /**
+     * Propagates a height adjustment to intersecting/touching walls on the same floor so
+     * joined corners and T-junctions stay locked at one consistent height.
+     */
+    fun propagateConnectedWallHeight(
+        walls: List<HouseWallSegment>,
+        sourceWallId: String,
+        newHeight: Float
+    ): List<HouseWallSegment> {
+        val target = walls.firstOrNull { it.id == sourceWallId } ?: return walls
+        val targetFloor = target.floor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS)
+        val sameFloor = walls.filter { it.floor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS) == targetFloor }
+        val connectedIds = Farm3DWorld.findConnectedWallClusterIds(sameFloor, sourceWallId)
+        val clamped = clampWallHeight(newHeight)
+        return walls.map { w ->
+            if (w.id in connectedIds) fitOpeningsToWallHeight(w, clamped).wall else w
+        }
     }
 
     /**
@@ -226,7 +252,8 @@ object FarmWallGeometry {
     ): Float {
         if (snapped.connectedWallIds.isEmpty()) return defaultHeight
         val matched = existingWalls.filter {
-            it.floor.coerceIn(1, 2) == floor.coerceIn(1, 2) && it.id in snapped.connectedWallIds
+            it.floor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS) == floor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS) &&
+                it.id in snapped.connectedWallIds
         }
         if (matched.isEmpty()) return defaultHeight
         // Prefer any custom-height wall the new wall connects to, otherwise the first match's height
@@ -244,7 +271,7 @@ object FarmWallGeometry {
         targetWallId: String
     ): List<HouseWallSegment> {
         val target = walls.firstOrNull { it.id == targetWallId } ?: return walls
-        val targetFloor = target.floor.coerceIn(1, 2)
+        val targetFloor = target.floor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS)
         val horiz = isHorizontal(target)
 
         fun axisLineCoord(w: HouseWallSegment): Float =
@@ -263,7 +290,7 @@ object FarmWallGeometry {
             val (mLo, mHi) = rangeOf(merged)
             for (other in walls) {
                 if (other.id in consumedIds) continue
-                if (other.floor.coerceIn(1, 2) != targetFloor) continue
+                if (other.floor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS) != targetFloor) continue
                 if (isHorizontal(other) != horiz) continue
                 // Never swallow main-house perimeter/door walls into a separate custom wall silently
                 if (other.id.startsWith("hw_") != merged.id.startsWith("hw_") && other.id.startsWith("hw_")) continue
@@ -369,7 +396,7 @@ object FarmWallGeometry {
             var bestCoord = targetCoord
             var bestD = 0.35f
             for (other in existingWalls) {
-                if (other.id == wall.id || other.floor.coerceIn(1, 2) != wall.floor.coerceIn(1, 2)) continue
+                if (other.id == wall.id || other.floor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS) != wall.floor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS)) continue
                 val pts = listOf(other.x0 to other.z0, other.x1 to other.z1)
                 for ((ox, oz) in pts) {
                     val c = if (horiz) ox else oz
@@ -408,7 +435,8 @@ object FarmWallGeometry {
         houseFloorsData: Map<String, String>,
         allWalls: List<HouseWallSegment>
     ): Boolean {
-        if (wall.floor.coerceIn(1, 2) >= 2) return false
+        val wFloor = wall.floor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS)
+        if (wFloor >= com.example.data.model.MAX_HOUSE_FLOORS) return false
         val minX = min(wall.x0, wall.x1) - 0.35f
         val maxX = max(wall.x0, wall.x1) + 0.35f
         val minZ = min(wall.z0, wall.z1) - 0.35f
@@ -416,7 +444,7 @@ object FarmWallGeometry {
         for ((key, style) in houseFloorsData) {
             if (style == com.example.data.model.REMOVED_FLOOR_STYLE) continue
             val parsed = com.example.data.model.parseFloorTileKey(key) ?: continue
-            if (parsed.floor < 2) continue
+            if (parsed.floor <= wFloor) continue
             val tx0 = parsed.gx.toFloat()
             val tx1 = tx0 + 1f
             val tz0 = parsed.gz.toFloat()
@@ -424,7 +452,7 @@ object FarmWallGeometry {
             if (tx1 >= minX && tx0 <= maxX && tz1 >= minZ && tz0 <= maxZ) return true
         }
         return allWalls.any { w ->
-            w.floor >= 2 &&
+            w.floor > wFloor &&
                 max(w.x0, w.x1) >= minX && min(w.x0, w.x1) <= maxX &&
                 max(w.z0, w.z1) >= minZ && min(w.z0, w.z1) <= maxZ
         }

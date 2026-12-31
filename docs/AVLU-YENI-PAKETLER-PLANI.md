@@ -5,7 +5,7 @@
 **Hazırlayan:** OpenCode (varlık hazırlama) — **oyun kodu/katalog entegrasyonu AI Studio'ya aittir.**  
 **Durum:** Envanter + lisans taraması tamam; hazırlık (GLB üretimi) ve entegrasyon faza bölünmüş, onay bekliyor. `model_sources/` APK'ya girmez.
 
-İlgili belgeler: [AVLU_PROGRESS.md](../AVLU_PROGRESS.md) §29 · [AVLU_GORSEL_GELISTIRME_README.md](../AVLU_GORSEL_GELISTIRME_README.md) §15 · [AVLU_ASSETS.md](../AVLU_ASSETS.md) §11 · G5–G7 veri sözleşmesi örneği: [AVLU-G5-G7-MODELLER.md](AVLU-G5-G7-MODELLER.md)
+İlgili belgeler: [AVLU_PROGRESS.md](../AVLU_PROGRESS.md) §39 · [AVLU_GORSEL_GELISTIRME_README.md](../AVLU_GORSEL_GELISTIRME_README.md) §15 · [AVLU_ASSETS.md](../AVLU_ASSETS.md) §11 · G5–G7 veri sözleşmesi örneği: [AVLU-G5-G7-MODELLER.md](AVLU-G5-G7-MODELLER.md)
 
 ---
 

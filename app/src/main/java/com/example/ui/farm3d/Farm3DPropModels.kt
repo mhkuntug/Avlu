@@ -202,9 +202,9 @@ object Farm3DPropModels {
             "curtain" -> buildCurtainProp(b, decor.customSpec, ws, hs)
             "dining_table" -> buildDiningTableProp(b, servedMeals.filter { it.target == "dining_table" }, ws, ds, ls)
             "kitchen_bar" -> buildKitchenBarProp(b, servedMeals.filter { it.target == "kitchen_bar" }, ws, hs, ds, cSpec.kitchenSpec)
-            "straight_stairs" -> buildStraightStairs(b, ws, ds, Farm3DWorld.storyHeight(1, Farm3DWorld.isPointOnHouseFloor2(wx, wz) || decor.zone == "house", wx, wz))
-            "u_turn_stairs" -> buildUTurnStairs(b, ws, ds, Farm3DWorld.storyHeight(1, Farm3DWorld.isPointOnHouseFloor2(wx, wz) || decor.zone == "house", wx, wz))
-            "climb_ladder" -> buildClimbLadder(b, ws, Farm3DWorld.storyHeight(1, Farm3DWorld.isPointOnHouseFloor2(wx, wz) || decor.zone == "house", wx, wz))
+            "straight_stairs" -> buildStraightStairs(b, ws, ds, Farm3DWorld.stairEndpoints(decor)?.storyHeight ?: Farm3DWorld.storyHeight(decor.floorLevel, Farm3DWorld.isPointOnHouseFloor2(wx, wz) || decor.zone == "house", wx, wz))
+            "u_turn_stairs" -> buildUTurnStairs(b, ws, ds, Farm3DWorld.stairEndpoints(decor)?.storyHeight ?: Farm3DWorld.storyHeight(decor.floorLevel, Farm3DWorld.isPointOnHouseFloor2(wx, wz) || decor.zone == "house", wx, wz))
+            "climb_ladder" -> buildClimbLadder(b, ws, Farm3DWorld.stairEndpoints(decor)?.storyHeight ?: Farm3DWorld.storyHeight(decor.floorLevel, Farm3DWorld.isPointOnHouseFloor2(wx, wz) || decor.zone == "house", wx, wz))
             "study_desk" -> buildStudyDesk(b, isNight, ws, ds, ls)
             "sleep_mat" -> buildSleepMat(b, ws, ds)
             else -> buildTree(b, "oak", season, treeStage, false, animTime, treeGrowth01)
@@ -228,7 +228,9 @@ object Farm3DPropModels {
         sprinklerOn: Boolean = true,
         fridgeOpenProgress: Float = 0f,
         curtainOpenProgress: Float = 0f,
-        readyMealsCount: Int = 0
+        readyMealsCount: Int = 0,
+        hideWellBucket: Boolean = false,
+        potLidOpenProgress: Float = 0f
     ) {
         if (decor.accessoryId !in setOf(
                 "fireplace", "sprinkler", "wishing_well", "tv_stand",
@@ -254,16 +256,48 @@ object Farm3DPropModels {
         when (decor.accessoryId) {
             "fireplace" -> if (fireplaceWoodLevel > 0) buildFireplaceFlames(b, animTime)
             "sprinkler" -> buildSprinklerHead(b, lvl, if (sprinklerOn) animTime else 0f)
-            "wishing_well" -> buildAnimatedWellBucketAndCrank(b, animTime, wellAnimActive)
+            "wishing_well" -> buildAnimatedWellBucketAndCrank(b, animTime, wellAnimActive, hideWellBucket)
             "tv_stand" -> buildTvScreenDynamic(b, lvl, tvOn, animTime, cSpec.widthScale, cSpec.heightScale, cSpec.depthScale)
             "retro_fridge" -> buildRetroFridgeDoorDynamic(b, fridgeOpenProgress, cSpec.widthScale, cSpec.heightScale, cSpec.depthScale)
             "curtain" -> buildCurtainDrapesDynamic(b, curtainOpenProgress, decor.customSpec, cSpec.widthScale, cSpec.heightScale)
-            "kitchen_counter" -> if (readyMealsCount > 0) buildReadyMealBadge(b, lvl, animTime, cSpec.widthScale, cSpec.heightScale, cSpec.kitchenSpec)
+            "kitchen_counter" -> {
+                buildStovePotLidDynamic(b, lvl, animTime, potLidOpenProgress, cSpec.widthScale, cSpec.heightScale, cSpec.depthScale, cSpec.kitchenSpec)
+                if (readyMealsCount > 0) buildReadyMealBadge(b, lvl, animTime, cSpec.widthScale, cSpec.heightScale, cSpec.kitchenSpec)
+            }
         }
         b.pop()
     }
 
-    private fun buildAnimatedWellBucketAndCrank(b: Farm3DMeshBuilder, t: Float, active: Boolean) {
+    private fun buildStovePotLidDynamic(
+        b: Farm3DMeshBuilder,
+        lvl: Int,
+        t: Float,
+        lidOpen01: Float,
+        ws: Float,
+        hs: Float,
+        ds: Float,
+        kitchenSpec: com.example.data.model.KitchenCustomSpec
+    ) {
+        val w = (2.48f + (lvl - 1) * 0.24f) * ws
+        val baseH = 0.88f * hs
+        val topY = baseH + 0.09f
+        val appliances = com.example.data.model.ModularKitchenRules.resolveCounterAppliances(kitchenSpec, lvl, ws)
+        val stoveSlot = appliances.firstOrNull { it.kind == com.example.data.model.KitchenApplianceKind.STOVE } ?: return
+        val stoveX = stoveSlot.offsetX.coerceIn(-w * 0.5f + 0.44f, w * 0.5f - 0.44f)
+        val open = lidOpen01.coerceIn(0f, 1f)
+        val liftY = open * 0.24f + (1f - open) * (0.01f * sin(t * 7f))
+        val shiftX = -open * 0.24f
+        val shiftZ = -open * 0.14f
+        val tiltZ = open * 28f
+        b.push()
+        b.translate(stoveX - 0.18f + shiftX, topY + 0.256f + liftY, 0.10f + shiftZ)
+        b.rotateZ(tiltZ)
+        b.addCylinder(0f, 0f, 0f, 0.19f, 0.17f, 0.04f, GOLD, 14, gloss = 0.75f, matId = Farm3DMaterial.METAL)
+        b.addEllipsoid(0f, 0.054f, 0f, 0.036f, 0.030f, 0.036f, GOLD, 4, 8, gloss = 0.80f, matId = Farm3DMaterial.METAL)
+        b.pop()
+    }
+
+    private fun buildAnimatedWellBucketAndCrank(b: Farm3DMeshBuilder, t: Float, active: Boolean, hideBucket: Boolean = false) {
         val phase = if (active) (sin(t * 2.6f) * 0.5f + 0.5f) else 0f // 0 = up, 1 = lowered into water
         val bucketY = 0.88f - phase * 0.56f
         val ropeLen = (1.56f - (bucketY + 0.28f)).coerceAtLeast(0.14f)
@@ -277,6 +311,7 @@ object Farm3DPropModels {
         b.pop()
 
         b.addCylinder(0f, bucketY + 0.26f, 0f, 0.024f, 0.024f, ropeLen, Rgba.fromHex(0xC6B284), 8, matId = Farm3DMaterial.FABRIC)
+        if (hideBucket) return
         // Iron arched wire bail handle
         b.addRoundedBoxFromBase(-0.155f, bucketY + 0.20f, 0f, 0.022f, 0.11f, 0.022f, METAL, bevel = 0.005f, gloss = 0.65f, matId = Farm3DMaterial.METAL)
         b.addRoundedBoxFromBase(0.155f, bucketY + 0.20f, 0f, 0.022f, 0.11f, 0.022f, METAL, bevel = 0.005f, gloss = 0.65f, matId = Farm3DMaterial.METAL)
@@ -787,10 +822,8 @@ object Farm3DPropModels {
                 b.addBoxFromBase(bx, topY + 0.042f, bz, 0.24f, 0.014f, 0.022f, Rgba.fromHex(0x202428), snowMask = 0f, gloss = 0.4f)
                 b.addBoxFromBase(bx, topY + 0.042f, bz, 0.022f, 0.014f, 0.24f, Rgba.fromHex(0x202428), snowMask = 0f, gloss = 0.4f)
             }
-            // Glazed ceramic pot with brass lid & steel skillet with wooden handle
+            // Glazed ceramic pot (lid rendered dynamically so it lifts during stirring!) & steel skillet with wooden handle
             b.addCylinder(stoveX - 0.18f, topY + 0.056f, 0.10f, 0.18f, 0.16f, 0.20f, TERRA, 14, gloss = 0.62f, matId = Farm3DMaterial.CERAMIC)
-            b.addCylinder(stoveX - 0.18f, topY + 0.256f + 0.01f * sin(t * 7f), 0.10f, 0.19f, 0.17f, 0.04f, GOLD, 14, gloss = 0.75f, matId = Farm3DMaterial.METAL)
-            b.addEllipsoid(stoveX - 0.18f, topY + 0.31f, 0.10f, 0.036f, 0.030f, 0.036f, GOLD, 4, 8, gloss = 0.80f, matId = Farm3DMaterial.METAL)
             b.addCylinder(stoveX + 0.20f, topY + 0.056f, -0.14f, 0.14f, 0.16f, 0.05f, METAL, 12, gloss = 0.68f, matId = Farm3DMaterial.METAL)
             b.addRoundedBoxFromBase(stoveX + 0.38f, topY + 0.076f, -0.14f, 0.22f, 0.03f, 0.05f, WOOD_DARK, bevel = 0.01f, matId = Farm3DMaterial.WOOD)
         }

@@ -46,7 +46,8 @@ data class ModelCustomSpec(
     val windowSill: Float? = null,
     val windowSpec: WindowSpec = WindowSpec.DEFAULT,
     val floor: Int = 1,
-    val kitchenSpec: KitchenCustomSpec = KitchenCustomSpec.EMPTY
+    val kitchenSpec: KitchenCustomSpec = KitchenCustomSpec.EMPTY,
+    val stairTargetFloor: Int? = null
 ) {
     val isDefault: Boolean
         get() = abs(widthScale - 1f) < EPS &&
@@ -56,6 +57,7 @@ data class ModelCustomSpec(
             materials.isEmpty() && windowSill == null &&
             windowSpec.isDefault &&
             floor <= 1 &&
+            stairTargetFloor == null &&
             kitchenSpec.isDefault
 
     fun clampedTo(cap: ModelCapability): ModelCustomSpec {
@@ -71,12 +73,15 @@ data class ModelCustomSpec(
             .toSortedMap()
         val cleanWin = if (cap.id == "opening_window") windowSpec.clamped() else WindowSpec.DEFAULT
         val cleanKitchen = if (cap.id == "kitchen_counter" || cap.id == "kitchen_bar") kitchenSpec else KitchenCustomSpec.EMPTY
+        val safeFloor = floor.coerceIn(1, MAX_HOUSE_FLOORS)
+        val safeTarget = stairTargetFloor?.takeIf { isStairProp(cap.id) }?.coerceIn((safeFloor + 1).coerceAtMost(MAX_HOUSE_FLOORS), MAX_HOUSE_FLOORS)
         return ModelCustomSpec(
             CURRENT_VERSION, w, h, d, leg, cleanMats,
             windowSill?.takeIf { cap.id == "opening_window" }?.coerceIn(0f, WallOpeningGeometry.MAX_OPENING_TOP_Y),
             cleanWin,
-            floor.coerceIn(1, 2),
-            cleanKitchen
+            safeFloor,
+            cleanKitchen,
+            safeTarget?.takeIf { it > safeFloor }
         )
     }
 
@@ -102,7 +107,8 @@ data class ModelCustomSpec(
         if (abs(depthScale - 1f) >= EPS) tokens.add("d=${fmt(depthScale)}")
         if (abs(legHeightScale - 1f) >= EPS) tokens.add("l=${fmt(legHeightScale)}")
         windowSill?.let { tokens.add("s=${fmt3(it)}") }
-        if (floor >= 2) tokens.add("fl=${floor.coerceIn(1, 2)}")
+        if (floor >= 2) tokens.add("fl=${floor.coerceIn(1, MAX_HOUSE_FLOORS)}")
+        stairTargetFloor?.takeIf { it in (floor + 1)..MAX_HOUSE_FLOORS }?.let { tokens.add("stf=$it") }
         tokens.addAll(windowSpec.encodeTokens())
         tokens.addAll(kitchenSpec.encodeTokens())
         for ((region, mat) in materials.toSortedMap()) {
@@ -133,6 +139,7 @@ data class ModelCustomSpec(
             var l = 1f
             var sill: Float? = null
             var fl = 1
+            var stf: Int? = null
             val mats = mutableMapOf<String, String>()
             var win = WindowSpec.DEFAULT
             var kitchen = KitchenCustomSpec.EMPTY
@@ -153,7 +160,8 @@ data class ModelCustomSpec(
                     key == "d" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0.4f..2.5f }?.let { d = it }
                     key == "l" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0.4f..2.5f }?.let { l = it }
                     key == "s" -> value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0f..WallOpeningGeometry.MAX_OPENING_TOP_Y }?.let { sill = it }
-                    key == "fl" -> value.toIntOrNull()?.coerceIn(1, 2)?.let { fl = it }
+                    key == "fl" -> value.toIntOrNull()?.coerceIn(1, MAX_HOUSE_FLOORS)?.let { fl = it }
+                    key == "stf" -> value.toIntOrNull()?.coerceIn(2, MAX_HOUSE_FLOORS)?.let { stf = it }
                     key == "wt" -> win = win.copy(type = WindowType.fromId(value))
                     key == "wp" -> value.toIntOrNull()?.takeIf { it in 0..12 }?.let { win = win.copy(manualPanelCount = it) }
                     key == "wmh" -> value.toIntOrNull()?.takeIf { it in 0..4 }?.let { win = win.copy(horizontalBars = it) }
@@ -188,7 +196,7 @@ data class ModelCustomSpec(
                     }
                 }
             }
-            return ModelCustomSpec(version, w, h, d, l, mats.toSortedMap(), sill, win.clamped(), fl, kitchen)
+            return ModelCustomSpec(version, w, h, d, l, mats.toSortedMap(), sill, win.clamped(), fl, kitchen, stf?.takeIf { it > fl })
         }
     }
 }

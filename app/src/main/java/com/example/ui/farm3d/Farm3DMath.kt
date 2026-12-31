@@ -353,7 +353,7 @@ object Farm3DWorld {
         val wx = normToWorldX(decor.posX)
         val wz = normToWorldZ(decor.posY)
         return if (decor.floorLevel >= 2) {
-            floorBaseY(2, isPointOnHouseFloor2(wx, wz, hox, hoz) || decor.zone == "house", wx, wz)
+            floorBaseY(decor.floorLevel, isPointOnHouseFloor2(wx, wz, hox, hoz) || decor.zone == "house", wx, wz)
         } else {
             floorYAt(wx, wz, hox = hox, hoz = hoz)
         }
@@ -408,8 +408,8 @@ object Farm3DWorld {
             val base = cutawayWallHeight(wall.id, mode, yaw)
             heights[wall.id] = if (base >= WALL_HEIGHT - 0.05f) wall.height.coerceIn(1.2f, 4.6f) else base
         }
-        for (floorLevel in intArrayOf(1, 2)) {
-            val allOnFloor = walls.filter { it.floor.coerceIn(1, 2) == floorLevel }
+        for (floorLevel in 1..com.example.data.model.MAX_HOUSE_FLOORS) {
+            val allOnFloor = walls.filter { it.floor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS) == floorLevel }
             if (allOnFloor.none { !it.id.startsWith("hw_") }) continue
             val includeSeed = floorLevel == 1 && allOnFloor.none { it.id.startsWith("hw_") }
             val topoHeights = FarmWallTopology.cutawayHeightsForFloor(
@@ -733,6 +733,8 @@ object Farm3DWorld {
             "sit_sofa", "cozy_tv", "pull_blanket" -> setOf("cozy_sofa")
             "sit_bench" -> setOf("bench", "kitchen_chair", "kitchen_bar")
             "sit_patio" -> setOf("patio_sofa_set", "lounge_set")
+            "sit_gazebo" -> setOf("gazebo")
+            "sit_toilet" -> setOf("toilet")
             "sleep", "bed_sleep", "pull_quilt" -> setOf("double_bed", "sleep_mat")
             "bath" -> setOf("bathtub")
             else -> return Vec3(0f, 0f, 0f)
@@ -768,22 +770,30 @@ object Farm3DWorld {
             return Vec3(localShiftZ * sn, mattressSurface, localShiftZ * cs)
         }
 
-        val (surface, originalHip) = when (item.accessoryId) {
-            "cozy_sofa" -> (0.59f + 0.18f * (ls - 1f) + 0.055f) to 0.57f
-            "kitchen_chair" -> (0.46f * ls + 0.10f + 0.055f) to 0.54f
+        val (surface, originalHip, fwdOffset) = when (item.accessoryId) {
+            "cozy_sofa" -> Triple(0.59f + 0.18f * (ls - 1f) + 0.085f, 0.57f, 0.16f * ds)
+            "kitchen_chair" -> Triple(0.46f * ls + 0.10f + 0.080f, 0.54f, 0.09f * ds)
             "kitchen_bar" -> {
                 val baseH = 0.94f * spec.heightScale
                 val stoolH = (baseH - 0.28f).coerceAtLeast(0.34f)
-                (stoolH + 0.065f) to 0.54f
+                Triple(stoolH + 0.085f, 0.54f, 0.08f * ds)
             }
-            "bench" -> (0.46f * ls + 0.07f + 0.055f) to 0.54f
-            "patio_sofa_set" -> (0.51f + 0.06f * (ls - 1f) + 0.055f) to 0.54f
-            "lounge_set" -> ((0.32f + 0.34f * (ls - 1f)).coerceAtLeast(0.18f) + 0.20f + 0.055f) to 0.54f
-            "double_bed" -> (0.62f + 0.28f * (ls - 1f)) to 0.62f
-            "bathtub" -> (0.28f + 0.12f * (ls - 1f)) to (if (forSkinnedAvatar) 0.56f else 0.28f)
+            "bench" -> Triple(0.46f * ls + 0.07f + 0.080f, 0.54f, 0.10f * ds)
+            "patio_sofa_set" -> Triple(0.51f + 0.06f * (ls - 1f) + 0.085f, 0.54f, 0.14f * ds)
+            "lounge_set" -> Triple((0.32f + 0.34f * (ls - 1f)).coerceAtLeast(0.18f) + 0.20f + 0.080f, 0.54f, 0.14f * ds)
+            "gazebo" -> Triple(0.52f + 0.10f * (ls - 1f) + 0.080f, 0.54f, 0.10f * ds)
+            "toilet" -> Triple(0.46f + 0.06f * (ls - 1f) + 0.085f, 0.54f, 0.12f * ds)
+            "double_bed" -> Triple(0.62f + 0.28f * (ls - 1f), 0.62f, 0f)
+            "bathtub" -> Triple(0.28f + 0.12f * (ls - 1f), if (forSkinnedAvatar) 0.56f else 0.28f, 0f)
             else -> return Vec3(0f, 0f, 0f)
         }
-        return Vec3(0f, surface * scale - originalHip, 0f)
+        val forward = if (forSkinnedAvatar && fwdOffset != 0f) {
+            val rad = Math.toRadians(item.rotationDeg)
+            val sn = kotlin.math.sin(rad).toFloat()
+            val cs = kotlin.math.cos(rad).toFloat()
+            Vec3(fwdOffset * scale * sn, 0f, fwdOffset * scale * cs)
+        } else Vec3(0f, 0f, 0f)
+        return Vec3(forward.x, surface * scale - originalHip, forward.z)
     }
 
     /**
@@ -1250,7 +1260,7 @@ object Farm3DWorld {
                 }
             }
             if (openWindowKeys.isNotEmpty() && len >= 1.25f) {
-                val fl = w.floor.coerceIn(1, 2)
+                val fl = w.floor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS)
                 val topo = topoByFloor.getOrPut(fl) {
                     FarmWallTopology.classifyFloor(
                         walls = customWalls,
@@ -1353,12 +1363,32 @@ object Farm3DWorld {
             val projX = w.x0 + dx * t; val projZ = w.z0 + dz * t
             return kotlin.math.hypot(px - projX, pz - projZ)
         }
+        fun cross(ax: Float, az: Float, bx: Float, bz: Float, cx: Float, cz: Float): Float =
+            (bx - ax) * (cz - az) - (bz - az) * (cx - ax)
+        fun onSeg(ax: Float, az: Float, bx: Float, bz: Float, px: Float, pz: Float): Boolean =
+            px >= minOf(ax, bx) - snapRadius && px <= maxOf(ax, bx) + snapRadius &&
+                pz >= minOf(az, bz) - snapRadius && pz <= maxOf(az, bz) + snapRadius
+        fun segmentsIntersect(a: com.example.data.model.HouseWallSegment, b: com.example.data.model.HouseWallSegment): Boolean {
+            val d1 = cross(b.x0, b.z0, b.x1, b.z1, a.x0, a.z0)
+            val d2 = cross(b.x0, b.z0, b.x1, b.z1, a.x1, a.z1)
+            val d3 = cross(a.x0, a.z0, a.x1, a.z1, b.x0, b.z0)
+            val d4 = cross(a.x0, a.z0, a.x1, a.z1, b.x1, b.z1)
+            if (((d1 > 0f && d2 < 0f) || (d1 < 0f && d2 > 0f)) &&
+                ((d3 > 0f && d4 < 0f) || (d3 < 0f && d4 > 0f))
+            ) return true
+            if (kotlin.math.abs(d1) < 1e-4f && onSeg(b.x0, b.z0, b.x1, b.z1, a.x0, a.z0)) return true
+            if (kotlin.math.abs(d2) < 1e-4f && onSeg(b.x0, b.z0, b.x1, b.z1, a.x1, a.z1)) return true
+            if (kotlin.math.abs(d3) < 1e-4f && onSeg(a.x0, a.z0, a.x1, a.z1, b.x0, b.z0)) return true
+            if (kotlin.math.abs(d4) < 1e-4f && onSeg(a.x0, a.z0, a.x1, a.z1, b.x1, b.z1)) return true
+            return false
+        }
         fun areConnected(a: com.example.data.model.HouseWallSegment, b: com.example.data.model.HouseWallSegment): Boolean {
             if (a.id.startsWith("hw_") && b.id.startsWith("hw_")) return true
             return ptToSegDist(a.x0, a.z0, b) <= snapRadius ||
                 ptToSegDist(a.x1, a.z1, b) <= snapRadius ||
                 ptToSegDist(b.x0, b.z0, a) <= snapRadius ||
-                ptToSegDist(b.x1, b.z1, a) <= snapRadius
+                ptToSegDist(b.x1, b.z1, a) <= snapRadius ||
+                segmentsIntersect(a, b)
         }
         val visited = HashSet<String>()
         val queue = ArrayDeque<String>()
@@ -2254,9 +2284,9 @@ object Farm3DWorld {
             // Fallback for detached single-story buildings or rects not yet in Floor-2 cell map
             val walls = activeWallsForHeightLookup
             if (walls.isNotEmpty()) {
-                val targetFloor = floor.coerceIn(1, 2)
+                val targetFloor = floor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS)
                 val matching = walls.filter { w ->
-                    w.floor.coerceIn(1, 2) == targetFloor &&
+                    w.floor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS) == targetFloor &&
                         !w.id.startsWith("hw_") && !w.id.startsWith("bw_") &&
                         wx in (minOf(w.x0, w.x1) - 0.55f)..(maxOf(w.x0, w.x1) + 0.55f) &&
                         wz in (minOf(w.z0, w.z1) - 0.55f)..(maxOf(w.z0, w.z1) + 0.55f)
@@ -2267,15 +2297,19 @@ object Farm3DWorld {
         return if (floor <= 1) activeCustomFloor1Height else activeCustomFloor2Height
     }
 
-    /** Single source of truth for the walkable top elevation of floor 1 or floor 2. */
+    /** Single source of truth for the walkable top elevation of floor 1..5. */
     fun floorBaseY(
         floor: Int,
         isHouse: Boolean = true,
         wx: Float? = null,
         wz: Float? = null
     ): Float {
-        val base = if (isHouse) HOUSE_FLOOR_Y else 0f
-        return if (floor >= 2) base + storyHeight(1, isHouse, wx, wz) else base
+        var y = if (isHouse) HOUSE_FLOOR_Y else 0f
+        val safeFloor = floor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS)
+        for (f in 1 until safeFloor) {
+            y += storyHeight(f, isHouse, wx, wz)
+        }
+        return y
     }
 
     /** Computes exact roof seating elevation matching the supporting building's floor 1 (+ floor 2) wall height. */
@@ -2412,17 +2446,25 @@ object Farm3DWorld {
         houseWallsData: List<String>,
         decorItems: List<com.example.data.model.GardenDecor>
     ): Int {
-        if (houseFloorsData.keys.any { it.startsWith(com.example.data.model.FLOOR_2_KEY_PREFIX) }) return 2
-        if (houseWallsData.any { raw ->
-                raw != com.example.data.model.BASE_WALLS_INIT_MARKER &&
-                    (com.example.data.model.HouseWallSegment.decode(raw)?.floor ?: 1) >= 2
-            }
-        ) return 2
-        if (decorItems.any { it.floorLevel >= 2 }) return 2
-        return 1
+        var maxFloor = 1
+        for (key in houseFloorsData.keys) {
+            val fl = com.example.data.model.parseFloorTileKey(key)?.floor ?: continue
+            if (houseFloorsData[key] == com.example.data.model.REMOVED_FLOOR_STYLE) continue
+            if (fl > maxFloor) maxFloor = fl
+        }
+        for (raw in houseWallsData) {
+            if (raw == com.example.data.model.BASE_WALLS_INIT_MARKER) continue
+            val fl = com.example.data.model.HouseWallSegment.decode(raw)?.floor ?: continue
+            if (fl > maxFloor) maxFloor = fl
+        }
+        for (d in decorItems) {
+            val fl = d.floorLevel
+            if (fl > maxFloor) maxFloor = fl
+        }
+        return maxFloor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS)
     }
 
-    /** World coordinates for floor-1 bottom approach and floor-2 top exit of a stair or ladder. */
+    /** World coordinates for bottom approach and top exit of a stair or ladder across floors 1..5. */
     data class StairEndpoints(
         val decorId: String,
         val kind: String, // "straight_stairs", "u_turn_stairs", or "climb_ladder"
@@ -2445,7 +2487,9 @@ object Farm3DWorld {
         val landingStartZ: Float = centerZ,
         val landingEndX: Float = centerX,
         val landingEndZ: Float = centerZ,
-        val storyHeight: Float = WALL_HEIGHT
+        val storyHeight: Float = WALL_HEIGHT,
+        val baseFloor: Int = 1,
+        val targetFloor: Int = 2
     )
 
     fun stairEndpoints(
@@ -2467,7 +2511,13 @@ object Farm3DWorld {
             return (cx + sx * cosR + lz * sinR) to (cz - sx * sinR + lz * cosR)
         }
         val inHouse = isPointOnHouseFloor2(cx, cz, hox, hoz) || decor.zone == "house"
-        val riseH = storyHeight(1, inHouse, cx, cz)
+        val baseFloor = decor.floorLevel.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS)
+        val targetFloor = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).stairTargetFloor
+            ?.coerceIn((baseFloor + 1).coerceAtMost(com.example.data.model.MAX_HOUSE_FLOORS), com.example.data.model.MAX_HOUSE_FLOORS)
+            ?: (baseFloor + 1).coerceAtMost(com.example.data.model.MAX_HOUSE_FLOORS)
+        val riseH = if (targetFloor > baseFloor) {
+            (floorBaseY(targetFloor, inHouse, cx, cz) - floorBaseY(baseFloor, inHouse, cx, cz)).coerceAtLeast(WALL_HEIGHT * 0.5f)
+        } else storyHeight(baseFloor, inHouse, cx, cz)
         return when (decor.accessoryId) {
             "straight_stairs" -> {
                 val w = 1.08f * spec.widthScale * s
@@ -2489,7 +2539,9 @@ object Farm3DWorld {
                     rotationDeg = decor.rotationDeg.toFloat(),
                     isHouse = inHouse,
                     flipX = decor.flipX,
-                    storyHeight = riseH
+                    storyHeight = riseH,
+                    baseFloor = baseFloor,
+                    targetFloor = targetFloor
                 )
             }
             "u_turn_stairs" -> {
@@ -2522,7 +2574,9 @@ object Farm3DWorld {
                     flipX = decor.flipX,
                     landingStartX = l0x, landingStartZ = l0z,
                     landingEndX = l1x, landingEndZ = l1z,
-                    storyHeight = riseH
+                    storyHeight = riseH,
+                    baseFloor = baseFloor,
+                    targetFloor = targetFloor
                 )
             }
             else -> {
@@ -2541,7 +2595,9 @@ object Farm3DWorld {
                     rotationDeg = decor.rotationDeg.toFloat(),
                     isHouse = inHouse,
                     flipX = decor.flipX,
-                    storyHeight = riseH
+                    storyHeight = riseH,
+                    baseFloor = baseFloor,
+                    targetFloor = targetFloor
                 )
             }
         }
@@ -2551,13 +2607,14 @@ object Farm3DWorld {
     fun stairOpeningCells(
         decorItems: List<com.example.data.model.GardenDecor>,
         hox: Float = activeHouseOffsetX,
-        hoz: Float = activeHouseOffsetZ
+        hoz: Float = activeHouseOffsetZ,
+        targetFloor: Int = 2
     ): Set<Pair<Int, Int>> {
         val out = HashSet<Pair<Int, Int>>()
         for (d in decorItems) {
             if (!com.example.data.model.isStairProp(d.accessoryId)) continue
-            if (d.floorLevel != 1) continue
             val ep = stairEndpoints(d, hox, hoz) ?: continue
+            if (targetFloor !in (ep.baseFloor + 1)..ep.targetFloor) continue
             when (ep.kind) {
                 "climb_ladder" -> {
                     out.add(kotlin.math.floor(ep.centerX).toInt() to kotlin.math.floor(ep.centerZ).toInt())
@@ -2619,12 +2676,14 @@ object Farm3DWorld {
     fun stairLadderOpeningRects(
         decorItems: List<com.example.data.model.GardenDecor>,
         hox: Float = activeHouseOffsetX,
-        hoz: Float = activeHouseOffsetZ
+        hoz: Float = activeHouseOffsetZ,
+        targetFloor: Int = 2
     ): List<StairOpeningRect> {
         val out = ArrayList<StairOpeningRect>()
         for (d in decorItems) {
-            if (d.accessoryId != "climb_ladder" || d.floorLevel != 1) continue
+            if (d.accessoryId != "climb_ladder") continue
             val ep = stairEndpoints(d, hox, hoz) ?: continue
+            if (targetFloor !in (ep.baseFloor + 1)..ep.targetFloor) continue
             val s = d.scale.toFloat().coerceIn(0.45f, 2.0f)
             val halfW = ep.width * 0.5f + 0.12f * s
             // Hooks sit at local z=-0.10 so the solid -Z rim supports them; +Z side clears the climber body.
@@ -2710,8 +2769,8 @@ object Farm3DWorld {
                 val perp = abs((vx * (-dz) + vz * dx) / len)
                 if (perp <= ep.width * 0.55f) {
                     val t = (along / len).coerceIn(0f, 1f)
-                    val base1 = floorBaseY(1, ep.isHouse, ep.centerX, ep.centerZ)
-                    return base1 + ep.storyHeight * t
+                    val baseY = floorBaseY(ep.baseFloor, ep.isHouse, ep.centerX, ep.centerZ)
+                    return baseY + ep.storyHeight * t
                 }
             } else if (ep.kind == "u_turn_stairs") {
                 val rad = Math.toRadians(ep.rotationDeg.toDouble())
@@ -2724,17 +2783,17 @@ object Farm3DWorld {
                 val lz = dwx * sinR + dwz * cosR
                 val halfRun = ep.runLength * 0.5f
                 if (abs(lx) <= ep.width * 0.58f && lz in (-halfRun - 0.14f)..(halfRun + 0.14f)) {
-                    val base1 = floorBaseY(1, ep.isHouse, ep.centerX, ep.centerZ)
+                    val baseY = floorBaseY(ep.baseFloor, ep.isHouse, ep.centerX, ep.centerZ)
                     val landingD = (ep.runLength * 0.33f).coerceIn(0.62f, 0.90f)
                     val zLandingFront = -halfRun + landingD
                     if (lz <= zLandingFront) {
-                        return base1 + ep.storyHeight * 0.5f
+                        return baseY + ep.storyHeight * 0.5f
                     }
                     val t = ((halfRun - lz) / (halfRun - zLandingFront).coerceAtLeast(0.05f)).coerceIn(0f, 1f)
                     return if (lx < 0f) {
-                        base1 + ep.storyHeight * 0.5f * t
+                        baseY + ep.storyHeight * 0.5f * t
                     } else {
-                        base1 + ep.storyHeight * (1f - 0.5f * t)
+                        baseY + ep.storyHeight * (1f - 0.5f * t)
                     }
                 }
             }
@@ -2771,8 +2830,8 @@ object Farm3DWorld {
         hox: Float = activeHouseOffsetX,
         hoz: Float = activeHouseOffsetZ
     ): List<NavWaypoint>? {
-        val sf = startFloor.coerceIn(1, 2)
-        val ef = endFloor.coerceIn(1, 2)
+        val sf = startFloor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS)
+        val ef = endFloor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS)
         if (sf == ef) {
             val pts = if (sf == 1) {
                 findPathAroundWalls(startX, startZ, endX, endZ, floor1ExtraWalls, floor1BaseWallsOverride)
@@ -2781,73 +2840,92 @@ object Farm3DWorld {
             }
             return pts.map { NavWaypoint(it.x, it.z, floor = sf) }
         }
-        val stairs = decorItems.filter { it.floorLevel == 1 && com.example.data.model.isStairProp(it.accessoryId) }
+        val allStairs = decorItems.filter { com.example.data.model.isStairProp(it.accessoryId) }
             .mapNotNull { stairEndpoints(it, hox, hoz) }
-        if (stairs.isEmpty()) return null
+        if (allStairs.isEmpty()) return null
 
-        val climbingUp = ef > sf
-        val chosen = stairs.minByOrNull { ep ->
-            val sx = if (climbingUp) ep.bottomX else ep.topX
-            val sz = if (climbingUp) ep.bottomZ else ep.topZ
-            val ex = if (climbingUp) ep.topX else ep.bottomX
-            val ez = if (climbingUp) ep.topZ else ep.bottomZ
-            kotlin.math.hypot(sx - startX, sz - startZ) + kotlin.math.hypot(endX - ex, endZ - ez) * 0.35f
-        } ?: return null
-
-        val entryX = if (climbingUp) chosen.bottomX else chosen.topX
-        val entryZ = if (climbingUp) chosen.bottomZ else chosen.topZ
-        val exitX = if (climbingUp) chosen.topX else chosen.bottomX
-        val exitZ = if (climbingUp) chosen.topZ else chosen.bottomZ
-        val climbYaw = normalizeYawDeg(chosen.rotationDeg + 180f) // face toward stair/ladder (-Z local)
-
-        val leg1 = if (sf == 1) {
-            findPathAroundWalls(startX, startZ, entryX, entryZ, floor1ExtraWalls, floor1BaseWallsOverride)
-        } else {
-            findPathAroundWalls(startX, startZ, entryX, entryZ, emptyList(), floor2Walls)
+        // BFS across stair links (baseFloor <-> targetFloor) so multi-floor routes (e.g. 5->1 or 2->4) work cleanly.
+        data class StairHop(val ep: StairEndpoints, val up: Boolean, val fromFloor: Int, val toFloor: Int)
+        val queue = ArrayDeque<Pair<Int, List<StairHop>>>()
+        val visited = HashSet<Int>()
+        queue.add(sf to emptyList())
+        visited.add(sf)
+        var chain: List<StairHop>? = null
+        while (queue.isNotEmpty()) {
+            val (curFl, path) = queue.removeFirst()
+            if (curFl == ef) { chain = path; break }
+            for (ep in allStairs) {
+                if (ep.baseFloor == curFl && ep.targetFloor !in visited) {
+                    visited.add(ep.targetFloor)
+                    queue.add(ep.targetFloor to (path + StairHop(ep, true, curFl, ep.targetFloor)))
+                }
+                if (ep.targetFloor == curFl && ep.baseFloor !in visited) {
+                    visited.add(ep.baseFloor)
+                    queue.add(ep.baseFloor to (path + StairHop(ep, false, curFl, ep.baseFloor)))
+                }
+            }
         }
-        val leg2 = if (ef == 1) {
-            findPathAroundWalls(exitX, exitZ, endX, endZ, floor1ExtraWalls, floor1BaseWallsOverride)
-        } else {
-            findPathAroundWalls(exitX, exitZ, endX, endZ, emptyList(), floor2Walls)
-        }
+        val hops = chain ?: return null
 
-        val out = ArrayList<NavWaypoint>(leg1.size + leg2.size + 4)
-        for (p in leg1) out.add(NavWaypoint(p.x, p.z, floor = sf))
-        if (chosen.kind == "u_turn_stairs") {
-            val lFirstX = if (climbingUp) chosen.landingStartX else chosen.landingEndX
-            val lFirstZ = if (climbingUp) chosen.landingStartZ else chosen.landingEndZ
-            val lSecondX = if (climbingUp) chosen.landingEndX else chosen.landingStartX
-            val lSecondZ = if (climbingUp) chosen.landingEndZ else chosen.landingStartZ
-            out.add(NavWaypoint(x = entryX, z = entryZ, floor = sf))
-            out.add(NavWaypoint(x = lFirstX, z = lFirstZ, floor = sf, stairKind = chosen.kind, stairDecorId = chosen.decorId, stairYawDeg = climbYaw, isClimbingUp = climbingUp))
-            out.add(NavWaypoint(x = lSecondX, z = lSecondZ, floor = sf, stairKind = chosen.kind, stairDecorId = chosen.decorId, stairYawDeg = normalizeYawDeg(chosen.rotationDeg), isClimbingUp = climbingUp))
-            out.add(NavWaypoint(x = exitX, z = exitZ, floor = ef, stairKind = chosen.kind, stairDecorId = chosen.decorId, stairYawDeg = normalizeYawDeg(chosen.rotationDeg), isClimbingUp = climbingUp))
-        } else {
-            // Vertical transition waypoint carries stair metadata so renderer smoothly interpolates Y & plays climb pose
-            out.add(
-                NavWaypoint(
-                    x = if (chosen.kind == "climb_ladder") chosen.centerX else entryX,
-                    z = if (chosen.kind == "climb_ladder") chosen.centerZ else entryZ,
-                    floor = sf,
-                    stairKind = chosen.kind,
-                    stairDecorId = chosen.decorId,
-                    stairYawDeg = if (chosen.kind == "climb_ladder" || climbingUp) climbYaw else normalizeYawDeg(chosen.rotationDeg),
-                    isClimbingUp = climbingUp
+        val out = ArrayList<NavWaypoint>()
+        var curX = startX
+        var curZ = startZ
+        for (hop in hops) {
+            val chosen = hop.ep
+            val climbingUp = hop.up
+            val entryX = if (climbingUp) chosen.bottomX else chosen.topX
+            val entryZ = if (climbingUp) chosen.bottomZ else chosen.topZ
+            val exitX = if (climbingUp) chosen.topX else chosen.bottomX
+            val exitZ = if (climbingUp) chosen.topZ else chosen.bottomZ
+            val climbYaw = normalizeYawDeg(chosen.rotationDeg + 180f)
+            val leg = if (hop.fromFloor == 1) {
+                findPathAroundWalls(curX, curZ, entryX, entryZ, floor1ExtraWalls, floor1BaseWallsOverride)
+            } else {
+                findPathAroundWalls(curX, curZ, entryX, entryZ, emptyList(), floor2Walls)
+            }
+            for (p in leg) out.add(NavWaypoint(p.x, p.z, floor = hop.fromFloor))
+            if (chosen.kind == "u_turn_stairs") {
+                val lFirstX = if (climbingUp) chosen.landingStartX else chosen.landingEndX
+                val lFirstZ = if (climbingUp) chosen.landingStartZ else chosen.landingEndZ
+                val lSecondX = if (climbingUp) chosen.landingEndX else chosen.landingStartX
+                val lSecondZ = if (climbingUp) chosen.landingEndZ else chosen.landingStartZ
+                out.add(NavWaypoint(x = entryX, z = entryZ, floor = hop.fromFloor))
+                out.add(NavWaypoint(x = lFirstX, z = lFirstZ, floor = hop.fromFloor, stairKind = chosen.kind, stairDecorId = chosen.decorId, stairYawDeg = climbYaw, isClimbingUp = climbingUp))
+                out.add(NavWaypoint(x = lSecondX, z = lSecondZ, floor = hop.fromFloor, stairKind = chosen.kind, stairDecorId = chosen.decorId, stairYawDeg = normalizeYawDeg(chosen.rotationDeg), isClimbingUp = climbingUp))
+                out.add(NavWaypoint(x = exitX, z = exitZ, floor = hop.toFloor, stairKind = chosen.kind, stairDecorId = chosen.decorId, stairYawDeg = normalizeYawDeg(chosen.rotationDeg), isClimbingUp = climbingUp))
+            } else {
+                out.add(
+                    NavWaypoint(
+                        x = if (chosen.kind == "climb_ladder") chosen.centerX else entryX,
+                        z = if (chosen.kind == "climb_ladder") chosen.centerZ else entryZ,
+                        floor = hop.fromFloor,
+                        stairKind = chosen.kind,
+                        stairDecorId = chosen.decorId,
+                        stairYawDeg = if (chosen.kind == "climb_ladder" || climbingUp) climbYaw else normalizeYawDeg(chosen.rotationDeg),
+                        isClimbingUp = climbingUp
+                    )
                 )
-            )
-            out.add(
-                NavWaypoint(
-                    x = exitX,
-                    z = exitZ,
-                    floor = ef,
-                    stairKind = chosen.kind,
-                    stairDecorId = chosen.decorId,
-                    stairYawDeg = if (chosen.kind == "climb_ladder" || climbingUp) climbYaw else normalizeYawDeg(chosen.rotationDeg),
-                    isClimbingUp = climbingUp
+                out.add(
+                    NavWaypoint(
+                        x = exitX,
+                        z = exitZ,
+                        floor = hop.toFloor,
+                        stairKind = chosen.kind,
+                        stairDecorId = chosen.decorId,
+                        stairYawDeg = if (chosen.kind == "climb_ladder" || climbingUp) climbYaw else normalizeYawDeg(chosen.rotationDeg),
+                        isClimbingUp = climbingUp
+                    )
                 )
-            )
+            }
+            curX = exitX
+            curZ = exitZ
         }
-        for (p in leg2) out.add(NavWaypoint(p.x, p.z, floor = ef))
+        val finalLeg = if (ef == 1) {
+            findPathAroundWalls(curX, curZ, endX, endZ, floor1ExtraWalls, floor1BaseWallsOverride)
+        } else {
+            findPathAroundWalls(curX, curZ, endX, endZ, emptyList(), floor2Walls)
+        }
+        for (p in finalLeg) out.add(NavWaypoint(p.x, p.z, floor = ef))
         return out
     }
 }

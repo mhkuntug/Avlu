@@ -66,31 +66,65 @@ const val DEFAULT_COOKING_DURATION_SEC = 60L
 const val WALL_FINISH_WOOD_PANEL = "wood_panel"
 const val PAINT_COST_PER_WALL = 4L
 const val SECOND_FLOOR_SLAB_COST = 60L
+const val MAX_HOUSE_FLOORS = 5
 const val FLOOR_2_KEY_PREFIX = "f2_"
 
+fun floorKeyPrefix(floor: Int): String {
+    val safe = floor.coerceIn(1, MAX_HOUSE_FLOORS)
+    return if (safe >= 2) "f${safe}_" else ""
+}
+
 fun floorTileKey(gx: Int, gz: Int, floor: Int = 1): String =
-    if (floor >= 2) "$FLOOR_2_KEY_PREFIX${gx}_${gz}" else "${gx}_${gz}"
+    "${floorKeyPrefix(floor)}${gx}_${gz}"
 
 data class ParsedFloorTileKey(val gx: Int, val gz: Int, val floor: Int)
 
 fun parseFloorTileKey(rawKey: String): ParsedFloorTileKey? {
-    val isFloor2 = rawKey.startsWith(FLOOR_2_KEY_PREFIX)
-    val body = if (isFloor2) rawKey.removePrefix(FLOOR_2_KEY_PREFIX) else rawKey
-    val parts = body.split("_")
-    val gx = parts.getOrNull(0)?.toIntOrNull() ?: return null
-    val gz = parts.getOrNull(1)?.toIntOrNull() ?: return null
-    return ParsedFloorTileKey(gx, gz, if (isFloor2) 2 else 1)
+    val match = Regex("^f([2-5])_(-?\\d+)[_,](-?\\d+)$").matchEntire(rawKey)
+    if (match != null) {
+        val fl = match.groupValues[1].toIntOrNull() ?: return null
+        val gx = match.groupValues[2].toIntOrNull() ?: return null
+        val gz = match.groupValues[3].toIntOrNull() ?: return null
+        return ParsedFloorTileKey(gx, gz, fl.coerceIn(2, MAX_HOUSE_FLOORS))
+    }
+    val parts = rawKey.split('_', ',')
+    if (parts.size != 2) return null
+    val gx = parts[0].toIntOrNull() ?: return null
+    val gz = parts[1].toIntOrNull() ?: return null
+    return ParsedFloorTileKey(gx, gz, 1)
 }
 
 fun isStairProp(accessoryId: String): Boolean =
     accessoryId == "straight_stairs" || accessoryId == "u_turn_stairs" || accessoryId == "climb_ladder"
 
 val GardenDecor.floorLevel: Int
-    get() = ModelCustomSpec.decode(customSpec).floor.coerceIn(1, 2)
+    get() = ModelCustomSpec.decode(customSpec).floor.coerceIn(1, MAX_HOUSE_FLOORS)
 
 fun GardenDecor.withFloor(floor: Int): GardenDecor {
-    val nextSpec = ModelCustomSpec.decode(customSpec).copy(floor = floor.coerceIn(1, 2)).encode()
+    val safe = floor.coerceIn(1, MAX_HOUSE_FLOORS)
+    val cur = ModelCustomSpec.decode(customSpec)
+    val nextStairTarget = if (isStairProp(accessoryId)) {
+        cur.stairTargetFloor?.coerceIn((safe + 1).coerceAtMost(MAX_HOUSE_FLOORS), MAX_HOUSE_FLOORS)
+    } else null
+    val nextSpec = cur.copy(floor = safe, stairTargetFloor = nextStairTarget).encode()
     return copy(customSpec = nextSpec)
+}
+
+val GardenDecor.stairTargetFloor: Int
+    get() {
+        val base = floorLevel
+        if (base >= MAX_HOUSE_FLOORS) return MAX_HOUSE_FLOORS
+        val raw = ModelCustomSpec.decode(customSpec).stairTargetFloor
+        return (raw ?: (base + 1)).coerceIn(base + 1, MAX_HOUSE_FLOORS)
+    }
+
+fun GardenDecor.withStairTargetFloor(targetFloor: Int): GardenDecor {
+    val base = floorLevel
+    if (base >= MAX_HOUSE_FLOORS) return this
+    val safeTarget = targetFloor.coerceIn(base + 1, MAX_HOUSE_FLOORS)
+    val cur = ModelCustomSpec.decode(customSpec)
+    val encoded = cur.copy(stairTargetFloor = safeTarget.takeIf { it > base + 1 }).encode()
+    return copy(customSpec = encoded)
 }
 
 data class ReadyMeal(
@@ -248,7 +282,10 @@ fun resolveSingleBubbleActionKey(
             "retro_fridge" -> buildList {
                 add("fridge_toggle")
                 val count = servedMealsByTarget["retro_fridge"].orEmpty().sumOf { it.servings }
-                if (count > 0) add("eat_retro_fridge")
+                if (count > 0) {
+                    add("eat_retro_fridge")
+                    add("fridge_serve_table")
+                }
             }
             "dining_table" -> {
                 val count = servedMealsByTarget["dining_table"].orEmpty().sumOf { it.servings }
@@ -475,7 +512,7 @@ data class HouseWallSegment(
         val first = list.firstOrNull()
         val legOp = first?.kind ?: "none"
         val legOff = first?.offset ?: 0.5f
-        val safeFloor = floor.coerceIn(1, 2)
+        val safeFloor = floor.coerceIn(1, MAX_HOUSE_FLOORS)
         val safeH = if (height.isFinite()) height.coerceIn(1.2f, 4.6f) else WallOpeningGeometry.WALL_HEIGHT
         val hasCustomHeight = kotlin.math.abs(safeH - WallOpeningGeometry.WALL_HEIGHT) > 0.02f
         val base = "$id|$x0|$z0|$x1|$z1|$legOp|$colorId|${if (isExterior) 1 else 0}|$legOff"
@@ -525,7 +562,7 @@ data class HouseWallSegment(
                 legOpening != "none" -> listOf(WallOpening(legOpening, legOffset))
                 else -> emptyList()
             }
-            val parsedFloor = parts.getOrNull(10)?.toIntOrNull()?.coerceIn(1, 2) ?: 1
+            val parsedFloor = parts.getOrNull(10)?.toIntOrNull()?.coerceIn(1, MAX_HOUSE_FLOORS) ?: 1
             val parsedHeight = parts.getOrNull(11)?.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(1.2f, 4.6f)
                 ?: WallOpeningGeometry.WALL_HEIGHT
             val first = finalOpenings.firstOrNull()
@@ -616,7 +653,7 @@ data class CustomRoofSpec(
     )
 
     fun encode(): String {
-        val safeFloor = floor.coerceIn(1, 2)
+        val safeFloor = floor.coerceIn(1, MAX_HOUSE_FLOORS)
         val hasExtended = isAutoContour || footprintRects.isNotEmpty() || manualExtensionRects.isNotEmpty()
         val base = "$id|$minX|$maxX|$minZ|$maxZ|$style|$colorId"
         if (!hasExtended) {
@@ -650,7 +687,7 @@ data class CustomRoofSpec(
                 maxZ = maxOf(z0, z1),
                 style = p.getOrNull(5)?.takeIf { it in VALID_STYLES } ?: "gable_x",
                 colorId = p.getOrNull(6)?.ifBlank { "brick" } ?: "brick",
-                floor = p.getOrNull(7)?.toIntOrNull()?.coerceIn(1, 2) ?: 1,
+                floor = p.getOrNull(7)?.toIntOrNull()?.coerceIn(1, MAX_HOUSE_FLOORS) ?: 1,
                 isAutoContour = p.getOrNull(8) == "1",
                 footprintRects = fp,
                 manualExtensionRects = ext

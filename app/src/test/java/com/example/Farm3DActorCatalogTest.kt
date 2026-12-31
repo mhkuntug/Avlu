@@ -324,7 +324,7 @@ class Farm3DActorCatalogTest {
         val expectedClips = mapOf(
             "idle" to "Idle_Loop",
             "push_wheelbarrow" to "Walk_Loop",
-            "ride_horse" to "Driving_Loop",
+            "ride_horse" to "Sitting_Idle_Loop",
             "water_crop" to "Farm_Watering",
             "plant_seed" to "Farm_PlantSeed",
             "harvest" to "Farm_Harvest",
@@ -926,7 +926,7 @@ class Farm3DActorCatalogTest {
         ).map { it.id }.toSet()
         assertTrue("Upstairs picking must include stairs", "st1" in pickF2)
         assertTrue("Upstairs picking must include Floor 2 furniture", "b2" in pickF2)
-        assertFalse("Upstairs picking must still exclude non-stair Floor 1 furniture", "t1" in pickF2)
+        assertTrue("Upstairs picking must keep Floor 1 decor clickable for auto-descent", "t1" in pickF2)
 
         val ep = com.example.ui.farm3d.Farm3DWorld.stairEndpoints(stair, 0f, 0f)!!
         val downPath = com.example.ui.farm3d.Farm3DWorld.findPathTwoFloors(
