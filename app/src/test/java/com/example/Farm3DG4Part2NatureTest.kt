@@ -264,7 +264,7 @@ class Farm3DG4Part2NatureTest {
     }
 
     @Test
-    fun allThirtyCatalogModelsLoadIntoDefaultCpuCacheWithZeroEvictions() {
+    fun allStaticCatalogModelsLoadIntoDefaultCpuCacheWithZeroEvictions() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val cache = Farm3DGltfCache(externalExecutor = Executors.newSingleThreadExecutor())
         try {

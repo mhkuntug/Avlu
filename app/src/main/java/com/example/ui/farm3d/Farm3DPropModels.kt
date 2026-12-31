@@ -2,6 +2,7 @@ package com.example.ui.farm3d
 
 import com.example.data.model.FarmSeason
 import com.example.data.model.GardenDecor
+import com.example.data.model.PendingPackCatalog
 import com.example.data.model.floorLevel
 import kotlin.math.PI
 import kotlin.math.cos
@@ -207,11 +208,49 @@ object Farm3DPropModels {
             "climb_ladder" -> buildClimbLadder(b, ws, Farm3DWorld.stairEndpoints(decor)?.storyHeight ?: Farm3DWorld.storyHeight(decor.floorLevel, Farm3DWorld.isPointOnHouseFloor2(wx, wz) || decor.zone == "house", wx, wz))
             "study_desk" -> buildStudyDesk(b, isNight, ws, ds, ls)
             "sleep_mat" -> buildSleepMat(b, ws, ds)
+            // Pending-license prepared packs: generic procedural stand-in built from the real
+            // prepared bounds (only used when the pack GLB fails to load).
+            in PendingPackCatalog.gamePropIds ->
+                buildPendingPackFallback(b, decor.accessoryId, ws, hs, ds)
             else -> buildTree(b, "oak", season, treeStage, false, animTime, treeGrowth01)
         }
 
         waterB?.pop()
         b.pop()
+    }
+
+    /** Simple category-shaped stand-in for a pending-license pack prop (box / cylinder / ellipsoid). */
+    private fun buildPendingPackFallback(
+        b: Farm3DMeshBuilder,
+        id: String,
+        ws: Float,
+        hs: Float,
+        ds: Float
+    ) {
+        val rec = PendingPackCatalog.gameRecordFor(id) ?: return
+        val w = (rec.widthMeters * ws).coerceAtLeast(0.02f)
+        val h = (rec.heightMeters * hs).coerceAtLeast(0.02f)
+        val d = (rec.depthMeters * ds).coerceAtLeast(0.02f)
+        when (rec.modelCategory) {
+            "TREE" -> {
+                val trunkR = (minOf(w, d) * 0.16f).coerceIn(0.05f, 0.30f)
+                b.addCylinder(0f, 0f, 0f, trunkR, trunkR * 0.8f, h * 0.52f, WOOD_DARK, segments = 8)
+                b.addEllipsoid(0f, h * 0.68f, 0f, w * 0.5f, h * 0.36f, d * 0.5f, LEAF, snowMask = 0.5f)
+            }
+            "FOLIAGE" -> {
+                b.addEllipsoid(0f, h * 0.45f, 0f, w * 0.5f, h * 0.45f, d * 0.5f, LEAF)
+            }
+            "ROCK" -> {
+                b.addEllipsoid(0f, h * 0.42f, 0f, w * 0.5f, h * 0.46f, d * 0.5f, STONE, gloss = 0.02f)
+            }
+            "FURNITURE" -> {
+                b.addBox(0f, h * 0.5f, 0f, w, h, d, WOOD)
+            }
+            else -> {
+                val mat = if (rec.pack == "cooking_assets") METAL else WOOD
+                b.addBox(0f, h * 0.5f, 0f, w, h, d, mat, gloss = 0.08f)
+            }
+        }
     }
 
     /**

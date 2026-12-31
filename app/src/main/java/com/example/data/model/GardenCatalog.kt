@@ -311,7 +311,7 @@ object GardenCatalog {
         GardenAccessory("rock_path_square_wide", "Geniş Taş Yolu", "🧱", Color(0xFF9E978B), 14, -1, -1, description = "Avlu geçitleri için geniş taş döşeme yolu"),
         GardenAccessory("mushroom_common", "Orman Mantarı", "🍄", Color(0xFFD15447), 6, -1, -1, description = "Klasik kırmızı benekli masal mantarı"),
         GardenAccessory("mushroom_laetiporus", "Kükürt Mantarı Kümesi", "🍄", Color(0xFFE09A43), 9, -1, -1, description = "Katmanlı turuncu-sarı orman mantarı kümesi")
-    )
+    ) + PendingPackCatalog.gardenAccessories()
 
     val avatars: List<AvatarPreset> = listOf(
         AvatarPreset("cow_girl", "Cowgirl", "Şapka & kırmızı bandana", 0, 0, Color(0xFFC4714F)),

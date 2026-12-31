@@ -40,11 +40,15 @@ object Farm3DGltfManifest {
     }
 
     fun budgetForCategory(category: ModelCategory): GltfBudgetLimits = when (category) {
-        ModelCategory.FOLIAGE -> GltfBudgetLimits(maxTriangles = 1_500, maxTexturePx = 256, maxCpuBytes = 1024 * 1024)
+        // Pending-license packs (prepared_packs_2026_12) push foliage clumps (flowers ~1.6k tris)
+        // slightly above the old G4 nature budget.
+        ModelCategory.FOLIAGE -> GltfBudgetLimits(maxTriangles = 2_000, maxTexturePx = 256, maxCpuBytes = 1024 * 1024)
         ModelCategory.ROCK -> GltfBudgetLimits(maxTriangles = 2_000, maxTexturePx = 512, maxCpuBytes = 2 * 1024 * 1024)
         ModelCategory.TREE -> GltfBudgetLimits(maxTriangles = 6_500, maxTexturePx = 512, maxCpuBytes = 4 * 1024 * 1024)
         ModelCategory.CHARACTER, ModelCategory.ANIMAL -> GltfBudgetLimits(maxTriangles = 12_000, maxTexturePx = 512, maxCpuBytes = 6 * 1024 * 1024)
-        ModelCategory.FURNITURE, ModelCategory.PROP -> GltfBudgetLimits(maxTriangles = 5_000, maxTexturePx = 512, maxCpuBytes = 3 * 1024 * 1024)
+        // Pending-license kitchen/furniture/survival props reach ~10.5k tris (grater, box grater),
+        // so the shared PROP/FURNITURE ceiling rises from 5k to 12k triangles.
+        ModelCategory.FURNITURE, ModelCategory.PROP -> GltfBudgetLimits(maxTriangles = 12_000, maxTexturePx = 512, maxCpuBytes = 3 * 1024 * 1024)
     }
 
     fun inspectPreparedAsset(
