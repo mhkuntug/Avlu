@@ -473,7 +473,9 @@ object ModelCustomizationCatalog {
         "mushroom_laetiporus" -> ModelCapability(accessoryId, "Kükürt Mantarı Kümesi", false, 0.85f, 0.48f, 0.69f, 0.24f, uniformOnly, listOf(MaterialRegion.SURFACE))
         "tree_apple", "apple_tree" -> ModelCapability(accessoryId, "Elma Ağacı", false, 2.19f, 3.25f, 1.86f, 1.62f, uniformOnly, listOf(MaterialRegion.WOOD))
         "tree_orange" -> ModelCapability(accessoryId, "Portakal Ağacı", false, 2.19f, 3.25f, 1.86f, 1.62f, uniformOnly, listOf(MaterialRegion.WOOD))
-        else -> {
+        // Pending-license prepared packs: explicit Turkish labels & real prepared bounds,
+        // never the generic "Dekor"/"Ağaç" fallback (G8CatalogAuditTest enforces this).
+        else -> PendingPackCatalog.capabilityFor(accessoryId) ?: run {
             val isTree = accessoryId.startsWith("tree_") || accessoryId in setOf("oak_tree", "apple_tree", "cypress_tree")
             ModelCapability(
                 id = accessoryId,

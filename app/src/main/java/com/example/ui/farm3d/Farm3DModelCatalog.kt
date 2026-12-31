@@ -578,7 +578,7 @@ object Farm3DModelCatalog {
         fruitTreeSpec("orange_3", 2.45f, 1.06f, 1.29f, sway = 0.044f, snow = 0.58f),
         fruitTreeSpec("orange_4", 3.25f, 2.19f, 1.86f, sway = 0.050f, snow = 0.62f),
         fruitTreeSpec("orange_harvested", 3.25f, 2.12f, 1.86f, sway = 0.050f, snow = 0.62f)
-    ) + Farm3DActorCatalog.allSpecs).associateBy { it.modelId }
+    ) + Farm3DActorCatalog.allSpecs + PendingPackModelSpecs.specs).associateBy { it.modelId }
 
     private fun cropSpec(
         id: String,

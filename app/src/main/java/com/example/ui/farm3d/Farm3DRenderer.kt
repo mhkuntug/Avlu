@@ -1143,6 +1143,12 @@ class Farm3DRenderer(
 
     private fun decorTopHeightEstimate(decor: GardenDecor): Float {
         val id = decor.accessoryId
+        // Pending-license prepared packs keep their real prepared height (od_tree reaches ~14.6 m)
+        // so tall models are never clipped by the default estimates.
+        val pendingH = com.example.data.model.PendingPackCatalog.topHeightFor(id)
+        if (pendingH != null) {
+            return (pendingH * decor.scale.toFloat().coerceIn(0.45f, 2.0f)).coerceAtLeast(0.40f)
+        }
         val baseH = when (id) {
             "wardrobe", "retro_fridge", "bookshelf", "fireplace", "gazebo",
             "oak_tree", "pine_tree", "apple_tree", "tree_apple", "tree_orange", "flower_arch",

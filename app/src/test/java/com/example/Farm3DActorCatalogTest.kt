@@ -35,7 +35,7 @@ class Farm3DActorCatalogTest {
 
         val issues = Farm3DModelCatalog.validate()
         assertTrue("Catalog validation issues: $issues", issues.isEmpty())
-        assertTrue("Total registered specs should be 146 (76 nature/crops + 70 actors)", Farm3DModelCatalog.allSpecs().size == 146)
+        assertTrue("Total registered specs should be 426 (76 nature/crops + 70 actors + 280 pending packs)", Farm3DModelCatalog.allSpecs().size == 426)
 
         val context = ApplicationProvider.getApplicationContext<Context>()
         for (spec in Farm3DActorCatalog.allSpecs) {

@@ -669,7 +669,7 @@ object FarmLifeCatalog {
         IsometricPropDef("straight_stairs", "Düz Merdiven", "structure", 0, 0, "house", 35, 1, baseSizeDp = 82f, description = "2. kata çıkan korkuluklu düz ahşap merdiven"),
         IsometricPropDef("u_turn_stairs", "Dönüşlü Merdiven", "structure", 0, 0, "house", 45, 1, baseSizeDp = 82f, description = "Yarım kat yükselip sahanlıktan dönerek 2. kata çıkan ahşap merdiven"),
         IsometricPropDef("climb_ladder", "Tırmanma Merdiveni", "structure", 0, 0, "house", 20, 1, baseSizeDp = 64f, description = "Dar alanlar ve özel yapılar için tırmanılabilir merdiven")
-    )
+    ) + PendingPackCatalog.placeablePropDefs()
 
     fun upgradeCostForLevel(currentLevel: Long): Int = when (currentLevel) {
         1L -> 35
@@ -677,44 +677,46 @@ object FarmLifeCatalog {
         else -> 999
     }
 
+    // Pending-license packs (PendingPackCatalog) extend these decor category sets so the
+    // 279 in-game pending props surface in the decorate menus automatically.
     private val natureTreePropIds = setOf(
         "tree_apple", "tree_orange", "tree_cherry", "tree_lemon", "tree_peach", "oak_tree", "cypress_tree",
         "maple_tree", "birch_tree", "dead_tree", "dead_tree_1",
         "common_tree_3", "common_tree_5", "pine_tree_1", "pine_tree_5", "twisted_tree_3"
-    )
+    ) + PendingPackCatalog.idsIn("nature", "trees").toSet()
     private val naturePlantPropIds = setOf(
         "blossom_bush", "flowering_bush", "leafy_bush", "wildflower_clump", "grass_tuft",
         "bush_common", "bush_common_flowers", "flower_3_group", "flower_4_group",
         "clover_1", "fern_1", "grass_wispy_tall", "grass_common_tall", "plant_1",
         "mushroom_common", "mushroom_laetiporus"
-    )
+    ) + PendingPackCatalog.idsIn("nature", "plants").toSet()
     private val natureRockPropIds = setOf(
         "rock_medium_1", "rock_medium_2", "rock_medium_3",
         "pebble_round_1", "pebble_round_4", "pebble_square_1",
         "rock_path_round_small_1", "rock_path_square_small_2", "rock_path_square_wide"
-    )
+    ) + PendingPackCatalog.idsIn("nature", "rocks").toSet()
     private val gardenFurniturePropIds = setOf(
         "bench", "gazebo", "lounge_set", "patio_sofa_set", "fence"
-    )
+    ) + PendingPackCatalog.idsIn("garden", "furniture").toSet()
     private val gardenPotsPropIds = setOf(
         "garden_planter", "ceramic_pot", "anadolu_amphora", "birdbath"
-    )
+    ) + PendingPackCatalog.idsIn("garden", "pots").toSet()
     private val gardenLightingPropIds = setOf(
         "lantern", "fairy_lights", "lamp_post", "fence_lamp"
-    )
+    ) + PendingPackCatalog.idsIn("garden", "lighting").toSet()
     private val gardenUtilityPropIds = setOf(
         "sprinkler", "wishing_well", "wheelbarrow", "garden_water_barrel", "woodshed"
-    )
+    ) + PendingPackCatalog.idsIn("garden", "utility").toSet()
     private val houseLivingPropIds = setOf(
         "cozy_sofa", "fireplace", "tv_stand", "coffee_table", "bookshelf", "rug_living"
-    )
+    ) + PendingPackCatalog.idsIn("house", "living").toSet()
     private val houseKitchenPropIds = setOf(
         "kitchen_counter", "retro_fridge", "upper_cabinet", "range_hood",
         "dining_table", "kitchen_bar", "kitchen_chair", "kitchen_water_barrel"
-    )
+    ) + PendingPackCatalog.idsIn("house", "kitchen").toSet()
     private val houseBedroomPropIds = setOf(
         "double_bed", "wardrobe", "nightstand", "rug_bedroom"
-    )
+    ) + PendingPackCatalog.idsIn("house", "bedroom").toSet()
     private val houseBathroomPropIds = setOf(
         "bathtub", "bathroom_sink", "toilet", "shower_head",
         "bathroom_mirror", "towel_shelf", "rug_bathroom"

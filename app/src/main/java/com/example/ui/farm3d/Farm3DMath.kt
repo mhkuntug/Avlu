@@ -299,7 +299,9 @@ object Farm3DWorld {
         "straight_stairs", "u_turn_stairs", "climb_ladder" -> setOf("house", "garden")
         "hay_bale", "water_trough", "corner_feed_bowl", "corner_water_bowl" -> setOf("barn", "garden")
         "woodshed", "garden_water_barrel" -> setOf("garden")
-        else -> setOf("garden")
+        // Pending-license prepared packs: house kitchen/furniture/bedroom props stay indoors.
+        else -> com.example.data.model.PendingPackCatalog.zoneForProp(accessoryId)?.let { setOf(it) }
+            ?: setOf("garden")
     }
 
     fun isZoneAllowedForProp(accessoryId: String, targetZone: String): Boolean =
@@ -1441,6 +1443,9 @@ object Farm3DWorld {
                 "mushroom_common", "mushroom_laetiporus"
             )
         ) return null
+        // Pending-license prepared packs: flat/tiny items (foliage, low rocks, thin cookware)
+        // are walkable per PendingPackCatalog and get no solid collision box.
+        if (com.example.data.model.PendingPackCatalog.isWalkableProp(decor.accessoryId)) return null
         val lvl = decor.level.toInt().coerceIn(1, 3)
         val s = decor.scale.toFloat().coerceIn(0.45f, 2.0f)
         val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
@@ -1497,7 +1502,9 @@ object Farm3DWorld {
                     "rock_medium_1" -> 0.72f to 0.66f
                     "rock_medium_2" -> 0.68f to 0.56f
                     "rock_medium_3" -> 0.80f to 0.82f
-                    else -> 0.44f to 0.44f
+                    // Pending-license prepared packs carry real prepared collision half extents.
+                    else -> com.example.data.model.PendingPackCatalog.halfExtentsFor(decor.accessoryId)
+                        ?.let { (hx, hz) -> hx to hz } ?: (0.44f to 0.44f)
                 }
                 (baseHW * s * ws) to (baseHD * s * ds)
             }
