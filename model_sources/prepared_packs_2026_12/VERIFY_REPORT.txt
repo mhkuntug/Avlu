@@ -1,0 +1,17 @@
+Avlu new model packs (faz1) prepared verification
+root: model_sources/prepared_packs_2026_12/
+phase: faz1
+GLBs: 303 expected, 303 found, 303 validated
+bytes: 6349044
+licenses: 2/2 CC0 1.0 texts under licenses/
+  food                236 models    5280380 B  maxTris= 1498  maxCpu= 1345792  maxHeight=0.847
+  kitchen              67 models    1068664 B  maxTris=  492  maxCpu= 1154848  maxHeight=0.882
+  pack kenney_food_kit  200 models    3857164 B  tris= 34545  textured=200
+  pack ultimate_food  103 models    2491880 B  tris= 43795  textured=0
+textures: 200 embedded JPEG maps across 200 models, 1466800 bytes (colormap 512x512, 1 unique, sha256 c743b1b8c8ed)
+materials: 229 flat + 200 textured across 303 models (OPAQUE, metallic 0, doubleSided true)
+budget: max triangles 12000, max texture 512 px, max CPU 6291456; 303/303 fit (max tris=1498, max cpu=1345792)
+bounds: BOTTOM_CENTER grounded minY=0, XZ centred; heights 0.002..0.882 m
+source cross-check: 303/303 models vs source (triangles, vertices, primitives, material colours, bounds)
+collisions: 26 names prefixed uf_/kf_ in both packs
+ERRORS: 0

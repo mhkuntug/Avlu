@@ -11,8 +11,9 @@ Bu klasör Android APK'sına girmez; kaynak takibi, lisans ve AI Studio entegras
 | `Ultimate_Crops/` | Ultimate Crops kaynak paketi. Ham FBX/Blend arşivi main'de tutulmaz; klasörde `License.txt` korunur. | CC0 1.0 (`License.txt`) |
 | `prepared_g4/` | G4 part 2 teslimi: 170 optimize edilmiş, doğrulanmış GLB + `manifest.json` + `VERIFY_REPORT.txt` + kısa README. Oyunun kullanacağı modeller AI Studio tarafından `app/src/main/assets/avlu_models/` altına katalog/test entegrasyonuyla alınır. | Türetilmiş; kaynak paket lisanslarına (CC0) tabidir |
 | `prepared_g5_g7/` | G5–G7 hazırlık teslimi: 6 CC0 paketinden **70 optimize ve doğrulanmış GLB** (2 gövde, 16 saç, 4 tam + 26 modüler kıyafet, 3 animasyon/manken, 12 animasyonlu + 7 çiftlik hayvanı) + `manifest.json` + `VERIFY_REPORT.txt` + kısa README + `licenses/` altında 6 CC0 1.0 metni. Henüz oyuna eklenmedi; entegrasyon AI Studio'ya aittir. | Türetilmiş; kaynak paketler CC0 1.0 (`prepared_g5_g7/licenses/`) |
+| `prepared_packs_2026_12/` | Yeni paketler **Faz 1** teslimi: 2 CC0 paketten (`ultimate_food` 103 + `kenney_food_kit` 200) **303 optimize ve doğrulanmış statik GLB** — `food/` 236, `kitchen/` 67 — + `manifest.json` + `VERIFY_REPORT.txt` (`ERRORS: 0`) + kısa README + `licenses/` altında 2 CC0 1.0 metni. Henüz oyuna eklenmedi; entegrasyon AI Studio'ya aittir. | Türetilmiş; kaynak paketler CC0 1.0 (`prepared_packs_2026_12/licenses/`) |
 
-## Yeni paketler (31.12.2026) — envanter tamam, hazırlık fazlara bölündü
+## Yeni paketler (31.12.2026) — envanter tamam, Faz 1 hazır
 
 Ham arşivleri `Avlu ham\model\yeni modeller` altında tutulur; depoya yalnız lisans metinleri/unverified README'leri girer. Ayrıntılı envanter, hazırlık hattı sözleşmesi ve 4 fazlı oyun entegrasyon planı: `docs/AVLU-YENI-PAKETLER-PLANI.md` (özet: ~880 model; 597 model CC0 doğrulamalı, 280 model lisans teyidi bekliyor).
 
@@ -29,9 +30,11 @@ Ham arşivleri `Avlu ham\model\yeni modeller` altında tutulur; depoya yalnız l
 | `cooking_assets/` | 130 mutfak aracı GLB (22'si rastgele sonekli kopya) | 130 | **`unverified`** (Sketchfab toplu indirme; `README.md`) |
 | `outdoor_decorations/` | 52 dış dekor GLB (bank, kuş yuvası, saksı, ağaç...) | 52 | **`unverified`** (`README.md`) |
 | `survival_kit/` | 43 kamp/araç GLB (kamp ateşi, iş bench, varil...) | 43 | **`unverified`** (`README.md`) |
-| `survival_pack/` | 32 araç GLB (balta, sırt çantası, rafta...) | 32 | **`unverified`** (`README.md`) |
+| `survival_pack/` | 32 araç GLB (balta, sırt çantası, raft...) | 32 | **`unverified`** (`README.md`) |
 
-- Envanter/arac: `tools/newpacks/extract_packs.ps1` + `inspect_glb_packs.py`; hazırlık hattı (`prepare_packs.py`, `verify_packs.py`, `run_packs.ps1`) G5–G7 deseniyle yazılacak.
+- Envanter/arac: `tools/newpacks/extract_packs.ps1` + `inspect_glb_packs.py` (GLB kaynaklar), `probe_blend.py` (tek `.blend` inceleme: `blender -b --python probe_blend.py -- --src dosya.blend`); hazırlık hattı (`blender_export_static.py`, `resize_textures.ps1`, `prepare_packs.py`, `verify_packs.py`, `run_packs.ps1`) G5–G7 deseniyle yazıldı ve **Faz 1** (`run_packs.ps1 -Phase faz1`) bu hatla üretildi.
+- `prepared_packs_2026_12/manifest.json` (303 kayıt) her model için kimlik, dosya, paket/kaynak dosya, lisans, kategori/alt kategori (`PROP`; `food`/`kitchen`), statik rig, üçgen/köşe/primitive/nitelik, materyaller (sRGB + lineer renk, roughness, doku), dokular (boyut/sha256), sınırlar, `scaleApplied` (`ultimate_food` 0.1; Kenney 1.0), pivot (`BOTTOM_CENTER`), optimizasyonlar, CPU tahmini ve bütçe alanlarını içerir; `renamedIds` 26 çakışan adın `uf_`/`kf_` ön ek eşlemesini listeler. 303/303 model bütçeye uyar (≤ 12.000 üçgen, ≤ 512 px doku, ≤ 6 MiB CPU tahmini); düz renkler sRGB `baseColorFactor`, Kenney `colormap` her modele 512² JPEG q85 gömülü, tüm materyaller `OPAQUE` + `metallicFactor 0` + `doubleSided true`.
+- `prepared_packs_2026_12/` doğrulaması: `tools/newpacks/verify_packs.py` (yapısal + kaynak çapraz kontrolü + manifest) → `ERRORS: 0`; özet `prepared_packs_2026_12/VERIFY_REPORT.txt`, ayrıntı `docs/AVLU-YENI-PAKETLER-PLANI.md` §8. Doğrulama veri düzeyindedir; oyun kodu/kataloglar değiştirilmedi, Android testleri ve emülatör görsel kontrolü yapılmadı.
 - `unverified` paketlerden APK'ya model alınmaz; lisans teyidi `docs/AVLU-YENI-PAKETLER-PLANI.md` §6'daki engel tablosunda izlenir.
 
 ## Kurallar ve yeniden üretim
