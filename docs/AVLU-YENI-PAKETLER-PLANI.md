@@ -90,7 +90,7 @@ G5–G7 hattının (`tools/g5g7/`) deseni aynen korunur; yeni araçlar `tools/ne
 ### Faz 4 — Dekor ve props seçkisi (~290 model aday; seçki yapılacak)
 
 - **Kaynaklar:** `fantasy_props_megakit` (94), `medieval_village` (44), `outdoor_decorations` (52), `survival_kit` (43), `survival_pack` (32).
-- **Önce:** kullanıcının cottagecore stil uyumu onayı (fantasy/ortaçağ parçalar hangi oranda alınsın) + `unverified` lisansların teyidi.
+- **Stil onayı alındı (31.12.2026):** ortaçağ/fantasy parçalar (`medieval_village`, `fantasy_props_megakit`) seçkiye **dahil edilecek**. Kalan ön koşul: `unverified` paketlerin (`outdoor_decorations`, `survival_kit`, `survival_pack`) lisans teyidi — kullanıcı lisans metinlerini bulup yükleyecek.
 - **Hazırlık (OpenCode):** onaylanan seçki kadar GLB; `decor/` + `props/` klasörleri.
 - **AI Studio:** dekor kataloğu genişletme, çarpışma, gölge, seçim halkası; `GardenCatalog` gruplaması.
 
@@ -108,8 +108,8 @@ G5–G7 hattının (`tools/g5g7/`) deseni aynen korunur; yeni araçlar `tools/ne
 
 | Konu | Sahip | Not |
 |---|---|---|
-| 5 paketin lisans teyidi (`furniture`, `cooking_assets`, `outdoor_decorations`, `survival_kit`, `survival_pack`) | Kullanıcı | İndirme kaynağı URL'leri/lisans sayfaları gerekir; teyit öncesi APK'ya model girmez |
-| Faz 4 stil seçkisi (fantasy/ortaçağ uyumu) | Kullanıcı | Örnek görselle seçim listesi sunulacak |
+| 5 paketin lisans teyidi (`furniture`, `cooking_assets`, `outdoor_decorations`, `survival_kit`, `survival_pack`) | Kullanıcı | **Kullanıcı lisans metinlerini bulup yükleyecek** (31.12.2026 kararı); teyit öncesi APK'ya model girmez |
+| Faz 4 stil seçkisi (fantasy/ortaçağ uyumu) | Kullanıcı | **Onaylandı (31.12.2026):** ortaçağ/fantasy parçalar seçkiye dahil edilecek; yalnız lisans teyidi bekleniyor |
 | Prop/yapı bütçe eşikleri (yapılar için >12k üçgen?) | AI Studio | Öneri: dekor/mobilya 12k/512px/6MiB; yapılar ayrı |
 | Faz sırası onayı | Kullanıcı | Öneri: 1 (yemek) → 2 (mobilya) → 3 (yapılar) → 4 (dekor) |
 
