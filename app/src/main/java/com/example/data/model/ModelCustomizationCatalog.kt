@@ -47,7 +47,8 @@ data class ModelCustomSpec(
     val windowSpec: WindowSpec = WindowSpec.DEFAULT,
     val floor: Int = 1,
     val kitchenSpec: KitchenCustomSpec = KitchenCustomSpec.EMPTY,
-    val stairTargetFloor: Int? = null
+    val stairTargetFloor: Int? = null,
+    val openingStyle: String = ""
 ) {
     val isDefault: Boolean
         get() = abs(widthScale - 1f) < EPS &&
@@ -58,7 +59,8 @@ data class ModelCustomSpec(
             windowSpec.isDefault &&
             floor <= 1 &&
             stairTargetFloor == null &&
-            kitchenSpec.isDefault
+            kitchenSpec.isDefault &&
+            openingStyle.isEmpty()
 
     fun clampedTo(cap: ModelCapability): ModelCustomSpec {
         val lo = cap.minScale
@@ -75,13 +77,22 @@ data class ModelCustomSpec(
         val cleanKitchen = if (cap.id == "kitchen_counter" || cap.id == "kitchen_bar") kitchenSpec else KitchenCustomSpec.EMPTY
         val safeFloor = floor.coerceIn(1, MAX_HOUSE_FLOORS)
         val safeTarget = stairTargetFloor?.takeIf { isStairProp(cap.id) }?.coerceIn((safeFloor + 1).coerceAtMost(MAX_HOUSE_FLOORS), MAX_HOUSE_FLOORS)
+        val openingKindForCap = when (cap.id) {
+            "opening_door" -> "door"
+            "opening_window" -> "window"
+            else -> null
+        }
+        val cleanOpeningStyle = if (openingKindForCap != null && isSafeToken(openingStyle)) {
+            OpeningStyleCatalog.validStyleId(openingKindForCap, openingStyle)
+        } else ""
         return ModelCustomSpec(
             CURRENT_VERSION, w, h, d, leg, cleanMats,
             windowSill?.takeIf { cap.id == "opening_window" }?.coerceIn(0f, WallOpeningGeometry.MAX_OPENING_TOP_Y),
             cleanWin,
             safeFloor,
             cleanKitchen,
-            safeTarget?.takeIf { it > safeFloor }
+            safeTarget?.takeIf { it > safeFloor },
+            cleanOpeningStyle
         )
     }
 
@@ -109,6 +120,7 @@ data class ModelCustomSpec(
         windowSill?.let { tokens.add("s=${fmt3(it)}") }
         if (floor >= 2) tokens.add("fl=${floor.coerceIn(1, MAX_HOUSE_FLOORS)}")
         stairTargetFloor?.takeIf { it in (floor + 1)..MAX_HOUSE_FLOORS }?.let { tokens.add("stf=$it") }
+        if (openingStyle.isNotBlank() && isSafeToken(openingStyle)) tokens.add("os=$openingStyle")
         tokens.addAll(windowSpec.encodeTokens())
         tokens.addAll(kitchenSpec.encodeTokens())
         for ((region, mat) in materials.toSortedMap()) {
@@ -143,6 +155,7 @@ data class ModelCustomSpec(
             val mats = mutableMapOf<String, String>()
             var win = WindowSpec.DEFAULT
             var kitchen = KitchenCustomSpec.EMPTY
+            var openingStyle = ""
             for (part in raw.split(";")) {
                 val p = part.trim()
                 if (p.isEmpty()) continue
@@ -187,6 +200,7 @@ data class ModelCustomSpec(
                     )
                     key == "wfr" -> win = win.copy(hasFrenchBalcony = value == "1")
                     key == "wid" -> if (isSafeToken(value)) win = win.copy(stableId = value.take(16))
+                    key == "os" -> if (isSafeToken(value) && OpeningStyleCatalog.styleFor(value) != null) openingStyle = value
                     key == "ka" -> kitchen = kitchen.copy(appliances = KitchenCustomSpec.parseAppliances(value), appliancesConfigured = true)
                     key == "kba" -> kitchen = kitchen.copy(attachedCounterId = value.take(24))
                     key == "kbs" -> kitchen = kitchen.copy(stools = KitchenCustomSpec.parseStools(value))
@@ -196,7 +210,7 @@ data class ModelCustomSpec(
                     }
                 }
             }
-            return ModelCustomSpec(version, w, h, d, l, mats.toSortedMap(), sill, win.clamped(), fl, kitchen, stf?.takeIf { it > fl })
+            return ModelCustomSpec(version, w, h, d, l, mats.toSortedMap(), sill, win.clamped(), fl, kitchen, stf?.takeIf { it > fl }, openingStyle)
         }
     }
 }
@@ -317,39 +331,62 @@ object ModelCustomizationCatalog {
     private val tableWDL = setOf(CustomizeAxis.WIDTH, CustomizeAxis.DEPTH, CustomizeAxis.LEG_HEIGHT)
     private val heightOnly = setOf(CustomizeAxis.HEIGHT)
 
-    fun capabilityForOpening(kind: String): ModelCapability = if (kind == "door") {
-        ModelCapability(
-            id = "opening_door",
-            label = "Kapı",
-            isPlanar = true,
-            refWidth = 1.04f,
-            refHeight = 2.15f,
-            refDepth = 0.28f,
-            centerYOffset = 1.08f,
-            allowedAxes = planarWH,
-            materialRegions = listOf(MaterialRegion.WOOD, MaterialRegion.FRAME, MaterialRegion.METAL),
-            minScale = 0.78f,
-            maxScale = 1.38f
-        )
-    } else {
-        ModelCapability(
-            id = "opening_window",
-            label = "Pencere",
-            isPlanar = true,
-            refWidth = 1.24f,
-            refHeight = 1.18f,
-            refDepth = 0.28f,
-            centerYOffset = 0.59f,
-            allowedAxes = planarWH,
-            materialRegions = listOf(MaterialRegion.FRAME, MaterialRegion.METAL, MaterialRegion.GLASS, MaterialRegion.FABRIC),
-            minScale = 0.65f,
-            maxScale = 16f
-        )
+    /**
+     * Capability of a wall opening. When [openingStyleId] is a valid CC0 GLB style for [kind],
+     * reference dimensions follow that model's natural bounding box so default scale (1,1) means
+     * "native model size"; otherwise the legacy parametric reference dimensions are used.
+     */
+    fun capabilityForOpening(kind: String, openingStyleId: String = ""): ModelCapability {
+        val style = OpeningStyleCatalog.styleFor(openingStyleId)?.takeIf { it.kind == kind }
+        val refW = style?.widthMeters ?: if (kind == "door") 1.04f else 1.24f
+        val refH = style?.heightMeters ?: if (kind == "door") 2.15f else 1.18f
+        val refD = style?.depthMeters ?: 0.28f
+        return if (kind == "door") {
+            ModelCapability(
+                id = "opening_door",
+                label = "Kapı",
+                isPlanar = true,
+                refWidth = refW,
+                refHeight = refH,
+                refDepth = refD,
+                centerYOffset = if (style != null) refH * 0.5f else 1.08f,
+                allowedAxes = planarWH,
+                materialRegions = listOf(MaterialRegion.WOOD, MaterialRegion.FRAME, MaterialRegion.METAL),
+                minScale = 0.78f,
+                maxScale = 1.38f
+            )
+        } else {
+            ModelCapability(
+                id = "opening_window",
+                label = "Pencere",
+                isPlanar = true,
+                refWidth = refW,
+                refHeight = refH,
+                refDepth = refD,
+                centerYOffset = if (style != null) refH * 0.5f else 0.59f,
+                allowedAxes = planarWH,
+                materialRegions = listOf(MaterialRegion.FRAME, MaterialRegion.METAL, MaterialRegion.GLASS, MaterialRegion.FABRIC),
+                minScale = 0.65f,
+                maxScale = 16f
+            )
+        }
+    }
+
+    fun openingStyleIdFor(opening: WallOpening, raw: String = opening.customSpec): String =
+        OpeningStyleCatalog.validStyleId(opening.kind, ModelCustomSpec.decode(raw).openingStyle)
+
+    /** Switches an opening spec to [styleId] ("" = classic parametric) at natural scale while keeping materials and window stableId. */
+    fun withOpeningStyle(raw: String, kind: String, styleId: String): String {
+        val valid = OpeningStyleCatalog.validStyleId(kind, styleId)
+        val spec = ModelCustomSpec.decode(raw)
+        return spec.copy(openingStyle = valid, widthScale = 1f, heightScale = 1f).encode()
     }
 
     fun applyOpeningDraft(opening: WallOpening, raw: String): WallOpening {
-        val cap = capabilityForOpening(opening.kind)
-        val spec = ModelCustomSpec.decode(raw).clampedTo(cap)
+        val decoded = ModelCustomSpec.decode(raw)
+        val styleId = OpeningStyleCatalog.validStyleId(opening.kind, decoded.openingStyle)
+        val cap = capabilityForOpening(opening.kind, styleId)
+        val spec = decoded.copy(openingStyle = styleId).clampedTo(cap)
         val minH = cap.refHeight * cap.minScale
         // Preserve sillHeight first; clamp heightScale against ceiling clearance so bottom edge never shifts on top resize.
         val sill = if (opening.kind == "door") {
@@ -585,8 +622,10 @@ object ModelCustomizationCatalog {
         wallLength: Float? = null,
         maxWallHeight: Float = WallOpeningGeometry.WALL_HEIGHT
     ): ResolvedModelDimensions {
-        val cap = capabilityForOpening(opening.kind)
-        val spec = ModelCustomSpec.decode(opening.customSpec).clampedTo(cap)
+        val decoded = ModelCustomSpec.decode(opening.customSpec)
+        val styleId = OpeningStyleCatalog.validStyleId(opening.kind, decoded.openingStyle)
+        val cap = capabilityForOpening(opening.kind, styleId)
+        val spec = decoded.copy(openingStyle = styleId).clampedTo(cap)
         val sill = if (opening.kind == "door") {
             0f
         } else {

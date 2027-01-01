@@ -100,9 +100,16 @@ class InteriorCc0AndToolsTest {
 
         val placeableSet = placeableIds.toSet()
         val accessorySet = accessoryIds.toSet()
+        val openingStyleIds = com.example.data.model.OpeningStyleCatalog.allIds
+        assertEquals(21, openingStyleIds.size)
         for (rec in InteriorCc0PackCatalog.gameRecords) {
-            assertTrue("Missing from FarmLifeCatalog: ${rec.id}", rec.id in placeableSet)
-            assertTrue("Missing from GardenCatalog: ${rec.id}", rec.id in accessorySet)
+            if (rec.id in openingStyleIds) {
+                assertFalse("Opening style must not remain static decor: ${rec.id}", rec.id in placeableSet)
+                assertFalse("Opening style must not remain static decor: ${rec.id}", rec.id in accessorySet)
+            } else {
+                assertTrue("Missing from FarmLifeCatalog: ${rec.id}", rec.id in placeableSet)
+                assertTrue("Missing from GardenCatalog: ${rec.id}", rec.id in accessorySet)
+            }
 
             val cap = ModelCustomizationCatalog.capabilityForDecor(rec.id)
             assertFalse("Must not fall back to generic Dekor label for ${rec.id}", cap.label == "Dekor")

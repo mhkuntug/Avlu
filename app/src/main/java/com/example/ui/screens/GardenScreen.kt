@@ -696,6 +696,7 @@ fun GardenScreen(
     var ridingHorsePetId by remember { mutableStateOf<String?>(null) }
     var pendingArrivalAction by remember { mutableStateOf<PendingArrivalAction?>(null) }
     var selectedStairPropId by remember { mutableStateOf("straight_stairs") }
+    var selectedOpeningStyle by remember { mutableStateOf("") }
     var activeFurnitureDecor by remember { mutableStateOf<GardenDecor?>(null) }
     var activeBarSeatPair by remember { mutableStateOf<Pair<String, String>?>(null) }
     var activeFurnitureEntryPt by remember { mutableStateOf<Farm3DWorld.Point2D?>(null) }
@@ -1503,7 +1504,7 @@ fun GardenScreen(
         val nz = if (dot >= 0f) n1z else -n1z
         val frontYawDeg = Math.toDegrees(kotlin.math.atan2(nx.toDouble(), nz.toDouble())).toFloat()
         val floorY = com.example.ui.farm3d.wallBaseY(wallSeg) + if (op.kind == "door") 0f else op.sillHeight
-        val cap = ModelCustomizationCatalog.capabilityForOpening(op.kind)
+        val cap = ModelCustomizationCatalog.capabilityForOpening(op.kind, ModelCustomizationCatalog.openingStyleIdFor(op))
         val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(op, wallLength = len)
         val framing = ModelCustomizationCatalog.computeCustomizeFraming(
             worldX = cx,
@@ -1621,7 +1622,7 @@ fun GardenScreen(
                 val nz = if (dot >= 0f) n1z else -n1z
                 val wallFrontYawDeg = Math.toDegrees(kotlin.math.atan2(nx.toDouble(), nz.toDouble())).toFloat()
                 val floorY = baseY + if (appliedOp.kind == "door") 0f else appliedOp.sillHeight
-                val cap = ModelCustomizationCatalog.capabilityForOpening(appliedOp.kind)
+                val cap = ModelCustomizationCatalog.capabilityForOpening(appliedOp.kind, ModelCustomizationCatalog.openingStyleIdFor(appliedOp))
                 val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(appliedOp, wallLength = wallSeg.wallLength)
                 val nextFraming = ModelCustomizationCatalog.computeCustomizeFraming(
                     worldX = placement.cx,
@@ -4594,8 +4595,10 @@ fun GardenScreen(
 
                     onAddWallOpeningAtTap = { wallId, tNorm, kind ->
                         val activeChat = chat ?: return@Farm3DWorldView
+                        val styleId = com.example.data.model.OpeningStyleCatalog.validStyleId(kind, selectedOpeningStyle)
                         viewModel.addOpeningToWall(
                             activeChat, wallId, kind, tNorm,
+                            styleId = styleId,
                             onAdded = {
                                 audioManager.playRecorded(if (kind == "window") "window" else "hammer", 0.60f)
                             }
@@ -5475,6 +5478,14 @@ fun GardenScreen(
                             selectedPropId = stairId
                             buildToolMode = BuildToolMode.STAIRS
                             buildWarningText = null
+                            audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                        },
+                        selectedOpeningStyle = selectedOpeningStyle,
+                        onSelectOpeningStyle = { styleId ->
+                            selectedOpeningStyle = com.example.data.model.OpeningStyleCatalog.validStyleId(
+                                if (buildToolMode == BuildToolMode.ADD_WINDOW) "window" else "door",
+                                styleId
+                            )
                             audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
                         }
                     )
@@ -6432,8 +6443,11 @@ private fun GardenCustomizeBarHost(
             ModelCustomizationCatalog.formatDimensionSummary(dims, cap, specDecoded, activeSession.draftScale.toFloat())
         }
         is CustomizeSession.Opening -> {
-            val cap = ModelCustomizationCatalog.capabilityForOpening(activeSession.openingKind)
             val appliedOpening = openingApplied!!
+            val cap = ModelCustomizationCatalog.capabilityForOpening(
+                activeSession.openingKind,
+                ModelCustomizationCatalog.openingStyleIdFor(appliedOpening)
+            )
             val appliedSpec = ModelCustomSpec.decode(appliedOpening.customSpec)
             val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(appliedOpening, wallLength = openingWall?.wallLength)
             ModelCustomizationCatalog.formatDimensionSummary(dims, cap, appliedSpec)
@@ -6450,7 +6464,10 @@ private fun GardenCustomizeBarHost(
     }
     val activeCap = when (activeSession) {
         is CustomizeSession.Decor -> ModelCustomizationCatalog.capabilityForDecor(activeSession.original.accessoryId)
-        is CustomizeSession.Opening -> ModelCustomizationCatalog.capabilityForOpening(activeSession.openingKind)
+        is CustomizeSession.Opening -> ModelCustomizationCatalog.capabilityForOpening(
+            activeSession.openingKind,
+            ModelCustomizationCatalog.openingStyleIdFor(openingApplied!!)
+        )
     }
     val sessionKey = when (activeSession) {
         is CustomizeSession.Decor -> "d:${activeSession.original.id}"
@@ -6484,26 +6501,55 @@ private fun GardenCustomizeBarHost(
         "kitchen_bar" -> 2
         else -> 0
     }
+    val openingStyleActive = activeSession is CustomizeSession.Opening &&
+        com.example.data.model.OpeningStyleCatalog.validStyleId(
+            activeSession.openingKind,
+            specDecoded.openingStyle
+        ).isNotEmpty()
     val barExtraContent: (@Composable () -> Unit)? = when {
-        isWindowSession -> {
-            val winSess = activeSession as CustomizeSession.Opening
+        activeSession is CustomizeSession.Opening -> {
+            val winSess = activeSession
             {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (hasEditableMaterials) {
-                        CustomizeSectionTabs(
-                            selectedTab = windowCustomizeTab,
-                            onSelectTab = { windowCustomizeTab = it }
+                    OpeningStyleCustomizeControls(
+                        kind = winSess.openingKind,
+                        draftSpecRaw = winSess.draftSpecRaw,
+                        onUpdateDraftSpec = onUpdateDraftSpec
+                    )
+                    if (openingStyleActive) {
+                        Text(
+                            if (winSess.openingKind == "window") {
+                                "GLB pencere stili seçili. Panel ve malzeme ayarları için Klasik'e dön."
+                            } else {
+                                "GLB kapı stili seçili. Malzeme ayarları için Klasik'e dön."
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    }
-                    if (!hasEditableMaterials || windowCustomizeTab == 0) {
-                        ModularWindowCustomizeControls(
-                            draftSpecRaw = winSess.draftSpecRaw,
-                            sillHeight = openingPlacement?.sillHeight ?: openingApplied?.sillHeight ?: winSess.initialSillHeight,
-                            outerWidth = openingPlacement?.width ?: 1.24f,
-                            isExteriorWall = isOpeningWallExterior,
-                            onUpdateDraftSpec = onUpdateDraftSpec
-                        )
-                    } else {
+                    } else if (isWindowSession) {
+                        if (hasEditableMaterials) {
+                            CustomizeSectionTabs(
+                                selectedTab = windowCustomizeTab,
+                                onSelectTab = { windowCustomizeTab = it }
+                            )
+                        }
+                        if (!hasEditableMaterials || windowCustomizeTab == 0) {
+                            ModularWindowCustomizeControls(
+                                draftSpecRaw = winSess.draftSpecRaw,
+                                sillHeight = openingPlacement?.sillHeight ?: openingApplied?.sillHeight ?: winSess.initialSillHeight,
+                                outerWidth = openingPlacement?.width ?: 1.24f,
+                                isExteriorWall = isOpeningWallExterior,
+                                onUpdateDraftSpec = onUpdateDraftSpec
+                            )
+                        } else {
+                            ModelMaterialCustomizeControls(
+                                capability = activeCap,
+                                draftSpecRaw = winSess.draftSpecRaw,
+                                sessionKey = sessionKey,
+                                onUpdateDraftSpec = onUpdateDraftSpec
+                            )
+                        }
+                    } else if (hasEditableMaterials) {
                         ModelMaterialCustomizeControls(
                             capability = activeCap,
                             draftSpecRaw = winSess.draftSpecRaw,
