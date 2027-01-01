@@ -874,7 +874,8 @@ class Farm3DGltfGpuStore {
         uModelTint: Int,
         uAlphaCutoff: Int = -1,
         uWindSway: Int = -1,
-        uPlayerBend: Int = -1
+        uPlayerBend: Int = -1,
+        primitiveIndices: IntArray? = null
     ): Boolean {
         val gpu = uploaded[modelId] ?: return false
         System.arraycopy(modelMatrix, 0, tmpModel, 0, 16)
@@ -891,7 +892,14 @@ class Farm3DGltfGpuStore {
 
         val stride = PreparedGltfPrimitive.BYTES_PER_VERTEX
         try {
-            for (prim in gpu.primitives) {
+            for ((primIdx, prim) in gpu.primitives.withIndex()) {
+                if (primitiveIndices != null) {
+                    var allowed = false
+                    for (allowedIdx in primitiveIndices) {
+                        if (allowedIdx == primIdx) { allowed = true; break }
+                    }
+                    if (!allowed) continue
+                }
                 val texId = if (prim.material.textureIndex in gpu.textureIds.indices) {
                     gpu.textureIds[prim.material.textureIndex]
                 } else 0

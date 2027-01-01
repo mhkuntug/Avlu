@@ -1310,6 +1310,7 @@ fun GardenViewModel.addOpeningToWall(
     wallId: String,
     kind: String,
     tNorm: Float,
+    styleId: String = "",
     onAdded: () -> Unit = {}
 ) {
     if (kind != "door" && kind != "window") return
@@ -1336,11 +1337,15 @@ fun GardenViewModel.addOpeningToWall(
         return
     }
     val existing = seg.effectiveOpenings
+    val validStyleId = com.example.data.model.OpeningStyleCatalog.validStyleId(kind, styleId)
     val initialCustomSpec = if (kind == "window") {
         val wid = com.example.data.model.ModularWindowGeometry.ensureStableWindowId("")
         com.example.data.model.ModelCustomSpec(
-            windowSpec = com.example.data.model.WindowSpec(stableId = wid)
+            windowSpec = com.example.data.model.WindowSpec(stableId = wid),
+            openingStyle = validStyleId
         ).encode()
+    } else if (validStyleId.isNotEmpty()) {
+        com.example.data.model.ModelCustomSpec(openingStyle = validStyleId).encode()
     } else ""
     val candidate = com.example.data.model.WallOpening(kind, tNorm, customSpec = initialCustomSpec)
     val validOffset = com.example.ui.farm3d.validOpeningOffset(wallLen, tNorm, existing, candidate)

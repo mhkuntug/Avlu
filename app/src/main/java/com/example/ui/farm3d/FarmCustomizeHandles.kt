@@ -281,7 +281,7 @@ object FarmCustomizeHandles {
             val reversed = if (placement.isHorizontal) wall.x0 > wall.x1 else wall.z0 > wall.z1
             val yawRad = if (placement.isHorizontal) 0f else (Math.PI * 0.5).toFloat()
             val baseY = placement.baseY + if (op.kind == "door") 0f else placement.sillHeight
-            val cap = ModelCustomizationCatalog.capabilityForOpening(op.kind)
+            val cap = ModelCustomizationCatalog.capabilityForOpening(op.kind, ModelCustomizationCatalog.openingStyleIdFor(updatedOp))
             val dims = ModelCustomizationCatalog.resolvedOpeningDimensions(updatedOp, wallLength = placement.wallLength)
             var freeLeft = lo + WallOpeningGeometry.EDGE_MARGIN_M
             var freeRight = hi - WallOpeningGeometry.EDGE_MARGIN_M

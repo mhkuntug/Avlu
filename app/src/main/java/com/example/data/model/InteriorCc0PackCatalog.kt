@@ -218,7 +218,15 @@ object InteriorCc0PackCatalog {
         )
     }
 
-    fun gardenAccessories(): List<GardenAccessory> = gameRecords.map { rec ->
+    /**
+     * Door/window GLB models are rendered as build-mode wall-opening styles ([OpeningStyleCatalog]),
+     * not as static placeable yard/house decor. Records stay in [gameRecords] so zone, collision,
+     * capability and legacy resolution paths remain intact.
+     */
+    fun decorCatalogRecords(): List<InteriorCc0Record> =
+        gameRecords.filter { it.id !in OpeningStyleCatalog.allIds }
+
+    fun gardenAccessories(): List<GardenAccessory> = decorCatalogRecords().map { rec ->
         GardenAccessory(
             id = rec.id,
             name = rec.name,
@@ -232,7 +240,7 @@ object InteriorCc0PackCatalog {
         )
     }
 
-    fun placeablePropDefs(): List<IsometricPropDef> = gameRecords.map { rec ->
+    fun placeablePropDefs(): List<IsometricPropDef> = decorCatalogRecords().map { rec ->
         IsometricPropDef(
             id = rec.id,
             name = rec.name,

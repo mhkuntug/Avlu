@@ -316,8 +316,16 @@ class Farm3DRenderer(
         val tint: Rgba = Rgba(1f, 1f, 1f, 1f)
     )
 
+    private data class OpeningGltfDraw(
+        val asset: PreparedGltfAsset,
+        val modelMatrix: FloatArray,
+        val primitiveIndices: IntArray? = null,
+        val tint: Rgba = Rgba(1f, 1f, 1f, 1f)
+    )
+
     private val activeSkinnedDraws = ArrayList<SkinnedDrawPrimitive>(32)
     private val activeHeldToolDraws = ArrayList<HeldToolGltfDraw>(4)
+    private val activeOpeningDraws = ArrayList<OpeningGltfDraw>(8)
 
     init {
         startAtlasPreloadIfNeeded()
@@ -584,6 +592,7 @@ class Farm3DRenderer(
         gltfGpuStore.onContextLost()
         activeSkinnedDraws.clear()
         activeHeldToolDraws.clear()
+        activeOpeningDraws.clear()
         materialAtlasTexture = 0
         materialLutTexture = 0
         uMaterialAtlas = -1
@@ -624,6 +633,7 @@ class Farm3DRenderer(
         skinnedActorRenderer.clear()
         activeSkinnedDraws.clear()
         activeHeldToolDraws.clear()
+        activeOpeningDraws.clear()
         gltfCache.shutdown()
         gltfGpuStore.releaseAll()
         val texToDelete = intArrayOf(materialAtlasTexture, materialLutTexture).filter { it != 0 }.toIntArray()
@@ -1227,6 +1237,100 @@ class Farm3DRenderer(
         if (toolSpec.rotZDeg != 0f) Matrix.rotateM(m, 0, toolSpec.rotZDeg, 0f, 0f, 1f)
         if (toolSpec.scale != 1f) Matrix.scaleM(m, 0, toolSpec.scale, toolSpec.scale, toolSpec.scale)
         activeHeldToolDraws.add(HeldToolGltfDraw(asset, m))
+        return true
+    }
+
+    /**
+     * Builds the world matrix for a CC0 GLB door/window leaf. [hingeLocalX] is the hinge pivot in
+     * opening space (±width/2), so rotating around it swings the leaf like the parametric door
+     * (local X along wall, local +Z = outwardSign outward normal after the -90° vertical wall turn).
+     */
+    private fun buildOpeningModelMatrix(
+        out: FloatArray,
+        cx: Float,
+        baseY: Float,
+        cz: Float,
+        horizontal: Boolean,
+        hingeLocalX: Float,
+        sweepDeg: Float,
+        scaleX: Float,
+        scaleY: Float,
+        scaleZ: Float
+    ) {
+        Matrix.setIdentityM(out, 0)
+        Matrix.translateM(out, 0, cx, baseY, cz)
+        if (!horizontal) Matrix.rotateM(out, 0, -90f, 0f, 1f, 0f)
+        Matrix.translateM(out, 0, hingeLocalX, 0f, 0f)
+        Matrix.rotateM(out, 0, sweepDeg, 0f, 1f, 0f)
+        Matrix.translateM(out, 0, -hingeLocalX, 0f, 0f)
+        Matrix.scaleM(out, 0, scaleX, scaleY, scaleZ)
+    }
+
+    /** Splits a double-door GLB into its negative-X (left) and positive-X (right) leaf primitives. */
+    private fun splitOpeningLeafPrimitives(asset: PreparedGltfAsset): Pair<IntArray, IntArray>? {
+        if (asset.primitives.size < 2) return null
+        val left = ArrayList<Int>(2)
+        val right = ArrayList<Int>(2)
+        for ((idx, prim) in asset.primitives.withIndex()) {
+            val v = prim.vertices15
+            var sumX = 0f
+            var count = 0
+            var i = 0
+            while (i + 2 < v.size) {
+                sumX += v[i]
+                count++
+                i += PreparedGltfPrimitive.FLOATS_PER_VERTEX
+            }
+            if (count == 0) continue
+            if (sumX / count < 0f) left.add(idx) else right.add(idx)
+        }
+        if (left.isEmpty() || right.isEmpty()) return null
+        return left.toIntArray() to right.toIntArray()
+    }
+
+    private fun tryQueueOpeningGlb(
+        kind: String,
+        style: com.example.data.model.OpeningStyle,
+        cx: Float,
+        cz: Float,
+        baseY: Float,
+        horizontal: Boolean,
+        width: Float,
+        height: Float,
+        progress: Float,
+        outwardSign: Float = 1f
+    ): Boolean {
+        if (modelLitProgram == 0) return false
+        val modelSpec = Farm3DModelCatalog.specFor(style.modelId) ?: return false
+        val asset = gltfCache.getOrRequestAsync(modelSpec, textureAssets) { boostFps(0.8f) } ?: return false
+        val sx = (width / style.widthMeters.coerceAtLeast(0.01f)).coerceIn(0.05f, 6f)
+        val sy = (height / style.heightMeters.coerceAtLeast(0.01f)).coerceIn(0.05f, 6f)
+        val sz = ((sx + sy) * 0.5f).coerceAtLeast(0.05f)
+        val p = progress.coerceIn(0f, 1f)
+        val white = Rgba(1f, 1f, 1f, 1f)
+        if (kind == "window") {
+            val m = FloatArray(16)
+            // Fused frame+glass GLB window: swing whole panel outward about its outer vertical edge.
+            val sweep = -outwardSign * p * 80f
+            buildOpeningModelMatrix(m, cx, baseY, cz, horizontal, -width * 0.5f, sweep, sx, sy, sz)
+            activeOpeningDraws.add(OpeningGltfDraw(asset, m, tint = white))
+            return true
+        }
+        if (style.leafCount >= 2) {
+            val split = splitOpeningLeafPrimitives(asset)
+            if (split != null) {
+                val leftM = FloatArray(16)
+                buildOpeningModelMatrix(leftM, cx, baseY, cz, horizontal, -width * 0.5f, p * 100f, sx, sy, sz)
+                activeOpeningDraws.add(OpeningGltfDraw(asset, leftM, split.first, white))
+                val rightM = FloatArray(16)
+                buildOpeningModelMatrix(rightM, cx, baseY, cz, horizontal, width * 0.5f, -p * 100f, sx, sy, sz)
+                activeOpeningDraws.add(OpeningGltfDraw(asset, rightM, split.second, white))
+                return true
+            }
+        }
+        val m = FloatArray(16)
+        buildOpeningModelMatrix(m, cx, baseY, cz, horizontal, -width * 0.5f, p * 100f, sx, sy, sz)
+        activeOpeningDraws.add(OpeningGltfDraw(asset, m, tint = white))
         return true
     }
 
@@ -3483,18 +3587,36 @@ class Farm3DRenderer(
                 val next = advanceDoorProgress(prev, near, dt)
                 doorProgress[key] = next
                 if (next != prev) boostFps(0.4f)
-                Farm3DWorldModels.buildAnimatedDoor(
-                    dynamicActorsBatch,
-                    p.cx,
-                    p.cz,
-                    p.baseY,
-                    p.isHorizontal,
-                    p.width,
-                    p.height,
-                    next,
-                    rightHinged = (wall.id == "hw_south_door"),
-                    customSpecRaw = opening.customSpec
+                val doorStyleId = com.example.data.model.OpeningStyleCatalog.validStyleId(
+                    "door",
+                    com.example.data.model.ModelCustomSpec.decode(opening.customSpec).openingStyle
                 )
+                val doorStyle = com.example.data.model.OpeningStyleCatalog.styleFor(doorStyleId)
+                val queuedDoorGlb = doorStyle != null && tryQueueOpeningGlb(
+                    kind = "door",
+                    style = doorStyle,
+                    cx = p.cx,
+                    cz = p.cz,
+                    baseY = p.baseY,
+                    horizontal = p.isHorizontal,
+                    width = p.width,
+                    height = p.height,
+                    progress = next
+                )
+                if (!queuedDoorGlb) {
+                    Farm3DWorldModels.buildAnimatedDoor(
+                        dynamicActorsBatch,
+                        p.cx,
+                        p.cz,
+                        p.baseY,
+                        p.isHorizontal,
+                        p.width,
+                        p.height,
+                        next,
+                        rightHinged = (wall.id == "hw_south_door"),
+                        customSpecRaw = opening.customSpec
+                    )
+                }
             }
             val showWindowsOnWall = wallH > 2.35f && len >= 1.25f
             if (showWindowsOnWall) ensureWindowObstacleCache(snap)
@@ -3509,6 +3631,11 @@ class Farm3DRenderer(
                 )
                 val outwardSign = wallTopology?.outwardSignAtOffset(opening.offset, p.isHorizontal, fallbackOut) ?: fallbackOut
                 val isExtWin = FarmWallTopology.isOpeningExterior(wall, opening.offset, wallTopology)
+                val windowStyleId = com.example.data.model.OpeningStyleCatalog.validStyleId(
+                    "window",
+                    com.example.data.model.ModelCustomSpec.decode(opening.customSpec).openingStyle
+                )
+                val windowStyle = com.example.data.model.OpeningStyleCatalog.styleFor(windowStyleId)
                 val safeSwing = computeWindowSafeSwing(p, outwardSign, winSpec)
                 // First determine groupCount with zero-progress lookup, then update each group's animation progress
                 val probeLayout = com.example.data.model.ModularWindowGeometry.computeLayout(
@@ -3545,31 +3672,48 @@ class Farm3DRenderer(
                     if (next != prev) boostFps(0.4f)
                 }
                 if (showWindowsOnWall) {
-                    val animatedLayout = if (!anyGroupOpenOrMoving) {
-                        probeLayout
-                    } else {
-                        com.example.data.model.ModularWindowGeometry.computeLayout(
-                            outerWidth = p.width,
-                            outerHeight = p.height,
-                            sillHeight = p.sillHeight,
-                            spec = winSpec,
-                            outwardSign = outwardSign,
-                            baseY = p.baseY,
-                            isExteriorWall = isExtWin,
-                            groupProgress = { g -> resolvedGroupProgress.getOrElse(g) { 0f } },
-                            maxSwingFactor = safeSwing
+                    val queuedWindowGlb = if (windowStyle != null) {
+                        val styleProgress = resolvedGroupProgress.maxOrNull() ?: 0f
+                        tryQueueOpeningGlb(
+                            kind = "window",
+                            style = windowStyle,
+                            cx = p.cx,
+                            cz = p.cz,
+                            baseY = p.baseY + p.sillHeight,
+                            horizontal = p.isHorizontal,
+                            width = p.width,
+                            height = p.height,
+                            progress = styleProgress,
+                            outwardSign = outwardSign
+                        )
+                    } else false
+                    if (!queuedWindowGlb) {
+                        val animatedLayout = if (!anyGroupOpenOrMoving) {
+                            probeLayout
+                        } else {
+                            com.example.data.model.ModularWindowGeometry.computeLayout(
+                                outerWidth = p.width,
+                                outerHeight = p.height,
+                                sillHeight = p.sillHeight,
+                                spec = winSpec,
+                                outwardSign = outwardSign,
+                                baseY = p.baseY,
+                                isExteriorWall = isExtWin,
+                                groupProgress = { g -> resolvedGroupProgress.getOrElse(g) { 0f } },
+                                maxSwingFactor = safeSwing
+                            )
+                        }
+                        Farm3DModularWindowRenderer.buildModularWindowPanels(
+                            b = dynamicActorsBatch,
+                            glassB = dynamicWaterBatch,
+                            cx = p.cx,
+                            cz = p.cz,
+                            isHorizontal = p.isHorizontal,
+                            layout = animatedLayout,
+                            isNight = isNight,
+                            customSpecRaw = opening.customSpec
                         )
                     }
-                    Farm3DModularWindowRenderer.buildModularWindowPanels(
-                        b = dynamicActorsBatch,
-                        glassB = dynamicWaterBatch,
-                        cx = p.cx,
-                        cz = p.cz,
-                        isHorizontal = p.isHorizontal,
-                        layout = animatedLayout,
-                        isNight = isNight,
-                        customSpecRaw = opening.customSpec
-                    )
                 }
             }
         }
@@ -3901,6 +4045,7 @@ class Farm3DRenderer(
         // Self & partner/pet skeletal textured draw list rebuilt each frame on the GL thread
         activeSkinnedDraws.clear()
         activeHeldToolDraws.clear()
+        activeOpeningDraws.clear()
         var skinnedActorsFrame = 0
         var culledActorsFrame = 0
 
@@ -4462,7 +4607,8 @@ class Farm3DRenderer(
         val forestGltfList = activeForestGltfInstances
         val skinnedList = activeSkinnedDraws
         val heldToolList = activeHeldToolDraws
-        if ((gltfList.isNotEmpty() || cropGltfList.isNotEmpty() || forestGltfList.isNotEmpty() || skinnedList.isNotEmpty() || heldToolList.isNotEmpty()) && modelLitProgram != 0) {
+        val openingList = activeOpeningDraws
+        if ((gltfList.isNotEmpty() || cropGltfList.isNotEmpty() || forestGltfList.isNotEmpty() || skinnedList.isNotEmpty() || heldToolList.isNotEmpty() || openingList.isNotEmpty()) && modelLitProgram != 0) {
             activeModelIdsScratch.clear()
             for (inst in gltfList) {
                 activeModelIdsScratch.add(inst.asset.modelId)
@@ -4479,6 +4625,10 @@ class Farm3DRenderer(
             for (tool in heldToolList) {
                 activeModelIdsScratch.add(tool.asset.modelId)
                 gltfGpuStore.ensureUploaded(tool.asset)
+            }
+            for (opening in openingList) {
+                activeModelIdsScratch.add(opening.asset.modelId)
+                gltfGpuStore.ensureUploaded(opening.asset)
             }
             for (draw in skinnedList) {
                 activeModelIdsScratch.add(draw.sourceAsset.modelId)
@@ -4665,6 +4815,31 @@ class Farm3DRenderer(
                     uAlphaCutoff = mUAlphaCutoff,
                     uWindSway = mUWindSway,
                     uPlayerBend = mUPlayerBend
+                )
+            }
+            for (opening in openingList) {
+                gltfGpuStore.drawInstanceWithMatrix(
+                    modelId = opening.asset.modelId,
+                    vpMatrix = vpMatrix,
+                    modelMatrix = opening.modelMatrix,
+                    tint = opening.tint,
+                    aPos = mAPos,
+                    aNormal = mANormal,
+                    aColor = mAColor,
+                    aSnowMask = mASnowMask,
+                    aGloss = mAGloss,
+                    aMatId = mAMatId,
+                    aTexCoord = mATexCoord,
+                    uMVP = mUMVP,
+                    uModel = mUModel,
+                    uNormalMat = mUNormalMat,
+                    uModelTex = mUModelTex,
+                    uHasModelTex = mUHasModelTex,
+                    uModelTint = mUModelTint,
+                    uAlphaCutoff = mUAlphaCutoff,
+                    uWindSway = mUWindSway,
+                    uPlayerBend = mUPlayerBend,
+                    primitiveIndices = opening.primitiveIndices
                 )
             }
             if (mATexCoord >= 0) GLES20.glDisableVertexAttribArray(mATexCoord)

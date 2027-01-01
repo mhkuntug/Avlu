@@ -104,6 +104,7 @@ import com.example.data.model.BuildCategory
 import com.example.data.model.BuildToolMode
 import com.example.data.model.FarmLifeCatalog
 import com.example.data.model.GraphicsQuality
+import com.example.data.model.OpeningStyleCatalog
 import com.example.data.model.ReadyMeal
 import com.example.data.model.ServeTargetOption
 import com.example.data.model.ServedMeal
@@ -875,7 +876,9 @@ fun BuildToolsOverlayBar(
     onToggleWallAdd: (Boolean) -> Unit = {},
     onQuickAddSecondFloor: () -> Unit = {},
     selectedStairPropId: String = "straight_stairs",
-    onSelectStairProp: (String) -> Unit = {}
+    onSelectStairProp: (String) -> Unit = {},
+    selectedOpeningStyle: String = "",
+    onSelectOpeningStyle: (String) -> Unit = {}
 ) {
     var activeCategory by remember {
         mutableStateOf(
@@ -1024,8 +1027,22 @@ fun BuildToolsOverlayBar(
                     }
                     BuildCategory.OPENINGS -> {
                         item { BuildChip("Düzenle", Icons.Rounded.OpenWith, activeMode == BuildToolMode.EDIT_OPENING) { onSelectMode(BuildToolMode.EDIT_OPENING) } }
-                        item { BuildChip("Kapı Ekle", Icons.Rounded.DoorFront, activeMode == BuildToolMode.ADD_DOOR) { onSelectMode(BuildToolMode.ADD_DOOR) } }
-                        item { BuildChip("Pencere Ekle", Icons.Rounded.Window, activeMode == BuildToolMode.ADD_WINDOW) { onSelectMode(BuildToolMode.ADD_WINDOW) } }
+                        item {
+                            BuildChip("Kapı Ekle", Icons.Rounded.DoorFront, activeMode == BuildToolMode.ADD_DOOR) {
+                                if (selectedOpeningStyle.isNotEmpty() &&
+                                    OpeningStyleCatalog.styleFor(selectedOpeningStyle)?.kind != "door"
+                                ) onSelectOpeningStyle("")
+                                onSelectMode(BuildToolMode.ADD_DOOR)
+                            }
+                        }
+                        item {
+                            BuildChip("Pencere Ekle", Icons.Rounded.Window, activeMode == BuildToolMode.ADD_WINDOW) {
+                                if (selectedOpeningStyle.isNotEmpty() &&
+                                    OpeningStyleCatalog.styleFor(selectedOpeningStyle)?.kind != "window"
+                                ) onSelectOpeningStyle("")
+                                onSelectMode(BuildToolMode.ADD_WINDOW)
+                            }
+                        }
                     }
                     BuildCategory.ROOF -> {
                         item { BuildChip("Çatı Ekle", Icons.Rounded.Roofing, activeMode == BuildToolMode.ROOF, testTag = "build_gable_roof_chip") { onSelectMode(BuildToolMode.ROOF) } }
@@ -1054,6 +1071,35 @@ fun BuildToolsOverlayBar(
                 }
             }
 
+            val openingStyleKind = when (activeMode) {
+                BuildToolMode.ADD_DOOR -> "door"
+                BuildToolMode.ADD_WINDOW -> "window"
+                else -> null
+            }
+            if (openingStyleKind != null) {
+                val activeStyleId = OpeningStyleCatalog.validStyleId(openingStyleKind, selectedOpeningStyle)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 1.dp)) {
+                    item {
+                        CompactOptionPill(
+                            label = "Klasik",
+                            selected = activeStyleId.isEmpty(),
+                            fontSize = 12.sp,
+                            testTag = "build_opening_style_param",
+                            onClick = { onSelectOpeningStyle("") }
+                        )
+                    }
+                    items(OpeningStyleCatalog.stylesFor(openingStyleKind), key = { it.id }) { style ->
+                        CompactOptionPill(
+                            label = style.label,
+                            selected = activeStyleId == style.id,
+                            fontSize = 12.sp,
+                            testTag = "build_opening_style_${style.id}",
+                            onClick = { onSelectOpeningStyle(style.id) }
+                        )
+                    }
+                }
+            }
+
             val hintText = when (activeMode) {
                 BuildToolMode.FLOOR -> "Zemin desenini seçip döşemek istediğin hücreye dokun."
                 BuildToolMode.SECOND_FLOOR -> "Ana eve veya kapalı bir binaya dokunarak boş 2. kat zemini ekle (${com.example.data.model.SECOND_FLOOR_SLAB_COST} Parıltı)."
@@ -1061,8 +1107,14 @@ fun BuildToolsOverlayBar(
                 BuildToolMode.ROOF, BuildToolMode.HIP_ROOF, BuildToolMode.FLAT_ROOF -> "Çatıya dokunarak türünü değiştir, basılı tutup veranda uzat veya boş alana ekle."
                 BuildToolMode.REMOVE_ROOF -> "Çatıyı seçmek için dokun, ardından üstteki çöp kutusuna bas."
                 BuildToolMode.REMOVE_FLOOR -> "Zemini seçmek için dokun, ardından üstteki çöp kutusuna bas."
-                BuildToolMode.ADD_DOOR -> "Kapı eklemek istediğin duvarın tam o noktasına dokun (aynı duvarda birden fazla olabilir)."
-                BuildToolMode.ADD_WINDOW -> "Pencere eklemek istediğin duvarın tam o noktasına dokun (aynı duvarda birden fazla olabilir)."
+                BuildToolMode.ADD_DOOR -> {
+                    val styleLabel = OpeningStyleCatalog.labelFor("door", selectedOpeningStyle)
+                    "Kapı stili: $styleLabel. Eklemek istediğin duvarın tam noktasına dokun (aynı duvarda birden fazla olabilir)."
+                }
+                BuildToolMode.ADD_WINDOW -> {
+                    val styleLabel = OpeningStyleCatalog.labelFor("window", selectedOpeningStyle)
+                    "Pencere stili: $styleLabel. Eklemek istediğin duvarın tam noktasına dokun (aynı duvarda birden fazla olabilir)."
+                }
                 BuildToolMode.EDIT_OPENING -> "Yalnızca kapı/pencereyi seç; seçince üstteki çöp kutusuyla silebilirsin."
                 BuildToolMode.SELECT_ROOM -> "Bir odanın duvarına dokun; odayı dekorlarıyla birlikte taşı veya sil."
                 BuildToolMode.SELECT_BUILDING, BuildToolMode.MOVE_BUILDING -> "Bir binaya dokun; bütün olarak taşı, sil veya kat seçip duvar boyunu değiştir."

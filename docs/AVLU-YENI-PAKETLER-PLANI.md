@@ -168,3 +168,52 @@ Kalan 9 paket tek fazda (`run_packs.ps1 -Phase faz2`) hazırlandı; faz1'in 433 
 - **Doğrulama (çalıştırılan, 31.12.2026):** `run_packs.ps1 -Phase faz2` → 6 blend paketi work GLB yeniden kullanımı (122/20/23/13/10/34); `AVLU_NP_START phase=faz2 jobs=443 textures=5 excluded=1`; `AVLU_NP_DONE models=876 (faz1=433 faz2=443) bytes=37024524 tris=636505 collisions2=32 excluded=1`; `verify_packs.py` → **876/876 GLB doğrulandı, `ERRORS: 0`** (yapı + 876/876 kaynak çapraz kontrolü: blend paketleri work GLB, fantasy harici-buffer `.gltf`, Sketchfab kaynak GLB; 8 kategori sayısı, ölçek override'ları, `COLOR_0`/çoklu doku/sampler kontrolleri, faz1+faz2 çakışma eşlemeleri, 7 CC0 + 5 pending, `RAW_FILES.md`, `excluded=1`). **Android derlemesi/testleri ve emülatör görsel kontrolü yapılmadı** (oyun kodu değişmedi; entegrasyon AI Studio'da).
 - **Doku ikinci parti (aynı tur):** `C:\Users\MHKun\Avlu ham` kökündeki 40 JPEG baseColor kaynağı `texture_sources/` aile klasörlerine kopyalandı (34 wood, 4 walls, 1 metals, 1 tiles), `manifest.json` 76 girdiye çıktı (`fileCount: 76`, `totalBytes: 75.245.702`); mevcut 36 dosyaya dokunulmadı; hepsi `licenseState: unverified`. Ayrıntı: `texture_sources/README.md`.
 - **Dal / sonraki adım:** `codex/avlu-newpacks-faz2` → `main` merge + push. **Güncelleme (01.01.2027):** `unverified` 280 model kullanıcı kararıyla oyun + APK'ya alındı (§43); AI Studio 142 CC0 modeli daha entegre etti (toplam 498 kök + 70 aktör = 568 GLB). Kalan 454 CC0 model entegrasyonu ile 280 model + 76 doku lisans metinleri bekliyor.
+
+## 9. Yeni modellerin oyun dinamiklerine uyarlanması — aşamalı entegrasyon planı (01.01.2027, OpenCode)
+
+**Amaç (kullanıcı isteği):** Yeni eklenen 142 CC0 iç mekân modeli (`ultimate_furniture` 20 + `ultimate_house_interior` 122) ve 280 bekleyen lisans modeli (`furniture` 23, `cooking_assets` 130, `outdoor_decorations` 52, `survival_kit` 43, `survival_pack` 32) yalnız statik GLB dekor olarak kalmaz; mevcut oyun sistemlerindeki karşılıkları gibi çalışır:
+
+- **Kapılar** inşa modundaki mevcut kapı gibi duvar açıklığı olarak eklenir, açılır/kapanır, seçilir/taşınır/silinir ve özelleştirilir.
+- **Pencere** ler mevcut modüler pencere gibi duvar açıklığı olarak eklenir, açılır/kapanır, özelleştirilir.
+- **Buzdolabı ve dolaplar** `retro_fridge` gibi açılabilir kapağa sahip olur.
+- **Mobilya** lar mevcut özelleştirme moduna (ölçü eksenleri, yüzey/desen/bölge malzeme seçimi, oturma/yatma noktaları) bağlanır.
+- **Tüm öğeler** amaçlarına uygun kullanım/etkileşim seçenekleri sunar; mevcut prosedürel fallback'ler ve etkileşimler korunur; performans bütçeleri (≤12k üçgen, ≤512 px doku, 48 MiB CPU glTF LRU) gözetilir.
+
+Çalışma **faz faz** uygulanır; her faz kendi testleri ve `AVLU_PROGRESS.md` kaydıyla kapatılır. Lisansı bekleyen 280 model `unverified`/`pendingLicenses` bayrağını korur, bu iş bu bayrağı değiştirmez.
+
+### Entegrasyon Faz 1 — Kapı ve pencerelerin inşa modu açıklık stiline dönüştürülmesi (bu tur)
+
+- **Kapsam:** 13 CC0 kapı (`door1-3`, `door_1-9`, `door_double`) + 8 CC0 pencere (`window_large1-2`, `window_round1-3`, `window_small1-3`) = 21 açılış stili.
+- **Stil kataloğu:** `OpeningStyleCatalog` (yeni): her stil için tür (kapı/pencere), Türkçe etiket, GLB `modelId`, gerçek model ölçüleri, kanat sayısı, menteşe/açılma açısı, çift kanatta primitive bölme noktası. Varsayılan `""` stili mevcut parametrik modeli korur (geriye dönük uyumluluk).
+- **Veri modeli:** `ModelCustomSpec` içine güvenli `os=<stil>` token'ı eklenir (`encode`/`decode`/`clampedTo`/`isDefault`); pencere `wid` ve malzeme token'ları korunur; bozuk/yanlış tür stil token'ı güvenle düşürülür.
+- **İnşa modu:** Kapı/Pencere Ekle sekmesine stil seçici pill'leri eklenir (`Klasik` + türün GLB stilleri); seçilen stil `addOpeningToWall` ile yeni açıklığa tohumlanır (`w`/`h` ölçüleri modelin doğal boyutuna ayarlanır, pencere `wid` üretimi korunur). Duvara kapılı/pencere ekleme akışı stil seçimini kullanır.
+- **Özelleştirme:** Kapı ve pencere özelleştirme çubuğuna `OpeningStyleCustomizeControls` eklenir; GLB stili seçilince ölçüler doğal boyuta çekilir, pencere panel ayarları yerine stil satırı + bilgi notu gösterilir; `Klasik` seçimi parametrik görünüme döner. Reset, ilk `wid`'yi korur, stili varsayılan parametrik görünüme döndürür.
+- **Render:** `Farm3DRenderer` açıklık stilleri için GLB çizim listesi ekler; `Farm3DGltfGpuStore.drawInstanceWithMatrix` keyfi dünya matrisiyle menteşe dönüşü uygular; `doorProgress` / pencere grup ilerlemesi mevcut açılma mantığıyla sürülür. Çift kapıda GLB primitive aralığı (`primitiveRange`) sayesinde iki kanat ayrı menteşelerden açılır. GLB yüklenene kadar parametrik model fallback olarak çizilir. Pencere GLB'lerinde çerçeve+cam tek mesh olduğu için kanat, dış kenardan dışa doğru döner (doküman/trade-off notu).
+- **Katalog ayrımı:** Bu 21 model statik dekor kataloglarından (`GardenCatalog`, `FarmLifeCatalog`) çıkarılır; kayıtlar 142/139 sayıları ve `house` bölgesi korunur, eski yerleşimlerin render'ı bozulmaz. İlgili testler bilinçli güncellenir + stil kataloğu/serialization/menteşe matrisi testleri eklenir.
+
+### Entegrasyon Faz 2 — Açılabilir cihaz/kapak/ lamba/perde dinamikleri
+
+- **Kapsam:** `kitchen_fridge`, `refrigerator`, `electric_oven`, `stove*`, `microwave`, `toaster_oven`, `cooler_box`, dolaplar (`ufn_closet`, `fur_closet`, `closet2`, `drawer_*`, `upper_cabinet`), lambalar (`lamp*`, `light_stand*`), perdeler (`curtains_single/double`).
+- **Durum:** Tek global `chat.fridgeOpen` yerine öğe bazlı açık/kapalı durum listesi (ör. `openPropIds`) ve her cihazda bakılabilir/etkileşim balonu (`Aç/Kapat`, `Buzdolabını Aç`, `Fırını Aç`). Eski `fridgeOpen` geriye dönük uyumlu kalır.
+- **Görsel:** Kapak/kanat ayrı GLB'ye ayrılmadıysa hazırlık hattında gövde+kapak ayrımı (veya runtime primitive/eksen bölme) yapılır; kullanıcı onayı/maliyet gerekirse önce runtime çözümü, sonra gerekirse GLB bölme.
+- **Etkileşim:** Fırın/ocak pişirme istasyonları mevcut tezgah/ocak token akışına bağlanır; lambalar gece ışığına, perdeler mevcut `openCurtainIds` mekanizmasına bağlanır.
+- **Testler:** Öğe bazlı durum, açılma ilerlemesi, etkileşim eşlemesi ve fallback testleri.
+
+### Entegrasyon Faz 3 — Oturma/yatma mobilyaları + tam mobilya özelleştirmesi
+
+- **Kapsam:** Kanepeler (`ufn_sofa`, `fur_sofa`, `sofa_long/double`, `couch_*`), koltuklar/sandalyeler (`uhi_chair_*`, `ufn_chair`, `fur_chair`, `chair_cushioned`, `fur_stool`, `od_chair/bench`), yataklar (`uhi_bed_king`, `fur_bed_king`, `bed`, `bedroll`, `bedroll_frame`, `sleepbed`), masalar/sehpalar.
+- **Dinamikler:** Mevcut `sofa_sit`/`sit_bench`/`bed_sleep`/battaniye-yorgan örtüsü akışlarına bağlanır; oturma noktası/yonü hesaplanır, çoklu oturma ve yatak örtüsü overlay'leri uygulanır.
+- **Özelleştirme:** İç mekân CC0/pending kayıtlarında `UNIFORM_ONLY` kısıtı gerçek eksenlere açılır (kanepede genişlik/derinlik, masada bacak yüksekliği, yatakta ölçü); desen/kumaş malzeme bölgeleri ve renk varyasyonları eklenir; `capabilityForDecor` + `MaterialFinishCatalog` + `Farm3DMaterialOverrides` güncellenir.
+- **Testler:** Eksen sınırları, bölge malzemeleri, oturma/yatma noktası ve fallback testleri.
+
+### Entegrasyon Faz 4 — Kalan etkileşimler, optimizasyon ve performans doğrulaması
+
+- **Kapsam:** Mutfak/banyo aksesuarları (bathtub→küvet akışı opsiyonel alternatif, banyo lavabo/ayna), dekoratif/oyuncak/çiftlik öğeleri (`chest`, `box`, `campfire`, `od_*`, `survival_*`), yemek/kitchen eşyaları.
+- **Optimizasyon:** Görünürlük/mesafe far culling, GLB örnekleme paylaşımı, cache pin/trim dengesi, büyük iç mekân modellerinde gerekirse decimation; APK boyutu ve CPU LRU 48 MiB bütçe ölçümü.
+- **Testler:** Kapsam envanteri (142+280 modelin her biri en az bir dinamiğe veya bilinçli "dekor" sınıfına bağlı), bütçe/pivot denetimi, regresyon paketi.
+
+### Entegrasyon Faz 5 — Dokümantasyon, lisans durumu ve cihaz doğrulama listesi
+
+- `AVLU_PROGRESS.md`, `AVLU_ASSETS.md`, `docs/AVLU-YENI-PAKETLER-PLANI.md` güncellemeleri; 280 modelin `unverified` durumunun korunduğunun doğrulanması.
+- Emülatör/cihaz görsel kabul listesi: kapı/pencere ekleme-açma-kapama-özelleştirme, buzdolabı/dolap kapakları, mobilya oturma/yatma/özelleştirme, performans (FPS/bellek).
+- Yalnızca kullanıcı onayıyla dal merge/push (§3 protokolü).
