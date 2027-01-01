@@ -33,7 +33,7 @@
  "pendingLicenses": {
   "cooking_assets": {
    "license": "unverified",
-   "note": "license text not present in the archive; user is supplying it; listed as pending and excluded from APK ingestion until verified",
+   "note": "license text not present in the archive; user is supplying it; included in game + APK by user decision (31.12.2026); license remains unverified pending license text",
    "models": 130,
    "rawFilesByCategory": {
     "kitchen": [
@@ -169,11 +169,11 @@
      "Wooden Spoon.glb"
     ]
    },
-   "reason": "no license text in the source archive; user will supply it; not eligible for APK ingestion until verified"
+   "reason": "no license text in the source archive; user will supply it; included in game + APK by user decision (31.12.2026) with license 'unverified' preserved"
   },
   "furniture": {
    "license": "unverified",
-   "note": "license text not present in the archive; user is supplying it; listed as pending and excluded from APK ingestion until verified",
+   "note": "license text not present in the archive; user is supplying it; included in game + APK by user decision (31.12.2026); license remains unverified pending license text",
    "models": 23,
    "rawFilesByCategory": {
     "furniture": [
@@ -202,11 +202,11 @@
      "Vase2.blend"
     ]
    },
-   "reason": "no license text in the source archive; user will supply it; not eligible for APK ingestion until verified"
+   "reason": "no license text in the source archive; user will supply it; included in game + APK by user decision (31.12.2026) with license 'unverified' preserved"
   },
   "outdoor_decorations": {
    "license": "unverified",
-   "note": "license text not present in the archive; user is supplying it; listed as pending and excluded from APK ingestion until verified",
+   "note": "license text not present in the archive; user is supplying it; included in game + APK by user decision (31.12.2026); license remains unverified pending license text",
    "models": 52,
    "rawFilesByCategory": {
     "decor": [
@@ -264,11 +264,11 @@
      "Water Fountain.glb"
     ]
    },
-   "reason": "no license text in the source archive; user will supply it; not eligible for APK ingestion until verified"
+   "reason": "no license text in the source archive; user will supply it; included in game + APK by user decision (31.12.2026) with license 'unverified' preserved"
   },
   "survival_kit": {
    "license": "unverified",
-   "note": "license text not present in the archive; user is supplying it; listed as pending and excluded from APK ingestion until verified",
+   "note": "license text not present in the archive; user is supplying it; included in game + APK by user decision (31.12.2026); license remains unverified pending license text",
    "models": 43,
    "rawFilesByCategory": {
     "props": [
@@ -317,11 +317,11 @@
      "Workbench.glb"
     ]
    },
-   "reason": "no license text in the source archive; user will supply it; not eligible for APK ingestion until verified"
+   "reason": "no license text in the source archive; user will supply it; included in game + APK by user decision (31.12.2026) with license 'unverified' preserved"
   },
   "survival_pack": {
    "license": "unverified",
-   "note": "license text not present in the archive; user is supplying it; listed as pending and excluded from APK ingestion until verified",
+   "note": "license text not present in the archive; user is supplying it; included in game + APK by user decision (31.12.2026); license remains unverified pending license text",
    "models": 32,
    "rawFilesByCategory": {
     "props": [
@@ -359,7 +359,7 @@
      "Wooden Torch.glb"
     ]
    },
-   "reason": "no license text in the source archive; user will supply it; not eligible for APK ingestion until verified"
+   "reason": "no license text in the source archive; user will supply it; included in game + APK by user decision (31.12.2026) with license 'unverified' preserved"
   }
  },
  "sharedTextures": {

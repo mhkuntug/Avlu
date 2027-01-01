@@ -71,8 +71,9 @@ if ($Phase -eq 'faz1') {
     $packDirs = @('ultimate_food\blends\Blends', 'kenney_food_kit\Models\GLB format', 'cooking_assets')
     # pack -> license file name inside the repo model_sources dir
     $licenseFiles = @{ 'ultimate_food' = 'License.txt'; 'kenney_food_kit' = 'License.txt' }
-    # Included in preparation, but their license text is still awaited from the user: listed as
-    # pending in manifest.pendingLicenses/README and NOT eligible for APK ingestion until verified.
+    # Included in preparation; license text is still awaited from the user: listed as pending
+    # (unverified) in manifest.pendingLicenses/README. User decision (31.12.2026): the 280 models
+    # are included in game + APK while the unverified flag is preserved until license text arrives.
     $pendingLicensePacks = @('cooking_assets')
     $blendPacks = @()
 } else {
@@ -131,7 +132,7 @@ foreach ($p in ($licenseFiles.Keys | Sort-Object)) {
 foreach ($p in $pendingLicensePacks) {
     $lp = Join-Path $Licenses ($p + '\License.txt')
     if (-not (Test-Path -LiteralPath $lp)) {
-        Write-Output ('  WARN license text pending (listed in manifest.pendingLicenses, not for APK): ' + $p)
+        Write-Output ('  WARN license text pending (listed as unverified in manifest.pendingLicenses; included in game + APK by user decision 31.12.2026): ' + $p)
     } else {
         Write-Output ('  WARN license text present at ' + $lp + ' but pack is still marked unverified in prepare_packs.py UNVERIFIED_PACKS; review before APK ingestion')
     }

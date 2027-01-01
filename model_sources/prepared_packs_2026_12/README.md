@@ -1,8 +1,8 @@
 # Yeni model paketleri — Faz 1 + Faz 2 hazır kaynakları
 
-Bu klasör **12 kaynaktan** üretilmiş **876 GLB** modelini, `manifest.json` kaydını, `VERIFY_REPORT.txt` doğrulama raporunu, `RAW_FILES.md` ham dosya listesini ve `licenses/` altındaki **7 CC0** lisans metnini içerir. Modeller henüz oyuna eklenmemiştir; `model_sources/` APK'ya girmez. AI Studio seçtiği modelleri katalog ve test entegrasyonuyla `app/src/main/assets/avlu_models/` altına alır.
+Bu klasör **12 kaynaktan** üretilmiş **876 GLB** modelini, `manifest.json` kaydını, `VERIFY_REPORT.txt` doğrulama raporunu, `RAW_FILES.md` ham dosya listesini ve `licenses/` altındaki **7 CC0** lisans metnini içerir. `model_sources/` APK'ya girmez. **Kullanıcı kararı (31.12.2026):** lisans metni bekleyen 5 paketin **280 modeli oyun + APK'ya dahil edildi** (`app/src/main/assets/avlu_models/`, tek doğruluk kaynağı `PendingPackCatalog.kt` + `PendingPackModelSpecs.kt`, `AVLU_PROGRESS.md` §43) — lisans durumu yine de **`unverified`** olarak işaretli kalır (`RAW_FILES.md` + `manifest.json` → `pendingLicenses`). Güncel APK envanteri (01.01.2027, `c99d14d` sonrası doğrulama): **498 kök statik GLB** (76 önceki + 142 CC0 iç mekân + 280 bekleyen) + 70 aktör GLB = **568 GLB**. Kalan 454 CC0 modelin (`food/` 236, `kitchen/` 67, `buildings/` 23, `props/` 128) katalog entegrasyonu AI Studio'ya aittir.
 
-Lisans metni bekleyen **5 paket** kapsam içindedir ancak teyidine kadar APK'ya alınmaz: `cooking_assets`, `furniture`, `outdoor_decorations`, `survival_kit`, `survival_pack` ( ham dosya listesi `RAW_FILES.md` + `manifest.json` → `pendingLicenses`).
+Lisans metni bekleyen **5 paket** kapsam içindedir: `cooking_assets`, `furniture`, `outdoor_decorations`, `survival_kit`, `survival_pack` (ham dosya listesi `RAW_FILES.md` + `manifest.json` → `pendingLicenses`). 280 modeli kullanıcı kararıyla (31.12.2026) oyuna/APK'ya alındı; lisans metinleri kullanıcı tarafından sağlanana kadar kayıtlar `unverified` bayrağını korur.
 
 ## Kategoriler
 
@@ -72,11 +72,11 @@ Lisans metni bekleyen **5 paket** kapsam içindedir ancak teyidine kadar APK'ya 
 
 | Paket | Model | Durum |
 |---|---:|---|
-| `cooking_assets` | 130 | `unverified` — lisans metni bekliyor; teyide kadar APK'ya alınmaz |
-| `furniture` | 23 | `unverified` — lisans metni bekliyor; teyide kadar APK'ya alınmaz |
-| `outdoor_decorations` | 52 | `unverified` — lisans metni bekliyor; teyide kadar APK'ya alınmaz |
-| `survival_kit` | 43 | `unverified` — lisans metni bekliyor; teyide kadar APK'ya alınmaz |
-| `survival_pack` | 32 | `unverified` — lisans metni bekliyor; teyide kadar APK'ya alınmaz |
+| `cooking_assets` | 130 | `unverified` — lisans metni bekliyor; kullanıcı kararıyla (31.12.2026) oyuna + APK'ya dahil edildi (`avlu_models/`, `PendingPackCatalog`) |
+| `furniture` | 23 | `unverified` — lisans metni bekliyor; kullanıcı kararıyla (31.12.2026) oyuna + APK'ya dahil edildi (paketin `coffee_table` id'si oyun prop'uyla çakıştığı için yalnız `fur_coffee_table` spec takma adıyla kayıtlı, oyun kataloğunda değil) |
+| `outdoor_decorations` | 52 | `unverified` — lisans metni bekliyor; kullanıcı kararıyla (31.12.2026) oyuna + APK'ya dahil edildi (`avlu_models/`, `PendingPackCatalog`) |
+| `survival_kit` | 43 | `unverified` — lisans metni bekliyor; kullanıcı kararıyla (31.12.2026) oyuna + APK'ya dahil edildi (`avlu_models/`, `PendingPackCatalog`) |
+| `survival_pack` | 32 | `unverified` — lisans metni bekliyor; kullanıcı kararıyla (31.12.2026) oyuna + APK'ya dahil edildi (`avlu_models/`, `PendingPackCatalog`) |
 
 ## Yeniden üretim
 

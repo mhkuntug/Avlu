@@ -3,7 +3,7 @@ root: model_sources/prepared_packs_2026_12/
 phase: faz1+faz2
 GLBs: 876 expected, 876 found, 876 validated
 bytes: 37024524
-licenses: 7/7 CC0 1.0 texts under licenses/; 5 pending (cooking_assets,furniture,outdoor_decorations,survival_kit,survival_pack - unverified, not for APK until license text verified)
+licenses: 7/7 CC0 1.0 texts under licenses/; 5 pending (cooking_assets,furniture,outdoor_decorations,survival_kit,survival_pack - unverified, included in game + APK by user decision 31.12.2026, license text still pending)
   bathroom             11 models     112580 B  maxTris=  652  maxCpu=  140832  maxHeight=1.774
   buildings            23 models    4157152 B  maxTris=11799  maxCpu= 2548584  maxHeight=11.413
   decor                52 models    2746444 B  maxTris= 7612  maxCpu= 1644192  maxHeight=14.643
@@ -33,9 +33,9 @@ source cross-check: 876/876 models vs source (triangles, vertices, primitives, m
 collisions: phase1 37 names (26 legacy prefixed uf_/kf_ in both packs; 11 new: cooking_assets side prefixed ca_ only)
 collisions: phase2 32 names (24 new-vs-new across faz2 packs, 11 new-vs-existing vs faz1 ids; every faz2 side prefixed with its pack prefix; faz1 ids untouched)
 excluded source: ultimate_house_interior/Drawer_4 - empty scene - blender_export_static.py produced no GLB (no renderable mesh)
-license pending: cooking_assets - 130 models, license 'unverified'; raw file names listed per category in manifest.pendingLicenses + RAW_FILES.md; kept in prepared catalog, NOT for APK ingestion until the license text is verified
-license pending: furniture - 23 models, license 'unverified'; raw file names listed per category in manifest.pendingLicenses + RAW_FILES.md; kept in prepared catalog, NOT for APK ingestion until the license text is verified
-license pending: outdoor_decorations - 52 models, license 'unverified'; raw file names listed per category in manifest.pendingLicenses + RAW_FILES.md; kept in prepared catalog, NOT for APK ingestion until the license text is verified
-license pending: survival_kit - 43 models, license 'unverified'; raw file names listed per category in manifest.pendingLicenses + RAW_FILES.md; kept in prepared catalog, NOT for APK ingestion until the license text is verified
-license pending: survival_pack - 32 models, license 'unverified'; raw file names listed per category in manifest.pendingLicenses + RAW_FILES.md; kept in prepared catalog, NOT for APK ingestion until the license text is verified
+license pending: cooking_assets - 130 models, license 'unverified'; raw file names listed per category in manifest.pendingLicenses + RAW_FILES.md; kept in prepared catalog, included in game + APK by user decision (31.12.2026), license 'unverified' preserved until the license text is verified
+license pending: furniture - 23 models, license 'unverified'; raw file names listed per category in manifest.pendingLicenses + RAW_FILES.md; kept in prepared catalog, included in game + APK by user decision (31.12.2026), license 'unverified' preserved until the license text is verified
+license pending: outdoor_decorations - 52 models, license 'unverified'; raw file names listed per category in manifest.pendingLicenses + RAW_FILES.md; kept in prepared catalog, included in game + APK by user decision (31.12.2026), license 'unverified' preserved until the license text is verified
+license pending: survival_kit - 43 models, license 'unverified'; raw file names listed per category in manifest.pendingLicenses + RAW_FILES.md; kept in prepared catalog, included in game + APK by user decision (31.12.2026), license 'unverified' preserved until the license text is verified
+license pending: survival_pack - 32 models, license 'unverified'; raw file names listed per category in manifest.pendingLicenses + RAW_FILES.md; kept in prepared catalog, included in game + APK by user decision (31.12.2026), license 'unverified' preserved until the license text is verified
 ERRORS: 0

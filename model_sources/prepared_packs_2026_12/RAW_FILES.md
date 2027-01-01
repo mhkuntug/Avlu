@@ -1,6 +1,6 @@
 # Ham dosya listesi — lisansı net olmayan paketler
 
-Kullanıcı talimatı: lisansı teyit edilmeyen paketler kapsam dışı değildir; `unverified` ("lisansı net değil") olarak işaretlenir ve ham dosya isimleri hedef kategori altında listelenir. Lisans metni kullanıcı tarafından sağlanana kadar bu paketler **APK'ya model alınmaz** (`model_sources/` ve bu katalogda kalır).
+Kullanıcı talimatı: lisansı teyit edilmeyen paketler kapsam dışı değildir; `unverified` ("lisansı net değil") olarak işaretlenir ve ham dosya isimleri hedef kategori altında listelenir. **Kullanıcı kararı (31.12.2026):** bu 5 paketin **280 modeli oyun + APK'ya dahil edildi** (`app/src/main/assets/avlu_models/`, `PendingPackCatalog.kt`); lisans metni sağlanana kadar kayıtlar `unverified` bayrağını korur (`manifest.json` → `pendingLicenses`).
 
 ## `cooking_assets` — 130 model, `unverified`
 

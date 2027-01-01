@@ -1128,7 +1128,7 @@ def main():
     found = len(disk_glbs)
     lines.append("GLBs: %d expected, %d found, %d validated" % (len(records), found, len(audits)))
     lines.append("bytes: %d" % sum(a["glbBytes"] for a in audits.values()))
-    lines.append("licenses: %d/%d CC0 1.0 texts under licenses/; %d pending (%s - unverified, not for APK until license text verified)" % (
+    lines.append("licenses: %d/%d CC0 1.0 texts under licenses/; %d pending (%s - unverified, included in game + APK by user decision 31.12.2026, license text still pending)" % (
         len([p for p in EXPECTED_PACKS if p not in PENDING_LICENSE_PACKS]),
         len([p for p in EXPECTED_PACKS if p not in PENDING_LICENSE_PACKS]),
         len(PENDING_LICENSE_PACKS), ",".join(PENDING_LICENSE_PACKS)))
@@ -1185,7 +1185,7 @@ def main():
     for item in (exm.get("items") or []):
         lines.append("excluded source: %s/%s - %s" % (item.get("pack"), item.get("sourceModel"), item.get("reason")))
     for p in PENDING_LICENSE_PACKS:
-        lines.append("license pending: %s - %d models, license 'unverified'; raw file names listed per category in manifest.pendingLicenses + RAW_FILES.md; kept in prepared catalog, NOT for APK ingestion until the license text is verified" % (
+        lines.append("license pending: %s - %d models, license 'unverified'; raw file names listed per category in manifest.pendingLicenses + RAW_FILES.md; included in game + APK by user decision (31.12.2026), license 'unverified' preserved until the license text is verified" % (
             p, EXPECTED_PACKS.get(p, 0)))
     lines.append("ERRORS: %d" % len(errors))
     for e in errors:

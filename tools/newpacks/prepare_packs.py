@@ -94,18 +94,12 @@ PACK_LICENSE = {
     "survival_kit": "unverified",
     "survival_pack": "unverified",
 }
-PACK_LICENSE_NOTE = {
-    "cooking_assets": "license text not present in the archive; user is supplying it; "
-                      "listed as pending and excluded from APK ingestion until verified",
-    "furniture": "license text not present in the archive; user is supplying it; "
-                 "listed as pending and excluded from APK ingestion until verified",
-    "outdoor_decorations": "license text not present in the archive; user is supplying it; "
-                           "listed as pending and excluded from APK ingestion until verified",
-    "survival_kit": "license text not present in the archive; user is supplying it; "
-                    "listed as pending and excluded from APK ingestion until verified",
-    "survival_pack": "license text not present in the archive; user is supplying it; "
-                     "listed as pending and excluded from APK ingestion until verified",
-}
+_PENDING_LICENSE_NOTE = (
+    "license text not present in the archive; user is supplying it; "
+    "included in game + APK by user decision (31.12.2026); "
+    "license remains unverified pending license text"
+)
+PACK_LICENSE_NOTE = {p: _PENDING_LICENSE_NOTE for p in UNVERIFIED_PACKS}
 # License file name inside model_sources/<pack>/ (fantasy ships License_Standard.txt).
 LICENSE_FILE = {"fantasy_props_megakit": "License_Standard.txt"}
 PACK_SCALE = {"ultimate_food": 0.1, "kenney_food_kit": 1.0, "cooking_assets": 0.05,
@@ -1330,7 +1324,7 @@ def write_readme(out_root, manifest, phase, collision_info):
     lines = []
     lines.append("# Yeni model paketleri — Faz 1 (Yiyecek & Mutfak) hazır kaynakları")
     lines.append("")
-    lines.append("Bu klasör, %d kaynaktan üretilmiş **%d GLB** modelini, `manifest.json` kaydını, `VERIFY_REPORT.txt` doğrulama raporunu ve `licenses/` altındaki %d CC0 lisans metnini içerir. Modeller henüz oyuna eklenmemiştir; `model_sources/` APK'ya girmez. AI Studio seçtiği modelleri `app/src/main/assets/avlu_models/` altına katalog ve test entegrasyonuyla alır. %s kapsam içindedir ancak lisans teyidine kadar APK'ya alınmaz (aşağıdaki liste)." % (
+    lines.append("Bu klasör, %d kaynaktan üretilmiş **%d GLB** modelini, `manifest.json` kaydını, `VERIFY_REPORT.txt` doğrulama raporunu ve `licenses/` altındaki %d CC0 lisans metnini içerir. `model_sources/` APK'ya girmez. AI Studio seçtiği modelleri `app/src/main/assets/avlu_models/` altına katalog ve test entegrasyonuyla alır. **Kullanıcı kararı (31.12.2026):** lisans metni bekleyen 5 paketin 280 modeli oyun + APK'ya dahil edildi; kayıtlar `unverified` bayrağını korur. %s kapsam içindedir." % (
         len(pk_counts), t["models"], len(cc0),
         (", ".join("`%s`%s" % (p, " (lisans metni bekliyor)" if p in pending else "") for p in sorted(pk_counts) if p in pending) + " paketi") if pending else "Lisans metni bekleyen paket yok;"))
     lines.append("")
@@ -1404,16 +1398,16 @@ def write_readme(out_root, manifest, phase, collision_info):
     lines.append("")
     lines.append("## Lisans metni bekleyen paketler (kapsam dışı değil)")
     lines.append("")
-    lines.append("Aşağıdaki paketler hazırlık kapsamındadır; arşivlerinde lisans metni bulunmadığı için `unverified` olarak işaretlenir ve kullanıcı lisans metnini bulup yükleyene kadar **APK'ya model alınmaz** (`model_sources/` ve bu katalogda kalır):")
+    lines.append("Aşağıdaki paketler hazırlık kapsamındadır; arşivlerinde lisans metni bulunmadığı için `unverified` olarak işaretlenir. **Kullanıcı kararıyla (31.12.2026) 280 model oyun + APK'ya dahil edildi** (`app/src/main/assets/avlu_models/`, `PendingPackCatalog.kt`); lisans metni sağlanana kadar kayıtlar `unverified` bayrağını korur:")
     lines.append("")
     lines.append("| Paket | Model | Durum |")
     lines.append("|---|---:|---|")
     for p, info in sorted(manifest.get("pendingLicenses", {}).items()):
-        lines.append("| `%s` | %d | `unverified` — kaynak arşivde lisans metni yok; kullanıcı lisans metnini bulup yükleyecek; teyide kadar APK'ya alınmaz (`model_sources/` ve bu katalogda kalır) |" % (p, info.get("models", 0)))
-    lines.append("| `furniture` | 23 | `unverified` — henüz hazırlanmadı (Faz 2); lisans metni bekliyor |")
-    lines.append("| `outdoor_decorations` | 52 | `unverified` — henüz hazırlanmadı (Faz 4); lisans metni bekliyor |")
-    lines.append("| `survival_kit` | 43 | `unverified` — henüz hazırlanmadı (Faz 4); lisans metni bekliyor |")
-    lines.append("| `survival_pack` | 32 | `unverified` — henüz hazırlanmadı (Faz 4); lisans metni bekliyor |")
+        lines.append("| `%s` | %d | `unverified` — lisans metni bekliyor; kullanıcı kararıyla (31.12.2026) oyuna + APK'ya dahil edildi |" % (p, info.get("models", 0)))
+    lines.append("| `furniture` | 23 | `unverified` — lisans metni bekliyor; Faz 2'de hazırlandı, kullanıcı kararıyla (31.12.2026) oyuna + APK'ya dahil edildi |")
+    lines.append("| `outdoor_decorations` | 52 | `unverified` — lisans metni bekliyor; Faz 4'te hazırlandı, kullanıcı kararıyla (31.12.2026) oyuna + APK'ya dahil edildi |")
+    lines.append("| `survival_kit` | 43 | `unverified` — lisans metni bekliyor; Faz 4'te hazırlandı, kullanıcı kararıyla (31.12.2026) oyuna + APK'ya dahil edildi |")
+    lines.append("| `survival_pack` | 32 | `unverified` — lisans metni bekliyor; Faz 4'te hazırlandı, kullanıcı kararıyla (31.12.2026) oyuna + APK'ya dahil edildi |")
     lines.append("")
     lines.append("## Sonraki fazlar (kapsam)")
     lines.append("")
@@ -1488,7 +1482,7 @@ def write_raw_files_md(out_root, manifest):
     lines = []
     lines.append("# Ham dosya listesi — lisansı net olmayan paketler")
     lines.append("")
-    lines.append("Kullanıcı talimatı: lisansı teyit edilmeyen paketler kapsam dışı değildir; `unverified` (\"lisansı net değil\") olarak işaretlenir ve ham dosya isimleri hedef kategori altında listelenir. Lisans metni kullanıcı tarafından sağlanana kadar bu paketler **APK'ya model alınmaz** (`model_sources/` ve bu katalogda kalır).")
+    lines.append("Kullanıcı talimatı: lisansı teyit edilmeyen paketler kapsam dışı değildir; `unverified` (\"lisansı net değil\") olarak işaretlenir ve ham dosya isimleri hedef kategori altında listelenir. **Kullanıcı kararı (31.12.2026):** bu 5 paketin **280 modeli oyun + APK'ya dahil edildi** (`app/src/main/assets/avlu_models/`, `PendingPackCatalog.kt`); lisans metni sağlanana kadar kayıtlar `unverified` bayrağını korur (`manifest.json` → `pendingLicenses`).")
     lines.append("")
     pend = manifest.get("pendingLicenses") or {}
     total = 0
@@ -1539,10 +1533,10 @@ def write_readme_merged(out_root, manifest):
     lines = []
     lines.append("# Yeni model paketleri — Faz 1 + Faz 2 hazır kaynakları")
     lines.append("")
-    lines.append("Bu klasör **12 kaynaktan** üretilmiş **%d GLB** modelini, `manifest.json` kaydını, `VERIFY_REPORT.txt` doğrulama raporunu, `RAW_FILES.md` ham dosya listesini ve `licenses/` altındaki **%d CC0** lisans metnini içerir. Modeller henüz oyuna eklenmemiştir; `model_sources/` APK'ya girmez. AI Studio seçtiği modelleri katalog ve test entegrasyonuyla `app/src/main/assets/avlu_models/` altına alır." % (
+    lines.append("Bu klasör **12 kaynaktan** üretilmiş **%d GLB** modelini, `manifest.json` kaydını, `VERIFY_REPORT.txt` doğrulama raporunu, `RAW_FILES.md` ham dosya listesini ve `licenses/` altındaki **%d CC0** lisans metnini içerir. `model_sources/` APK'ya girmez. AI Studio seçtiği modelleri katalog ve test entegrasyonuyla `app/src/main/assets/avlu_models/` altına alır. **Kullanıcı kararı (31.12.2026):** lisans metni bekleyen 5 paketin 280 modeli oyun + APK'ya dahil edildi (`app/src/main/assets/avlu_models/`, tek doğruluk kaynağı `PendingPackCatalog.kt` + `PendingPackModelSpecs.kt`, `AVLU_PROGRESS.md` §43) — lisans durumu yine de `unverified` olarak işaretli kalır (`RAW_FILES.md` + `manifest.json` → `pendingLicenses`)." % (
         t["models"], len(cc0)))
     lines.append("")
-    lines.append("Lisans metni bekleyen **%d paket** kapsam içindedir ancak teyidine kadar APK'ya alınmaz: %s ( ham dosya listesi `RAW_FILES.md` + `manifest.json` → `pendingLicenses`)." % (
+    lines.append("Lisans metni bekleyen **%d paket** kapsam içindedir: %s (`RAW_FILES.md` + `manifest.json` → `pendingLicenses`). 280 modeli kullanıcı kararıyla (31.12.2026) oyuna/APK'ya alındı; lisans metinleri sağlanana kadar kayıtlar `unverified` bayrağını korur." % (
         len(pending), ", ".join("`%s`" % p for p in pending)))
     lines.append("")
     lines.append("## Kategoriler")
@@ -1625,7 +1619,7 @@ def write_readme_merged(out_root, manifest):
     lines.append("|---|---:|---|")
     for p in pending:
         pinfo = (manifest.get("pendingLicenses") or {}).get(p) or {}
-        lines.append("| `%s` | %d | `unverified` — lisans metni bekliyor; teyide kadar APK'ya alınmaz |" % (p, pinfo.get("models", 0)))
+        lines.append("| `%s` | %d | `unverified` — lisans metni bekliyor; kullanıcı kararıyla (31.12.2026) oyuna + APK'ya dahil edildi (`avlu_models/`, `PendingPackCatalog`) |" % (p, pinfo.get("models", 0)))
     lines.append("")
     lines.append("## Yeniden üretim")
     lines.append("")
@@ -1694,7 +1688,7 @@ def main():
                     "models": pack_counts.get(p, 0),
                     "rawFilesByCategory": raw_files_by_category(records, p),
                     "reason": "no license text in the source archive; user will supply it; "
-                              "not eligible for APK ingestion until verified"}
+                              "included in game + APK by user decision (31.12.2026) with license 'unverified' preserved"}
                 for p in sorted(packs) if p in UNVERIFIED_PACKS
             },
             "sharedTextures": shared_textures,
@@ -1785,7 +1779,7 @@ def main():
                 "models": pack_counts.get(p, 0),
                 "rawFilesByCategory": raw_files_by_category(all_records, p),
                 "reason": "no license text in the source archive; user will supply it; "
-                          "not eligible for APK ingestion until verified"}
+                          "included in game + APK by user decision (31.12.2026) with license 'unverified' preserved"}
             for p in sorted(all_packs) if p in UNVERIFIED_PACKS
         },
         "sharedTextures": shared_textures,
