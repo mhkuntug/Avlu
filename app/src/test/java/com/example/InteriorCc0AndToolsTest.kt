@@ -45,12 +45,31 @@ class InteriorCc0AndToolsTest {
     }
 
     @Test
-    fun allTwentyFourVisualReplacementsAndSevenHeldToolGlbsResolveCleanly() {
-        assertEquals(24, InteriorCc0ModelSpecs.visualReplacementMap.size)
+    fun allTwentyOneVisualReplacementsAndSevenHeldToolGlbsResolveCleanly() {
+        assertEquals(21, InteriorCc0ModelSpecs.visualReplacementMap.size)
         assertEquals(7, InteriorCc0ModelSpecs.heldToolModelMap.size)
+        assertEquals(setOf("retro_fridge", "bathroom_sink", "bathtub"), InteriorCc0ModelSpecs.proceduralDefaultIds)
 
         val context = ApplicationProvider.getApplicationContext<Context>()
         val assets = context.assets
+
+        for (proceduralId in InteriorCc0ModelSpecs.proceduralDefaultIds) {
+            assertFalse(
+                "Procedural default $proceduralId must not be in visualReplacementMap",
+                proceduralId in InteriorCc0ModelSpecs.visualReplacementMap
+            )
+            assertEquals(
+                "Procedural default $proceduralId must resolve to null GLB spec so old procedural model renders",
+                null,
+                Farm3DModelCatalog.decorSpecForState(proceduralId)
+            )
+        }
+
+        // Modern GLB alternatives remain available in the catalog
+        assertNotNull(Farm3DModelCatalog.decorSpecForState("kitchen_fridge"))
+        assertNotNull(Farm3DModelCatalog.decorSpecForState("bathroom_bathtub"))
+        assertEquals("Modern Buzdolabı", ModelCustomizationCatalog.capabilityForDecor("kitchen_fridge").label)
+        assertEquals("Modern Küvet", ModelCustomizationCatalog.capabilityForDecor("bathroom_bathtub").label)
 
         for ((accessoryId, targetModelId) in InteriorCc0ModelSpecs.visualReplacementMap) {
             val resolved = Farm3DModelCatalog.decorSpecForState(accessoryId)

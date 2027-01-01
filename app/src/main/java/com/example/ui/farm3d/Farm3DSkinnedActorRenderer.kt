@@ -21,7 +21,8 @@ class SkinnedDrawPrimitive(
     val wz: Float,
     val yawDeg: Float,
     val scale: Float,
-    val tint: Rgba
+    val tint: Rgba,
+    val sanitizeBathSkin: Boolean = false
 )
 
 /**
@@ -644,34 +645,41 @@ class Farm3DSkinnedActorRenderer(
      * rendered outfit meshes, while preserving head, neck, eyes, eyebrows, and any bare hands
      * (e.g. `male_peasant` has sleeves without gloves).
      */
-    private fun buildOccludedJointMask(
+    internal fun buildOccludedJointMask(
         bodyRig: PreparedGltfRig,
         renderedOutfits: List<PreparedGltfAsset>
     ): BooleanArray? {
         var coverTorso = false
         var coverLegs = false
         var coverFeet = false
-        var coverSleeves = false
+        var coverUpperArms = false
+        var coverForearms = false
         var coverHands = false
         for (outfit in renderedOutfits) {
+            if (outfit.rig == null) continue
             val id = outfit.modelId
             when {
                 id == "female_peasant" || id == "female_ranger" || id == "male_ranger" -> {
-                    coverTorso = true; coverLegs = true; coverFeet = true; coverSleeves = true; coverHands = true
+                    coverTorso = true; coverLegs = true; coverFeet = true
+                    coverUpperArms = true; coverForearms = true; coverHands = true
                 }
                 id == "male_peasant" -> {
-                    coverTorso = true; coverLegs = true; coverFeet = true; coverSleeves = true
+                    // male_peasant_arms.glb ends mid-bicep (x <= 0.523m) with bare forearms & hands
+                    coverTorso = true; coverLegs = true; coverFeet = true; coverUpperArms = true
                 }
                 id.endsWith("_body") -> coverTorso = true
                 id.endsWith("_legs") -> coverLegs = true
                 id.endsWith("_feet") || id.endsWith("_feet_boots") -> coverFeet = true
                 id.endsWith("_arms") -> {
-                    coverSleeves = true
-                    if (!id.startsWith("male_peasant")) coverHands = true
+                    coverUpperArms = true
+                    if (!id.startsWith("male_peasant")) {
+                        coverForearms = true
+                        coverHands = true
+                    }
                 }
             }
         }
-        if (!coverTorso && !coverLegs && !coverFeet && !coverSleeves && !coverHands) return null
+        if (!coverTorso && !coverLegs && !coverFeet && !coverUpperArms && !coverForearms && !coverHands) return null
 
         val mask = BooleanArray(bodyRig.joints.size)
         fun mark(vararg names: String) {
@@ -683,7 +691,8 @@ class Farm3DSkinnedActorRenderer(
         if (coverTorso) mark("pelvis", "spine_01", "spine_02", "spine_03", "clavicle_l", "clavicle_r")
         if (coverLegs) mark("pelvis", "thigh_l", "thigh_r", "calf_l", "calf_r")
         if (coverFeet) mark("foot_l", "foot_r", "ball_l", "ball_r", "ball_leaf_l", "ball_leaf_r")
-        if (coverSleeves) mark("upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r")
+        if (coverUpperArms) mark("upperarm_l", "upperarm_r")
+        if (coverForearms) mark("lowerarm_l", "lowerarm_r")
         if (coverHands) {
             mark(
                 "hand_l", "hand_r",
@@ -762,7 +771,8 @@ class Farm3DSkinnedActorRenderer(
         outDraws: MutableList<SkinnedDrawPrimitive>,
         sizeMorphWeight: Float = 0f,
         occludedJoints: BooleanArray? = null,
-        closeEyes: Boolean = false
+        closeEyes: Boolean = false,
+        sanitizeBathSkin: Boolean = false
     ): Boolean {
         var emitted = false
         for ((primIdx, prim) in asset.primitives.withIndex()) {
@@ -877,7 +887,8 @@ class Farm3DSkinnedActorRenderer(
                     wz = wz,
                     yawDeg = yawDeg,
                     scale = scale,
-                    tint = tint
+                    tint = tint,
+                    sanitizeBathSkin = sanitizeBathSkin && matLower.contains("superhero")
                 )
             )
             emitted = true
@@ -971,7 +982,8 @@ class Farm3DSkinnedActorRenderer(
             tint = appearance.bodyTint,
             outDraws = outDraws,
             occludedJoints = occludedJoints,
-            closeEyes = isSleepingEyesClosed
+            closeEyes = isSleepingEyesClosed,
+            sanitizeBathSkin = appearance.isBathing
         )
         if (!emittedBody && renderedOutfits.isEmpty()) return false
 

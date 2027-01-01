@@ -62,6 +62,7 @@ import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -131,6 +132,8 @@ fun ConversationScreen(
     val context = LocalContext.current
     val chatState by viewModel.chatState.collectAsStateWithLifecycle()
     val messagesState by viewModel.messagesState.collectAsStateWithLifecycle()
+    val hasMoreMessages by viewModel.hasMoreMessages.collectAsStateWithLifecycle()
+    val isLoadingMoreMessages by viewModel.isLoadingMoreMessages.collectAsStateWithLifecycle()
     val savedStickers by viewModel.savedStickers.collectAsStateWithLifecycle()
     val feedback by viewModel.feedback.collectAsStateWithLifecycle()
 
@@ -276,9 +279,11 @@ fun ConversationScreen(
     }
 
     val listState = rememberLazyListState()
-    LaunchedEffect(messages.size) {
+    val latestMessageId = messages.lastOrNull()?.id
+    LaunchedEffect(latestMessageId) {
         if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.lastIndex)
+            val offset = if (hasMoreMessages) 1 else 0
+            listState.animateScrollToItem(messages.lastIndex + offset)
         }
     }
 
@@ -470,6 +475,29 @@ fun ConversationScreen(
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (hasMoreMessages) {
+                    item(key = "load_more_messages") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isLoadingMoreMessages) {
+                                CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                            } else {
+                                TextButton(
+                                    onClick = { viewModel.loadOlderMessages() },
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("load_more_messages_button")
+                                ) {
+                                    Text("Daha fazla yükle")
+                                }
+                            }
+                        }
+                    }
+                }
                 items(messages, key = { it.id }) { msg ->
                     val isMine = msg.senderId == currentUserId
                     val decrypted = remember(msg.id, msg.ciphertext, msg.iv, chat?.encryptionKeyHint) {

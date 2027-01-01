@@ -55,8 +55,8 @@ class NatureVarietyCatalogTest {
                     (visual.foliageTint.b * 100f).toInt()
                 )
             )
-            assertTrue("${tree.id} scaleXZ out of range: ${visual.scaleXZ}", visual.scaleXZ in 0.60f..1.65f)
-            assertTrue("${tree.id} scaleY out of range: ${visual.scaleY}", visual.scaleY in 0.60f..1.70f)
+            assertTrue("${tree.id} scaleXZ out of range: ${visual.scaleXZ}", visual.scaleXZ in 0.85f..2.25f)
+            assertTrue("${tree.id} scaleY out of range: ${visual.scaleY}", visual.scaleY in 0.85f..2.35f)
 
             val spec = Farm3DModelCatalog.specFor(visual.modelId)
             assertNotNull("Missing model spec ${visual.modelId}", spec)

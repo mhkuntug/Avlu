@@ -270,6 +270,49 @@ fun GardenViewModel.consumeKitchenWaterCharge(chat: ChatRoom, selfAvatar: Garden
     return false
 }
 
+fun GardenViewModel.fellForestTree(
+    chat: ChatRoom,
+    treeId: String,
+    actorName: String,
+    onResult: (Boolean) -> Unit = {}
+) {
+    val nowMs = System.currentTimeMillis()
+    val raw = chat.forestCutData[treeId] ?: 0L
+    if (Farm3DWorld.isForestTreeStump(raw, nowMs)) {
+        _gardenMessage.value = "Bu ağaç henüz büyüyor."
+        onResult(false)
+        return
+    }
+    if (Farm3DWorld.isForestTreeFallen(raw)) {
+        onResult(true)
+        return
+    }
+    val fallenStamp = -nowMs.coerceAtLeast(1L)
+    val nextCut = chat.forestCutData.toMutableMap().apply { this[treeId] = fallenStamp }
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(forestCutData = nextCut) }
+        _gardenMessage.value = "Ağaç devrildi! Oduna bölmek için yere düşen ağaca tekrar tıkla."
+        onResult(true)
+        return
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf(
+                "forestCutData.$treeId" to fallenStamp,
+                "gardenLastAction" to "$actorName ormandan ağaç devirdi"
+            )
+        )?.onSuccess {
+            _gardenMessage.value = "Ağaç devrildi! Oduna bölmek için yere düşen ağaca tekrar tıkla."
+            onResult(true)
+        }?.onFailure { err ->
+            val detail = err.localizedMessage?.takeIf { it.isNotBlank() }
+            _gardenMessage.value = if (detail != null) "Ağaç devrilemedi: $detail" else "Ağaç devrilemedi"
+            onResult(false)
+        }
+    }
+}
+
 fun GardenViewModel.chopForestTree(
     chat: ChatRoom,
     treeId: String,
@@ -278,18 +321,19 @@ fun GardenViewModel.chopForestTree(
 ) {
     val nowMs = System.currentTimeMillis()
     val regrowAt = chat.forestCutData[treeId] ?: 0L
-    if (regrowAt > nowMs) {
+    if (Farm3DWorld.isForestTreeStump(regrowAt, nowMs)) {
         _gardenMessage.value = "Bu ağaç henüz büyüyor."
         onResult(false)
         return
     }
-    val logsGained = Random.nextInt(3, 5).toLong() // 3-4 kütük yerde birikir
+    val treeScale = Farm3DWorld.FOREST_TREES.firstOrNull { it.id == treeId }?.scale ?: 1.2f
+    val logsGained = Farm3DWorld.forestLogYield(treeScale)
     val logKey = "$FOREST_LOG_KEY_PREFIX$treeId"
     val nextGenPacked = com.example.data.model.withIncrementedForestTreeGen(chat.forestCutData, treeId)
     val genKey = com.example.data.model.FOREST_TREE_GEN_KEY
     val nextCut = chat.forestCutData.toMutableMap().apply {
         this[treeId] = nowMs + FOREST_REGROWTH_MS
-        this[logKey] = ((this[logKey] ?: 0L) + logsGained).coerceAtMost(6L)
+        this[logKey] = ((this[logKey] ?: 0L) + logsGained).coerceAtMost(8L)
         this[genKey] = nextGenPacked
     }
     if (isTesterMode) {
@@ -1065,16 +1109,23 @@ fun GardenViewModel.commitCustomWall(
         BuildToolMode.WINDOW_WALL -> "window"
         else -> "none"
     }
-    val costSparkles = 6L
+    val barrierStyle = mode.barrierStyleId
+    val isOutdoorBarrier = barrierStyle != "wall"
+    val costSparkles = if (isOutdoorBarrier) 3L else 6L
     if (chat.gardenSparkles < costSparkles) {
-        _gardenMessage.value = "Duvar için $costSparkles Parıltı gerekli."
+        val label = if (isOutdoorBarrier) mode.label else "Duvar"
+        _gardenMessage.value = "$label için $costSparkles Parıltı gerekli."
         return
     }
-    val inheritedHeight = com.example.ui.farm3d.FarmWallGeometry.connectedWallHeightForNewWall(
-        snapped = snapped,
-        existingWalls = existingDecoded,
-        floor = safeFloor
-    )
+    val inheritedHeight = if (isOutdoorBarrier) {
+        HouseWallSegment.naturalHeightForStyle(barrierStyle)
+    } else {
+        com.example.ui.farm3d.FarmWallGeometry.connectedWallHeightForNewWall(
+            snapped = snapped,
+            existingWalls = existingDecoded,
+            floor = safeFloor
+        )
+    }
     val initialOpenings = when (opening) {
         "window" -> {
             val wid = com.example.data.model.ModularWindowGeometry.ensureStableWindowId("")
@@ -1094,12 +1145,13 @@ fun GardenViewModel.commitCustomWall(
     val seg = HouseWallSegment(
         id = "w_${UUID.randomUUID().toString().take(8)}",
         x0 = minOf(sx0, sx1), z0 = minOf(sz0, sz1), x1 = maxOf(sx0, sx1), z1 = maxOf(sz0, sz1),
-        opening = opening,
+        opening = if (isOutdoorBarrier) "none" else opening,
         colorId = "cream",
         isExterior = true,
-        openings = initialOpenings,
+        openings = if (isOutdoorBarrier) emptyList() else initialOpenings,
         floor = safeFloor,
-        height = inheritedHeight
+        height = inheritedHeight,
+        style = barrierStyle
     )
     val hasMarker = BASE_WALLS_INIT_MARKER in chat.houseWallsData
     val mergedDecoded = com.example.ui.farm3d.FarmWallGeometry.mergeCollinearWalls(
@@ -1113,8 +1165,8 @@ fun GardenViewModel.commitCustomWall(
     }.take(180)
     val nextFloors = chat.houseFloorsData.toMutableMap()
     var newConcreteCount = 0
-    if (safeFloor == 1) {
-        val enclosedCells = Farm3DWorld.computeEnclosedConcreteCells(mergedDecoded.filter { it.floor <= 1 }, hox, hoz, box, boz)
+    if (safeFloor == 1 && !isOutdoorBarrier) {
+        val enclosedCells = Farm3DWorld.computeEnclosedConcreteCells(mergedDecoded.filter { it.floor <= 1 && !it.isOutdoorBarrier }, hox, hoz, box, boz)
         for ((cx, cz) in enclosedCells) {
             val key = "${kotlin.math.floor(cx).toInt()}_${kotlin.math.floor(cz).toInt()}"
             if (key !in nextFloors) {
@@ -1124,6 +1176,8 @@ fun GardenViewModel.commitCustomWall(
         }
     }
     val note = when {
+        isOutdoorBarrier && mergedOccurred -> "${mode.label} uzatıldı (-$costSparkles Parıltı)."
+        isOutdoorBarrier -> "${mode.label} çekildi (-$costSparkles Parıltı)."
         safeFloor >= 2 && mergedOccurred -> "2. kat duvarı mevcut duvarla birleştirildi (-$costSparkles Parıltı)."
         safeFloor >= 2 -> "2. kat duvarı inşa edildi (-$costSparkles Parıltı)."
         mergedOccurred -> "Duvar kenetlenip tek duvar olarak birleştirildi (-$costSparkles Parıltı)."
@@ -1731,33 +1785,75 @@ fun GardenViewModel.setWallHeight(
         _gardenMessage.value = "Üzerinde üst kat olan duvar tek başına yükseltilemez; Bina modundan kat seç."
         return
     }
-    val clamped = com.example.ui.farm3d.FarmWallGeometry.clampWallHeight(newHeight)
-    val sameFloorWalls = decoded.filter { it.floor == target.floor }
-    val connectedIds = Farm3DWorld.findConnectedWallClusterIds(sameFloorWalls, wallId)
+    val clamped = if (target.isOutdoorBarrier) {
+        newHeight.coerceIn(0.6f, 2.2f)
+    } else {
+        com.example.ui.farm3d.FarmWallGeometry.clampWallHeight(newHeight)
+    }
+    val sameFloorWalls = decoded.filter { it.floor == target.floor && it.isOutdoorBarrier == target.isOutdoorBarrier }
+    val connectedIds = if (target.isOutdoorBarrier) {
+        setOf(wallId)
+    } else {
+        Farm3DWorld.findConnectedWallClusterIds(sameFloorWalls, wallId)
+    }
     var adjustedTotal = 0
     val nextDecoded = decoded.map { w ->
         if (w.id in connectedIds) {
-            val res = com.example.ui.farm3d.FarmWallGeometry.fitOpeningsToWallHeight(w, clamped)
-            if (res.blockedReason != null) {
-                if (w.id == wallId) {
-                    _gardenMessage.value = res.blockedReason
-                    return
-                }
-                w
+            if (w.isOutdoorBarrier) {
+                w.copy(height = clamped)
             } else {
-                adjustedTotal += res.adjustedCount
-                res.wall
+                val res = com.example.ui.farm3d.FarmWallGeometry.fitOpeningsToWallHeight(w, clamped)
+                if (res.blockedReason != null) {
+                    if (w.id == wallId) {
+                        _gardenMessage.value = res.blockedReason
+                        return
+                    }
+                    w
+                } else {
+                    adjustedTotal += res.adjustedCount
+                    res.wall
+                }
             }
         } else w
     }
     val nextWalls = listOf(BASE_WALLS_INIT_MARKER) + nextDecoded.map { it.encode() }
-    val msg = if (connectedIds.size > 1) {
-        "Bağlı duvar yüksekliği: ${"%.1f".format(clamped)} m (${connectedIds.size} duvar kilitlendi)"
-    } else if (adjustedTotal > 0) {
-        "Duvar yüksekliği: ${"%.1f".format(clamped)} m ($adjustedTotal açıklık hizalandı)"
-    } else {
-        "Duvar yüksekliği: ${"%.1f".format(clamped)} m"
+    val msg = when {
+        target.isOutdoorBarrier -> "${target.barrierLabel} yüksekliği: ${"%.1f".format(clamped)} m"
+        connectedIds.size > 1 -> "Bağlı duvar yüksekliği: ${"%.1f".format(clamped)} m (${connectedIds.size} duvar kilitlendi)"
+        adjustedTotal > 0 -> "Duvar yüksekliği: ${"%.1f".format(clamped)} m ($adjustedTotal açıklık hizalandı)"
+        else -> "Duvar yüksekliği: ${"%.1f".format(clamped)} m"
     }
+    if (isTesterMode) {
+        mutateTrackedStructure { it.copy(houseWallsData = nextWalls) }
+        _gardenMessage.value = msg
+        return
+    }
+    viewModelScope.launch {
+        updateTrackedStructure(chat, mapOf("houseWallsData" to nextWalls))?.onSuccess {
+            _gardenMessage.value = msg
+        }
+    }
+}
+
+fun GardenViewModel.setOutdoorBarrierStyle(
+    chat: ChatRoom,
+    wallId: String,
+    nextStyle: String
+) {
+    if (nextStyle !in HouseWallSegment.SUPPORTED_STYLES || nextStyle == "wall") return
+    val list = editableWallList(chat)
+    val decoded = list.filterNot { it == BASE_WALLS_INIT_MARKER }.mapNotNull { HouseWallSegment.decode(it) }
+    val target = decoded.firstOrNull { it.id == wallId && it.isOutdoorBarrier } ?: return
+    if (target.style == nextStyle) return
+    val wasNatural = kotlin.math.abs(target.height - HouseWallSegment.naturalHeightForStyle(target.style)) < 0.06f
+    val updated = target.copy(
+        style = nextStyle,
+        height = if (wasNatural) HouseWallSegment.naturalHeightForStyle(nextStyle) else target.height
+    )
+    val replaced = decoded.map { if (it.id == wallId) updated else it }
+    val merged = com.example.ui.farm3d.FarmWallGeometry.mergeCollinearWalls(replaced, wallId)
+    val nextWalls = listOf(BASE_WALLS_INIT_MARKER) + merged.map { it.encode() }
+    val msg = "${HouseWallSegment.barrierStyleLabel(nextStyle)} uygulandı."
     if (isTesterMode) {
         mutateTrackedStructure { it.copy(houseWallsData = nextWalls) }
         _gardenMessage.value = msg

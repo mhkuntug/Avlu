@@ -953,7 +953,8 @@ object Farm3DActorCatalog {
         val sizeMorphWeight: Float = 0f,
         val bodyTint: Rgba = Rgba(1f, 1f, 1f, 1f),
         val hairTint: Rgba = Rgba(1f, 1f, 1f, 1f),
-        val outfitTint: Rgba = Rgba(1f, 1f, 1f, 1f)
+        val outfitTint: Rgba = Rgba(1f, 1f, 1f, 1f),
+        val isBathing: Boolean = false
     )
 
     /**
@@ -991,7 +992,7 @@ object Farm3DActorCatalog {
         val clampedMorph = if (sizeMorphWeight.isFinite()) sizeMorphWeight.coerceIn(0f, 1f) else 0f
 
         if (isBathing) {
-            // Bathtub / shower: completely bare body + hair + facial features (no clothes or swimwear)
+            // Bathtub / shower: bathing skin + hair (PG-13 soap foam overlay is drawn in Farm3DRenderer)
             return CharacterAppearance(
                 gender = gender,
                 bodyModelId = bodyId,
@@ -999,7 +1000,8 @@ object Farm3DActorCatalog {
                 outfitModelId = "",
                 outfitPartModelIds = emptyList(),
                 accessoryModelIds = emptyList(),
-                sizeMorphWeight = clampedMorph
+                sizeMorphWeight = clampedMorph,
+                isBathing = true
             )
         }
 

@@ -291,6 +291,7 @@ object FarmWallGeometry {
             for (other in walls) {
                 if (other.id in consumedIds) continue
                 if (other.floor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS) != targetFloor) continue
+                if (other.style != merged.style) continue
                 if (isHorizontal(other) != horiz) continue
                 // Never swallow main-house perimeter/door walls into a separate custom wall silently
                 if (other.id.startsWith("hw_") != merged.id.startsWith("hw_") && other.id.startsWith("hw_")) continue

@@ -33,7 +33,7 @@
     },
     "PhoneIndex": {
       "title": "PhoneIndex",
-      "description": "Hashed phone lookup mapping SHA-256 hash to userId without exposing raw phone.",
+      "description": "Hashed phone/email lookup mapping SHA-256 hex hash to userId without exposing raw PII.",
       "type": "object",
       "properties": {
         "userId": { "type": "string" },
@@ -46,7 +46,7 @@
     },
     "Chat": {
       "title": "Chat",
-      "description": "1:1 or group conversation with shared bidirectional theme and garden metadata.",
+      "description": "1:1 or group conversation with shared bidirectional theme, garden progress, weather, and architectural expansion metadata.",
       "type": "object",
       "properties": {
         "memberUids": { "type": "array" },
@@ -66,6 +66,49 @@
         "gardenSparkles": { "type": "integer" },
         "gardenMood": { "type": "string", "enum": ["day", "night", "auto"] },
         "gardenLastAction": { "type": "string" },
+        "gardenXp": { "type": "integer" },
+        "gardenLevel": { "type": "integer" },
+        "gardenPantry": { "type": "object" },
+        "gardenBadges": { "type": "array" },
+        "gardenWeather": { "type": "string", "enum": ["sunny", "cloudy", "rain", "snow", "storm"] },
+        "gardenCity": { "type": "string" },
+        "gardenWeatherUpdatedAt": { "type": "string", "format": "date-time" },
+        "dailyQuestKey": { "type": "string" },
+        "dailyQuestProgress": { "type": "object" },
+        "gardenRoofOpen": { "type": "boolean" },
+        "roofMode": { "type": "string", "enum": ["closed", "cutaway", "open", "full_cutaway"] },
+        "roomWallColors": { "type": "object" },
+        "roomFloorStyles": { "type": "object" },
+        "houseFloorLevel": { "type": "integer" },
+        "waterTroughLevel": { "type": "number" },
+        "cornerFeedBowlLevel": { "type": "number" },
+        "cornerWaterBowlLevel": { "type": "number" },
+        "kitchenBarrelWater": { "type": "integer" },
+        "gardenBarrelWater": { "type": "integer" },
+        "woodshedLogCount": { "type": "integer" },
+        "fireplaceWoodLevel": { "type": "integer" },
+        "tvRemoteHolderUid": { "type": "string" },
+        "coffeeTableItems": { "type": "array" },
+        "houseWallsData": { "type": "array" },
+        "houseFloorsData": { "type": "object" },
+        "houseRoofsData": { "type": "array" },
+        "houseOffsetX": { "type": "number" },
+        "houseOffsetZ": { "type": "number" },
+        "barnOffsetX": { "type": "number" },
+        "barnOffsetZ": { "type": "number" },
+        "forestCutData": { "type": "object" },
+        "clearedPileIds": { "type": "array" },
+        "activeCookingData": { "type": "array" },
+        "windSpeedKmh": { "type": "number" },
+        "houseLightsOn": { "type": "boolean" },
+        "tvOn": { "type": "boolean" },
+        "sprinklerOffIds": { "type": "array" },
+        "openWindowKeys": { "type": "array" },
+        "openCurtainIds": { "type": "array" },
+        "fridgeOpen": { "type": "boolean" },
+        "wallStylesData": { "type": "object" },
+        "readyMealsData": { "type": "array" },
+        "servedMealsData": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -73,7 +116,7 @@
     },
     "Message": {
       "title": "Message",
-      "description": "Encrypted chat message with denormalized memberUids for rule efficiency.",
+      "description": "Encrypted chat message with denormalized memberUids matching parent chat.",
       "type": "object",
       "properties": {
         "memberUids": { "type": "array" },
@@ -94,7 +137,7 @@
     },
     "GardenPlot": {
       "title": "GardenPlot",
-      "description": "A 6x6 farm tile supporting grass, tilled, and fertile soil with world-clock watering and crop wilting.",
+      "description": "Farm tile (slots 0..255) supporting grass, tilled, and fertile soil with watering and fertilizing timestamps.",
       "type": "object",
       "properties": {
         "memberUids": { "type": "array" },
@@ -107,6 +150,7 @@
         "plantedBy": { "type": "string" },
         "lastWateredBy": { "type": "string" },
         "lastWateredAt": { "type": "string", "format": "date-time" },
+        "fertilizedAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -114,7 +158,7 @@
     },
     "GardenAvatar": {
       "title": "GardenAvatar",
-      "description": "User's Sanalika-style avatar state, position, active action, and offline routine synced inside a chat's garden.",
+      "description": "User-owned avatar state, wardrobe, water charges, position, active action, and offline routine synced inside a chat's garden.",
       "type": "object",
       "properties": {
         "memberUids": { "type": "array" },
@@ -125,7 +169,20 @@
         "posX": { "type": "number" },
         "posY": { "type": "number" },
         "facingLeft": { "type": "boolean" },
-        "activeAction": { "type": "string", "enum": ["idle", "walk", "dig", "rake", "water", "plant", "harvest", "sleep", "study", "tea"] },
+        "activeAction": { "type": "string" },
+        "emote": { "type": "string", "enum": ["", "wave", "kiss", "pout", "angry", "heart", "sparkle"] },
+        "emoteAt": { "type": "string", "format": "date-time" },
+        "zone": { "type": "string", "enum": ["garden", "house", "barn"] },
+        "gardenWaterCharges": { "type": "integer" },
+        "kitchenWaterCharges": { "type": "integer" },
+        "waterBucketCharges": { "type": "integer" },
+        "outfitTop": { "type": "string" },
+        "outfitBottom": { "type": "string" },
+        "outfitHat": { "type": "string" },
+        "outfitShoes": { "type": "string" },
+        "unlockedOutfits": { "type": "array" },
+        "ridingHorse": { "type": "boolean" },
+        "shivering": { "type": "boolean" },
         "lastActiveAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -134,7 +191,7 @@
     },
     "GardenDecor": {
       "title": "GardenDecor",
-      "description": "Decorative accessory placed in a chat's shared garden.",
+      "description": "Decorative accessory or tree placed in a chat's shared garden, house, or barn.",
       "type": "object",
       "properties": {
         "memberUids": { "type": "array" },
@@ -142,10 +199,55 @@
         "posX": { "type": "number" },
         "posY": { "type": "number" },
         "placedBy": { "type": "string" },
+        "zone": { "type": "string", "enum": ["garden", "house", "barn"] },
+        "rotationDeg": { "type": "number" },
+        "scale": { "type": "number" },
+        "flipX": { "type": "boolean" },
+        "layerOrder": { "type": "integer" },
+        "wallMount": { "type": "string" },
+        "customSpec": { "type": "string" },
+        "level": { "type": "integer" },
+        "variant": { "type": "string" },
+        "plantedAt": { "type": "string", "format": "date-time" },
+        "lastHarvestedAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["memberUids", "accessoryId", "posX", "posY", "createdAt", "updatedAt"]
+    },
+    "GardenPet": {
+      "title": "GardenPet",
+      "description": "Shared farm pet with routine, mood, hydration, hygiene, and mess state.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array" },
+        "ownerUid": { "type": "string" },
+        "species": { "type": "string", "enum": ["horse", "dog", "cat", "chicken", "sheep"] },
+        "colorVariant": { "type": "string" },
+        "name": { "type": "string" },
+        "zone": { "type": "string", "enum": ["garden", "house", "barn"] },
+        "posX": { "type": "number" },
+        "posY": { "type": "number" },
+        "facingLeft": { "type": "boolean" },
+        "mood": { "type": "string", "enum": ["happy", "sleepy", "playful", "hungry"] },
+        "level": { "type": "integer" },
+        "energy": { "type": "integer" },
+        "thirst": { "type": "integer" },
+        "hygiene": { "type": "integer" },
+        "routineState": { "type": "string", "enum": ["wander", "sleep", "drink", "eat", "potty", "rest"] },
+        "needsClean": { "type": "boolean" },
+        "messPosX": { "type": "number" },
+        "messPosY": { "type": "number" },
+        "lastPettedAt": { "type": "string", "format": "date-time" },
+        "lastCaredAt": { "type": "string", "format": "date-time" },
+        "lastFedAt": { "type": "string", "format": "date-time" },
+        "lastWateredAt": { "type": "string", "format": "date-time" },
+        "lastCleanedAt": { "type": "string", "format": "date-time" },
+        "nextPoopAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberUids", "ownerUid", "species", "colorVariant", "name", "posX", "posY", "facingLeft", "createdAt", "updatedAt"]
     },
     "CallRecord": {
       "title": "CallRecord",
@@ -178,11 +280,11 @@
     },
     "/phoneIndex/{phoneHash}": {
       "schema": { "$ref": "#/entities/PhoneIndex" },
-      "description": "SHA-256 phone lookup table for private contact discovery."
+      "description": "SHA-256 hex phone/email lookup table for private contact discovery."
     },
     "/chats/{chatId}": {
       "schema": { "$ref": "#/entities/Chat" },
-      "description": "1:1 and group chats with shared bidirectional theme config."
+      "description": "1:1 and group chats with shared bidirectional theme and garden state."
     },
     "/chats/{chatId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/Message" },
@@ -198,7 +300,11 @@
     },
     "/chats/{chatId}/gardenAvatars/{avatarUserId}": {
       "schema": { "$ref": "#/entities/GardenAvatar" },
-      "description": "Live synced member avatars and offline routines inside a chat's garden."
+      "description": "Owner-writable member avatars and offline routines inside a chat's garden."
+    },
+    "/chats/{chatId}/gardenPets/{petId}": {
+      "schema": { "$ref": "#/entities/GardenPet" },
+      "description": "Shared farm pets synced across chat members."
     },
     "/calls/{callId}": {
       "schema": { "$ref": "#/entities/CallRecord" },

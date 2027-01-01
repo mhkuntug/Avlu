@@ -15,6 +15,8 @@ import com.example.data.model.ChatMessage
 import com.example.data.model.ChatRoom
 import com.example.data.model.UiState
 import com.example.data.repository.AvluRepository
+import com.example.data.repository.FirestorePage
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,7 +24,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -45,16 +49,45 @@ class ConversationViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
-    val messagesState: StateFlow<UiState<List<ChatMessage>>> = repository.observeMessages(chatId)
-        .map<List<ChatMessage>, UiState<List<ChatMessage>>> { UiState.Success(it) }
-        .catch { error ->
-            val fsErr = generateSequence(error) { it.cause }
-                .filterIsInstance<FirebaseFirestoreException>()
-                .firstOrNull()
-            if (fsErr == null && error is CancellationException) throw error
-            emit(UiState.Error((fsErr ?: error).localizedMessage ?: "Mesajlar yüklenemedi"))
+    private val _olderMessages = MutableStateFlow<List<ChatMessage>>(emptyList())
+    private var messagesCursor: DocumentSnapshot? = null
+    private var messagesPaginated = false
+    private val _hasMoreMessages = MutableStateFlow(false)
+    val hasMoreMessages: StateFlow<Boolean> = _hasMoreMessages.asStateFlow()
+    private val _isLoadingMoreMessages = MutableStateFlow(false)
+    val isLoadingMoreMessages: StateFlow<Boolean> = _isLoadingMoreMessages.asStateFlow()
+
+    private val liveMessagesState: StateFlow<UiState<FirestorePage<ChatMessage>>> =
+        repository.observeMessagesPage(chatId, AvluRepository.DEFAULT_PAGE_SIZE)
+            .onEach { page ->
+                if (!messagesPaginated) {
+                    messagesCursor = page.lastCursor
+                    _hasMoreMessages.value = page.hasMore
+                }
+            }
+            .map<FirestorePage<ChatMessage>, UiState<FirestorePage<ChatMessage>>> { UiState.Success(it) }
+            .catch { error ->
+                val fsErr = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (fsErr == null && error is CancellationException) throw error
+                emit(UiState.Error((fsErr ?: error).localizedMessage ?: "Mesajlar yüklenemedi"))
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val messagesState: StateFlow<UiState<List<ChatMessage>>> = combine(
+        liveMessagesState,
+        _olderMessages
+    ) { liveState, older ->
+        when (liveState) {
+            is UiState.Loading -> UiState.Loading
+            is UiState.Error -> UiState.Error(liveState.message)
+            is UiState.Success -> {
+                val liveIds = liveState.data.items.mapTo(HashSet()) { it.id }
+                UiState.Success(older.filterNot { it.id in liveIds } + liveState.data.items)
+            }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
     val savedStickers: StateFlow<List<SavedStickerEntity>> = localDb.savedStickerDao().observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
@@ -67,6 +100,27 @@ class ConversationViewModel(
 
     fun clearFeedback() {
         _feedback.value = null
+    }
+
+    fun loadOlderMessages() {
+        val cursor = messagesCursor ?: return
+        if (_isLoadingMoreMessages.value || !_hasMoreMessages.value) return
+        viewModelScope.launch {
+            _isLoadingMoreMessages.value = true
+            repository.fetchOlderMessages(chatId, cursor, AvluRepository.DEFAULT_PAGE_SIZE)
+                .onSuccess { page ->
+                    messagesPaginated = true
+                    messagesCursor = page.lastCursor
+                    _hasMoreMessages.value = page.hasMore
+                    val existingIds = _olderMessages.value.mapTo(HashSet()) { it.id }
+                    val prepended = page.items.filterNot { it.id in existingIds }
+                    _olderMessages.value = prepended + _olderMessages.value
+                }
+                .onFailure {
+                    _feedback.value = "Eski mesajlar yüklenemedi"
+                }
+            _isLoadingMoreMessages.value = false
+        }
     }
 
     fun decryptMessagePayload(msg: ChatMessage, keyHint: String): String {
@@ -310,7 +364,18 @@ class ConversationViewModel(
 
     fun toggleReaction(chatId: String, message: ChatMessage, emoji: String) {
         viewModelScope.launch {
-            repository.toggleReaction(chatId, message.id, message.reactions, emoji)
+            val result = repository.toggleReaction(chatId, message.id, message.reactions, emoji)
+            val uid = repository.currentUidOrNull()
+            if (result.isSuccess && uid != null && _olderMessages.value.any { it.id == message.id }) {
+                _olderMessages.value = _olderMessages.value.map { existing ->
+                    if (existing.id != message.id) existing
+                    else {
+                        val updated = existing.reactions.toMutableMap()
+                        if (updated[uid] == emoji) updated.remove(uid) else updated[uid] = emoji
+                        existing.copy(reactions = updated)
+                    }
+                }
+            }
         }
     }
 
@@ -341,6 +406,7 @@ class ConversationViewModel(
                 fallbackSenderId = previous?.senderId.orEmpty(),
                 fallbackType = previous?.type ?: "system"
             ).onSuccess {
+                _olderMessages.value = _olderMessages.value.filterNot { it.id == target.id }
                 _feedback.value = "Mesaj herkesten silindi"
             }.onFailure {
                 _feedback.value = "Mesaj silinemedi"
@@ -368,6 +434,10 @@ class ConversationViewModel(
         viewModelScope.launch {
             repository.resetChatMessages(chat.id, actorName)
                 .onSuccess {
+                    _olderMessages.value = emptyList()
+                    messagesPaginated = false
+                    messagesCursor = null
+                    _hasMoreMessages.value = false
                     MediaHelper.clearTemporaryChatMedia(appContext)
                     _feedback.value = "Sohbet mesajları sıfırlandı"
                 }

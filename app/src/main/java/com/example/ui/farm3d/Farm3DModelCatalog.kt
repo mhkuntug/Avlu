@@ -678,9 +678,10 @@ object Farm3DModelCatalog {
         accessoryId: String,
         treeStage: Int = 3,
         treeHasFruit: Boolean = true
-    ): ExternalModelSpec? = when (accessoryId) {
-        "tree_apple", "apple_tree", "tree_cherry" -> fruitTreeSpecForPrefix("apple", treeStage, treeHasFruit)
-        "tree_orange", "tree_lemon", "tree_peach" -> fruitTreeSpecForPrefix("orange", treeStage, treeHasFruit)
+    ): ExternalModelSpec? = when {
+        accessoryId in InteriorCc0ModelSpecs.proceduralDefaultIds -> null
+        accessoryId in setOf("tree_apple", "apple_tree", "tree_cherry") -> fruitTreeSpecForPrefix("apple", treeStage, treeHasFruit)
+        accessoryId in setOf("tree_orange", "tree_lemon", "tree_peach") -> fruitTreeSpecForPrefix("orange", treeStage, treeHasFruit)
         else -> entries[InteriorCc0ModelSpecs.resolveVisualModelId(accessoryId)]
     }
 

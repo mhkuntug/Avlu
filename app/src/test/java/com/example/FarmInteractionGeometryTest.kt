@@ -168,10 +168,11 @@ class FarmInteractionGeometryTest {
         assertFalse(isWallMountedDecorVisible("upper_cabinet", 0f, 0.5f, walls, "full_cutaway"))
     }
 
-    @Test fun parkedWheelbarrowProximityAllowsLogLoadingWithinFiveUnits() {
-        assertTrue(isParkedWheelbarrowNearLogPile(0f, 0f, 3f, 4f)) // exact 5.0
-        assertTrue(isParkedWheelbarrowNearLogPile(2f, 2f, 4f, 3f))
-        assertFalse(isParkedWheelbarrowNearLogPile(0f, 0f, 5.1f, 0f))
+    @Test fun parkedWheelbarrowProximityAllowsLogLoadingWithinEightUnits() {
+        assertTrue(isParkedWheelbarrowNearLogPile(0f, 0f, 3f, 4f)) // 5.0
+        assertTrue(isParkedWheelbarrowNearLogPile(0f, 0f, 8.0f, 0f)) // exact 8.0
+        assertTrue(isParkedWheelbarrowNearLogPile(2f, 2f, 6f, 5f)) // 5.0
+        assertFalse(isParkedWheelbarrowNearLogPile(0f, 0f, 8.1f, 0f))
     }
 
     @Test fun shiftedDefaultHouseWallsInheritsPaintedRoomColors() {

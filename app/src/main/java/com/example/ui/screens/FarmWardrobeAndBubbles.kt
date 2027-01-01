@@ -46,13 +46,16 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.DoorFront
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Fence
 import androidx.compose.material.icons.rounded.FormatPaint
 import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.LocalCafe
+import androidx.compose.material.icons.rounded.LocalFlorist
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.OpenWith
+import androidx.compose.material.icons.rounded.Park
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Roofing
 import androidx.compose.material.icons.rounded.Speed
@@ -497,15 +500,22 @@ fun FloatingAnchoredBubbleOverlay(
                     }
 
                     is AnchoredBubbleTarget.ForestTree -> {
+                        val yieldLogs = com.example.ui.farm3d.Farm3DWorld.forestLogYield(target.tree.scale)
                         Text(
-                            if (target.isStump) "Büyüyen Ağaç" else "Orman Ağacı",
+                            when {
+                                target.isStump -> "Büyüyen Ağaç"
+                                target.isFallen -> "Yerdeki Ağaç"
+                                else -> "Orman Ağacı"
+                            },
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold
                         )
                         if (target.isStump) {
                             Text("Yeniden büyüyor", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else if (target.isFallen) {
+                            BubbleActionPill("Oduna Kes ($yieldLogs Kütük)", Icons.Rounded.Layers, Modifier.fillMaxWidth()) { onAction("forest_chop") }
                         } else {
-                            BubbleActionPill("Ağacı Kes (3-4 Kütük)", Icons.Rounded.Layers, Modifier.fillMaxWidth()) { onAction("forest_chop") }
+                            BubbleActionPill("Ağacı Devir", Icons.Rounded.Layers, Modifier.fillMaxWidth()) { onAction("forest_chop") }
                         }
                     }
 
@@ -964,9 +974,15 @@ fun BuildToolsOverlayBar(
                                 }
                             )
                         }
-                        item { BuildChip("Düz Duvar", Icons.Rounded.Wallpaper, activeMode == BuildToolMode.WALL) { onSelectMode(BuildToolMode.WALL) } }
-                        item { BuildChip("Kapılı", Icons.Rounded.DoorFront, activeMode == BuildToolMode.DOOR_WALL) { onSelectMode(BuildToolMode.DOOR_WALL) } }
-                        item { BuildChip("Pencereli", Icons.Rounded.Window, activeMode == BuildToolMode.WINDOW_WALL) { onSelectMode(BuildToolMode.WINDOW_WALL) } }
+                        item { BuildChip("Düz Duvar", Icons.Rounded.Wallpaper, activeMode == BuildToolMode.WALL, testTag = "build_wall_chip") { onSelectMode(BuildToolMode.WALL) } }
+                        item { BuildChip("Kapılı", Icons.Rounded.DoorFront, activeMode == BuildToolMode.DOOR_WALL, testTag = "build_door_wall_chip") { onSelectMode(BuildToolMode.DOOR_WALL) } }
+                        item { BuildChip("Pencereli", Icons.Rounded.Window, activeMode == BuildToolMode.WINDOW_WALL, testTag = "build_window_wall_chip") { onSelectMode(BuildToolMode.WINDOW_WALL) } }
+                        item { BuildChip("Ahşap Çit", Icons.Rounded.Fence, activeMode == BuildToolMode.FENCE_WOOD, testTag = "build_fence_wood_chip") { onSelectMode(BuildToolMode.FENCE_WOOD) } }
+                        item { BuildChip("Beyaz Çit", Icons.Rounded.Fence, activeMode == BuildToolMode.FENCE_WHITE, testTag = "build_fence_white_chip") { onSelectMode(BuildToolMode.FENCE_WHITE) } }
+                        item { BuildChip("Ferforje Çit", Icons.Rounded.GridOn, activeMode == BuildToolMode.FENCE_IRON, testTag = "build_fence_iron_chip") { onSelectMode(BuildToolMode.FENCE_IRON) } }
+                        item { BuildChip("Bahçe Duvarı", Icons.Rounded.Layers, activeMode == BuildToolMode.GARDEN_WALL, testTag = "build_garden_wall_chip") { onSelectMode(BuildToolMode.GARDEN_WALL) } }
+                        item { BuildChip("Çalı Çit", Icons.Rounded.Park, activeMode == BuildToolMode.HEDGE_FENCE, testTag = "build_hedge_fence_chip") { onSelectMode(BuildToolMode.HEDGE_FENCE) } }
+                        item { BuildChip("Çiçekli Çit", Icons.Rounded.LocalFlorist, activeMode == BuildToolMode.HEDGE_FLOWER, testTag = "build_hedge_flower_chip") { onSelectMode(BuildToolMode.HEDGE_FLOWER) } }
                         item { BuildChip("Boya / Döşeme", Icons.Rounded.FormatPaint, activeMode == BuildToolMode.PAINT_WALL, testTag = "build_paint_wall_chip") { onSelectMode(BuildToolMode.PAINT_WALL) } }
                     }
                     BuildCategory.FLOOR -> {
@@ -1056,10 +1072,15 @@ fun BuildToolsOverlayBar(
                 } else {
                     "Kapı, pencere, duvar, zemin veya çatıyı seçmek için dokun; ardından çöp kutusuna bas."
                 }
-                else -> if (isWallAddEnabled) {
-                    "Ekle açık: Sürükleyerek duvar çiz. Kesişen duvarlar otomatik kenetlenir ve birleşir."
-                } else {
-                    "Düzenlemek için bir duvara basılı tut (taşı, sil, oklarla uzat). Çizmek için 'Ekle'yi aç."
+                else -> when {
+                    activeMode.isOutdoorBarrierTool && isWallAddEnabled ->
+                        "Ekle açık: Sürükleyerek ${activeMode.label.lowercase()} çek (3 Parıltı). Köşeler otomatik kenetlenir."
+                    activeMode.isOutdoorBarrierTool ->
+                        "${activeMode.label} seçili. Çizmek için 'Ekle'yi aç veya düzenlemek için mevcut çite/duvara basılı tut."
+                    isWallAddEnabled ->
+                        "Ekle açık: Sürükleyerek duvar çiz. Kesişen duvarlar otomatik kenetlenir ve birleşir."
+                    else ->
+                        "Düzenlemek için bir duvara basılı tut (taşı, sil, oklarla uzat). Çizmek için 'Ekle'yi aç."
                 }
             }
             Text(
@@ -1106,6 +1127,8 @@ fun StructureEditTransformBar(
     onSelectRoofStyle: (String) -> Unit = {},
     onSelectRoofColor: (String) -> Unit = {},
     onExtendRoofEdge: (FarmRoofPolygon.RoofContourEdge) -> Unit = {},
+    barrierStyleId: String? = null,
+    onSelectBarrierStyle: (String) -> Unit = {},
     onDelete: () -> Unit = {},
     onDone: () -> Unit
 ) {
@@ -1221,6 +1244,26 @@ fun StructureEditTransformBar(
                 if (canPromoteWholeBuilding) {
                     item {
                         BuildChip("Tüm Bina", Icons.Rounded.OpenWith, false, onClick = onPromoteWholeBuilding)
+                    }
+                }
+            }
+            if (barrierStyleId != null) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    items(com.example.data.model.HouseWallSegment.OUTDOOR_BARRIER_PRESETS, key = { it.first }) { (styleId, label) ->
+                        val styleIcon = when (styleId) {
+                            "fence_iron" -> Icons.Rounded.GridOn
+                            "garden_wall" -> Icons.Rounded.Layers
+                            "hedge_fence" -> Icons.Rounded.Park
+                            "hedge_flower" -> Icons.Rounded.LocalFlorist
+                            else -> Icons.Rounded.Fence
+                        }
+                        CompactOptionPill(
+                            label = label,
+                            selected = barrierStyleId == styleId,
+                            icon = styleIcon,
+                            testTag = "barrier_style_$styleId",
+                            onClick = { onSelectBarrierStyle(styleId) }
+                        )
                     }
                 }
             }

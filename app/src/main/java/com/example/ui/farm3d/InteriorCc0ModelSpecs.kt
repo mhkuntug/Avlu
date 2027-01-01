@@ -59,14 +59,24 @@ object InteriorCc0ModelSpecs {
      * model IDs. Data-layer `accessoryId` values and Firestore documents stay unchanged.
      * Modular `kitchen_counter`, `kitchen_bar`, and window-bound `curtain` remain parametric.
      */
+    /**
+     * Props whose classic procedural models remain the default (e.g., animated hinged door &
+     * shelves on `retro_fridge`, hollow basin + water on `bathroom_sink`, clawfoot tub + water/foam
+     * bubbles + duck on `bathtub`), while newer GLB alternatives (`kitchen_fridge`,
+     * `bathroom_bathtub`) remain available as separate catalog items.
+     */
+    val proceduralDefaultIds: Set<String> = setOf(
+        "retro_fridge",
+        "bathroom_sink",
+        "bathtub"
+    )
+
     val visualReplacementMap: Map<String, String> = mapOf(
         "double_bed" to "bed_double",
         "cozy_sofa" to "sofa2",
         "patio_sofa_set" to "couch_medium1",
         "lounge_set" to "sofa3",
-        "bathtub" to "bathroom_bathtub",
         "toilet" to "bathroom_toilet",
-        "bathroom_sink" to "bathroom_sink",
         "bathroom_mirror" to "bathroom_mirror1",
         "wardrobe" to "ufn_closet",
         "study_desk" to "desk",
@@ -74,7 +84,6 @@ object InteriorCc0ModelSpecs {
         "kitchen_chair" to "ufn_chair",
         "fireplace" to "fireplace",
         "bookshelf" to "bookshelf",
-        "retro_fridge" to "kitchen_fridge",
         "nightstand" to "night_stand",
         "floor_lamp" to "light_stand1",
         "lamp_post" to "light_stand2",
@@ -95,7 +104,6 @@ object InteriorCc0ModelSpecs {
     )
 
     val visualReplacementTransforms: Map<String, VisualReplacementTransform> = mapOf(
-        "bathtub" to VisualReplacementTransform(yawOffsetDeg = 90f, scaleX = 1.0f, scaleY = 1.0f, scaleZ = 1.0f),
         "dining_table" to VisualReplacementTransform(yawOffsetDeg = 90f, scaleX = 0.72f, scaleY = 0.96f, scaleZ = 0.72f),
         "double_bed" to VisualReplacementTransform(yawOffsetDeg = 0f, scaleX = 1.32f, scaleY = 1.0f, scaleZ = 1.08f),
         "study_desk" to VisualReplacementTransform(yawOffsetDeg = 0f, scaleX = 0.82f, scaleY = 0.88f, scaleZ = 0.88f),
@@ -117,21 +125,21 @@ object InteriorCc0ModelSpecs {
         "cozy_sofa",
         "patio_sofa_set",
         "lounge_set",
-        "bathtub",
-        "bathroom_sink",
         "fireplace",
         "floor_lamp",
-        "lamp_post",
-        "retro_fridge"
+        "lamp_post"
     )
 
     /** Real GLB handheld props attached to right/left character hand sockets during actions. */
     val heldToolModelMap: Map<String, HeldToolGlbSpec> = mapOf(
-        "axe" to HeldToolGlbSpec("axe", scale = 1.0f, offsetY = -0.10f, rotXDeg = -90f),
-        "pickaxe" to HeldToolGlbSpec("pickaxe", scale = 0.95f, offsetY = -0.08f, rotXDeg = -90f),
-        "shovel" to HeldToolGlbSpec("sk_shovel", scale = 0.85f, offsetY = -0.05f, rotXDeg = -90f),
-        "chef_knife" to HeldToolGlbSpec("chef_knife", scale = 0.85f, offsetY = -0.04f, rotXDeg = -90f),
-        "ladle" to HeldToolGlbSpec("laddle", scale = 0.90f, offsetY = -0.05f, rotXDeg = -90f),
+        // axe.glb handle is off-center (+0.0325m in X), y=[0..0.377]; rotX=-90 maps +Y to -Z so offsetZ pulls grip into palm
+        "axe" to HeldToolGlbSpec("axe", scale = 1.0f, offsetX = -0.032f, offsetY = 0f, offsetZ = 0.14f, rotXDeg = -90f),
+        // pickaxe.glb handle y=[0..0.600], head y=[0.479..0.720]; grip at ~0.23m along handle
+        "pickaxe" to HeldToolGlbSpec("pickaxe", scale = 0.95f, offsetX = 0f, offsetY = 0f, offsetZ = 0.22f, rotXDeg = -90f),
+        "shovel" to HeldToolGlbSpec("sk_shovel", scale = 0.85f, offsetX = 0f, offsetY = 0f, offsetZ = 0.18f, rotXDeg = -90f),
+        "chef_knife" to HeldToolGlbSpec("chef_knife", scale = 0.85f, offsetX = 0f, offsetY = 0f, offsetZ = 0.04f, rotXDeg = -90f),
+        // laddle.glb bowl is at y=0 and handle tip at y=0.361 (z~-0.046); rotX=+90 puts bowl forward (-Z) and handle in palm
+        "ladle" to HeldToolGlbSpec("laddle", scale = 0.90f, offsetX = 0f, offsetY = -0.04f, offsetZ = -0.23f, rotXDeg = 90f),
         "cup" to HeldToolGlbSpec("od_cup_tea", scale = 0.95f, offsetY = -0.02f),
         "meal_plate" to HeldToolGlbSpec("plate_oval", scale = 1.15f, offsetY = 0.01f)
     )

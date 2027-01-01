@@ -972,6 +972,67 @@ class Farm3DActorCatalogTest {
         com.example.ui.farm3d.Farm3DPropModels.buildDynamicPropFx(showerOn, showerDecor, animTime = 1.0f, showerActive = true)
         assertTrue("Active shower_head must emit falling water droplets", showerOn.vertexCount > 30)
 
+        // 12. Bathing skin texture sanitizer strips dark superhero straps/trunks outside face box
+        assertTrue(bathApp.isBathing)
+        assertFalse(clothedAgain.isBathing)
+        val bathDraws = ArrayList<com.example.ui.farm3d.SkinnedDrawPrimitive>(4)
+        assertTrue(
+            renderer.buildTexturedAvatarDraws(
+                actorId = "bath_tex_check",
+                wx = 0f, wy = 0f, wz = 0f, yawDeg = 0f,
+                appearance = bathApp,
+                action = "bath",
+                dtSec = 0.05f,
+                outDraws = bathDraws
+            )
+        )
+        val sanitizedDraws = bathDraws.filter { it.sanitizeBathSkin }
+        assertTrue("Bathing avatar must flag superhero body primitive with sanitizeBathSkin", sanitizedDraws.isNotEmpty())
+        assertTrue(
+            "Only superhero body primitives may set sanitizeBathSkin",
+            sanitizedDraws.all { it.material.name.contains("Superhero", ignoreCase = true) }
+        )
+
+        val clothedDraws = ArrayList<com.example.ui.farm3d.SkinnedDrawPrimitive>(4)
+        assertTrue(
+            renderer.buildTexturedAvatarDraws(
+                actorId = "clothed_tex_check",
+                wx = 0f, wy = 0f, wz = 0f, yawDeg = 0f,
+                appearance = clothedAgain,
+                action = "idle",
+                dtSec = 0.05f,
+                outDraws = clothedDraws
+            )
+        )
+        assertTrue("Clothed avatar must not set sanitizeBathSkin", clothedDraws.none { it.sanitizeBathSkin })
+
+        for (bodyId in listOf("body_female", "body_male")) {
+            val bSpec = Farm3DActorCatalog.specFor(bodyId)!!
+            val bAsset = cache.getOrLoadSync(bSpec) { Farm3DGltfParser.parseFromAssets(context.assets, bSpec) }!!
+            val bodyPrim = bAsset.primitives.first { it.material.name.contains("Superhero", ignoreCase = true) }
+            val tex = bAsset.textures[bodyPrim.material.textureIndex]
+            val clean = com.example.ui.farm3d.Farm3DGltfGpuStore.sanitizeBathSkinRgba(tex.rgbaBytes, tex.width, tex.height)
+            val faceY = (tex.height * 0.31f).toInt()
+            val faceX = (tex.width * 0.35f).toInt()
+            var remainingDark = 0
+            for (py in 0 until tex.height) {
+                for (px in 0 until tex.width) {
+                    val p = (py * tex.width + px) * 4
+                    if (py < faceY && px < faceX) {
+                        assertEquals("Face R must stay untouched for $bodyId", tex.rgbaBytes[p], clean[p])
+                        assertEquals("Face G must stay untouched for $bodyId", tex.rgbaBytes[p + 1], clean[p + 1])
+                        assertEquals("Face B must stay untouched for $bodyId", tex.rgbaBytes[p + 2], clean[p + 2])
+                    } else {
+                        val r = clean[p].toInt() and 0xFF
+                        val g = clean[p + 1].toInt() and 0xFF
+                        val b = clean[p + 2].toInt() and 0xFF
+                        if (com.example.ui.farm3d.Farm3DGltfGpuStore.isDarkSwimsuitPixel(r, g, b)) remainingDark++
+                    }
+                }
+            }
+            assertEquals("Zero dark swimsuit pixels must remain outside face box on $bodyId", 0, remainingDark)
+        }
+
         renderer.clear()
         cache.clear()
     }

@@ -1366,7 +1366,8 @@ object Farm3DWorldModels {
             val regrowAt = forestCutData[tree.id] ?: 0L
             val fallProgress = fallingTrees[tree.id]
             val isFalling = fallProgress != null && fallProgress < 1f
-            val isRegrowing = !isFalling && regrowAt > nowMs
+            val isFallen = !isFalling && Farm3DWorld.isForestTreeFallen(regrowAt)
+            val isRegrowing = !isFalling && !isFallen && regrowAt > nowMs
             val regrowthMs = com.example.viewmodel.FOREST_REGROWTH_MS.toFloat().coerceAtLeast(1f)
             val growth01 = if (isRegrowing) {
                 (1f - ((regrowAt - nowMs).toFloat() / regrowthMs)).coerceIn(0f, 1f)
@@ -1374,17 +1375,17 @@ object Farm3DWorldModels {
             val isStumpOnly = isRegrowing && growth01 < 0.16f
             val livePos = Farm3DWorld.forestTreeLivePos(tree, forestCutData)
             val stumpPos = Farm3DWorld.forestTreeStumpPos(tree, forestCutData)
-            val hasStump = isFalling || isRegrowing
+            val hasStump = isFalling || isFallen || isRegrowing
             val useExternalGlb = hasExternalForestTree(tree.id)
 
             fun drawStumpBase() {
                 b.setMaterial(Farm3DMaterial.WOOD)
                 for (r in 0 until 4) {
                     val a = r * (PI.toFloat() * 0.5f) + 0.3f
-                    b.addRoundedBoxFromBase(cos(a) * 0.24f, 0f, sin(a) * 0.24f, 0.16f, 0.14f, 0.16f, WOOD_DARK.shade(0.90f), bevel = 0.04f, snowMask = 0.35f)
+                    b.addRoundedBoxFromBase(cos(a) * 0.14f, 0f, sin(a) * 0.14f, 0.10f, 0.09f, 0.10f, WOOD_DARK.shade(0.90f), bevel = 0.025f, snowMask = 0.35f)
                 }
-                b.addCylinder(0f, 0f, 0f, 0.30f, 0.24f, 0.42f, WOOD_DARK.shade(1.06f), segments = 10, snowMask = 0.5f)
-                b.addCylinder(0f, 0.41f, 0f, 0.22f, 0.22f, 0.03f, Rgba.fromHex(0xC9A06B), segments = 10, snowMask = 0.7f)
+                b.addCylinder(0f, 0f, 0f, 0.17f, 0.14f, 0.30f, WOOD_DARK.shade(1.06f), segments = 10, snowMask = 0.5f)
+                b.addCylinder(0f, 0.295f, 0f, 0.135f, 0.135f, 0.024f, Rgba.fromHex(0xC9A06B), segments = 10, snowMask = 0.7f)
             }
 
             if (hasStump) {
@@ -1416,7 +1417,7 @@ object Farm3DWorldModels {
                 }
             }
 
-            val pileCount = (forestCutData["${com.example.data.model.FOREST_LOG_KEY_PREFIX}${tree.id}"] ?: 0L).toInt().coerceIn(0, 6)
+            val pileCount = (forestCutData["${com.example.data.model.FOREST_LOG_KEY_PREFIX}${tree.id}"] ?: 0L).toInt().coerceIn(0, 8)
             if (pileCount > 0) {
                 val pilePickStart = b.vertexCount
                 val pPos = Farm3DWorld.forestLogPileWorldPos(tree, forestCutData)
@@ -1465,7 +1466,8 @@ object Farm3DWorldModels {
         floorFilter: Int = 1,
         stairCutoutCells: Set<Pair<Int, Int>> = emptySet(),
         ladderCutoutRects: List<Farm3DWorld.StairOpeningRect> = emptyList(),
-        onFloorSlabPickMesh: ((FarmPickMesh) -> Unit)? = null
+        onFloorSlabPickMesh: ((FarmPickMesh) -> Unit)? = null,
+        season: FarmSeason = FarmSeason.SPRING
     ) {
         val fy = Farm3DWorld.HOUSE_FLOOR_Y
         val showDoors = isDoorVisibleInRoofMode(roofMode)
@@ -1708,8 +1710,9 @@ object Farm3DWorldModels {
         val activeWalls = customWalls.filter {
             if (floorFilter <= 1) it.floor <= 1 else it.floor == floorFilter
         }
+        val structuralWalls = activeWalls.filterNot { it.isOutdoorBarrier }
         val houseConnectedF1Ids = if (floorFilter <= 1) {
-            Farm3DWorld.houseConnectedFloor1WallIds(activeWalls, hox, hoz)
+            Farm3DWorld.houseConnectedFloor1WallIds(structuralWalls, hox, hoz)
         } else emptySet()
         val sectionHeights = Farm3DWorld.customCutawayHeights(activeWalls, roofMode, cameraYaw)
         val topologyFloor = if (floorFilter <= 1) 1 else floorFilter
@@ -1726,9 +1729,140 @@ object Farm3DWorldModels {
             if (len < 0.35f) continue
             val isBaseHouse = w.id.startsWith("hw_")
             val isInteriorMid = w.id.startsWith("hw_mid_")
-            val isHouseWingWall = w.floor <= 1 && w.id in houseConnectedF1Ids
+            val isSel = w.id in selectedWallIds
             val cx = (w.x0 + w.x1) * 0.5f
             val cz = (w.z0 + w.z1) * 0.5f
+            if (w.isOutdoorBarrier) {
+                val bY = if (w.floor >= 2) {
+                    Farm3DWorld.floorBaseY(w.floor, Farm3DWorld.isPointOnHouseFloor2(cx, cz, hox, hoz), cx, cz)
+                } else 0f
+                val bH = w.height.coerceIn(0.6f, 2.2f)
+                when (w.style) {
+                    "fence_wood" -> {
+                        val woodPost = if (isSel) GOLD else WOOD_DARK.shade(1.06f)
+                        val woodRail = if (isSel) GOLD else WOOD_WARM.shade(0.98f)
+                        b.setMaterial(Farm3DMaterial.WOOD)
+                        val postCount = kotlin.math.max(2, kotlin.math.round(len / 1.25f).toInt() + 1)
+                        for (i in 0 until postCount) {
+                            val t = if (postCount == 1) 0f else i.toFloat() / (postCount - 1).toFloat()
+                            val px = w.x0 + (w.x1 - w.x0) * t
+                            val pz = w.z0 + (w.z1 - w.z0) * t
+                            b.addRoundedBoxFromBase(px, bY, pz, 0.14f, bH, 0.14f, woodPost, bevel = 0.02f, snowMask = 0.4f)
+                            b.addBoxFromBase(px, bY + bH, pz, 0.17f, 0.04f, 0.17f, woodPost.shade(1.1f), snowMask = 0.7f)
+                        }
+                        val railW = if (isHoriz) len + 0.04f else 0.07f
+                        val railD = if (isHoriz) 0.07f else len + 0.04f
+                        b.addBoxFromBase(cx, bY + bH * 0.34f, cz, railW, 0.10f, railD, woodRail, snowMask = 0.3f)
+                        b.addBoxFromBase(cx, bY + bH * 0.72f, cz, railW, 0.10f, railD, woodRail, snowMask = 0.45f)
+                    }
+                    "fence_white" -> {
+                        val paintC = if (isSel) GOLD else CREAM.shade(1.01f)
+                        val railC = if (isSel) GOLD else CREAM.shade(0.94f)
+                        b.setMaterial(Farm3DMaterial.PAINTED_WOOD)
+                        val postCount = kotlin.math.max(2, kotlin.math.round(len / 1.25f).toInt() + 1)
+                        for (i in 0 until postCount) {
+                            val t = if (postCount == 1) 0f else i.toFloat() / (postCount - 1).toFloat()
+                            val px = w.x0 + (w.x1 - w.x0) * t
+                            val pz = w.z0 + (w.z1 - w.z0) * t
+                            b.addRoundedBoxFromBase(px, bY, pz, 0.14f, bH + 0.06f, 0.14f, paintC, bevel = 0.02f, snowMask = 0.45f)
+                            b.addCone(px, bY + bH + 0.06f, pz, 0.095f, 0.08f, paintC.shade(0.96f), 4, snowMask = 0.75f)
+                        }
+                        val railW = if (isHoriz) len + 0.04f else 0.06f
+                        val railD = if (isHoriz) 0.06f else len + 0.04f
+                        b.addBoxFromBase(cx, bY + bH * 0.28f, cz, railW, 0.08f, railD, railC, snowMask = 0.25f)
+                        b.addBoxFromBase(cx, bY + bH * 0.68f, cz, railW, 0.08f, railD, railC, snowMask = 0.35f)
+                        val picketCount = kotlin.math.max(3, kotlin.math.round(len / 0.28f).toInt() + 1)
+                        for (p in 0 until picketCount) {
+                            val t = p.toFloat() / (picketCount - 1).toFloat()
+                            val px = w.x0 + (w.x1 - w.x0) * t
+                            val pz = w.z0 + (w.z1 - w.z0) * t
+                            val pW = if (isHoriz) 0.09f else 0.045f
+                            val pD = if (isHoriz) 0.045f else 0.09f
+                            b.addBoxFromBase(px, bY + 0.06f, pz, pW, bH * 0.88f, pD, paintC, snowMask = 0.35f)
+                            b.addCone(px, bY + 0.06f + bH * 0.88f, pz, 0.055f, 0.09f, paintC, 4, snowMask = 0.65f)
+                        }
+                    }
+                    "fence_iron" -> {
+                        val stoneC = if (isSel) GOLD else STONE_BASE.shade(1.02f)
+                        val ironC = if (isSel) GOLD else Rgba.fromHex(0x2F363D)
+                        val spearC = if (isSel) GOLD else Rgba.fromHex(0x46505A)
+                        // Low stone curb + stone corner pillars
+                        b.setMaterial(Farm3DMaterial.STONE)
+                        val curbW = if (isHoriz) len + 0.20f else 0.22f
+                        val curbD = if (isHoriz) 0.22f else len + 0.20f
+                        b.addBoxFromBase(cx, bY, cz, curbW, 0.22f, curbD, stoneC, snowMask = 0.35f)
+                        val postCount = kotlin.math.max(2, kotlin.math.round(len / 1.45f).toInt() + 1)
+                        for (i in 0 until postCount) {
+                            val t = if (postCount == 1) 0f else i.toFloat() / (postCount - 1).toFloat()
+                            val px = w.x0 + (w.x1 - w.x0) * t
+                            val pz = w.z0 + (w.z1 - w.z0) * t
+                            b.addBoxFromBase(px, bY, pz, 0.24f, bH * 0.94f, 0.24f, stoneC, snowMask = 0.3f)
+                            b.addBoxFromBase(px, bY + bH * 0.94f, pz, 0.30f, 0.07f, 0.30f, stoneC.shade(1.16f), snowMask = 0.7f)
+                        }
+                        b.setMaterial(Farm3DMaterial.METAL)
+                        val railW = if (isHoriz) len + 0.04f else 0.06f
+                        val railD = if (isHoriz) 0.06f else len + 0.04f
+                        b.addBoxFromBase(cx, bY + 0.32f, cz, railW, 0.045f, railD, ironC, gloss = 0.48f, snowMask = 0.2f)
+                        b.addBoxFromBase(cx, bY + bH * 0.80f, cz, railW, 0.045f, railD, ironC, gloss = 0.48f, snowMask = 0.3f)
+                        val barCount = kotlin.math.max(4, kotlin.math.round(len / 0.22f).toInt() + 1)
+                        for (i in 0 until barCount) {
+                            val t = i.toFloat() / (barCount - 1).toFloat()
+                            val bx = w.x0 + (w.x1 - w.x0) * t
+                            val bz = w.z0 + (w.z1 - w.z0) * t
+                            b.addCylinder(bx, bY + 0.22f, bz, 0.018f, 0.018f, (bH - 0.22f).coerceAtLeast(0.32f), ironC, 6, gloss = 0.52f)
+                            b.addCone(bx, bY + bH, bz, 0.032f, 0.09f, spearC, 4, gloss = 0.65f)
+                        }
+                    }
+                    "garden_wall" -> {
+                        val stoneC = if (isSel) GOLD else STONE_BASE.shade(1.06f)
+                        val capC = if (isSel) GOLD else STONE_BASE.shade(1.22f)
+                        b.setMaterial(Farm3DMaterial.STONE)
+                        val wallW = if (isHoriz) len + 0.24f else 0.26f
+                        val wallD = if (isHoriz) 0.26f else len + 0.24f
+                        b.addBoxFromBase(cx, bY, cz, wallW, bH, wallD, stoneC, snowMask = 0.25f)
+                        val capW = if (isHoriz) len + 0.30f else 0.34f
+                        val capD = if (isHoriz) 0.34f else len + 0.30f
+                        b.addBoxFromBase(cx, bY + bH, cz, capW, 0.09f, capD, capC, snowMask = 0.75f)
+                    }
+                    "hedge_fence", "hedge_flower" -> {
+                        val hedgeC = when {
+                            isSel -> GOLD
+                            season == FarmSeason.AUTUMN -> Rgba.fromHex(0x6E6C36)
+                            season == FarmSeason.WINTER -> Rgba.fromHex(0x526B56)
+                            else -> Rgba.fromHex(0x3D6E39)
+                        }
+                        val hedgeTop = when {
+                            isSel -> GOLD
+                            season == FarmSeason.AUTUMN -> Rgba.fromHex(0x9A823C)
+                            season == FarmSeason.WINTER -> Rgba.fromHex(0x7D9782)
+                            else -> Rgba.fromHex(0x4E8547)
+                        }
+                        b.setMaterial(Farm3DMaterial.FOLIAGE)
+                        val hW = if (isHoriz) len + 0.34f else 0.48f
+                        val hD = if (isHoriz) 0.48f else len + 0.34f
+                        b.addRoundedBoxFromBase(cx, bY, cz, hW, bH, hD, hedgeC, bevel = 0.09f, snowMask = 0.65f)
+                        b.addRoundedBoxFromBase(cx, bY + bH * 0.55f, cz, hW * 0.96f, bH * 0.48f, hD * 0.96f, hedgeTop, bevel = 0.08f, snowMask = 0.75f)
+                        if (w.style == "hedge_flower" && season != FarmSeason.WINTER) {
+                            val blooms = when (season) {
+                                FarmSeason.AUTUMN -> listOf(Rgba.fromHex(0xE09242), Rgba.fromHex(0xD85E45), Rgba.fromHex(0xF0C45C))
+                                else -> listOf(Rgba.fromHex(0xF29DB0), Rgba.fromHex(0xFAF4E4), Rgba.fromHex(0xB89CE4), Rgba.fromHex(0xF6D356))
+                            }
+                            val bloomCount = kotlin.math.max(3, kotlin.math.round(len / 0.45f).toInt() + 1)
+                            for (i in 0 until bloomCount) {
+                                val t = i.toFloat() / (bloomCount - 1).toFloat()
+                                val sideSign = if (i % 2 == 0) 1f else -1f
+                                val bx = w.x0 + (w.x1 - w.x0) * t + if (isHoriz) 0f else sideSign * 0.16f
+                                val bz = w.z0 + (w.z1 - w.z0) * t + if (isHoriz) sideSign * 0.16f else 0f
+                                val by = bY + bH * (0.64f + (i % 3) * 0.12f)
+                                val col = if (isSel) GOLD else blooms[i % blooms.size]
+                                b.addEllipsoid(bx, by, bz, 0.075f, 0.065f, 0.075f, col, 4, 7, snowMask = 0.25f)
+                            }
+                        }
+                    }
+                }
+                continue
+            }
+            val isHouseWingWall = w.floor <= 1 && w.id in houseConnectedF1Ids
             val baseY = if (w.floor >= 2) {
                 Farm3DWorld.floorBaseY(w.floor, isBaseHouse || Farm3DWorld.isPointOnHouseFloor2(cx, cz, hox, hoz), cx, cz)
             } else if (isBaseHouse || isHouseWingWall) fy else 0f
@@ -1757,7 +1891,6 @@ object Farm3DWorldModels {
             val wallC = if (isWoodPanel) Rgba.fromHex(0xB5895A) else Rgba.fromCompose(FarmLifeCatalog.wallColorById(resolvedColorId))
             val hasWainscot = isBaseHouse && !isInteriorMid && !w.id.contains("bath") && !isWoodPanel
             val hasTileWainscot = isBaseHouse && w.id.contains("bath") && !isWoodPanel
-            val isSel = w.id in selectedWallIds
 
             val reversed = if (isHoriz) w.x0 > w.x1 else w.z0 > w.z1
             val allOpenings = w.effectiveOpenings.map { if (reversed) it.copy(offset=1f-it.offset) else it }
@@ -2005,12 +2138,12 @@ object Farm3DWorldModels {
         }
         // Clean square corner connector posts where perpendicular walls snap together (prepares corners for future trim).
         if (roofMode != "open" && roofMode != "full_cutaway") {
-            val corners = FarmWallGeometry.computeCornerJoints(activeWalls, if (floorFilter <= 1) 1 else floorFilter)
+            val corners = FarmWallGeometry.computeCornerJoints(structuralWalls, if (floorFilter <= 1) 1 else floorFilter)
             for ((jx, jz, maxH) in corners) {
                 val postBaseY = if (floorFilter >= 2) {
                     Farm3DWorld.floorBaseY(floorFilter, Farm3DWorld.isPointOnHouseFloor2(jx, jz, hox, hoz), jx, jz)
                 } else if (Farm3DWorld.isInsideHouse(jx, jz, hox, hoz)) fy else 0f
-                val nearbyIds = activeWalls.filter { w ->
+                val nearbyIds = structuralWalls.filter { w ->
                     val minX = minOf(w.x0, w.x1) - 0.30f; val maxX = maxOf(w.x0, w.x1) + 0.30f
                     val minZ = minOf(w.z0, w.z1) - 0.30f; val maxZ = maxOf(w.z0, w.z1) + 0.30f
                     jx in minX..maxX && jz in minZ..maxZ
@@ -2115,17 +2248,20 @@ object Farm3DWorldModels {
         b: Farm3DMeshBuilder,
         x0: Float, z0: Float, x1: Float, z1: Float,
         isValid: Boolean,
-        baseY: Float = 0.05f
+        baseY: Float = 0.05f,
+        style: String = "wall"
     ) {
         val color = if (isValid) Rgba(0.24f, 0.85f, 0.45f, 0.58f) else Rgba(0.95f, 0.24f, 0.22f, 0.68f)
         val cx = (x0 + x1) * 0.5f
         val cz = (z0 + z1) * 0.5f
         val isHoriz = kotlin.math.abs(x1 - x0) >= kotlin.math.abs(z1 - z0)
         val len = kotlin.math.hypot(x1 - x0, z1 - z0).coerceAtLeast(0.35f)
-        val sx = if (isHoriz) len + 0.28f else 0.30f
-        val sz = if (isHoriz) 0.30f else len + 0.28f
+        val thick = if (style == "hedge_fence" || style == "hedge_flower") 0.48f else 0.30f
+        val h = com.example.data.model.HouseWallSegment.naturalHeightForStyle(style).coerceAtMost(2.2f)
+        val sx = if (isHoriz) len + 0.28f else thick
+        val sz = if (isHoriz) thick else len + 0.28f
         b.setMaterial(Farm3DMaterial.PLAIN)
-        b.addBoxFromBase(cx, baseY, cz, sx, 2.2f, sz, color, snowMask = 0f)
+        b.addBoxFromBase(cx, baseY, cz, sx, h, sz, color, snowMask = 0f)
     }
 
     /**

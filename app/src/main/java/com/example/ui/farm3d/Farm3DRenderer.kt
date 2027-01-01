@@ -30,7 +30,8 @@ data class WallDragPreview(
     val z0: Float,
     val x1: Float,
     val z1: Float,
-    val isValid: Boolean
+    val isValid: Boolean,
+    val style: String = "wall"
 )
 
 data class AnchorWorldTarget(
@@ -299,7 +300,8 @@ class Farm3DRenderer(
         val foliageTint: Rgba? = null,
         val accentTint: Rgba? = null,
         val shadowRadiusX: Float = 0f,
-        val shadowRadiusZ: Float = 0f
+        val shadowRadiusZ: Float = 0f,
+        val foliageDensity: Float = 1f
     )
 
     @Volatile private var activeGltfInstances: List<ExternalGltfInstance> = emptyList()
@@ -2043,8 +2045,8 @@ class Farm3DRenderer(
             }
         }
         val activeCutIds = snap.forestCutData.entries
-            .filter { it.key.startsWith("ft_") && it.value > snap.nowMs }
-            .map { it.key }
+            .filter { it.key.startsWith("ft_") && (it.value > snap.nowMs || it.value < 0L) }
+            .map { "${it.key}:${if (it.value < 0L) "F" else "S"}" }
             .sorted()
         val cutGenPacked = snap.forestCutData[com.example.data.model.FOREST_TREE_GEN_KEY] ?: 0L
         if (activeCutIds != lastCutTreesKey || cutGenPacked != lastCutGenPacked) {
@@ -2428,11 +2430,34 @@ class Farm3DRenderer(
                 if (pd > stopDist) {
                     petAtTarget[pet.id] = false
                     val pStep = (dt * 0.85f).coerceAtMost(pd)
-                    val nx = cur.first + (pdx / pd) * pStep
-                    val nz = cur.second + (pdz / pd) * pStep
-                    val tgtYaw = (atan2(pdx.toDouble(), pdz.toDouble()) * 180.0 / PI).toFloat()
-                    val nextYaw = Farm3DWorld.normalizeYawDeg(cur.third + Farm3DWorld.shortestYawDelta(cur.third, tgtYaw) * (dt * 6f).coerceAtMost(1f))
-                    petWalkStates[pet.id] = Triple(nx, nz, nextYaw)
+                    val rawNx = cur.first + (pdx / pd) * pStep
+                    val rawNz = cur.second + (pdz / pd) * pStep
+                    val petPad = when (pet.species) {
+                        "horse" -> 0.42f
+                        "chicken" -> 0.22f
+                        else -> 0.30f
+                    }
+                    val petBaseWalls = if (pet.zone == "house") baseWallsOverride else Farm3DWorld.solidWalls
+                    val safePos = if (Farm3DWorld.isBlockedByWall(rawNx, rawNz, petPad, extraWallsF1, petBaseWalls)) {
+                        val slideX = Farm3DWorld.isBlockedByWall(rawNx, cur.second, petPad, extraWallsF1, petBaseWalls)
+                        val slideZ = Farm3DWorld.isBlockedByWall(cur.first, rawNz, petPad, extraWallsF1, petBaseWalls)
+                        when {
+                            !slideX -> Farm3DWorld.Point2D(rawNx, cur.second)
+                            !slideZ -> Farm3DWorld.Point2D(cur.first, rawNz)
+                            else -> Farm3DWorld.Point2D(cur.first, cur.second)
+                        }
+                    } else {
+                        Farm3DWorld.Point2D(rawNx, rawNz)
+                    }
+                    val movedX = safePos.x - cur.first
+                    val movedZ = safePos.z - cur.second
+                    val nextYaw = if (hypot(movedX, movedZ) > 0.002f) {
+                        val tgtYaw = (atan2(movedX.toDouble(), movedZ.toDouble()) * 180.0 / PI).toFloat()
+                        Farm3DWorld.normalizeYawDeg(cur.third + Farm3DWorld.shortestYawDelta(cur.third, tgtYaw) * (dt * 6f).coerceAtMost(1f))
+                    } else {
+                        cur.third
+                    }
+                    petWalkStates[pet.id] = Triple(safePos.x, safePos.z, nextYaw)
                 } else {
                     petAtTarget[pet.id] = when (pet.routineState) {
                         "sleep", "potty" -> true
@@ -2526,7 +2551,7 @@ class Farm3DRenderer(
         val qualityProfile = Farm3DQualityProfile.forQuality(snap.graphicsQuality, isSoftwareGl)
         val useFastShader = qualityProfile.useFastShader
         val lodReduced = useFastShader
-        val activeCutSet = activeCutIds.toSet()
+        val activeCutSet = activeCutIds.map { it.substringBefore(':') }.toSet()
         for ((treeId, stampMs) in snap.localFallTriggers) {
             if (seenLocalFallTriggers[treeId] != stampMs) {
                 seenLocalFallTriggers[treeId] = stampMs
@@ -2705,7 +2730,8 @@ class Farm3DRenderer(
                 floor1RoofModeEffective, isNight,
                 selectedWallIds = snap.selectedWallIds, cameraYaw = yaw, wallColors = snap.wallColors,
                 focusWallId = if (snap.selectedFloor <= 1) effectiveFocusWallId else null, wallStyles = snap.wallStyles,
-                floorFilter = 1
+                floorFilter = 1,
+                season = snap.season
             )
             var nextFloor2SlabPickMesh: FarmPickMesh? = null
             if (showFloor2) {
@@ -2737,7 +2763,8 @@ class Farm3DRenderer(
                         floorFilter = fl,
                         stairCutoutCells = flStairCutouts,
                         ladderCutoutRects = flLadderCutouts,
-                        onFloorSlabPickMesh = if (fl == 2) { m -> nextFloor2SlabPickMesh = m } else null
+                        onFloorSlabPickMesh = if (fl == 2) { m -> nextFloor2SlabPickMesh = m } else null,
+                        season = snap.season
                     )
                 }
             }
@@ -2794,11 +2821,13 @@ class Farm3DRenderer(
                     val regrowAt = snap.forestCutData[tree.id] ?: 0L
                     val fallProgress = fallingTrees[tree.id]
                     val isFalling = fallProgress != null && fallProgress < 1f
-                    val isRegrowing = !isFalling && regrowAt > snap.nowMs
+                    val isFallen = !isFalling && Farm3DWorld.isForestTreeFallen(regrowAt)
+                    val isRegrowing = !isFalling && !isFallen && regrowAt > snap.nowMs
                     val growth01 = if (isRegrowing) {
                         (1f - ((regrowAt - snap.nowMs).toFloat() / regrowthMs)).coerceIn(0f, 1f)
                     } else 1f
                     val isStumpOnly = isRegrowing && growth01 < 0.16f
+                    val treeLeafDensity = if (tree.species == "pine") 1.0f else NatureVarietyCatalog.seasonalLeafDensity(modelId, snap.season)
                     renderedForestTreeIds.add(tree.id)
 
                     if (fallProgress != null && fallProgress < 1f) {
@@ -2809,7 +2838,7 @@ class Farm3DRenderer(
                                 decorId = "forest_${tree.id}",
                                 asset = treeAsset,
                                 wx = stumpPos.x,
-                                fy = 0.40f * tree.scale,
+                                fy = 0.28f * tree.scale.coerceAtLeast(0.8f),
                                 wz = stumpPos.z,
                                 rotationDeg = tree.yawDeg + yawOffsetDeg,
                                 scaleX = scaleXZ,
@@ -2822,10 +2851,52 @@ class Farm3DRenderer(
                                 cullDistanceMeters = 68f,
                                 minDrawDistanceMeters = 58f,
                                 leanXDeg = tree.leanX,
-                                leanZDeg = tree.leanZ + ease * 85f,
-                                foliageTint = foliageTint
+                                leanZDeg = tree.leanZ + ease * 84f,
+                                foliageTint = foliageTint,
+                                foliageDensity = treeLeafDensity
                             )
                         )
+                    } else if (isFallen) {
+                        val stumpPos = Farm3DWorld.forestTreeStumpPos(tree, snap.forestCutData)
+                        val effRot = tree.yawDeg + yawOffsetDeg
+                        nextForestGltfInstances.add(
+                            ExternalGltfInstance(
+                                decorId = "forest_${tree.id}",
+                                asset = treeAsset,
+                                wx = stumpPos.x,
+                                fy = 0.24f * tree.scale.coerceAtLeast(0.8f),
+                                wz = stumpPos.z,
+                                rotationDeg = effRot,
+                                scaleX = scaleXZ,
+                                scaleY = scaleY,
+                                scaleZ = scaleXZ,
+                                flipX = flipX,
+                                tint = barkTint,
+                                heightMeters = (treeAsset.normalizedBounds.height * scaleY).coerceAtLeast(1.2f),
+                                windSwayStrength = 0f,
+                                cullDistanceMeters = 68f,
+                                minDrawDistanceMeters = 58f,
+                                leanXDeg = tree.leanX,
+                                leanZDeg = tree.leanZ + 84f,
+                                foliageTint = foliageTint,
+                                foliageDensity = treeLeafDensity
+                            )
+                        )
+                        gltfGpuStore.buildWorldPickMesh(
+                            prepared = treeAsset,
+                            wx = stumpPos.x,
+                            fy = 0.24f * tree.scale.coerceAtLeast(0.8f),
+                            wz = stumpPos.z,
+                            rotationDeg = effRot,
+                            scaleX = scaleXZ,
+                            scaleY = scaleY,
+                            scaleZ = scaleXZ,
+                            flipX = flipX,
+                            leanXDeg = tree.leanX,
+                            leanZDeg = tree.leanZ + 84f
+                        )?.let { pick ->
+                            forest.add(Farm3DHitResult.ForestTreeHit(tree.copy(wx = stumpPos.x, wz = stumpPos.z)) to pick)
+                        }
                     } else if (!isStumpOnly) {
                         val growScale = if (isRegrowing) {
                             val g = ((growth01 - 0.16f) / 0.84f).coerceIn(0f, 1f)
@@ -2856,7 +2927,8 @@ class Farm3DRenderer(
                                 leanZDeg = tree.leanZ,
                                 foliageTint = foliageTint,
                                 shadowRadiusX = shadowRadiusX * growScale,
-                                shadowRadiusZ = shadowRadiusZ * growScale
+                                shadowRadiusZ = shadowRadiusZ * growScale,
+                                foliageDensity = treeLeafDensity
                             )
                         )
                         gltfGpuStore.buildWorldPickMesh(
@@ -2882,6 +2954,7 @@ class Farm3DRenderer(
                     val bushAsset = gltfCache.getOrRequestAsync(bushSpec, textureAssets) { boostFps(0.8f) }?.also {
                         lastForestGltfById[bush.id] = it
                     } ?: lastForestGltfById[bush.id] ?: continue
+                    val bushLeafDensity = NatureVarietyCatalog.forestBushLeafDensity(bush.modelId, snap.season)
                     nextForestGltfInstances.add(
                         ExternalGltfInstance(
                             decorId = bush.id,
@@ -2902,7 +2975,8 @@ class Farm3DRenderer(
                             foliageTint = bush.foliageTint,
                             accentTint = bush.accentTint,
                             shadowRadiusX = bush.shadowRadiusX,
-                            shadowRadiusZ = bush.shadowRadiusZ
+                            shadowRadiusZ = bush.shadowRadiusZ,
+                            foliageDensity = bushLeafDensity
                         )
                     )
                 }
@@ -3252,6 +3326,7 @@ class Farm3DRenderer(
                     val foliageTint = PineVarietyCatalog.placedPineFoliageTint(decor.id, decor.accessoryId, snap.season)
                         ?: NatureVarietyCatalog.placedFoliageTint(decor.id, decor.accessoryId, snap.season)
                     val accentTint = NatureVarietyCatalog.placedAccentTint(decor.id, decor.accessoryId, snap.season)
+                    val foliageDensity = NatureVarietyCatalog.seasonalLeafDensity(decor.accessoryId, snap.season)
                     nextGltfInstances.add(
                         ExternalGltfInstance(
                             decorId = decor.id,
@@ -3269,7 +3344,8 @@ class Farm3DRenderer(
                             windSwayStrength = gltfSpec.windSwayStrength,
                             cullDistanceMeters = gltfSpec.cullDistanceMeters,
                             foliageTint = foliageTint,
-                            accentTint = accentTint
+                            accentTint = accentTint,
+                            foliageDensity = foliageDensity
                         )
                     )
                     gltfGpuStore.buildWorldPickMesh(
@@ -3819,7 +3895,7 @@ class Farm3DRenderer(
             val prevBaseY = if (snap.selectedFloor >= 2) {
                 Farm3DWorld.floorBaseY(snap.selectedFloor, Farm3DWorld.isPointOnHouseFloor2(prevCx, prevCz, snap.houseOffsetX, snap.houseOffsetZ), prevCx, prevCz) + 0.04f
             } else 0.05f
-            Farm3DWorldModels.buildWallDragPreview(dynamicWaterBatch, prev.x0, prev.z0, prev.x1, prev.z1, prev.isValid, baseY = prevBaseY)
+            Farm3DWorldModels.buildWallDragPreview(dynamicWaterBatch, prev.x0, prev.z0, prev.x1, prev.z1, prev.isValid, baseY = prevBaseY, style = prev.style)
         }
 
         // Self & partner/pet skeletal textured draw list rebuilt each frame on the GL thread
@@ -3905,27 +3981,15 @@ class Farm3DRenderer(
             "climb_ladder", "ladder_climb" -> 1.80f
             else -> 1.0f
         }
-        val selfHeldProp = when {
-            isRiding || snap.isPushingWheelbarrow -> null
-            effectiveSelfAction == "pour_water" && (snap.hasWaterBucket || snap.selfAction == "pour_water") -> "water_bucket"
-            snap.hasWaterBucket -> "water_bucket"
-            effectiveSelfAction == "carry_meal" -> "meal_plate"
-            snap.tvRemoteHolderUid == snap.selfUid && snap.selfUid.isNotBlank() &&
-                (effectiveSelfAction == "watch_tv" || effectiveSelfAction == "sit_sofa" || effectiveSelfAction == "idle") -> "tv_remote"
-            selfMoving -> null
-            effectiveSelfAction in listOf("water_crop", "water", "fill_corner_bowl") -> "watering_can"
-            effectiveSelfAction == "draw_water" -> "water_bucket"
-            effectiveSelfAction in listOf("chop_wood", "chop_tree", "axe") -> "axe"
-            effectiveSelfAction in listOf("pickaxe", "dig") -> "pickaxe"
-            effectiveSelfAction == "prep_chop" -> "chef_knife"
-            effectiveSelfAction in listOf("cook", "stir_pot", "prep_pot") -> "ladle"
-            effectiveSelfAction in listOf("plant_seed", "plant", "plant_tree") -> "seed_pouch"
-            effectiveSelfAction in listOf("sip_tea", "tea", "sip_eat_combo") -> "cup"
-            effectiveSelfAction == "eat_popcorn" -> "popcorn_bowl"
-            effectiveSelfAction in listOf("shovel", "clear_snow", "snow_shovel") -> "shovel"
-            effectiveSelfAction in listOf("sweep", "rake", "clean_mess") -> "broom"
-            else -> null
-        }
+        val selfHeldProp = resolveHeldPropName(
+            isRiding = isRiding,
+            isPushingWheelbarrow = snap.isPushingWheelbarrow,
+            hasWaterBucket = snap.hasWaterBucket,
+            hasRemote = snap.tvRemoteHolderUid == snap.selfUid && snap.selfUid.isNotBlank(),
+            isMoving = selfMoving,
+            action = effectiveSelfAction,
+            rawAction = snap.selfAction
+        )
         val activePetReachTarget = if (!selfMoving && snap.activePetId != null && effectiveSelfAction in listOf("pet_animal", "feed_animal")) {
             val petYOff = if (activePetIsHorse) 1.08f else 0.55f
             petWalkStates[snap.activePetId]?.let { (px, pz, _) ->
@@ -4095,25 +4159,15 @@ class Farm3DRenderer(
                 "stair_climb_up", "stair_climb_down", "climb_stair" -> 2.45f
                 else -> 1.0f
             }
-            val otherHeldProp = when {
-                other.ridingHorse -> null
-                otherHasBucket || other.activeAction == "pour_water" -> "water_bucket"
-                other.activeAction == "carry_meal" -> "meal_plate"
-                otherHasRemote -> "tv_remote"
-                other.activeAction == "walk" -> null
-                other.activeAction in listOf("water_crop", "water", "fill_corner_bowl") -> "watering_can"
-                other.activeAction == "draw_water" -> "water_bucket"
-                other.activeAction in listOf("chop_wood", "chop_tree", "axe") -> "axe"
-                other.activeAction in listOf("pickaxe", "dig") -> "pickaxe"
-                other.activeAction == "prep_chop" -> "chef_knife"
-                other.activeAction in listOf("cook", "stir_pot", "prep_pot") -> "ladle"
-                other.activeAction in listOf("plant_seed", "plant", "plant_tree") -> "seed_pouch"
-                other.activeAction in listOf("sip_tea", "tea", "sip_eat_combo") -> "cup"
-                other.activeAction == "eat_popcorn" -> "popcorn_bowl"
-                other.activeAction in listOf("shovel", "clear_snow", "snow_shovel") -> "shovel"
-                other.activeAction in listOf("sweep", "rake", "clean_mess") -> "broom"
-                else -> null
-            }
+            val otherHeldProp = resolveHeldPropName(
+                isRiding = other.ridingHorse,
+                isPushingWheelbarrow = false,
+                hasWaterBucket = otherHasBucket,
+                hasRemote = otherHasRemote,
+                isMoving = other.activeAction == "walk",
+                action = other.activeAction,
+                rawAction = other.activeAction
+            )
             val otherSkinnedRendered = skinnedActorRenderer.buildTexturedAvatarDraws(
                 actorId = other.userId.ifBlank { "other_${other.avatarId}" },
                 wx = otherWx,
@@ -4492,6 +4546,21 @@ class Farm3DRenderer(
                                 isWorldPointNearView(inst.wx, inst.fy + inst.heightMeters, inst.wz)
                             ))
                     if (!nearView) continue
+                    val isShakingTree = (pass == 0 || pass == 2) &&
+                        inst.heightMeters >= 1.8f &&
+                        (effectiveSelfAction == "harvest_tree" || snap.avatars.any { it.activeAction == "harvest_tree" }) &&
+                        run {
+                            val selfNear = effectiveSelfAction == "harvest_tree" &&
+                                hypot(inst.wx - selfCurX, inst.wz - selfCurZ) <= 2.65f
+                            val otherNear = snap.avatars.any { other ->
+                                other.activeAction == "harvest_tree" &&
+                                    hypot(inst.wx - Farm3DWorld.normToWorldX(other.posX), inst.wz - Farm3DWorld.normToWorldZ(other.posY)) <= 2.65f
+                            }
+                            selfNear || otherNear
+                        }
+                    if (isShakingTree) boostFps(0.3f)
+                    val shakeLeanX = if (isShakingTree) sin(animTime * 24f) * 3.8f else 0f
+                    val shakeLeanZ = if (isShakingTree) cos(animTime * 19f) * 2.8f else 0f
                     gltfGpuStore.drawInstance(
                         modelId = inst.asset.modelId,
                         vpMatrix = vpMatrix,
@@ -4529,15 +4598,21 @@ class Farm3DRenderer(
                             windSwayStrength = inst.windSwayStrength,
                             enableWindSway = qualityProfile.enableWindSway
                         ),
-                        leanXDeg = inst.leanXDeg,
-                        leanZDeg = inst.leanZDeg,
+                        leanXDeg = inst.leanXDeg + shakeLeanX,
+                        leanZDeg = inst.leanZDeg + shakeLeanZ,
                         foliageTint = inst.foliageTint,
-                        accentTint = inst.accentTint
+                        accentTint = inst.accentTint,
+                        foliageDensity = inst.foliageDensity
                     )
                 }
             }
             for (draw in skinnedList) {
-                val texIds = gltfGpuStore.ensureTexturesUploaded(draw.sourceAsset)
+                val baseTexIds = gltfGpuStore.ensureTexturesUploaded(draw.sourceAsset)
+                val texIds = if (draw.sanitizeBathSkin) {
+                    gltfGpuStore.ensureBathSkinTextureUploaded(draw.sourceAsset, draw.material, baseTexIds)
+                } else {
+                    baseTexIds
+                }
                 gltfGpuStore.drawDynamicSkinnedPrimitive(
                     vertices15 = draw.vertices15,
                     vertexCount = draw.vertexCount,
@@ -4754,3 +4829,35 @@ class Farm3DRenderer(
         }
     }
 }
+
+internal fun resolveHeldPropName(
+    isRiding: Boolean,
+    isPushingWheelbarrow: Boolean,
+    hasWaterBucket: Boolean,
+    hasRemote: Boolean,
+    isMoving: Boolean,
+    action: String,
+    rawAction: String = action
+): String? = when {
+    isRiding || isPushingWheelbarrow -> null
+    // Always show watering can during watering/bowl-fill actions (even while walking up or holding a bucket charge)
+    action in setOf("water_crop", "water", "fill_corner_bowl") ||
+        rawAction in setOf("water_crop", "water", "fill_corner_bowl") -> "watering_can"
+    action == "pour_water" && (hasWaterBucket || rawAction == "pour_water") -> "water_bucket"
+    hasWaterBucket -> "water_bucket"
+    action == "carry_meal" -> "meal_plate"
+    hasRemote && (action == "watch_tv" || action == "sit_sofa" || action == "idle") -> "tv_remote"
+    isMoving -> null
+    action == "draw_water" -> "water_bucket"
+    action in setOf("chop_wood", "chop_tree", "axe") -> "axe"
+    action in setOf("pickaxe", "dig") -> "pickaxe"
+    action == "prep_chop" -> "chef_knife"
+    action in setOf("cook", "stir_pot", "prep_pot") -> "ladle"
+    action in setOf("plant_seed", "plant", "plant_tree") -> "seed_pouch"
+    action in setOf("sip_tea", "tea", "sip_eat_combo") -> "cup"
+    action == "eat_popcorn" -> "popcorn_bowl"
+    action in setOf("shovel", "clear_snow", "snow_shovel") -> "shovel"
+    action in setOf("sweep", "rake", "clean_mess") -> "broom"
+    else -> null
+}
+

@@ -22,6 +22,176 @@ import kotlin.math.sin
 class Farm3DGltfGpuStore {
     companion object {
         private const val TAG = "Farm3DGltfGpuStore"
+
+        internal fun isDarkSwimsuitPixel(r: Int, g: Int, b: Int): Boolean {
+            val mx = maxOf(r, maxOf(g, b))
+            return r < 145 && (r - b) < 42 && mx < 150
+        }
+
+        /**
+         * Produces a bathing-only RGBA copy of a base-character skin texture with baked-on dark
+         * superhero straps/collar/trunks smoothly filled from surrounding skin pixels while leaving
+         * the face/eyes/lips UV box untouched. Strictly used only during bathing alongside PG-13
+         * soap foam coverage.
+         */
+        fun sanitizeBathSkinRgba(rgba: ByteArray, width: Int, height: Int): ByteArray {
+            val total = width * height
+            if (width <= 0 || height <= 0 || rgba.size < total * 4) return rgba
+            val out = rgba.copyOf()
+            val faceY = (height * 0.31f).toInt()
+            val faceX = (width * 0.35f).toInt()
+
+            // Median warm body-skin fallback color
+            val sr = ArrayList<Int>(2048)
+            val sg = ArrayList<Int>(2048)
+            val sb = ArrayList<Int>(2048)
+            val yStart = height / 2
+            val yEnd = (height * 4) / 5
+            val xStart = (width * 3) / 5
+            val xEnd = (width - 16).coerceAtLeast(xStart + 1)
+            var y = yStart
+            while (y < yEnd) {
+                var x = xStart
+                while (x < xEnd) {
+                    val p = (y * width + x) * 4
+                    val r = out[p].toInt() and 0xFF
+                    val g = out[p + 1].toInt() and 0xFF
+                    val b = out[p + 2].toInt() and 0xFF
+                    if (r > 140 && r > g && g > b) {
+                        sr.add(r); sg.add(g); sb.add(b)
+                    }
+                    x += 2
+                }
+                y += 2
+            }
+            val medR: Int
+            val medG: Int
+            val medB: Int
+            if (sr.isNotEmpty()) {
+                sr.sort(); sg.sort(); sb.sort()
+                val mid = sr.size / 2
+                medR = sr[mid]; medG = sg[mid]; medB = sb[mid]
+            } else {
+                medR = 173; medG = 121; medB = 84
+            }
+
+            // Mask dark swimsuit pixels + 2px anti-aliased edge dilation (excluding face UV box)
+            val mask = BooleanArray(total)
+            for (py in 0 until height) {
+                val row = py * width
+                for (px in 0 until width) {
+                    if (py < faceY && px < faceX) continue
+                    val p = (row + px) * 4
+                    val r = out[p].toInt() and 0xFF
+                    val g = out[p + 1].toInt() and 0xFF
+                    val b = out[p + 2].toInt() and 0xFF
+                    if (isDarkSwimsuitPixel(r, g, b)) {
+                        val y0 = (py - 2).coerceAtLeast(0)
+                        val y1 = (py + 2).coerceAtMost(height - 1)
+                        val x0 = (px - 2).coerceAtLeast(0)
+                        val x1 = (px + 2).coerceAtMost(width - 1)
+                        for (ny in y0..y1) {
+                            val nRow = ny * width
+                            for (nx in x0..x1) {
+                                if (!(ny < faceY && nx < faceX)) {
+                                    mask[nRow + nx] = true
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            val known = BooleanArray(total)
+            val workR = IntArray(total)
+            val workG = IntArray(total)
+            val workB = IntArray(total)
+            var maskedCount = 0
+            for (i in 0 until total) {
+                val p = i * 4
+                workR[i] = out[p].toInt() and 0xFF
+                workG[i] = out[p + 1].toInt() and 0xFF
+                workB[i] = out[p + 2].toInt() and 0xFF
+                if (mask[i]) maskedCount++ else known[i] = true
+            }
+            if (maskedCount == 0) return out
+
+            // Wavefront 4-neighbor propagation from real adjacent skin shading
+            val nextKnown = BooleanArray(total)
+            for (pass in 0 until 24) {
+                System.arraycopy(known, 0, nextKnown, 0, total)
+                var filledAny = false
+                for (py in 0 until height) {
+                    val row = py * width
+                    for (px in 0 until width) {
+                        val idx = row + px
+                        if (!mask[idx] || known[idx]) continue
+                        var rr = 0; var gg = 0; var bb = 0; var cnt = 0
+                        if (px > 0 && known[idx - 1]) {
+                            rr += workR[idx - 1]; gg += workG[idx - 1]; bb += workB[idx - 1]; cnt++
+                        }
+                        if (px + 1 < width && known[idx + 1]) {
+                            rr += workR[idx + 1]; gg += workG[idx + 1]; bb += workB[idx + 1]; cnt++
+                        }
+                        if (py > 0 && known[idx - width]) {
+                            rr += workR[idx - width]; gg += workG[idx - width]; bb += workB[idx - width]; cnt++
+                        }
+                        if (py + 1 < height && known[idx + width]) {
+                            rr += workR[idx + width]; gg += workG[idx + width]; bb += workB[idx + width]; cnt++
+                        }
+                        if (cnt > 0) {
+                            workR[idx] = rr / cnt
+                            workG[idx] = gg / cnt
+                            workB[idx] = bb / cnt
+                            nextKnown[idx] = true
+                            filledAny = true
+                        }
+                    }
+                }
+                System.arraycopy(nextKnown, 0, known, 0, total)
+                if (!filledAny) break
+            }
+
+            // Fallback any deep interior masked pixel to median skin tone
+            for (i in 0 until total) {
+                if (mask[i] && !known[i]) {
+                    workR[i] = medR; workG[i] = medG; workB[i] = medB
+                }
+            }
+
+            // Gentle 3-pass smoothing strictly on masked pixels so filled seams disappear seamlessly
+            val smR = IntArray(total)
+            val smG = IntArray(total)
+            val smB = IntArray(total)
+            for (pass in 0 until 3) {
+                System.arraycopy(workR, 0, smR, 0, total)
+                System.arraycopy(workG, 0, smG, 0, total)
+                System.arraycopy(workB, 0, smB, 0, total)
+                for (py in 1 until height - 1) {
+                    val row = py * width
+                    for (px in 1 until width - 1) {
+                        val idx = row + px
+                        if (!mask[idx]) continue
+                        smR[idx] = (workR[idx] * 2 + workR[idx - 1] + workR[idx + 1] + workR[idx - width] + workR[idx + width]) / 6
+                        smG[idx] = (workG[idx] * 2 + workG[idx - 1] + workG[idx + 1] + workG[idx - width] + workG[idx + width]) / 6
+                        smB[idx] = (workB[idx] * 2 + workB[idx - 1] + workB[idx + 1] + workB[idx - width] + workB[idx + width]) / 6
+                    }
+                }
+                System.arraycopy(smR, 0, workR, 0, total)
+                System.arraycopy(smG, 0, workG, 0, total)
+                System.arraycopy(smB, 0, workB, 0, total)
+            }
+
+            for (i in 0 until total) {
+                if (mask[i]) {
+                    val p = i * 4
+                    out[p] = workR[i].toByte()
+                    out[p + 1] = workG[i].toByte()
+                    out[p + 2] = workB[i].toByte()
+                }
+            }
+            return out
+        }
     }
 
     private class GpuPrimitive(
@@ -41,6 +211,8 @@ class Farm3DGltfGpuStore {
     private val uploaded = HashMap<String, GpuAsset>()
     private val uploadedTexturesOnly = HashMap<String, Pair<PreparedGltfAsset, IntArray>>()
     private val uploadedTexturesOnlyBytes = HashMap<String, Int>()
+    private val uploadedBathSkinTex = HashMap<String, Triple<PreparedGltfAsset, Int, Int>>() // modelId -> (asset, texIdx, glTexId)
+    private val uploadedBathSkinBytes = HashMap<String, Int>()
     private var dynamicSkinnedVboId: Int = 0
     private var dynamicSkinnedVboCapacityBytes: Int = 0
     private var dynamicSkinnedFloatBuf: java.nio.FloatBuffer? = null
@@ -66,6 +238,7 @@ class Farm3DGltfGpuStore {
     fun totalGpuBytes(): Int =
         uploaded.values.sumOf { it.gpuBytes } +
             uploadedTexturesOnlyBytes.values.sum() +
+            uploadedBathSkinBytes.values.sum() +
             dynamicSkinnedVboCapacityBytes
     fun hasUploaded(modelId: String): Boolean = modelId in uploaded
 
@@ -76,6 +249,8 @@ class Farm3DGltfGpuStore {
         uploaded.clear()
         uploadedTexturesOnly.clear()
         uploadedTexturesOnlyBytes.clear()
+        uploadedBathSkinTex.clear()
+        uploadedBathSkinBytes.clear()
         dynamicSkinnedVboId = 0
         dynamicSkinnedVboCapacityBytes = 0
         dynamicSkinnedFloatBuf = null
@@ -96,6 +271,10 @@ class Farm3DGltfGpuStore {
         }
         uploadedTexturesOnly.clear()
         uploadedTexturesOnlyBytes.clear()
+        val bathIds = uploadedBathSkinTex.values.mapNotNull { it.third.takeIf { id -> id != 0 } }.toIntArray()
+        if (bathIds.isNotEmpty()) GLES20.glDeleteTextures(bathIds.size, bathIds, 0)
+        uploadedBathSkinTex.clear()
+        uploadedBathSkinBytes.clear()
         if (dynamicSkinnedVboId != 0) {
             GLES20.glDeleteBuffers(1, intArrayOf(dynamicSkinnedVboId), 0)
             dynamicSkinnedVboId = 0
@@ -126,6 +305,10 @@ class Farm3DGltfGpuStore {
                 val nonZero = entry.value.second.filter { it != 0 }.toIntArray()
                 if (nonZero.isNotEmpty()) GLES20.glDeleteTextures(nonZero.size, nonZero, 0)
                 uploadedTexturesOnlyBytes.remove(entry.key)
+                uploadedBathSkinTex.remove(entry.key)?.let { (_, _, bathId) ->
+                    if (bathId != 0) GLES20.glDeleteTextures(1, intArrayOf(bathId), 0)
+                }
+                uploadedBathSkinBytes.remove(entry.key)
                 texIt.remove()
             }
         }
@@ -249,6 +432,58 @@ class Farm3DGltfGpuStore {
         uploadedTexturesOnly[prepared.modelId] = prepared to texIds
         uploadedTexturesOnlyBytes[prepared.modelId] = texBytes
         return texIds
+    }
+
+    /**
+     * Returns a shallow copy of [baseTexIds] with the bathing body material's embedded texture
+     * replaced by a lazily uploaded runtime copy free of baked-on dark superhero swimsuit marks.
+     */
+    fun ensureBathSkinTextureUploaded(
+        prepared: PreparedGltfAsset,
+        material: GltfPbrMaterial,
+        baseTexIds: IntArray
+    ): IntArray {
+        val texIdx = material.textureIndex
+        if (texIdx !in prepared.textures.indices || texIdx !in baseTexIds.indices) return baseTexIds
+        val existing = uploadedBathSkinTex[prepared.modelId]
+        val bathTexId = if (existing != null && existing.first === prepared && existing.second == texIdx && existing.third != 0) {
+            existing.third
+        } else {
+            if (existing != null && existing.third != 0) {
+                GLES20.glDeleteTextures(1, intArrayOf(existing.third), 0)
+                uploadedBathSkinTex.remove(prepared.modelId)
+                uploadedBathSkinBytes.remove(prepared.modelId)
+            }
+            val tex = prepared.textures[texIdx]
+            val cleanRgba = sanitizeBathSkinRgba(tex.rgbaBytes, tex.width, tex.height)
+            val ids = IntArray(1)
+            GLES20.glGenTextures(1, ids, 0)
+            val id = ids[0]
+            if (id == 0) return baseTexIds
+            val buf = acquireStagingByteBuffer(cleanRgba.size)
+            buf.put(cleanRgba)
+            buf.position(0)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, id)
+            GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 4)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, validWrap(tex.sampler.wrapS))
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, validWrap(tex.sampler.wrapT))
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, validMagFilter(tex.sampler.magFilter))
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, validMinFilter(tex.sampler.minFilter))
+            GLES20.glTexImage2D(
+                GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA,
+                tex.width, tex.height, 0,
+                GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf
+            )
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            uploadedBathSkinTex[prepared.modelId] = Triple(prepared, texIdx, id)
+            uploadedBathSkinBytes[prepared.modelId] = tex.width * tex.height * 4
+            id
+        }
+        val copy = baseTexIds.copyOf()
+        copy[texIdx] = bathTexId
+        return copy
     }
 
     /**
@@ -492,7 +727,8 @@ class Farm3DGltfGpuStore {
         leanXDeg: Float = 0f,
         leanZDeg: Float = 0f,
         foliageTint: Rgba? = null,
-        accentTint: Rgba? = null
+        accentTint: Rgba? = null,
+        foliageDensity: Float = 1f
     ): Boolean {
         val gpu = uploaded[modelId] ?: return false
         Matrix.setIdentityM(tmpModel, 0)
@@ -516,24 +752,26 @@ class Farm3DGltfGpuStore {
         if (uPlayerBend >= 0) GLES20.glUniform4f(uPlayerBend, playerX, playerY, playerZ, playerBendRadius)
 
         val stride = PreparedGltfPrimitive.BYTES_PER_VERTEX
+        val density = foliageDensity.coerceIn(0f, 1f)
         try {
             for (prim in gpu.primitives) {
+                val matName = prim.material.name
+                val isAccent = matName.contains("flower", ignoreCase = true) ||
+                    matName.contains("apple", ignoreCase = true) ||
+                    matName.contains("orange", ignoreCase = true) ||
+                    matName.contains("darkred", ignoreCase = true) ||
+                    matName.contains("blossom", ignoreCase = true)
+                val isFoliage = !isAccent && (
+                    prim.material.alphaMode == GltfAlphaMode.MASK ||
+                        matName.contains("leaf", ignoreCase = true) ||
+                        matName.contains("leaves", ignoreCase = true) ||
+                        matName.contains("foliage", ignoreCase = true) ||
+                        matName.contains("needle", ignoreCase = true) ||
+                        matName.contains("green_tree", ignoreCase = true) ||
+                        matName.contains("bush", ignoreCase = true)
+                    )
+                if ((isFoliage || isAccent) && density <= 0.01f) continue
                 if (uModelTint >= 0 && (foliageTint != null || accentTint != null)) {
-                    val matName = prim.material.name
-                    val isAccent = matName.contains("flower", ignoreCase = true) ||
-                        matName.contains("apple", ignoreCase = true) ||
-                        matName.contains("orange", ignoreCase = true) ||
-                        matName.contains("darkred", ignoreCase = true) ||
-                        matName.contains("blossom", ignoreCase = true)
-                    val isFoliage = !isAccent && (
-                        prim.material.alphaMode == GltfAlphaMode.MASK ||
-                            matName.contains("leaf", ignoreCase = true) ||
-                            matName.contains("leaves", ignoreCase = true) ||
-                            matName.contains("foliage", ignoreCase = true) ||
-                            matName.contains("needle", ignoreCase = true) ||
-                            matName.contains("green_tree", ignoreCase = true) ||
-                            matName.contains("bush", ignoreCase = true)
-                        )
                     val pt = when {
                         isAccent && accentTint != null -> accentTint
                         isFoliage && foliageTint != null -> foliageTint
@@ -553,10 +791,15 @@ class Farm3DGltfGpuStore {
                     GLES20.glUniform1f(uHasModelTex, 0f)
                 }
                 if (uAlphaCutoff >= 0) {
-                    val cutoff = when (prim.material.alphaMode) {
+                    val baseCutoff = when (prim.material.alphaMode) {
                         GltfAlphaMode.OPAQUE -> -1f
                         GltfAlphaMode.MASK -> prim.material.alphaCutoff
                         GltfAlphaMode.BLEND -> 0.01f
+                    }
+                    val cutoff = if (isFoliage && prim.material.alphaMode == GltfAlphaMode.MASK && density < 0.99f) {
+                        (baseCutoff + (1f - density) * 0.42f).coerceIn(baseCutoff, 0.86f)
+                    } else {
+                        baseCutoff
                     }
                     GLES20.glUniform1f(uAlphaCutoff, cutoff)
                 }

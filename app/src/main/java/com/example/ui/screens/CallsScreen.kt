@@ -45,6 +45,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -75,7 +76,10 @@ import java.util.Locale
 fun CallsScreen(
     callsState: UiState<List<CallRecord>>,
     chats: List<ChatRoom>,
-    onStartCall: (ChatRoom, String) -> Unit
+    onStartCall: (ChatRoom, String) -> Unit,
+    hasMoreCalls: Boolean = false,
+    isLoadingMoreCalls: Boolean = false,
+    onLoadMoreCalls: () -> Unit = {}
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
@@ -229,6 +233,29 @@ fun CallsScreen(
                                                 contentDescription = "Tekrar ara",
                                                 tint = MaterialTheme.colorScheme.primary
                                             )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (hasMoreCalls) {
+                            item(key = "load_more_calls") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (isLoadingMoreCalls) {
+                                        CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                                    } else {
+                                        TextButton(
+                                            onClick = onLoadMoreCalls,
+                                            modifier = Modifier
+                                                .height(48.dp)
+                                                .testTag("load_more_calls_button")
+                                        ) {
+                                            Text("Daha fazla yükle")
                                         }
                                     }
                                 }

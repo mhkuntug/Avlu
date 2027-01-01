@@ -277,7 +277,11 @@ private fun AuthenticatedAvluApp(
     val profileState by mainViewModel.profileState.collectAsStateWithLifecycle()
     val privateInfo by mainViewModel.privateInfo.collectAsStateWithLifecycle()
     val chatsState by mainViewModel.chatsState.collectAsStateWithLifecycle()
+    val hasMoreChats by mainViewModel.hasMoreChats.collectAsStateWithLifecycle()
+    val isLoadingMoreChats by mainViewModel.isLoadingMoreChats.collectAsStateWithLifecycle()
     val callsState by mainViewModel.callsState.collectAsStateWithLifecycle()
+    val hasMoreCalls by mainViewModel.hasMoreCalls.collectAsStateWithLifecycle()
+    val isLoadingMoreCalls by mainViewModel.isLoadingMoreCalls.collectAsStateWithLifecycle()
     val settings by mainViewModel.userSettings.collectAsStateWithLifecycle()
     val savedStickers by mainViewModel.savedStickers.collectAsStateWithLifecycle()
     val activeCall by mainViewModel.activeCall.collectAsStateWithLifecycle()
@@ -499,7 +503,10 @@ private fun AuthenticatedAvluApp(
                                         if (selectedGardenTabChatId == deletedId) selectedGardenTabChatId = null
                                     }
                                 },
-                                onResetAllChats = { rooms -> mainViewModel.resetAllChats(rooms, currentUserName) }
+                                onResetAllChats = { rooms -> mainViewModel.resetAllChats(rooms, currentUserName) },
+                                hasMoreChats = hasMoreChats,
+                                isLoadingMoreChats = isLoadingMoreChats,
+                                onLoadMoreChats = { mainViewModel.loadMoreChats() }
                             )
                             1 -> {
                                 val targetChatId = selectedGardenTabChatId?.takeIf { id ->
@@ -539,7 +546,10 @@ private fun AuthenticatedAvluApp(
                             2 -> CallsScreen(
                                 callsState = callsState,
                                 chats = chats,
-                                onStartCall = { room, type -> mainViewModel.startCall(room, currentUserName, type) }
+                                onStartCall = { room, type -> mainViewModel.startCall(room, currentUserName, type) },
+                                hasMoreCalls = hasMoreCalls,
+                                isLoadingMoreCalls = isLoadingMoreCalls,
+                                onLoadMoreCalls = { mainViewModel.loadMoreCalls() }
                             )
                             3 -> SettingsScreen(
                                 profile = profile,

@@ -862,9 +862,31 @@ object Farm3DActorModels {
             b.setMaterial(Farm3DMaterial.PLAIN)
             val foamWhite = Rgba(0.99f, 0.995f, 1.0f)
             val foamPearl = Rgba(0.91f, 0.96f, 1.0f)
-            addFoamBandRing(b, cy = 0.015f, rx = hipW * 0.52f, rz = 0.125f, height = 0.18f, count = 12, animTime = animTime, white = foamWhite, pearl = foamPearl)
+            addFrontFoamCluster(
+                b,
+                cy = 0.015f,
+                halfWidth = hipW * 0.42f,
+                frontZ = 0.115f,
+                puffHeight = 0.15f,
+                columns = 5,
+                animTime = animTime,
+                white = foamWhite,
+                pearl = foamPearl,
+                isPelvis = true
+            )
             if (isFemale) {
-                addFoamBandRing(b, cy = 0.34f, rx = chestW * 0.50f * breathScale, rz = 0.125f * breathScale, height = 0.14f, count = 12, animTime = animTime + 1.1f, white = foamWhite, pearl = foamPearl)
+                addFrontFoamCluster(
+                    b,
+                    cy = 0.34f,
+                    halfWidth = chestW * 0.38f * breathScale,
+                    frontZ = 0.115f * breathScale,
+                    puffHeight = 0.13f,
+                    columns = 5,
+                    animTime = animTime + 1.1f,
+                    white = foamWhite,
+                    pearl = foamPearl,
+                    isPelvis = false
+                )
             }
         } else {
             val leatherC = Rgba.fromHex(0x4E3324)
@@ -1146,23 +1168,36 @@ object Farm3DActorModels {
             }
             "watering_can" -> {
                 // Top grip handle passes directly through palm (0, 0, 0); body hangs naturally underneath!
-                val pourTilt = 26f + sin(animTime * 4.2f) * 8f
+                val isPouring = action in listOf("water", "water_crop", "fill_corner_bowl")
+                val pourTilt = if (isPouring) 28f + sin(animTime * 4.6f) * 7f else 10f
                 b.push()
                 b.rotateX(-totalArmPitchDeg + pourTilt)
                 b.setMaterial(Farm3DMaterial.METAL)
-                val tinC = Rgba.fromHex(0x4E91B2)
+                val tinC = Rgba.fromHex(0x3D8BB8)
+                val brassRose = Rgba.fromHex(0xD8B45B)
                 // Handle crossbar right inside closed palm
-                b.addRoundedBoxFromBase(0f, -0.020f, 0f, 0.032f, 0.040f, 0.22f, darkSteel, bevel = 0.010f, gloss = 0.65f)
+                b.addRoundedBoxFromBase(0f, -0.022f, 0f, 0.036f, 0.044f, 0.24f, darkSteel, bevel = 0.010f, gloss = 0.65f)
                 // Front & rear handle posts dropping down to can rim
-                b.addBoxFromBase(0f, -0.11f, -0.098f, 0.026f, 0.11f, 0.026f, darkSteel, snowMask = 0f, gloss = 0.6f)
-                b.addBoxFromBase(0f, -0.11f, 0.098f, 0.026f, 0.11f, 0.026f, darkSteel, snowMask = 0f, gloss = 0.6f)
+                b.addBoxFromBase(0f, -0.12f, -0.108f, 0.028f, 0.12f, 0.028f, darkSteel, snowMask = 0f, gloss = 0.6f)
+                b.addBoxFromBase(0f, -0.12f, 0.108f, 0.028f, 0.12f, 0.028f, darkSteel, snowMask = 0f, gloss = 0.6f)
                 // Galvanized tin can cylinder hanging cleanly below handle
-                b.addCylinder(0f, -0.34f, 0.0f, 0.135f, 0.122f, 0.24f, tinC, 14, gloss = 0.55f)
-                b.addCylinder(0f, -0.12f, 0.0f, 0.125f, 0.128f, 0.025f, brightSteel, 14, gloss = 0.72f)
-                // Forward angled pouring spout & rose nozzle
-                b.push(); b.translate(0f, -0.26f, 0.11f); b.rotateX(58f)
-                b.addCylinder(0f, 0f, 0f, 0.028f, 0.020f, 0.30f, tinC.shade(1.1f), 10, gloss = 0.6f)
-                b.addCylinder(0f, 0.28f, 0f, 0.024f, 0.060f, 0.06f, brightSteel, 12, gloss = 0.80f)
+                b.addCylinder(0f, -0.37f, 0.0f, 0.155f, 0.140f, 0.26f, tinC, 14, gloss = 0.55f)
+                b.addCylinder(0f, -0.13f, 0.0f, 0.143f, 0.146f, 0.028f, brightSteel, 14, gloss = 0.72f)
+                // Forward angled pouring spout & brass rose nozzle
+                b.push(); b.translate(0f, -0.28f, 0.12f); b.rotateX(58f)
+                b.addCylinder(0f, 0f, 0f, 0.032f, 0.022f, 0.34f, tinC.shade(1.12f), 10, gloss = 0.6f)
+                b.addCylinder(0f, 0.31f, 0f, 0.026f, 0.068f, 0.068f, brassRose, 12, gloss = 0.78f)
+                if (isPouring) {
+                    b.setMaterial(Farm3DMaterial.PLAIN)
+                    val waterC = Rgba(0.42f, 0.80f, 0.98f, 0.86f)
+                    for (drop in 0..3) {
+                        val frac = ((animTime * 2.8f + drop * 0.25f) % 1f)
+                        val dist = 0.38f + frac * 0.42f
+                        val ox = sin(drop * 2.3f + animTime * 5f) * (0.028f + frac * 0.045f)
+                        val oy = -frac * frac * 0.16f
+                        b.addEllipsoid(ox, dist, oy, 0.024f, 0.046f, 0.024f, waterC, 4, 6, gloss = 0.82f)
+                    }
+                }
                 b.pop(); b.pop()
             }
             "water_bucket" -> {
@@ -1644,45 +1679,54 @@ object Farm3DActorModels {
         }
     }
 
-    private fun addFoamBandRing(
+    /**
+     * Front-only PG-13 soap-foam clusters over the required modest zone so nothing wraps awkwardly
+     * around the character's back or waist.
+     */
+    private fun addFrontFoamCluster(
         b: Farm3DMeshBuilder,
         cy: Float,
-        rx: Float,
-        rz: Float,
-        height: Float,
-        count: Int,
+        halfWidth: Float,
+        frontZ: Float,
+        puffHeight: Float,
+        columns: Int,
         animTime: Float,
         white: Rgba,
-        pearl: Rgba
+        pearl: Rgba,
+        isPelvis: Boolean
     ) {
-        // Soft inner foam liner prevents dark suit texture pixels peeking between outer bubbles
-        b.push()
-        b.scale(1.0f, 1.0f, (rz / rx.coerceAtLeast(0.05f)).coerceIn(0.6f, 1.0f))
-        b.addCylinder(0f, cy - height * 0.46f, 0f, rx * 0.98f, rx * 0.96f, height * 0.92f, pearl, 16, gloss = 0.68f)
-        b.pop()
-        for (i in 0 until count) {
-            val ang = (i.toFloat() / count) * (2f * PI.toFloat())
-            val px = cos(ang) * rx
-            val pz = sin(ang) * rz
-            val bob = 0.005f * sin(animTime * 2.4f + i * 0.9f)
-            val puffR = 0.072f + (i % 3) * 0.011f
-            val puffH = height * (0.50f + (i % 2) * 0.06f)
+        for (i in 0 until columns) {
+            val t = if (columns <= 1) 0f else (i.toFloat() / (columns - 1)) * 2f - 1f
+            val px = t * halfWidth
+            val curveZ = frontZ * (1f - 0.28f * t * t)
+            val bob = 0.004f * sin(animTime * 2.4f + i * 0.9f)
+            val archScale = 1f - 0.22f * t * t
+            val puffR = (if (isPelvis) 0.068f else 0.060f) * archScale + (i % 2) * 0.008f
+            val puffH = puffHeight * (0.48f + (i % 2) * 0.08f) * archScale
             b.addEllipsoid(
-                px, cy + bob, pz,
-                puffR, puffH, puffR * 0.88f,
+                px, cy + bob, curveZ,
+                puffR, puffH, 0.056f,
                 if (i % 2 == 0) white else pearl,
                 4, 8, gloss = 0.74f
             )
+            // Soft lower tuck puff on the central front pelvis area for clean modest coverage
+            if (isPelvis && kotlin.math.abs(t) <= 0.62f) {
+                b.addEllipsoid(
+                    px * 0.82f, cy - puffHeight * 0.34f + bob, curveZ * 0.86f,
+                    puffR * 0.88f, puffH * 0.66f, 0.058f,
+                    pearl,
+                    4, 8, gloss = 0.72f
+                )
+            }
         }
     }
 
     /**
      * Minimal PG-13 soap-foam coverage aligned to animated skeletal torso sockets (`pelvis`,
      * `chest`, `upperChest`) during `bath` and `step_out_tub`:
-     * - Female: fluffy pearlescent soap foam covering strictly chest + hip/pelvis zones (shoulders,
-     *   bare midriff, arms, and legs stay natural skin).
-     * - Male: fluffy pearlescent soap foam covering strictly hip/pelvis zone (chest, shoulders,
-     *   abs, arms, and legs stay natural skin).
+     * - Front-only fluffy pearlescent soap-foam clusters (no back/waist wrap ring or solid cylinder).
+     * - Female: covers front chest + front pelvis zones (shoulders, back, midriff, arms, legs bare).
+     * - Male: covers front pelvis zone (chest, back, shoulders, abs, arms, legs bare).
      */
     fun buildSkinnedBathTowelAndSuds(
         b: Farm3DMeshBuilder,
@@ -1716,34 +1760,36 @@ object Farm3DActorModels {
         b.rotateX(torsoLeanDeg)
         b.setMaterial(Farm3DMaterial.PLAIN)
 
-        // Minimal pelvis/hip foam ring for both female and male
-        val pelvisCy = if (isInWater) 0.022f else 0.005f
-        val pelvisHeight = if (isInWater) 0.22f else 0.24f
-        addFoamBandRing(
+        // Front-only modest pelvis soap-foam patch for both female and male
+        val pelvisCy = if (isInWater) 0.018f else 0.002f
+        val pelvisHeight = if (isInWater) 0.19f else 0.21f
+        addFrontFoamCluster(
             b = b,
             cy = pelvisCy,
-            rx = (if (isFemale) 0.184f else 0.182f) * morphExpand,
-            rz = (if (isFemale) 0.134f else 0.132f) * morphExpand,
-            height = pelvisHeight,
-            count = 14,
+            halfWidth = (if (isFemale) 0.118f else 0.116f) * morphExpand,
+            frontZ = (if (isFemale) 0.122f else 0.120f) * morphExpand,
+            puffHeight = pelvisHeight,
+            columns = 5,
             animTime = animTime,
             white = foamWhite,
-            pearl = foamPearl
+            pearl = foamPearl,
+            isPelvis = true
         )
 
         if (isFemale) {
-            // Minimal chest/bust soap foam band leaving shoulders and midriff completely bare
+            // Front-only modest chest/bust soap-foam patch leaving back, shoulders, and midriff bare
             val chestCy = (spineLen * 0.88f).coerceIn(0.30f, 0.37f)
-            addFoamBandRing(
+            addFrontFoamCluster(
                 b = b,
                 cy = chestCy,
-                rx = 0.168f * morphExpand,
-                rz = 0.128f * morphExpand,
-                height = 0.15f,
-                count = 14,
+                halfWidth = 0.114f * morphExpand,
+                frontZ = 0.132f * morphExpand,
+                puffHeight = 0.145f,
+                columns = 5,
                 animTime = animTime + 1.2f,
                 white = foamWhite,
-                pearl = foamPearl
+                pearl = foamPearl,
+                isPelvis = false
             )
         }
         b.pop()

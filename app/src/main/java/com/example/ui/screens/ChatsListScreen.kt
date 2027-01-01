@@ -81,7 +81,10 @@ fun ChatsListScreen(
     onCreateChat: (title: String, kind: String, peerUids: List<String>, colorHex: String) -> Unit,
     onResetChat: (ChatRoom) -> Unit = {},
     onDeleteChat: (ChatRoom) -> Unit = {},
-    onResetAllChats: (List<ChatRoom>) -> Unit = {}
+    onResetAllChats: (List<ChatRoom>) -> Unit = {},
+    hasMoreChats: Boolean = false,
+    isLoadingMoreChats: Boolean = false,
+    onLoadMoreChats: () -> Unit = {}
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var showNewDialog by remember { mutableStateOf(false) }
@@ -272,6 +275,29 @@ fun ChatsListScreen(
                                     onResetClick = { resetTarget = chat },
                                     onDeleteClick = { deleteTarget = chat }
                                 )
+                            }
+                            if (hasMoreChats && searchQuery.isBlank()) {
+                                item(key = "load_more_chats") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (isLoadingMoreChats) {
+                                            CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                                        } else {
+                                            TextButton(
+                                                onClick = onLoadMoreChats,
+                                                modifier = Modifier
+                                                    .height(48.dp)
+                                                    .testTag("load_more_chats_button")
+                                            ) {
+                                                Text("Daha fazla yükle")
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

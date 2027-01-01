@@ -209,9 +209,11 @@ import com.example.ui.farm3d.isParkedWheelbarrowNearLogPile
 import com.example.viewmodel.addCustomRoofAt
 import com.example.viewmodel.addOpeningToWall
 import com.example.viewmodel.chopForestTree
+import com.example.viewmodel.fellForestTree
 import com.example.viewmodel.clearYardPile
 import com.example.viewmodel.claimTvRemote
 import com.example.viewmodel.commitCustomWall
+import com.example.viewmodel.setOutdoorBarrierStyle
 import com.example.viewmodel.consumeCoffeeTableTreat
 import com.example.viewmodel.consumeGardenWaterCharge
 import com.example.viewmodel.cycleWallOpeningById
@@ -1283,6 +1285,8 @@ fun GardenScreen(
         targetPetId: String? = null,
         targetDecorIdOverride: String? = null,
         targetFloor: Int? = null,
+        targetWorldX: Float? = null,
+        targetWorldZ: Float? = null,
         onArrive: () -> Unit
     ) {
         if (!canPerformHeldAction(action,zone)) return
@@ -1303,7 +1307,18 @@ fun GardenScreen(
             } else {
                 val liveX = lastStepPos[0].takeUnless { it.isNaN() } ?: selfTargetX
                 val liveZ = lastStepPos[1].takeUnless { it.isNaN() } ?: selfTargetZ
-                val alreadyNear = kotlin.math.hypot(tx - liveX, tz - liveZ) < 0.42f && selfFloor == resolvedFloor
+                val blockedFromHere = targetWorldX != null && targetWorldZ != null &&
+                    Farm3DWorld.isLineBlockedByWall(
+                        ax = liveX,
+                        az = liveZ,
+                        tx = targetWorldX,
+                        tz = targetWorldZ,
+                        floor = selfFloor,
+                        customWalls = allEditableWalls,
+                        openWindowKeys = chat?.openWindowKeys.orEmpty().toSet(),
+                        baseWallsOverride = if (selfFloor <= 1) Farm3DWorld.staticNonHouseWalls else emptyList()
+                    )
+                val alreadyNear = !blockedFromHere && kotlin.math.hypot(tx - liveX, tz - liveZ) < 0.42f && selfFloor == resolvedFloor
                 if (alreadyNear) {
                     pendingArrivalAction = null
                     sendAvatarAction(
@@ -1320,7 +1335,7 @@ fun GardenScreen(
                         pendingDecorId = targetDecorIdOverride,
                         targetFloor = resolvedFloor
                     )
-                    pendingArrivalAction = PendingArrivalAction(tx, tz, resolvedFloor, onArrive)
+                    pendingArrivalAction = PendingArrivalAction(tx, tz, resolvedFloor, onArrive, targetWorldX, targetWorldZ)
                 }
             }
         }
@@ -1793,6 +1808,81 @@ fun GardenScreen(
         }
     }
 
+    fun rejectWallBlockedInteraction(isPet: Boolean = false) {
+        audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+        viewModel.showHint(
+            if (isPet) "Bu hayvana duvar arkasından ulaşılamıyor; kapıdan yol bırak."
+            else "Bu eşyaya duvar arkasından ulaşılamıyor; kapı veya önünden yol bırak."
+        )
+    }
+
+    fun resolveTargetAnchor(
+        targetX: Float,
+        targetZ: Float,
+        targetFloor: Int,
+        candidates: List<com.example.ui.farm3d.InteractionAnchor>,
+        radialFallbackRadius: Float? = null,
+        isPet: Boolean = false
+    ): com.example.ui.farm3d.InteractionAnchor? {
+        val activeChat = chat ?: return candidates.firstOrNull()
+        val liveX = lastStepPos[0].takeUnless { it.isNaN() } ?: selfTargetX
+        val liveZ = lastStepPos[1].takeUnless { it.isNaN() } ?: selfTargetZ
+        val resolved = Farm3DWorld.resolveReachableTargetAnchor(
+            startX = liveX,
+            startZ = liveZ,
+            startFloor = selfFloor,
+            targetX = targetX,
+            targetZ = targetZ,
+            targetFloor = targetFloor,
+            candidates = candidates,
+            customWalls = allEditableWalls,
+            openWindowKeys = activeChat.openWindowKeys.toSet(),
+            decorItems = mergedDecorItems,
+            floorOverrides = floorOverrides,
+            hox = activeChat.houseOffsetX.toFloat(),
+            hoz = activeChat.houseOffsetZ.toFloat(),
+            floor1BaseWallsOverride = Farm3DWorld.staticNonHouseWalls,
+            radialFallbackRadius = radialFallbackRadius
+        )
+        if (resolved == null) {
+            rejectWallBlockedInteraction(isPet = isPet)
+            return null
+        }
+        return resolved.anchor
+    }
+
+    fun resolveDecorAnchor(
+        decor: GardenDecor,
+        candidates: List<com.example.ui.farm3d.InteractionAnchor>,
+        radialFallbackRadius: Float? = null
+    ): com.example.ui.farm3d.InteractionAnchor? {
+        val targetDecor = if (isWallMountedDecor(decor.accessoryId)) {
+            resolveWallDecor(decor, allAnchorWalls) ?: decor
+        } else decor
+        val tx = Farm3DWorld.normToWorldX(targetDecor.posX)
+        val tz = Farm3DWorld.normToWorldZ(targetDecor.posY)
+        return resolveTargetAnchor(
+            targetX = tx,
+            targetZ = tz,
+            targetFloor = targetDecor.floorLevel.coerceIn(1, 2),
+            candidates = candidates,
+            radialFallbackRadius = radialFallbackRadius,
+            isPet = false
+        )
+    }
+
+    fun decorMultiSideStandAnchors(
+        decor: GardenDecor,
+        halfDepth: Float,
+        clearance: Float,
+        halfWidth: Float = halfDepth
+    ): List<com.example.ui.farm3d.InteractionAnchor> = listOf(
+        Farm3DWorld.standingInteractionAnchor(decor, 0f, halfDepth, clearance, yawOffsetDeg = 180f),
+        Farm3DWorld.standingInteractionAnchor(decor, (halfWidth + clearance).coerceAtLeast(0.75f), 0f, 0f, yawOffsetDeg = -90f, scaleLocalX = true),
+        Farm3DWorld.standingInteractionAnchor(decor, -(halfWidth + clearance).coerceAtLeast(0.75f), 0f, 0f, yawOffsetDeg = 90f, scaleLocalX = true),
+        Farm3DWorld.standingInteractionAnchor(decor, 0f, -halfDepth, -clearance, yawOffsetDeg = 0f)
+    )
+
     fun enterBedWithPajamas(
         d: GardenDecor,
         activeChat: ChatRoom,
@@ -1804,9 +1894,13 @@ fun GardenScreen(
         val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
         val defaultSideOffset = if (partnerAction?.activeAction == "sleep") 0.46f else -0.46f
         val sideOffset = Farm3DWorld.pickClosestSeatOffsetX(d, hitWorldX, hitWorldZ, defaultSideOffset)
-        val a = Farm3DWorld.interactionAnchor(d, sideOffset, 0.0f, yawOffsetDeg = 0f)
+        val primaryAnchor = Farm3DWorld.interactionAnchor(d, sideOffset, 0.0f, yawOffsetDeg = 0f)
+        val altAnchor = Farm3DWorld.interactionAnchor(d, -sideOffset, 0.0f, yawOffsetDeg = 0f)
+        val a = resolveDecorAnchor(d, listOf(primaryAnchor, altAnchor)) ?: return
+        val bedWx = Farm3DWorld.normToWorldX(d.posX)
+        val bedWz = Farm3DWorld.normToWorldZ(d.posY)
         // Walk to bed in current outfit FIRST; switch to pajamas only upon arrival right before sleeping!
-        walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = d.id) {
+        walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = d.id, targetWorldX = bedWx, targetWorldZ = bedWz) {
             if (savedOutfitBeforeSleep == null) {
                 savedOutfitBeforeSleep = listOf(
                     baseSelfAvatar.outfitTop,
@@ -1842,8 +1936,11 @@ fun GardenScreen(
     fun walkAndToggleLightSwitch(decor: GardenDecor, activeChat: ChatRoom) {
         if (!handsFree()) return
         val resolved = resolveWallDecor(decor, allAnchorWalls) ?: decor
-        val anchor = Farm3DWorld.interactionAnchor(resolved, 0f, 0.58f, yawOffsetDeg = 180f)
-        walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, resolved.zone, anchor.yawDeg, targetFloor = resolved.floorLevel.coerceIn(1, 2)) {
+        val candidate = Farm3DWorld.interactionAnchor(resolved, 0f, 0.58f, yawOffsetDeg = 180f)
+        val anchor = resolveDecorAnchor(resolved, listOf(candidate)) ?: return
+        val swWx = Farm3DWorld.normToWorldX(resolved.posX)
+        val swWz = Farm3DWorld.normToWorldZ(resolved.posY)
+        walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, resolved.zone, anchor.yawDeg, targetFloor = resolved.floorLevel.coerceIn(1, 2), targetWorldX = swWx, targetWorldZ = swWz) {
             pullCoverJob?.cancel()
             pullCoverJob = scope.launch {
                 selfAction = "press_switch"
@@ -1923,27 +2020,38 @@ fun GardenScreen(
         val available = anchors.filterNot { it.stoolId in occupied }.ifEmpty { anchors }
         val refX = if (hitWx.isFinite()) hitWx else (lastStepPos[0].takeUnless { it.isNaN() } ?: selfTargetX)
         val refZ = if (hitWz.isFinite()) hitWz else (lastStepPos[1].takeUnless { it.isNaN() } ?: selfTargetZ)
-        val chosen = available.minByOrNull { kotlin.math.hypot(it.worldX - refX, it.worldZ - refZ) } ?: available.first()
+        val sortedStools = available.sortedBy { kotlin.math.hypot(it.worldX - refX, it.worldZ - refZ) }
+        val barWx = Farm3DWorld.normToWorldX(barDecor.posX)
+        val barWz = Farm3DWorld.normToWorldZ(barDecor.posY)
+        val chosenAnchor = resolveDecorAnchor(
+            barDecor,
+            sortedStools.map { com.example.ui.farm3d.InteractionAnchor(it.worldX, it.worldZ, it.facingYawDeg) }
+        ) ?: return
+        val chosen = sortedStools.minByOrNull {
+            kotlin.math.hypot(it.worldX - chosenAnchor.wx, it.worldZ - chosenAnchor.wz)
+        } ?: sortedStools.first()
         val floor = barDecor.floorLevel.coerceIn(1, 2)
         walkAndRunAtArrival(
-            chosen.worldX,
-            chosen.worldZ,
+            chosenAnchor.wx,
+            chosenAnchor.wz,
             "idle",
             true,
             barDecor.zone.ifBlank { "house" },
-            chosen.facingYawDeg,
+            chosenAnchor.yawDeg,
             targetDecorIdOverride = barDecor.id,
-            targetFloor = floor
+            targetFloor = floor,
+            targetWorldX = barWx,
+            targetWorldZ = barWz
         ) {
             activeBarSeatPair = barDecor.id to chosen.stoolId
             audioManager.play(FarmSfx.INTERACT, view, FarmHaptic.TICK)
             sendAvatarAction(
-                chosen.worldX,
-                chosen.worldZ,
+                chosenAnchor.wx,
+                chosenAnchor.wz,
                 "sit_bench",
                 continuous = true,
                 zone = barDecor.zone.ifBlank { "house" },
-                facingYawDeg = chosen.facingYawDeg,
+                facingYawDeg = chosenAnchor.yawDeg,
                 pendingDecorId = barDecor.id,
                 targetFloor = floor
             )
@@ -1962,7 +2070,10 @@ fun GardenScreen(
         val counterSpec = ModelCustomSpec.decode(counterDecor.customSpec)
             .clampedTo(ModelCustomizationCatalog.capabilityForDecor(counterDecor.accessoryId))
         val stoveX = resolvedCounterStoveOffsetX(counterDecor, counterSpec)
-        val counterAnchor = Farm3DWorld.standingInteractionAnchor(counterDecor, stoveX, halfDepth = 0.43f, clearance = 0.45f, yawOffsetDeg = 180f)
+        val counterCandidate = Farm3DWorld.standingInteractionAnchor(counterDecor, stoveX, halfDepth = 0.43f, clearance = 0.45f, yawOffsetDeg = 180f)
+        val counterAnchor = resolveDecorAnchor(counterDecor, listOf(counterCandidate)) ?: return
+        val counterWx = Farm3DWorld.normToWorldX(counterDecor.posX)
+        val counterWz = Farm3DWorld.normToWorldZ(counterDecor.posY)
         val (destHalfDepth, destClearance) = when (targetId) {
             "coffee_table" -> 0.40f to 0.42f
             "retro_fridge" -> 0.46f to 0.44f
@@ -1970,7 +2081,35 @@ fun GardenScreen(
             "kitchen_bar" -> 0.36f to 0.52f
             else -> 0.43f to 0.45f
         }
-        val destAnchor = Farm3DWorld.standingInteractionAnchor(destDecor, 0f, destHalfDepth, destClearance, yawOffsetDeg = 180f)
+        val destCandidates = if (targetId == "dining_table" || targetId == "coffee_table") {
+            decorMultiSideStandAnchors(destDecor, destHalfDepth, destClearance)
+        } else {
+            listOf(Farm3DWorld.standingInteractionAnchor(destDecor, 0f, destHalfDepth, destClearance, yawOffsetDeg = 180f))
+        }
+        val destWx = Farm3DWorld.normToWorldX(destDecor.posX)
+        val destWz = Farm3DWorld.normToWorldZ(destDecor.posY)
+        val destFloor = destDecor.floorLevel.coerceIn(1, 2)
+        val destResolved = Farm3DWorld.resolveReachableTargetAnchor(
+            startX = counterAnchor.wx,
+            startZ = counterAnchor.wz,
+            startFloor = counterDecor.floorLevel.coerceIn(1, 2),
+            targetX = destWx,
+            targetZ = destWz,
+            targetFloor = destFloor,
+            candidates = destCandidates,
+            customWalls = allEditableWalls,
+            openWindowKeys = activeChat.openWindowKeys.toSet(),
+            decorItems = mergedDecorItems,
+            floorOverrides = floorOverrides,
+            hox = activeChat.houseOffsetX.toFloat(),
+            hoz = activeChat.houseOffsetZ.toFloat(),
+            floor1BaseWallsOverride = Farm3DWorld.staticNonHouseWalls
+        )
+        if (destResolved == null) {
+            rejectWallBlockedInteraction()
+            return
+        }
+        val destAnchor = destResolved.anchor
         val whereLabel = when (targetId) {
             "dining_table" -> "yemek masasına"
             "kitchen_counter" -> "amerikan mutfak tezgahına"
@@ -1978,7 +2117,7 @@ fun GardenScreen(
             "coffee_table" -> "sehpaya"
             else -> "buzdolabına"
         }
-        walkAndRunAtArrival(counterAnchor.wx, counterAnchor.wz, "idle", true, counterDecor.zone, counterAnchor.yawDeg) {
+        walkAndRunAtArrival(counterAnchor.wx, counterAnchor.wz, "idle", true, counterDecor.zone, counterAnchor.yawDeg, targetWorldX = counterWx, targetWorldZ = counterWz) {
             val liveAtCounter = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
             val stillReady = liveAtCounter.readyMealsData.mapNotNull { ReadyMeal.decode(it) }.firstOrNull { it.id == meal.id }
                 ?: liveAtCounter.readyMealsData.mapNotNull { ReadyMeal.decode(it) }.firstOrNull()
@@ -1990,7 +2129,7 @@ fun GardenScreen(
                 return@walkAndRunAtArrival
             }
             viewModel.showHint("${stillReady.label} $whereLabel götürülüyor...")
-            walkAndRunAtArrival(destAnchor.wx, destAnchor.wz, "carry_meal", true, destDecor.zone, destAnchor.yawDeg) {
+            walkAndRunAtArrival(destAnchor.wx, destAnchor.wz, "carry_meal", true, destDecor.zone, destAnchor.yawDeg, targetFloor = destFloor, targetWorldX = destWx, targetWorldZ = destWz) {
                 val liveAtDest = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
                 if (targetId == "retro_fridge") {
                     scope.launch {
@@ -2030,16 +2169,25 @@ fun GardenScreen(
         walkAndRunAtArrival(stand.wx, stand.wz, "chop_tree", true, "garden", stand.yawDeg) {
             choppingJob?.cancel()
             choppingJob = scope.launch {
-                viewModel.showHint("Ağaç kesiliyor...")
-                repeat(5) {
+                val totalMs = Farm3DWorld.forestChopDurationMs(target.tree.scale)
+                val stepMs = 750L
+                val swings = (totalMs / stepMs).toInt().coerceAtLeast(3)
+                viewModel.showHint(if (target.isFallen) "Devrilen ağaç oduna kesiliyor..." else "Ağaç kesiliyor...")
+                repeat(swings) {
                     audioManager.performHaptic(view, FarmHaptic.TICK)
-                    delay(900L)
+                    delay(stepMs)
                 }
                 val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
-                localFallTriggers[target.tree.id] = System.currentTimeMillis()
-                viewModel.chopForestTree(liveChat, target.tree.id, currentUserName) { ok ->
-                    if (!ok) localFallTriggers.remove(target.tree.id)
-                    else audioManager.playRecorded("tree_fall", 0.7f)
+                if (!target.isFallen) {
+                    localFallTriggers[target.tree.id] = System.currentTimeMillis()
+                    viewModel.fellForestTree(liveChat, target.tree.id, currentUserName) { ok ->
+                        if (!ok) localFallTriggers.remove(target.tree.id)
+                        else audioManager.playRecorded("tree_fall", 0.7f)
+                    }
+                } else {
+                    viewModel.chopForestTree(liveChat, target.tree.id, currentUserName) { ok ->
+                        if (ok) audioManager.playRecorded("wood_pick", 0.6f)
+                    }
                 }
                 sendAvatarAction(stand.wx, stand.wz, "idle", true, "garden", facingYawDeg = stand.yawDeg, cancelTasks = false)
                 choppingJob = null
@@ -2073,27 +2221,35 @@ fun GardenScreen(
         when (target) {
             is AnchoredBubbleTarget.Pet -> {
                 val p = target.pet
-                val stand = Farm3DWorld.toolActionStandAnchor(target.worldX, target.worldZ, "sweep", selfTargetX, selfTargetZ)
+                val primaryStand = Farm3DWorld.toolActionStandAnchor(target.worldX, target.worldZ, "sweep", selfTargetX, selfTargetZ)
+                val stand = resolveTargetAnchor(
+                    targetX = target.worldX,
+                    targetZ = target.worldZ,
+                    targetFloor = 1,
+                    candidates = listOf(primaryStand),
+                    radialFallbackRadius = 0.80f,
+                    isPet = true
+                ) ?: return
                 when (actionKey) {
-                    "pet_feed" -> walkAndRunAtArrival(stand.wx, stand.wz, "feed_animal", false, p.zone, stand.yawDeg, p.id) {
+                    "pet_feed" -> walkAndRunAtArrival(stand.wx, stand.wz, "feed_animal", false, p.zone, stand.yawDeg, p.id, targetWorldX = target.worldX, targetWorldZ = target.worldZ) {
                         audioManager.performHaptic(view, FarmHaptic.CONFIRM)
                         viewModel.feedPet(activeChat, p, currentUserName)
                     }
-                    "pet_water" -> walkAndRunAtArrival(stand.wx, stand.wz, "fill_trough", false, p.zone, stand.yawDeg, p.id) {
+                    "pet_water" -> walkAndRunAtArrival(stand.wx, stand.wz, "fill_trough", false, p.zone, stand.yawDeg, p.id, targetWorldX = target.worldX, targetWorldZ = target.worldZ) {
                         audioManager.performHaptic(view, FarmHaptic.CONFIRM)
                         viewModel.waterPet(activeChat, p, currentUserName)
                         audioManager.playRecorded("pour", 0.44f)
                     }
-                    "pet_love" -> walkAndRunAtArrival(stand.wx, stand.wz, "pet_animal", false, p.zone, stand.yawDeg, p.id) {
+                    "pet_love" -> walkAndRunAtArrival(stand.wx, stand.wz, "pet_animal", false, p.zone, stand.yawDeg, p.id, targetWorldX = target.worldX, targetWorldZ = target.worldZ) {
                         audioManager.playPetVoice(p.species, 0.48f)
                         audioManager.performHaptic(view, FarmHaptic.TICK)
                         viewModel.petAnimal(activeChat, p, currentUserName)
                     }
-                    "pet_clean" -> walkAndRunAtArrival(stand.wx, stand.wz, "clean_mess", false, p.zone, stand.yawDeg, p.id) {
+                    "pet_clean" -> walkAndRunAtArrival(stand.wx, stand.wz, "clean_mess", false, p.zone, stand.yawDeg, p.id, targetWorldX = target.worldX, targetWorldZ = target.worldZ) {
                         audioManager.performHaptic(view, FarmHaptic.CONFIRM)
                         viewModel.cleanPetMess(activeChat, p, currentUserName)
                     }
-                    "pet_ride" -> {
+                    "pet_ride" -> walkAndRunAtArrival(stand.wx, stand.wz, "idle", true, p.zone, stand.yawDeg, p.id, targetWorldX = target.worldX, targetWorldZ = target.worldZ) {
                         ridingHorsePetId = p.id
                         viewModel.setRidingHorseState(activeChat, effectiveSelfAvatar, true, currentUserName)
                         viewModel.showHint("Ata bindin! Gitmek istediğin yere dokun.")
@@ -2102,10 +2258,12 @@ fun GardenScreen(
             }
             is AnchoredBubbleTarget.Decor -> {
                 val d = target.decor
+                val dWx = Farm3DWorld.normToWorldX(d.posX)
+                val dWz = Farm3DWorld.normToWorldZ(d.posY)
                 when (actionKey) {
                     "well_take_bucket" -> {
-                        val a = Farm3DWorld.interactionAnchor(d, 0f, 1.18f, yawOffsetDeg = 180f)
-                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg) {
+                        val a = resolveDecorAnchor(d, listOf(Farm3DWorld.interactionAnchor(d, 0f, 1.18f, yawOffsetDeg = 180f)), radialFallbackRadius = 1.18f) ?: return
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg, targetWorldX = dWx, targetWorldZ = dWz) {
                             audioManager.performHaptic(view, FarmHaptic.CONFIRM)
                             wellAnimActive = true
                             wellBucketTakenOrigin = Farm3DWorld.normToWorldX(d.posX) to Farm3DWorld.normToWorldZ(d.posY)
@@ -2120,14 +2278,21 @@ fun GardenScreen(
                         val (seatLeftX, seatRightX) = Farm3DWorld.cozySofaSeatOffsetsX(d)
                         val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
                         val seatOffset = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) seatRightX else seatLeftX
-                        val a = Farm3DWorld.interactionAnchor(d, seatOffset, 0.16f, yawOffsetDeg = 0f)
+                        val otherSeat = if (seatOffset == seatLeftX) seatRightX else seatLeftX
+                        val a = resolveDecorAnchor(
+                            d,
+                            listOf(
+                                Farm3DWorld.interactionAnchor(d, seatOffset, 0.16f, yawOffsetDeg = 0f),
+                                Farm3DWorld.interactionAnchor(d, otherSeat, 0.16f, yawOffsetDeg = 0f)
+                            )
+                        ) ?: return
                         sofaBlanketCovered = false
                         viewModel.setTvOn(activeChat, true, currentUserName)
                         viewModel.claimTvRemote(activeChat, currentUid)
                         if (selfAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) {
                             sendAvatarAction(a.wx, a.wz, "cozy_tv", true, "house", facingYawDeg = a.yawDeg, pendingDecorId = d.id)
                         } else {
-                            walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = d.id) {
+                            walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = d.id, targetWorldX = dWx, targetWorldZ = dWz) {
                                 sendAvatarAction(a.wx, a.wz, "cozy_tv", true, "house", facingYawDeg = a.yawDeg, pendingDecorId = d.id)
                             }
                         }
@@ -2151,9 +2316,16 @@ fun GardenScreen(
                         val (seatLeftX, seatRightX) = Farm3DWorld.cozySofaSeatOffsetsX(d)
                         val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
                         val seatOffset = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) seatRightX else seatLeftX
-                        val a = Farm3DWorld.interactionAnchor(d, seatOffset, 0.16f, yawOffsetDeg = 0f)
+                        val otherSeat = if (seatOffset == seatLeftX) seatRightX else seatLeftX
+                        val a = resolveDecorAnchor(
+                            d,
+                            listOf(
+                                Farm3DWorld.interactionAnchor(d, seatOffset, 0.16f, yawOffsetDeg = 0f),
+                                Farm3DWorld.interactionAnchor(d, otherSeat, 0.16f, yawOffsetDeg = 0f)
+                            )
+                        ) ?: return
                         sofaBlanketCovered = false
-                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = d.id) {
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = d.id, targetWorldX = dWx, targetWorldZ = dWz) {
                             sendAvatarAction(a.wx, a.wz, "sit_sofa", true, "house", facingYawDeg = a.yawDeg, pendingDecorId = d.id)
                         }
                     }
@@ -2161,12 +2333,23 @@ fun GardenScreen(
                         val alreadySeated = selfAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")
                         val settle = if (alreadySeated) selfAction else "sit_sofa"
                         if (!alreadySeated) {
-                            val (_, seatRightX) = Farm3DWorld.cozySofaSeatOffsetsX(d)
-                            val a = Farm3DWorld.interactionAnchor(d, seatRightX, 0.16f, yawOffsetDeg = 0f)
-                            sendAvatarAction(a.wx, a.wz, "sit_sofa", true, "house", facingYawDeg = a.yawDeg, pendingDecorId = d.id)
+                            val (seatLeftX, seatRightX) = Farm3DWorld.cozySofaSeatOffsetsX(d)
+                            val a = resolveDecorAnchor(
+                                d,
+                                listOf(
+                                    Farm3DWorld.interactionAnchor(d, seatRightX, 0.16f, yawOffsetDeg = 0f),
+                                    Farm3DWorld.interactionAnchor(d, seatLeftX, 0.16f, yawOffsetDeg = 0f)
+                                )
+                            ) ?: return
+                            walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = d.id, targetWorldX = dWx, targetWorldZ = dWz) {
+                                sendAvatarAction(a.wx, a.wz, "sit_sofa", true, "house", facingYawDeg = a.yawDeg, pendingDecorId = d.id)
+                                playCoverPullAnimation("pull_blanket", settle) { sofaBlanketCovered = true }
+                                viewModel.showHint("Battaniye örtüldü, sıcacık!")
+                            }
+                        } else {
+                            playCoverPullAnimation("pull_blanket", settle) { sofaBlanketCovered = true }
+                            viewModel.showHint("Battaniye örtüldü, sıcacık!")
                         }
-                        playCoverPullAnimation("pull_blanket", settle) { sofaBlanketCovered = true }
-                        viewModel.showHint("Battaniye örtüldü, sıcacık!")
                     }
                     "sofa_blanket_uncover" -> {
                         val settle = if (selfAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) selfAction else "sit_sofa"
@@ -2174,62 +2357,105 @@ fun GardenScreen(
                         viewModel.showHint("Battaniye açıldı.")
                     }
                     "sofa_tea" -> {
-                        if (viewModel.consumeCoffeeTableTreat(activeChat, "tea", currentUserName)) {
-                            val sofa = if (d.accessoryId == "cozy_sofa") d else mergedDecorItems.firstOrNull { it.accessoryId == "cozy_sofa" } ?: d
-                            val a = if (sofa.accessoryId == "cozy_sofa") {
-                                val (seatLeftX, seatRightX) = Farm3DWorld.cozySofaSeatOffsetsX(sofa)
-                                val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
-                                val seatOffset = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) seatRightX else seatLeftX
-                                Farm3DWorld.interactionAnchor(sofa, seatOffset, 0.16f, yawOffsetDeg = 0f)
-                            } else {
-                                Farm3DWorld.interactionAnchor(sofa, 0f, 0.82f, yawOffsetDeg = 180f)
-                            }
-                            teaEndsAtMs = System.currentTimeMillis() + 40_000L
-                            audioManager.playRecorded("pour", 0.50f)
-                            val nextAct = activeSofaActionForTimers()
-                            sendAvatarAction(a.wx, a.wz, nextAct, true, "house", facingYawDeg = a.yawDeg)
+                        val sofa = if (d.accessoryId == "cozy_sofa") d else mergedDecorItems.firstOrNull { it.accessoryId == "cozy_sofa" } ?: d
+                        val alreadySeatedOnSofa = selfAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")
+                        val candidates = if (sofa.accessoryId == "cozy_sofa") {
+                            val (seatLeftX, seatRightX) = Farm3DWorld.cozySofaSeatOffsetsX(sofa)
+                            val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
+                            val seatOffset = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) seatRightX else seatLeftX
+                            val otherSeat = if (seatOffset == seatLeftX) seatRightX else seatLeftX
+                            listOf(
+                                Farm3DWorld.interactionAnchor(sofa, seatOffset, 0.16f, yawOffsetDeg = 0f),
+                                Farm3DWorld.interactionAnchor(sofa, otherSeat, 0.16f, yawOffsetDeg = 0f)
+                            )
                         } else {
-                            audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                            decorMultiSideStandAnchors(sofa, 0.40f, 0.42f)
+                        }
+                        val sofaWx = Farm3DWorld.normToWorldX(sofa.posX)
+                        val sofaWz = Farm3DWorld.normToWorldZ(sofa.posY)
+                        if (alreadySeatedOnSofa) {
+                            if (viewModel.consumeCoffeeTableTreat(activeChat, "tea", currentUserName)) {
+                                teaEndsAtMs = System.currentTimeMillis() + 40_000L
+                                audioManager.playRecorded("pour", 0.50f)
+                                val a = candidates.first()
+                                sendAvatarAction(a.wx, a.wz, activeSofaActionForTimers(), true, "house", facingYawDeg = a.yawDeg)
+                            } else {
+                                audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                            }
+                        } else {
+                            val a = resolveDecorAnchor(sofa, candidates) ?: return
+                            walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = sofa.id, targetWorldX = sofaWx, targetWorldZ = sofaWz) {
+                                if (viewModel.consumeCoffeeTableTreat(activeChat, "tea", currentUserName)) {
+                                    teaEndsAtMs = System.currentTimeMillis() + 40_000L
+                                    audioManager.playRecorded("pour", 0.50f)
+                                    val nextAct = activeSofaActionForTimers()
+                                    sendAvatarAction(a.wx, a.wz, nextAct, true, "house", facingYawDeg = a.yawDeg)
+                                } else {
+                                    audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                                }
+                            }
                         }
                     }
                     "sofa_popcorn" -> {
-                        if (viewModel.consumeCoffeeTableTreat(activeChat, "popcorn", currentUserName)) {
-                            val sofa = if (d.accessoryId == "cozy_sofa") d else mergedDecorItems.firstOrNull { it.accessoryId == "cozy_sofa" } ?: d
-                            val a = if (sofa.accessoryId == "cozy_sofa") {
-                                val (seatLeftX, seatRightX) = Farm3DWorld.cozySofaSeatOffsetsX(sofa)
-                                val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
-                                val seatOffset = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) seatRightX else seatLeftX
-                                Farm3DWorld.interactionAnchor(sofa, seatOffset, 0.16f, yawOffsetDeg = 0f)
-                            } else {
-                                Farm3DWorld.interactionAnchor(sofa, 0f, 0.82f, yawOffsetDeg = 180f)
-                            }
-                            popcornEndsAtMs = System.currentTimeMillis() + 40_000L
-                            val nextAct = activeSofaActionForTimers()
-                            sendAvatarAction(a.wx, a.wz, nextAct, true, "house", facingYawDeg = a.yawDeg)
+                        val sofa = if (d.accessoryId == "cozy_sofa") d else mergedDecorItems.firstOrNull { it.accessoryId == "cozy_sofa" } ?: d
+                        val alreadySeatedOnSofa = selfAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")
+                        val candidates = if (sofa.accessoryId == "cozy_sofa") {
+                            val (seatLeftX, seatRightX) = Farm3DWorld.cozySofaSeatOffsetsX(sofa)
+                            val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
+                            val seatOffset = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) seatRightX else seatLeftX
+                            val otherSeat = if (seatOffset == seatLeftX) seatRightX else seatLeftX
+                            listOf(
+                                Farm3DWorld.interactionAnchor(sofa, seatOffset, 0.16f, yawOffsetDeg = 0f),
+                                Farm3DWorld.interactionAnchor(sofa, otherSeat, 0.16f, yawOffsetDeg = 0f)
+                            )
                         } else {
-                            audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                            decorMultiSideStandAnchors(sofa, 0.40f, 0.42f)
+                        }
+                        val sofaWx = Farm3DWorld.normToWorldX(sofa.posX)
+                        val sofaWz = Farm3DWorld.normToWorldZ(sofa.posY)
+                        if (alreadySeatedOnSofa) {
+                            if (viewModel.consumeCoffeeTableTreat(activeChat, "popcorn", currentUserName)) {
+                                popcornEndsAtMs = System.currentTimeMillis() + 40_000L
+                                val a = candidates.first()
+                                sendAvatarAction(a.wx, a.wz, activeSofaActionForTimers(), true, "house", facingYawDeg = a.yawDeg)
+                            } else {
+                                audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                            }
+                        } else {
+                            val a = resolveDecorAnchor(sofa, candidates) ?: return
+                            walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = sofa.id, targetWorldX = sofaWx, targetWorldZ = sofaWz) {
+                                if (viewModel.consumeCoffeeTableTreat(activeChat, "popcorn", currentUserName)) {
+                                    popcornEndsAtMs = System.currentTimeMillis() + 40_000L
+                                    val nextAct = activeSofaActionForTimers()
+                                    sendAvatarAction(a.wx, a.wz, nextAct, true, "house", facingYawDeg = a.yawDeg)
+                                } else {
+                                    audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                                }
+                            }
                         }
                     }
                     "wardrobe_open" -> {
-                        val a = Farm3DWorld.interactionAnchor(d, 0f, 0.96f, yawOffsetDeg = 180f)
-                        walkAndRunAtArrival(a.wx, a.wz, "open_wardrobe", false, "house", a.yawDeg, targetFloor = d.floorLevel.coerceIn(1, 2)) {
+                        val a = resolveDecorAnchor(d, listOf(Farm3DWorld.interactionAnchor(d, 0f, 0.96f, yawOffsetDeg = 180f))) ?: return
+                        walkAndRunAtArrival(a.wx, a.wz, "open_wardrobe", false, "house", a.yawDeg, targetFloor = d.floorLevel.coerceIn(1, 2), targetWorldX = dWx, targetWorldZ = dWz) {
                             showWardrobeSheet = true
                         }
                     }
                     "fire_warm" -> {
-                        val a = Farm3DWorld.interactionAnchor(d, 0f, 1.08f, yawOffsetDeg = 180f)
-                        sendAvatarAction(a.wx, a.wz, "warm_fire", true, "house", facingYawDeg = a.yawDeg, targetFloor = d.floorLevel.coerceIn(1, 2))
+                        val a = resolveDecorAnchor(d, listOf(Farm3DWorld.interactionAnchor(d, 0f, 1.08f, yawOffsetDeg = 180f))) ?: return
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetFloor = d.floorLevel.coerceIn(1, 2), targetWorldX = dWx, targetWorldZ = dWz) {
+                            sendAvatarAction(a.wx, a.wz, "warm_fire", true, "house", facingYawDeg = a.yawDeg, targetFloor = d.floorLevel.coerceIn(1, 2))
+                        }
                     }
                     "fire_load" -> {
-                        val a = Farm3DWorld.interactionAnchor(d, 0f, 1.08f, yawOffsetDeg = 180f)
-                        walkAndRunAtArrival(a.wx, a.wz, "take_wood", false, "house", a.yawDeg, targetFloor = d.floorLevel.coerceIn(1, 2)) {
+                        val a = resolveDecorAnchor(d, listOf(Farm3DWorld.interactionAnchor(d, 0f, 1.08f, yawOffsetDeg = 180f))) ?: return
+                        walkAndRunAtArrival(a.wx, a.wz, "take_wood", false, "house", a.yawDeg, targetFloor = d.floorLevel.coerceIn(1, 2), targetWorldX = dWx, targetWorldZ = dWz) {
                             audioManager.playRecorded("wood_fireplace", 0.54f)
                             viewModel.loadFireplaceWood(activeChat, currentUserName)
                         }
                     }
                     "barrel_pour_kitchen" -> {
-                        val a = Farm3DWorld.interactionAnchor(d, 0f, 0.88f, yawOffsetDeg = 180f)
-                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg, targetFloor = d.floorLevel.coerceIn(1, 2)) {
+                        val a = resolveDecorAnchor(d, listOf(Farm3DWorld.interactionAnchor(d, 0f, 0.88f, yawOffsetDeg = 180f)), radialFallbackRadius = 0.88f) ?: return
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg, targetFloor = d.floorLevel.coerceIn(1, 2), targetWorldX = dWx, targetWorldZ = dWz) {
                             if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "kitchen_barrel", currentUserName)) {
                                 localWaterBucketOverride = remainingBucketAfterBarrelPour(effectiveBucketCharges, activeChat.kitchenBarrelWater, KITCHEN_BARREL_CAPACITY)
                                 sendAvatarAction(a.wx, a.wz, "pour_water", false, d.zone, facingYawDeg = a.yawDeg, targetFloor = d.floorLevel.coerceIn(1, 2))
@@ -2241,8 +2467,8 @@ fun GardenScreen(
                         }
                     }
                     "barrel_pour_garden" -> {
-                        val a = Farm3DWorld.interactionAnchor(d, 0f, 0.88f, yawOffsetDeg = 180f)
-                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg) {
+                        val a = resolveDecorAnchor(d, listOf(Farm3DWorld.interactionAnchor(d, 0f, 0.88f, yawOffsetDeg = 180f)), radialFallbackRadius = 0.88f) ?: return
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg, targetWorldX = dWx, targetWorldZ = dWz) {
                             if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "garden_barrel", currentUserName)) {
                                 localWaterBucketOverride = remainingBucketAfterBarrelPour(effectiveBucketCharges, activeChat.gardenBarrelWater, GARDEN_BARREL_CAPACITY)
                                 sendAvatarAction(a.wx, a.wz, "pour_water", false, d.zone, facingYawDeg = a.yawDeg)
@@ -2254,8 +2480,8 @@ fun GardenScreen(
                         }
                     }
                     "barrel_fill_can" -> {
-                        val a = Farm3DWorld.interactionAnchor(d, 0f, 0.88f, yawOffsetDeg = 180f)
-                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg) {
+                        val a = resolveDecorAnchor(d, listOf(Farm3DWorld.interactionAnchor(d, 0f, 0.88f, yawOffsetDeg = 180f)), radialFallbackRadius = 0.88f) ?: return
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg, targetWorldX = dWx, targetWorldZ = dWz) {
                             val currentCan = effectiveWateringCanCharges
                             val needed = (WATERING_CAN_MAX_CHARGES - currentCan).coerceAtLeast(0L)
                             val drawn = minOf(needed, activeChat.gardenBarrelWater)
@@ -2273,8 +2499,9 @@ fun GardenScreen(
                     "kitchen_stir" -> {
                         val cSpec = ModelCustomSpec.decode(d.customSpec).clampedTo(ModelCustomizationCatalog.capabilityForDecor(d.accessoryId))
                         val stoveX = resolvedCounterStoveOffsetX(d, cSpec)
-                        val a = Farm3DWorld.standingInteractionAnchor(d, stoveX, halfDepth = 0.43f, clearance = 0.45f, yawOffsetDeg = 180f)
-                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = d.id) {
+                        val candidate = Farm3DWorld.standingInteractionAnchor(d, stoveX, halfDepth = 0.43f, clearance = 0.45f, yawOffsetDeg = 180f)
+                        val a = resolveDecorAnchor(d, listOf(candidate)) ?: return
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = d.id, targetWorldX = dWx, targetWorldZ = dWz) {
                             sendAvatarAction(a.wx, a.wz, "stir_pot", true, "house", facingYawDeg = a.yawDeg, pendingDecorId = d.id)
                             viewModel.showHint("Yemek karıştırılıyor...")
                             prepJob?.cancel()
@@ -2300,8 +2527,13 @@ fun GardenScreen(
                             "retro_fridge" -> 0.46f to 0.44f
                             else -> 0.43f to 0.45f
                         }
-                        val a = Farm3DWorld.standingInteractionAnchor(d, 0f, hd, clr, yawOffsetDeg = 180f)
-                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg, targetDecorIdOverride = d.id) {
+                        val candidates = if (targetId == "dining_table") {
+                            decorMultiSideStandAnchors(d, hd, clr)
+                        } else {
+                            listOf(Farm3DWorld.standingInteractionAnchor(d, 0f, hd, clr, yawOffsetDeg = 180f))
+                        }
+                        val a = resolveDecorAnchor(d, candidates) ?: return
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg, targetDecorIdOverride = d.id, targetWorldX = dWx, targetWorldZ = dWz) {
                             if (viewModel.consumeServedMeal(activeChat, targetId, currentUserName)) {
                                 audioManager.playRecorded("chew", 0.50f)
                                 audioManager.performHaptic(view, FarmHaptic.CONFIRM)
@@ -2318,15 +2550,44 @@ fun GardenScreen(
                             viewModel.showHint("Taşınacak yemek veya masa bulunamadı.")
                             return
                         }
-                        val fridgeAnchor = Farm3DWorld.standingInteractionAnchor(d, 0f, 0.46f, 0.44f, yawOffsetDeg = 180f)
+                        val fridgeCandidate = Farm3DWorld.standingInteractionAnchor(d, 0f, 0.46f, 0.44f, yawOffsetDeg = 180f)
+                        val fridgeAnchor = resolveDecorAnchor(d, listOf(fridgeCandidate)) ?: return
                         val destTargetId = destDecor.accessoryId
                         val (destHd, destClr) = when (destTargetId) {
                             "dining_table" -> 0.54f to 0.36f
                             "kitchen_bar" -> 0.36f to 0.52f
                             else -> 0.43f to 0.45f
                         }
-                        val destAnchor = Farm3DWorld.standingInteractionAnchor(destDecor, 0f, destHd, destClr, yawOffsetDeg = 180f)
-                        walkAndRunAtArrival(fridgeAnchor.wx, fridgeAnchor.wz, "idle", true, d.zone, fridgeAnchor.yawDeg, targetDecorIdOverride = d.id) {
+                        val destCandidates = if (destTargetId == "dining_table") {
+                            decorMultiSideStandAnchors(destDecor, destHd, destClr)
+                        } else {
+                            listOf(Farm3DWorld.standingInteractionAnchor(destDecor, 0f, destHd, destClr, yawOffsetDeg = 180f))
+                        }
+                        val destWx = Farm3DWorld.normToWorldX(destDecor.posX)
+                        val destWz = Farm3DWorld.normToWorldZ(destDecor.posY)
+                        val destFloor = destDecor.floorLevel.coerceIn(1, 2)
+                        val destResolved = Farm3DWorld.resolveReachableTargetAnchor(
+                            startX = fridgeAnchor.wx,
+                            startZ = fridgeAnchor.wz,
+                            startFloor = d.floorLevel.coerceIn(1, 2),
+                            targetX = destWx,
+                            targetZ = destWz,
+                            targetFloor = destFloor,
+                            candidates = destCandidates,
+                            customWalls = allEditableWalls,
+                            openWindowKeys = activeChat.openWindowKeys.toSet(),
+                            decorItems = mergedDecorItems,
+                            floorOverrides = floorOverrides,
+                            hox = activeChat.houseOffsetX.toFloat(),
+                            hoz = activeChat.houseOffsetZ.toFloat(),
+                            floor1BaseWallsOverride = Farm3DWorld.staticNonHouseWalls
+                        )
+                        if (destResolved == null) {
+                            rejectWallBlockedInteraction()
+                            return
+                        }
+                        val destAnchor = destResolved.anchor
+                        walkAndRunAtArrival(fridgeAnchor.wx, fridgeAnchor.wz, "idle", true, d.zone, fridgeAnchor.yawDeg, targetDecorIdOverride = d.id, targetWorldX = dWx, targetWorldZ = dWz) {
                             scope.launch {
                                 val liveAtFridge = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
                                 localFridgeOpenOverride = true
@@ -2336,7 +2597,7 @@ fun GardenScreen(
                                 localFridgeOpenOverride = false
                                 viewModel.setFridgeOpen(liveAtFridge, false, currentUserName)
                                 audioManager.playRecorded("cabinet", 0.52f)
-                                walkAndRunAtArrival(destAnchor.wx, destAnchor.wz, "carry_meal", true, destDecor.zone, destAnchor.yawDeg, targetDecorIdOverride = destDecor.id) {
+                                walkAndRunAtArrival(destAnchor.wx, destAnchor.wz, "carry_meal", true, destDecor.zone, destAnchor.yawDeg, targetDecorIdOverride = destDecor.id, targetFloor = destFloor, targetWorldX = destWx, targetWorldZ = destWz) {
                                     val liveAtDest = (viewModel.chatState.value as? UiState.Success)?.data ?: liveAtFridge
                                     val ok = viewModel.transferServedMealFromFridge(liveAtDest, stored.id, destTargetId, currentUserName)
                                     if (ok) audioManager.play(FarmSfx.INTERACT, view, FarmHaptic.CONFIRM)
@@ -2346,31 +2607,43 @@ fun GardenScreen(
                         }
                     }
                     "sprinkler_toggle" -> {
-                        val on = viewModel.toggleSprinkler(activeChat, d.id, currentUserName)
-                        audioManager.play(if (on) FarmSfx.WATER else FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                        val a = resolveDecorAnchor(d, listOf(Farm3DWorld.interactionAnchor(d, 0f, 0.85f, yawOffsetDeg = 180f)), radialFallbackRadius = 0.85f) ?: return
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg, targetWorldX = dWx, targetWorldZ = dWz) {
+                            val on = viewModel.toggleSprinkler(activeChat, d.id, currentUserName)
+                            audioManager.play(if (on) FarmSfx.WATER else FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                        }
                     }
                     "curtain_toggle" -> {
-                        viewModel.toggleCurtainOpen(activeChat, d.id, currentUserName)
-                        audioManager.playRecorded("curtain", 0.50f)
-                        audioManager.performHaptic(view, FarmHaptic.TICK)
+                        val resolved = resolveWallDecor(d, allAnchorWalls) ?: d
+                        val a = resolveDecorAnchor(resolved, listOf(Farm3DWorld.interactionAnchor(resolved, 0f, 0.65f, yawOffsetDeg = 180f))) ?: return
+                        val cwWx = Farm3DWorld.normToWorldX(resolved.posX)
+                        val cwWz = Farm3DWorld.normToWorldZ(resolved.posY)
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, resolved.zone, a.yawDeg, targetFloor = resolved.floorLevel.coerceIn(1, 2), targetWorldX = cwWx, targetWorldZ = cwWz) {
+                            viewModel.toggleCurtainOpen(activeChat, d.id, currentUserName)
+                            audioManager.playRecorded("curtain", 0.50f)
+                            audioManager.performHaptic(view, FarmHaptic.TICK)
+                        }
                     }
                     "fridge_toggle" -> {
-                        val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
-                        val nextOpen = !(localFridgeOpenOverride ?: liveChat.fridgeOpen)
-                        localFridgeOpenOverride = nextOpen
-                        viewModel.setFridgeOpen(liveChat, nextOpen, currentUserName)
-                        audioManager.playRecorded("cabinet", 0.56f)
-                        audioManager.performHaptic(view, FarmHaptic.TICK)
+                        val a = resolveDecorAnchor(d, listOf(Farm3DWorld.standingInteractionAnchor(d, 0f, 0.46f, 0.44f, yawOffsetDeg = 180f))) ?: return
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg, targetDecorIdOverride = d.id, targetWorldX = dWx, targetWorldZ = dWz) {
+                            val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+                            val nextOpen = !(localFridgeOpenOverride ?: liveChat.fridgeOpen)
+                            localFridgeOpenOverride = nextOpen
+                            viewModel.setFridgeOpen(liveChat, nextOpen, currentUserName)
+                            audioManager.playRecorded("cabinet", 0.56f)
+                            audioManager.performHaptic(view, FarmHaptic.TICK)
+                        }
                     }
                     "bowl_feed" -> {
-                        val a = Farm3DWorld.interactionAnchor(d, 0f, 0.78f, yawOffsetDeg = 180f)
-                        walkAndRunAtArrival(a.wx, a.wz, "fill_corner_bowl", false, d.zone, a.yawDeg) {
+                        val a = resolveDecorAnchor(d, listOf(Farm3DWorld.interactionAnchor(d, 0f, 0.78f, yawOffsetDeg = 180f)), radialFallbackRadius = 0.78f) ?: return
+                        walkAndRunAtArrival(a.wx, a.wz, "fill_corner_bowl", false, d.zone, a.yawDeg, targetWorldX = dWx, targetWorldZ = dWz) {
                             viewModel.refillCornerBowl(activeChat, "feed", currentUserName)
                         }
                     }
                     "bowl_water" -> {
-                        val a = Farm3DWorld.interactionAnchor(d, 0f, 0.78f, yawOffsetDeg = 180f)
-                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg) {
+                        val a = resolveDecorAnchor(d, listOf(Farm3DWorld.interactionAnchor(d, 0f, 0.78f, yawOffsetDeg = 180f)), radialFallbackRadius = 0.78f) ?: return
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg, targetWorldX = dWx, targetWorldZ = dWz) {
                             if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "corner_water_bowl", currentUserName)) {
                                 val nextBucket = (effectiveBucketCharges - 1L).coerceAtLeast(0L)
                                 localWaterBucketOverride = nextBucket
@@ -2383,8 +2656,8 @@ fun GardenScreen(
                         }
                     }
                     "trough_fill" -> {
-                        val a = Farm3DWorld.interactionAnchor(d, 0f, 0.90f, yawOffsetDeg = 180f)
-                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg) {
+                        val a = resolveDecorAnchor(d, listOf(Farm3DWorld.interactionAnchor(d, 0f, 0.90f, yawOffsetDeg = 180f)), radialFallbackRadius = 0.90f) ?: return
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg, targetWorldX = dWx, targetWorldZ = dWz) {
                             if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "water_trough", currentUserName)) {
                                 val nextBucket = (effectiveBucketCharges - 1L).coerceAtLeast(0L)
                                 localWaterBucketOverride = nextBucket
@@ -2405,8 +2678,8 @@ fun GardenScreen(
                             enterBedWithPajamas(d, activeChat, coverAfterArrival = true)
                         } else {
                             playCoverPullAnimation("pull_quilt", "sleep") { bedQuiltCovered = true }
+                            viewModel.showHint("Yorgan örtüldü, iyi uykular!")
                         }
-                        viewModel.showHint("Yorgan örtüldü, iyi uykular!")
                     }
                     "bed_quilt_uncover" -> {
                         playCoverPullAnimation("pull_quilt", "sleep") { bedQuiltCovered = false }
@@ -2414,8 +2687,8 @@ fun GardenScreen(
                     }
                     "tub_bath" -> {
                         val preEntryPt = Farm3DWorld.Point2D(selfTargetX, selfTargetZ)
-                        val a = Farm3DWorld.interactionAnchor(d, -0.28f, 0.0f, yawOffsetDeg = 90f)
-                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = d.id) {
+                        val a = resolveDecorAnchor(d, listOf(Farm3DWorld.interactionAnchor(d, -0.28f, 0.0f, yawOffsetDeg = 90f))) ?: return
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = d.id, targetWorldX = dWx, targetWorldZ = dWz) {
                             activeFurnitureEntryPt = preEntryPt
                             audioManager.performHaptic(view, FarmHaptic.CONFIRM)
                             sendAvatarAction(a.wx, a.wz, "bath", continuous = true, zone = "house", facingYawDeg = a.yawDeg, pendingDecorId = d.id)
@@ -2430,28 +2703,37 @@ fun GardenScreen(
                             val (seatLeftX, seatRightX) = Farm3DWorld.cozySofaSeatOffsetsX(sofa)
                             val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
                             val seatOffset = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) seatRightX else seatLeftX
-                            val a = Farm3DWorld.interactionAnchor(sofa, seatOffset, 0.16f, yawOffsetDeg = 0f)
+                            val otherSeat = if (seatOffset == seatLeftX) seatRightX else seatLeftX
+                            val a = resolveDecorAnchor(
+                                sofa,
+                                listOf(
+                                    Farm3DWorld.interactionAnchor(sofa, seatOffset, 0.16f, yawOffsetDeg = 0f),
+                                    Farm3DWorld.interactionAnchor(sofa, otherSeat, 0.16f, yawOffsetDeg = 0f)
+                                )
+                            ) ?: return
+                            val sofaWx = Farm3DWorld.normToWorldX(sofa.posX)
+                            val sofaWz = Farm3DWorld.normToWorldZ(sofa.posY)
                             sofaBlanketCovered = false
-                            walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = sofa.id) {
+                            walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = sofa.id, targetWorldX = sofaWx, targetWorldZ = sofaWz) {
                                 sendAvatarAction(a.wx, a.wz, "cozy_tv", true, "house", facingYawDeg = a.yawDeg, pendingDecorId = sofa.id)
                             }
                         } else {
-                            val a = Farm3DWorld.interactionAnchor(d, 0f, 1.15f, yawOffsetDeg = 180f)
-                            walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = d.id, targetFloor = d.floorLevel.coerceIn(1, 2)) {
+                            val a = resolveDecorAnchor(d, listOf(Farm3DWorld.interactionAnchor(d, 0f, 1.15f, yawOffsetDeg = 180f))) ?: return
+                            walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = d.id, targetFloor = d.floorLevel.coerceIn(1, 2), targetWorldX = dWx, targetWorldZ = dWz) {
                                 sendAvatarAction(a.wx, a.wz, "watch_tv", true, "house", facingYawDeg = a.yawDeg, targetFloor = d.floorLevel.coerceIn(1, 2))
                             }
                         }
                     }
                     "hay_restock" -> {
-                        val a = Farm3DWorld.interactionAnchor(d, 0f, 0.85f, yawOffsetDeg = 180f)
-                        walkAndRunAtArrival(a.wx, a.wz, "restock_hay", false, d.zone, a.yawDeg) {
+                        val a = resolveDecorAnchor(d, listOf(Farm3DWorld.interactionAnchor(d, 0f, 0.85f, yawOffsetDeg = 180f)), radialFallbackRadius = 0.85f) ?: return
+                        walkAndRunAtArrival(a.wx, a.wz, "restock_hay", false, d.zone, a.yawDeg, targetWorldX = dWx, targetWorldZ = dWz) {
                             audioManager.performHaptic(view, FarmHaptic.CONFIRM)
                             viewModel.recordActivityHint(activeChat, currentUserName, "Samanlar tazelendi, ahır mis gibi oldu!")
                         }
                     }
                     "chair_sit" -> {
-                        val a = Farm3DWorld.interactionAnchor(d, 0f, 0.08f, yawOffsetDeg = 0f)
-                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = d.id) {
+                        val a = resolveDecorAnchor(d, listOf(Farm3DWorld.interactionAnchor(d, 0f, 0.08f, yawOffsetDeg = 0f))) ?: return
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = d.id, targetWorldX = dWx, targetWorldZ = dWz) {
                             audioManager.playRecorded("idle_chair_pull", 0.52f)
                             sendAvatarAction(a.wx, a.wz, "sit_bench", continuous = true, zone = "house", facingYawDeg = a.yawDeg, pendingDecorId = d.id)
                         }
@@ -2463,8 +2745,8 @@ fun GardenScreen(
                         walkAndToggleLightSwitch(d, activeChat)
                     }
                     "wb_take" -> {
-                        val a = Farm3DWorld.interactionAnchor(d, -0.82f, 0.0f, yawOffsetDeg = 90f)
-                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg) {
+                        val a = resolveDecorAnchor(d, listOf(Farm3DWorld.interactionAnchor(d, -0.82f, 0.0f, yawOffsetDeg = 90f)), radialFallbackRadius = 0.82f) ?: return
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg, targetWorldX = dWx, targetWorldZ = dWz) {
                             val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
                             liveWheelbarrowPose.set(null)
                             val parkedLogs = (liveChat.forestCutData[com.example.data.model.WHEELBARROW_LOGS_KEY] ?: 0L).toInt().coerceIn(0, 8)
@@ -2485,12 +2767,22 @@ fun GardenScreen(
                     }
                     "woodshed_unload" -> {
                         if (isHandlingCartCargo) return
-                        val a = Farm3DWorld.interactionAnchor(d, 0f, 0.95f, yawOffsetDeg = 180f)
-                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg) {
+                        val otherBoxes = ArrayList<Farm3DWorld.WallBox>().apply {
+                            addAll(Farm3DWorld.customWallsToBoxes(allEditableWalls.filter { it.floor <= 1 }))
+                            mergedDecorItems.filter { it.floorLevel <= 1 && it.id != d.id && it.accessoryId != "wheelbarrow" }
+                                .mapNotNullTo(this) { Farm3DWorld.decorCollisionBox(it) }
+                        }
+                        val parkPt = Farm3DWorld.findWoodshedUnloadSpot(d, otherBoxes, Farm3DWorld.solidWalls)
+                        val shedWx = Farm3DWorld.normToWorldX(d.posX)
+                        val shedWz = Farm3DWorld.normToWorldZ(d.posY)
+                        val faceYaw = Farm3DWorld.normalizeYawDeg(
+                            Math.toDegrees(kotlin.math.atan2((shedWx - parkPt.x).toDouble(), (shedWz - parkPt.z).toDouble())).toFloat()
+                        )
+                        walkAndRunAtArrival(parkPt.x, parkPt.z, "idle", true, d.zone, faceYaw) {
                             val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
                             if (isHandlingCartCargo || !isPushingWheelbarrow) return@walkAndRunAtArrival
                             isHandlingCartCargo = true
-                            selfFacingYawDeg = a.yawDeg
+                            selfFacingYawDeg = faceYaw
                             selfAction = "woodshed_unload"
                             selfActionTick++
                             scope.launch {
@@ -2506,12 +2798,13 @@ fun GardenScreen(
                                     selfAction = "idle"
                                     selfActionTick++
                                 }
+                                dropWheelbarrowInFront(overridePose = Triple(parkPt.x, parkPt.z, faceYaw))
                             }
                         }
                     }
                     else -> {
-                        val a = Farm3DWorld.interactionAnchor(d, 0f, 0.85f, yawOffsetDeg = 180f)
-                        sendAvatarAction(a.wx, a.wz, "inspect_prop", false, d.zone, facingYawDeg = a.yawDeg)
+                        val a = resolveDecorAnchor(d, decorMultiSideStandAnchors(d, 0.42f, 0.42f), radialFallbackRadius = 0.85f) ?: return
+                        walkAndRunAtArrival(a.wx, a.wz, "inspect_prop", false, d.zone, a.yawDeg, targetFloor = d.floorLevel.coerceIn(1, 2), targetWorldX = dWx, targetWorldZ = dWz) {}
                     }
                 }
             }
@@ -2561,7 +2854,7 @@ fun GardenScreen(
                 )
                 if (!isPushingWheelbarrow && !parkedCartNear) {
                     audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
-                    viewModel.showHint("El arabasını odun yığınına yaklaştır (5 birim) veya eline al!")
+                    viewModel.showHint("El arabasını odun yığınına yaklaştır (8 birim) veya eline al!")
                 } else {
                     val stand = Farm3DWorld.toolActionStandAnchor(target.worldX, target.worldZ, "sweep", selfTargetX, selfTargetZ)
                     if (isHandlingCartCargo) return
@@ -2577,7 +2870,7 @@ fun GardenScreen(
                                     target.worldZ
                                 )
                             ) {
-                                viewModel.showHint("El arabasını odun yığınına yaklaştır (5 birim) veya eline al!")
+                                viewModel.showHint("El arabasını odun yığınına yaklaştır (8 birim) veya eline al!")
                                 return@walkAndRunAtArrival
                             }
                         }
@@ -2621,13 +2914,14 @@ fun GardenScreen(
                 }
             }
             is AnchoredBubbleTarget.CornerBowl -> {
-                val stand = Farm3DWorld.toolActionStandAnchor(target.worldX, target.worldZ, "sweep", selfTargetX, selfTargetZ)
+                val primaryStand = Farm3DWorld.toolActionStandAnchor(target.worldX, target.worldZ, "sweep", selfTargetX, selfTargetZ)
+                val stand = resolveTargetAnchor(target.worldX, target.worldZ, 1, listOf(primaryStand), radialFallbackRadius = 0.75f) ?: return
                 if (target.kind == "feed") {
-                    walkAndRunAtArrival(stand.wx, stand.wz, "fill_corner_bowl", false, "garden", stand.yawDeg) {
+                    walkAndRunAtArrival(stand.wx, stand.wz, "fill_corner_bowl", false, "garden", stand.yawDeg, targetWorldX = target.worldX, targetWorldZ = target.worldZ) {
                         viewModel.refillCornerBowl(activeChat, "feed", currentUserName)
                     }
                 } else {
-                    walkAndRunAtArrival(stand.wx, stand.wz, "idle", true, "garden", stand.yawDeg) {
+                    walkAndRunAtArrival(stand.wx, stand.wz, "idle", true, "garden", stand.yawDeg, targetWorldX = target.worldX, targetWorldZ = target.worldZ) {
                         if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "corner_water_bowl", currentUserName)) {
                             val nextBucket = (effectiveBucketCharges - 1L).coerceAtLeast(0L)
                             localWaterBucketOverride = nextBucket
@@ -2641,13 +2935,31 @@ fun GardenScreen(
                 }
             }
             is AnchoredBubbleTarget.Woodshed -> {
-                val stand = Farm3DWorld.toolActionStandAnchor(target.worldX, target.worldZ, "sweep", selfTargetX, selfTargetZ)
+                val primaryStand = Farm3DWorld.toolActionStandAnchor(target.worldX, target.worldZ, "sweep", selfTargetX, selfTargetZ)
                 if (actionKey == "woodshed_unload") {
-                    walkAndRunAtArrival(stand.wx, stand.wz, "idle", true, "garden", stand.yawDeg) {
+                    val shedDecor = mergedDecorItems.firstOrNull { it.accessoryId == "woodshed" }
+                    val otherBoxes = ArrayList<Farm3DWorld.WallBox>().apply {
+                        addAll(Farm3DWorld.customWallsToBoxes(allEditableWalls.filter { it.floor <= 1 }))
+                        mergedDecorItems.filter { it.floorLevel <= 1 && it.id != shedDecor?.id && it.accessoryId != "wheelbarrow" }
+                            .mapNotNullTo(this) { Farm3DWorld.decorCollisionBox(it) }
+                    }
+                    val parkPt = shedDecor?.let { Farm3DWorld.findWoodshedUnloadSpot(it, otherBoxes, Farm3DWorld.solidWalls) }
+                        ?: Farm3DWorld.Point2D(primaryStand.wx, primaryStand.wz)
+                    val faceYaw = Farm3DWorld.normalizeYawDeg(
+                        Math.toDegrees(kotlin.math.atan2((target.worldX - parkPt.x).toDouble(), (target.worldZ - parkPt.z).toDouble())).toFloat()
+                    )
+                    val unloadAnchor = resolveTargetAnchor(
+                        targetX = target.worldX,
+                        targetZ = target.worldZ,
+                        targetFloor = 1,
+                        candidates = listOf(com.example.ui.farm3d.InteractionAnchor(parkPt.x, parkPt.z, faceYaw), primaryStand),
+                        radialFallbackRadius = 1.65f
+                    ) ?: return
+                    walkAndRunAtArrival(unloadAnchor.wx, unloadAnchor.wz, "idle", true, "garden", unloadAnchor.yawDeg, targetWorldX = target.worldX, targetWorldZ = target.worldZ) {
                         val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
                         if (isHandlingCartCargo || !isPushingWheelbarrow) return@walkAndRunAtArrival
                         isHandlingCartCargo = true
-                        selfFacingYawDeg = stand.yawDeg
+                        selfFacingYawDeg = unloadAnchor.yawDeg
                         selfAction = "woodshed_unload"
                         selfActionTick++
                         scope.launch {
@@ -2663,10 +2975,12 @@ fun GardenScreen(
                                 selfAction = "idle"
                                 selfActionTick++
                             }
+                            dropWheelbarrowInFront(overridePose = Triple(unloadAnchor.wx, unloadAnchor.wz, unloadAnchor.yawDeg))
                         }
                     }
                 } else {
-                    walkAndRunAtArrival(stand.wx, stand.wz, "take_wood", false, "garden", stand.yawDeg) {
+                    val stand = resolveTargetAnchor(target.worldX, target.worldZ, 1, listOf(primaryStand), radialFallbackRadius = 0.85f) ?: return
+                    walkAndRunAtArrival(stand.wx, stand.wz, "take_wood", false, "garden", stand.yawDeg, targetWorldX = target.worldX, targetWorldZ = target.worldZ) {
                         audioManager.playRecorded("wood_pick", 0.54f)
                         viewModel.loadFireplaceWood(activeChat, currentUserName)
                     }
@@ -2708,13 +3022,20 @@ fun GardenScreen(
         val prop = FarmLifeCatalog.propById(decor.accessoryId)
 
         if (prop.fruitId != null) {
-            val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 1.05f, yawOffsetDeg = 180f)
-            audioManager.play(FarmSfx.HARVEST, view, FarmHaptic.CONFIRM)
-            sendAvatarAction(anchor.wx, anchor.wz, "harvest_tree", continuous = false, zone = "garden", facingYawDeg = anchor.yawDeg)
-            if (!decor.id.startsWith("std_")) {
-                viewModel.harvestTree(activeChat, decor, currentUserName)
-            } else {
-                viewModel.recordActivityHint(activeChat, currentUserName, "${prop.name} sallandı, taze meyve toplandı!")
+            val dWx = Farm3DWorld.normToWorldX(decor.posX)
+            val dWz = Farm3DWorld.normToWorldZ(decor.posY)
+            val anchor = resolveDecorAnchor(
+                decor,
+                listOf(Farm3DWorld.interactionAnchor(decor, 0f, 1.05f, yawOffsetDeg = 180f)),
+                radialFallbackRadius = 1.05f
+            ) ?: return
+            walkAndRunAtArrival(anchor.wx, anchor.wz, "harvest_tree", continuous = false, zone = "garden", facingYawDeg = anchor.yawDeg, targetWorldX = dWx, targetWorldZ = dWz) {
+                audioManager.play(FarmSfx.HARVEST, view, FarmHaptic.CONFIRM)
+                if (!decor.id.startsWith("std_")) {
+                    viewModel.harvestTree(activeChat, decor, currentUserName)
+                } else {
+                    viewModel.recordActivityHint(activeChat, currentUserName, "${prop.name} sallandı, taze meyve toplandı!")
+                }
             }
             return
         }
@@ -2738,6 +3059,9 @@ fun GardenScreen(
             "sprinkler" -> FarmSfx.WATER
             else -> FarmSfx.INTERACT
         }
+        val dWx = Farm3DWorld.normToWorldX(decor.posX)
+        val dWz = Farm3DWorld.normToWorldZ(decor.posY)
+        val targetFl = decor.floorLevel.coerceIn(1, 2)
 
         // Rotation-aware dual seating & exact local-to-world furniture orientation!
         val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
@@ -2746,9 +3070,16 @@ fun GardenScreen(
                 val (seatLeftX, seatRightX) = Farm3DWorld.cozySofaSeatOffsetsX(decor)
                 val fallbackSeat = if (partnerAction?.activeAction in listOf("cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo")) seatRightX else seatLeftX
                 val seatOffset = Farm3DWorld.pickClosestSeatOffsetX(decor, hitWorldX, hitWorldZ, fallbackSeat)
-                val anchor = Farm3DWorld.interactionAnchor(decor, seatOffset, 0.16f, yawOffsetDeg = 0f)
+                val otherSeat = if (seatOffset == seatLeftX) seatRightX else seatLeftX
+                val anchor = resolveDecorAnchor(
+                    decor,
+                    listOf(
+                        Farm3DWorld.interactionAnchor(decor, seatOffset, 0.16f, yawOffsetDeg = 0f),
+                        Farm3DWorld.interactionAnchor(decor, otherSeat, 0.16f, yawOffsetDeg = 0f)
+                    )
+                ) ?: return
                 sofaBlanketCovered = false
-                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, "house", anchor.yawDeg, targetDecorIdOverride = decor.id) {
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, "house", anchor.yawDeg, targetDecorIdOverride = decor.id, targetWorldX = dWx, targetWorldZ = dWz) {
                     sendAvatarAction(anchor.wx, anchor.wz, "sit_sofa", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
                 }
             }
@@ -2758,29 +3089,33 @@ fun GardenScreen(
                 enterBedWithPajamas(decor, activeChat, coverAfterArrival = false, hitWorldX = hitWorldX, hitWorldZ = hitWorldZ)
             }
             "fireplace" -> {
+                val anchor = resolveDecorAnchor(decor, listOf(Farm3DWorld.interactionAnchor(decor, 0f, 1.08f, yawOffsetDeg = 180f))) ?: return
                 audioManager.play(propSfx, view, FarmHaptic.TICK)
-                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 1.08f, yawOffsetDeg = 180f)
-                sendAvatarAction(anchor.wx, anchor.wz, "warm_fire", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg)
-                viewModel.performSocialActivity(activeChat, SocialActivity.WARM_FIRE, currentUserName)
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, "house", anchor.yawDeg, targetFloor = targetFl, targetWorldX = dWx, targetWorldZ = dWz) {
+                    sendAvatarAction(anchor.wx, anchor.wz, "warm_fire", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg, targetFloor = targetFl)
+                    viewModel.performSocialActivity(activeChat, SocialActivity.WARM_FIRE, currentUserName)
+                }
             }
             "kitchen_counter" -> {
-                audioManager.play(propSfx, view, FarmHaptic.TICK)
                 val cSpec = ModelCustomSpec.decode(decor.customSpec).clampedTo(ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId))
                 val stoveX = resolvedCounterStoveOffsetX(decor, cSpec)
-                val anchor = Farm3DWorld.standingInteractionAnchor(decor, stoveX, halfDepth = 0.43f, clearance = 0.45f, yawOffsetDeg = 180f)
-                sendAvatarAction(anchor.wx, anchor.wz, "cook", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg)
-                viewModel.performSocialActivity(activeChat, SocialActivity.COOK, currentUserName)
+                val anchor = resolveDecorAnchor(decor, listOf(Farm3DWorld.standingInteractionAnchor(decor, stoveX, halfDepth = 0.43f, clearance = 0.45f, yawOffsetDeg = 180f))) ?: return
+                audioManager.play(propSfx, view, FarmHaptic.TICK)
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, "house", anchor.yawDeg, targetDecorIdOverride = decor.id, targetFloor = targetFl, targetWorldX = dWx, targetWorldZ = dWz) {
+                    sendAvatarAction(anchor.wx, anchor.wz, "cook", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id, targetFloor = targetFl)
+                    viewModel.performSocialActivity(activeChat, SocialActivity.COOK, currentUserName)
+                }
             }
             "kitchen_bar" -> {
                 sitAtKitchenBar(decor, hitWorldX, hitWorldZ)
             }
             "kitchen_water_barrel" -> {
+                val anchor = resolveDecorAnchor(decor, listOf(Farm3DWorld.interactionAnchor(decor, 0f, 0.88f, yawOffsetDeg = 180f)), radialFallbackRadius = 0.88f) ?: return
                 audioManager.play(propSfx, view, FarmHaptic.TICK)
-                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.88f, yawOffsetDeg = 180f)
-                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg) {
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg, targetFloor = targetFl, targetWorldX = dWx, targetWorldZ = dWz) {
                     if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "kitchen_barrel", currentUserName)) {
                         localWaterBucketOverride = remainingBucketAfterBarrelPour(effectiveBucketCharges, activeChat.kitchenBarrelWater, KITCHEN_BARREL_CAPACITY)
-                        sendAvatarAction(anchor.wx, anchor.wz, "pour_water", false, decor.zone, facingYawDeg = anchor.yawDeg)
+                        sendAvatarAction(anchor.wx, anchor.wz, "pour_water", false, decor.zone, facingYawDeg = anchor.yawDeg, targetFloor = targetFl)
                         audioManager.playRecorded("water_barrel", 0.52f)
                         audioManager.performHaptic(view, FarmHaptic.CONFIRM)
                     } else {
@@ -2789,9 +3124,9 @@ fun GardenScreen(
                 }
             }
             "garden_water_barrel" -> {
+                val anchor = resolveDecorAnchor(decor, listOf(Farm3DWorld.interactionAnchor(decor, 0f, 0.88f, yawOffsetDeg = 180f)), radialFallbackRadius = 0.88f) ?: return
                 audioManager.play(propSfx, view, FarmHaptic.TICK)
-                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.88f, yawOffsetDeg = 180f)
-                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg) {
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg, targetWorldX = dWx, targetWorldZ = dWz) {
                     if (effectiveBucketCharges > 0L) {
                         if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "garden_barrel", currentUserName)) {
                             localWaterBucketOverride = remainingBucketAfterBarrelPour(effectiveBucketCharges, activeChat.gardenBarrelWater, GARDEN_BARREL_CAPACITY)
@@ -2817,26 +3152,30 @@ fun GardenScreen(
                 }
             }
             "bathroom_sink" -> {
+                val anchor = resolveDecorAnchor(decor, listOf(Farm3DWorld.interactionAnchor(decor, 0f, 0.78f, yawOffsetDeg = 180f))) ?: return
                 audioManager.play(propSfx, view, FarmHaptic.TICK)
-                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.78f, yawOffsetDeg = 180f)
-                sendAvatarAction(anchor.wx, anchor.wz, "wash", continuous = false, zone = "house", facingYawDeg = anchor.yawDeg)
-                viewModel.performSocialActivity(activeChat, SocialActivity.WASH, currentUserName)
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, "house", anchor.yawDeg, targetDecorIdOverride = decor.id, targetFloor = targetFl, targetWorldX = dWx, targetWorldZ = dWz) {
+                    sendAvatarAction(anchor.wx, anchor.wz, "wash", continuous = false, zone = "house", facingYawDeg = anchor.yawDeg, targetFloor = targetFl)
+                    viewModel.performSocialActivity(activeChat, SocialActivity.WASH, currentUserName)
+                }
             }
             "coffee_table" -> {
+                val anchor = resolveDecorAnchor(decor, decorMultiSideStandAnchors(decor, 0.40f, 0.42f)) ?: return
                 audioManager.play(propSfx, view, FarmHaptic.TICK)
-                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.82f, yawOffsetDeg = 180f)
-                sendAvatarAction(anchor.wx, anchor.wz, "tea", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg)
-                viewModel.performSocialActivity(activeChat, SocialActivity.TEA, currentUserName)
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, "house", anchor.yawDeg, targetDecorIdOverride = decor.id, targetFloor = targetFl, targetWorldX = dWx, targetWorldZ = dWz) {
+                    sendAvatarAction(anchor.wx, anchor.wz, "tea", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg, targetFloor = targetFl)
+                    viewModel.performSocialActivity(activeChat, SocialActivity.TEA, currentUserName)
+                }
             }
             "bathtub" -> {
-                audioManager.play(propSfx, view, FarmHaptic.TICK)
                 // Walk cleanly inside tub first so foam & particles only trigger once inside!
                 val preEntryPt = Farm3DWorld.Point2D(selfTargetX, selfTargetZ)
-                val anchor = Farm3DWorld.interactionAnchor(decor, -0.28f, 0.0f, yawOffsetDeg = 90f)
-                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, "house", anchor.yawDeg, targetDecorIdOverride = decor.id) {
+                val anchor = resolveDecorAnchor(decor, listOf(Farm3DWorld.interactionAnchor(decor, -0.28f, 0.0f, yawOffsetDeg = 90f))) ?: return
+                audioManager.play(propSfx, view, FarmHaptic.TICK)
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, "house", anchor.yawDeg, targetDecorIdOverride = decor.id, targetFloor = targetFl, targetWorldX = dWx, targetWorldZ = dWz) {
                     activeFurnitureEntryPt = preEntryPt
                     audioManager.performHaptic(view, FarmHaptic.CONFIRM)
-                    sendAvatarAction(anchor.wx, anchor.wz, "bath", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
+                    sendAvatarAction(anchor.wx, anchor.wz, "bath", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id, targetFloor = targetFl)
                     viewModel.performSocialActivity(activeChat, SocialActivity.BATH, currentUserName)
                 }
             }
@@ -2851,14 +3190,20 @@ fun GardenScreen(
                         kotlin.math.hypot(Farm3DWorld.normToWorldX(d.posX) - sx, Farm3DWorld.normToWorldZ(d.posY) - sz) <= 2.4f
                     }
                 val targetDecor = nearTub ?: decor
-                audioManager.play(propSfx, view, FarmHaptic.TICK)
+                val resolvedTarget = if (nearTub == null && isWallMountedDecor(targetDecor.accessoryId)) {
+                    resolveWallDecor(targetDecor, allAnchorWalls) ?: targetDecor
+                } else targetDecor
                 val preEntryPt = Farm3DWorld.Point2D(selfTargetX, selfTargetZ)
-                val anchor = if (nearTub != null) {
+                val candidate = if (nearTub != null) {
                     Farm3DWorld.interactionAnchor(nearTub, -0.28f, 0.0f, yawOffsetDeg = 90f)
                 } else {
-                    Farm3DWorld.interactionAnchor(decor, 0f, 0.55f, yawOffsetDeg = 0f)
+                    Farm3DWorld.interactionAnchor(resolvedTarget, 0f, 0.55f, yawOffsetDeg = 0f)
                 }
-                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, "house", anchor.yawDeg, targetDecorIdOverride = targetDecor.id, targetFloor = targetDecor.floorLevel.coerceIn(1, 2)) {
+                val anchor = resolveDecorAnchor(resolvedTarget, listOf(candidate)) ?: return
+                val tdWx = Farm3DWorld.normToWorldX(resolvedTarget.posX)
+                val tdWz = Farm3DWorld.normToWorldZ(resolvedTarget.posY)
+                audioManager.play(propSfx, view, FarmHaptic.TICK)
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, "house", anchor.yawDeg, targetDecorIdOverride = targetDecor.id, targetFloor = targetDecor.floorLevel.coerceIn(1, 2), targetWorldX = tdWx, targetWorldZ = tdWz) {
                     activeFurnitureEntryPt = preEntryPt
                     audioManager.performHaptic(view, FarmHaptic.CONFIRM)
                     sendAvatarAction(anchor.wx, anchor.wz, "bath", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg, pendingDecorId = targetDecor.id, targetFloor = targetDecor.floorLevel.coerceIn(1, 2))
@@ -2866,44 +3211,46 @@ fun GardenScreen(
                 }
             }
             "toilet" -> {
-                audioManager.play(propSfx, view, FarmHaptic.TICK)
                 // Sit directly on the porcelain bowl center facing outward away from cistern!
-                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.14f, yawOffsetDeg = 0f)
-                sendAvatarAction(anchor.wx, anchor.wz, "sit_toilet", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
-                viewModel.performSocialActivity(activeChat, SocialActivity.SIT_TOILET, currentUserName)
+                val anchor = resolveDecorAnchor(decor, listOf(Farm3DWorld.interactionAnchor(decor, 0f, 0.14f, yawOffsetDeg = 0f))) ?: return
+                audioManager.play(propSfx, view, FarmHaptic.TICK)
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, "house", anchor.yawDeg, targetDecorIdOverride = decor.id, targetFloor = targetFl, targetWorldX = dWx, targetWorldZ = dWz) {
+                    sendAvatarAction(anchor.wx, anchor.wz, "sit_toilet", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id, targetFloor = targetFl)
+                    viewModel.performSocialActivity(activeChat, SocialActivity.SIT_TOILET, currentUserName)
+                }
             }
             "bench" -> {
                 val seatX = Farm3DWorld.benchSeatOffsetX(decor)
-                val anchor = Farm3DWorld.interactionAnchor(decor, seatX, 0.14f, yawOffsetDeg = 0f)
-                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg, targetDecorIdOverride = decor.id, targetFloor = decor.floorLevel.coerceIn(1, 2)) {
+                val anchor = resolveDecorAnchor(decor, listOf(Farm3DWorld.interactionAnchor(decor, seatX, 0.14f, yawOffsetDeg = 0f))) ?: return
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg, targetDecorIdOverride = decor.id, targetFloor = targetFl, targetWorldX = dWx, targetWorldZ = dWz) {
                     // Intentionally silent until a dedicated wooden bench sound asset is provided.
-                    sendAvatarAction(anchor.wx, anchor.wz, "sit_bench", continuous = true, zone = decor.zone, facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id, targetFloor = decor.floorLevel.coerceIn(1, 2))
+                    sendAvatarAction(anchor.wx, anchor.wz, "sit_bench", continuous = true, zone = decor.zone, facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id, targetFloor = targetFl)
                 }
             }
             "kitchen_chair" -> {
+                val anchor = resolveDecorAnchor(decor, listOf(Farm3DWorld.interactionAnchor(decor, 0f, 0.08f, yawOffsetDeg = 0f))) ?: return
                 audioManager.performHaptic(view, FarmHaptic.TICK)
-                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.08f, yawOffsetDeg = 0f)
-                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, "house", anchor.yawDeg, targetDecorIdOverride = decor.id) {
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, "house", anchor.yawDeg, targetDecorIdOverride = decor.id, targetFloor = targetFl, targetWorldX = dWx, targetWorldZ = dWz) {
                     audioManager.playRecorded("idle_chair_pull", 0.52f)
-                    sendAvatarAction(anchor.wx, anchor.wz, "sit_bench", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
+                    sendAvatarAction(anchor.wx, anchor.wz, "sit_bench", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id, targetFloor = targetFl)
                 }
             }
             "light_switch" -> {
                 walkAndToggleLightSwitch(decor, activeChat)
             }
             "tv_stand" -> {
+                val anchor = resolveDecorAnchor(decor, listOf(Farm3DWorld.interactionAnchor(decor, 0f, 1.05f, yawOffsetDeg = 180f))) ?: return
                 audioManager.play(propSfx, view, FarmHaptic.TICK)
                 viewModel.setTvOn(activeChat, true, currentUserName)
                 viewModel.claimTvRemote(activeChat, currentUid)
-                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 1.05f, yawOffsetDeg = 180f)
-                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, "house", anchor.yawDeg, targetDecorIdOverride = decor.id) {
-                    sendAvatarAction(anchor.wx, anchor.wz, "watch_tv", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg)
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, "house", anchor.yawDeg, targetDecorIdOverride = decor.id, targetFloor = targetFl, targetWorldX = dWx, targetWorldZ = dWz) {
+                    sendAvatarAction(anchor.wx, anchor.wz, "watch_tv", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg, targetFloor = targetFl)
                 }
             }
             "wishing_well" -> {
+                val anchor = resolveDecorAnchor(decor, listOf(Farm3DWorld.interactionAnchor(decor, 0f, 1.18f, yawOffsetDeg = 180f)), radialFallbackRadius = 1.18f) ?: return
                 audioManager.play(propSfx, view, FarmHaptic.TICK)
-                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 1.18f, yawOffsetDeg = 180f)
-                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg) {
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg, targetWorldX = dWx, targetWorldZ = dWz) {
                     wellAnimActive = true
                     scope.launch { delay(2200L); wellAnimActive = false }
                     localWaterBucketOverride = 5L
@@ -2913,12 +3260,13 @@ fun GardenScreen(
                 }
             }
             "wheelbarrow" -> {
-                audioManager.play(propSfx, view, FarmHaptic.TICK)
-                val anchor = Farm3DWorld.interactionAnchor(decor, -0.82f, 0.0f, yawOffsetDeg = 90f)
                 if (isPushingWheelbarrow) {
+                    audioManager.play(propSfx, view, FarmHaptic.TICK)
                     dropWheelbarrowInFront()
                 } else {
-                    walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg) {
+                    val anchor = resolveDecorAnchor(decor, listOf(Farm3DWorld.interactionAnchor(decor, -0.82f, 0.0f, yawOffsetDeg = 90f)), radialFallbackRadius = 0.82f) ?: return
+                    audioManager.play(propSfx, view, FarmHaptic.TICK)
+                    walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg, targetWorldX = dWx, targetWorldZ = dWz) {
                         val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
                         carriedLogsCount = (liveChat.forestCutData[com.example.data.model.WHEELBARROW_LOGS_KEY] ?: 0L).toInt().coerceIn(0, 8)
                         liveWheelbarrowPose.set(null)
@@ -2940,16 +3288,17 @@ fun GardenScreen(
                     kotlin.math.hypot(pc.x - sx, pc.z - sz) <= (3.8f + decor.level * 0.9f)
                 }
                 if (dryNearby != null) {
+                    val anchor = resolveDecorAnchor(decor, listOf(Farm3DWorld.interactionAnchor(decor, 0f, 0.88f, yawOffsetDeg = 180f)), radialFallbackRadius = 0.88f) ?: return
                     audioManager.play(propSfx, view, FarmHaptic.TICK)
-                    val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.88f, yawOffsetDeg = 180f)
-                    sendAvatarAction(anchor.wx, anchor.wz, "tend_prop", continuous = false, zone = decor.zone, facingYawDeg = anchor.yawDeg)
-                    viewModel.water(activeChat, dryNearby, "Fıskiye")
+                    walkAndRunAtArrival(anchor.wx, anchor.wz, "tend_prop", false, decor.zone, anchor.yawDeg, targetWorldX = dWx, targetWorldZ = dWz) {
+                        viewModel.water(activeChat, dryNearby, "Fıskiye")
+                    }
                 }
             }
             "water_trough" -> {
+                val anchor = resolveDecorAnchor(decor, listOf(Farm3DWorld.interactionAnchor(decor, 0f, 0.90f, yawOffsetDeg = 180f)), radialFallbackRadius = 0.90f) ?: return
                 audioManager.play(propSfx, view, FarmHaptic.TICK)
-                val anchor = Farm3DWorld.interactionAnchor(decor, 0f, 0.90f, yawOffsetDeg = 180f)
-                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg) {
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg, targetWorldX = dWx, targetWorldZ = dWz) {
                     if (viewModel.pourWaterBucketInto(activeChat, effectiveSelfAvatar, "water_trough", currentUserName)) {
                         localWaterBucketOverride = (effectiveBucketCharges - 1L).coerceAtLeast(0L)
                         sendAvatarAction(anchor.wx, anchor.wz, "pour_water", false, decor.zone, facingYawDeg = anchor.yawDeg)
@@ -2958,42 +3307,72 @@ fun GardenScreen(
                 }
             }
             "gazebo" -> {
+                val anchor = resolveDecorAnchor(
+                    decor,
+                    listOf(
+                        Farm3DWorld.interactionAnchor(decor, -0.55f, 0.0f, yawOffsetDeg = 0f),
+                        Farm3DWorld.interactionAnchor(decor, 0.55f, 0.0f, yawOffsetDeg = 0f),
+                        Farm3DWorld.interactionAnchor(decor, 0f, 0.55f, yawOffsetDeg = 0f)
+                    ),
+                    radialFallbackRadius = 0.65f
+                ) ?: return
                 audioManager.play(propSfx, view, FarmHaptic.TICK)
-                val anchor = Farm3DWorld.interactionAnchor(decor, -0.55f, 0.0f, yawOffsetDeg = 0f)
-                sendAvatarAction(anchor.wx, anchor.wz, "sit_gazebo", continuous = true, zone = decor.zone, facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg, targetDecorIdOverride = decor.id, targetWorldX = dWx, targetWorldZ = dWz) {
+                    sendAvatarAction(anchor.wx, anchor.wz, "sit_gazebo", continuous = true, zone = decor.zone, facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
+                }
             }
             "patio_sofa_set" -> {
                 val seatX = Farm3DWorld.patioSofaSeatOffsetX(decor)
-                val anchor = Farm3DWorld.interactionAnchor(decor, seatX, -0.10f, yawOffsetDeg = 0f)
-                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg, targetDecorIdOverride = decor.id) {
+                val anchor = resolveDecorAnchor(decor, listOf(Farm3DWorld.interactionAnchor(decor, seatX, -0.10f, yawOffsetDeg = 0f))) ?: return
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg, targetDecorIdOverride = decor.id, targetWorldX = dWx, targetWorldZ = dWz) {
                     sendAvatarAction(anchor.wx, anchor.wz, "sit_patio", continuous = true, zone = decor.zone, facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
                 }
             }
             "lounge_set" -> {
-                val anchor = Farm3DWorld.interactionAnchor(decor, -0.92f, 0.06f, yawOffsetDeg = 72f)
-                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg, targetDecorIdOverride = decor.id) {
+                val anchor = resolveDecorAnchor(decor, listOf(Farm3DWorld.interactionAnchor(decor, -0.92f, 0.06f, yawOffsetDeg = 72f))) ?: return
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg, targetDecorIdOverride = decor.id, targetWorldX = dWx, targetWorldZ = dWz) {
                     audioManager.playRecorded("sofa_sit", 0.48f)
                     sendAvatarAction(anchor.wx, anchor.wz, "sit_bench", continuous = true, zone = decor.zone, facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
                 }
             }
             "upper_cabinet" -> {
-                audioManager.playRecorded("cabinet", 0.56f)
+                val resolved = resolveWallDecor(decor, allAnchorWalls) ?: decor
+                val anchor = resolveDecorAnchor(resolved, listOf(Farm3DWorld.interactionAnchor(resolved, 0f, 0.72f, yawOffsetDeg = 180f))) ?: return
+                val cwWx = Farm3DWorld.normToWorldX(resolved.posX)
+                val cwWz = Farm3DWorld.normToWorldZ(resolved.posY)
+                val rFl = resolved.floorLevel.coerceIn(1, 2)
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, resolved.zone, anchor.yawDeg, targetFloor = rFl, targetWorldX = cwWx, targetWorldZ = cwWz) {
+                    audioManager.playRecorded("cabinet", 0.56f)
+                }
             }
             "retro_fridge" -> {
-                val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
-                val nextOpen = !(localFridgeOpenOverride ?: liveChat.fridgeOpen)
-                localFridgeOpenOverride = nextOpen
-                audioManager.playRecorded("cabinet", 0.56f)
-                audioManager.performHaptic(view, FarmHaptic.TICK)
-                viewModel.setFridgeOpen(liveChat, nextOpen, currentUserName)
+                val anchor = resolveDecorAnchor(decor, listOf(Farm3DWorld.standingInteractionAnchor(decor, 0f, 0.46f, 0.44f, yawOffsetDeg = 180f))) ?: return
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg, targetDecorIdOverride = decor.id, targetFloor = targetFl, targetWorldX = dWx, targetWorldZ = dWz) {
+                    val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+                    val nextOpen = !(localFridgeOpenOverride ?: liveChat.fridgeOpen)
+                    localFridgeOpenOverride = nextOpen
+                    audioManager.playRecorded("cabinet", 0.56f)
+                    audioManager.performHaptic(view, FarmHaptic.TICK)
+                    viewModel.setFridgeOpen(liveChat, nextOpen, currentUserName)
+                }
             }
             "curtain" -> {
-                audioManager.playRecorded("curtain", 0.50f)
-                audioManager.performHaptic(view, FarmHaptic.TICK)
-                viewModel.toggleCurtainOpen(activeChat, decor.id, currentUserName)
+                val resolved = resolveWallDecor(decor, allAnchorWalls) ?: decor
+                val anchor = resolveDecorAnchor(resolved, listOf(Farm3DWorld.interactionAnchor(resolved, 0f, 0.65f, yawOffsetDeg = 180f))) ?: return
+                val cwWx = Farm3DWorld.normToWorldX(resolved.posX)
+                val cwWz = Farm3DWorld.normToWorldZ(resolved.posY)
+                val rFl = resolved.floorLevel.coerceIn(1, 2)
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, resolved.zone, anchor.yawDeg, targetFloor = rFl, targetWorldX = cwWx, targetWorldZ = cwWz) {
+                    audioManager.playRecorded("curtain", 0.50f)
+                    audioManager.performHaptic(view, FarmHaptic.TICK)
+                    viewModel.toggleCurtainOpen(activeChat, decor.id, currentUserName)
+                }
             }
             "nightstand" -> {
-                audioManager.playRecorded("drawer", 0.56f)
+                val anchor = resolveDecorAnchor(decor, decorMultiSideStandAnchors(decor, 0.35f, 0.42f)) ?: return
+                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg, targetDecorIdOverride = decor.id, targetFloor = targetFl, targetWorldX = dWx, targetWorldZ = dWz) {
+                    audioManager.playRecorded("drawer", 0.56f)
+                }
             }
             "straight_stairs", "u_turn_stairs", "climb_ladder" -> {
                 if (isPushingWheelbarrow) {
@@ -3042,7 +3421,8 @@ fun GardenScreen(
     fun handlePlotTap(slotIndex: Int) {
         val activeChat = chat ?: return
         if (ridingHorsePetId != null) {
-            viewModel.showHint("Tarım için önce attan inmelisin.")
+            val point = Farm3DWorld.plotWorldCenter(slotIndex)
+            sendAvatarAction(point.x, point.z, "ride_horse", continuous = true, zone = "garden", targetFloor = 1)
             return
         }
         if (!handsFree()) {
@@ -3516,8 +3896,9 @@ fun GardenScreen(
             is Farm3DHitResult.PetMessHit -> {
                 activeBubble = null
                 leaveActiveFurnitureIfNeeded {
-                    val stand = Farm3DWorld.toolActionStandAnchor(hit.worldX, hit.worldZ, "clean_mess", selfTargetX, selfTargetZ)
-                    walkAndRunAtArrival(stand.wx, stand.wz, "clean_mess", false, hit.pet.zone, stand.yawDeg, hit.pet.id) {
+                    val primaryStand = Farm3DWorld.toolActionStandAnchor(hit.worldX, hit.worldZ, "clean_mess", selfTargetX, selfTargetZ)
+                    val stand = resolveTargetAnchor(hit.worldX, hit.worldZ, 1, listOf(primaryStand), radialFallbackRadius = 0.75f, isPet = true) ?: return@leaveActiveFurnitureIfNeeded
+                    walkAndRunAtArrival(stand.wx, stand.wz, "clean_mess", false, hit.pet.zone, stand.yawDeg, hit.pet.id, targetWorldX = hit.worldX, targetWorldZ = hit.worldZ) {
                         audioManager.performHaptic(view, FarmHaptic.CONFIRM)
                         viewModel.cleanPetMess(activeChat, hit.pet, currentUserName)
                     }
@@ -3525,9 +3906,10 @@ fun GardenScreen(
             }
             is Farm3DHitResult.ForestTreeHit -> {
                 val cutAt = activeChat.forestCutData[hit.tree.id] ?: 0L
-                val isStump = cutAt > nowMs
+                val isFallen = Farm3DWorld.isForestTreeFallen(cutAt)
+                val isStump = !isFallen && Farm3DWorld.isForestTreeStump(cutAt, nowMs)
                 val minLeft = if (isStump) ((cutAt - nowMs) / 60_000L).toInt().coerceAtLeast(1) else 0
-                val treeTarget = AnchoredBubbleTarget.ForestTree(hit.tree, isStump, minLeft, hit.tree.wx, 2.2f, hit.tree.wz)
+                val treeTarget = AnchoredBubbleTarget.ForestTree(hit.tree, isStump, minLeft, hit.tree.wx, if (isFallen) 1.0f else 2.2f, hit.tree.wz, isFallen = isFallen)
                 if (isStump) {
                     activeBubble = treeTarget
                 } else {
@@ -3616,8 +3998,19 @@ fun GardenScreen(
                             sendAvatarAction(hit.worldX, hit.worldZ, "idle", continuous = true, zone = hit.zone, pendingDecorId = null, targetFloor = hit.floor)
                         }
                     } else {
+                        if (ridingHorsePetId != null && !Farm3DWorld.canHorseEnterDestination(
+                                wx = hit.worldX,
+                                wz = hit.worldZ,
+                                customWalls = allEditableWalls,
+                                customRoofs = activeChat.houseRoofsData.mapNotNull { com.example.data.model.CustomRoofSpec.decode(it) }
+                            )
+                        ) {
+                            audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                            viewModel.showHint("Atla evin içine girilemez (yalnızca açık avluya geçilebilir).")
+                            return
+                        }
                         selfTargetFloor = 1
-                        val targetAction = if (ridingHorsePetId != null && hit.zone != "house") "ride_horse" else "idle"
+                        val targetAction = if (ridingHorsePetId != null) "ride_horse" else "idle"
                         leaveActiveFurnitureIfNeeded {
                             sendAvatarAction(hit.worldX, hit.worldZ, targetAction, continuous = true, zone = hit.zone, pendingDecorId = null, targetFloor = 1)
                         }
@@ -4041,7 +4434,22 @@ fun GardenScreen(
                         val arrival = pendingArrivalAction
                         if (arrival != null && selfFloor == arrival.floor && kotlin.math.hypot(wx - arrival.x, wz - arrival.z) < 0.42f) {
                             pendingArrivalAction = null
-                            view.post { arrival.onArrive() }
+                            val blocked = arrival.targetWorldX != null && arrival.targetWorldZ != null &&
+                                Farm3DWorld.isLineBlockedByWall(
+                                    ax = wx,
+                                    az = wz,
+                                    tx = arrival.targetWorldX,
+                                    tz = arrival.targetWorldZ,
+                                    floor = selfFloor,
+                                    customWalls = allEditableWalls,
+                                    openWindowKeys = chat?.openWindowKeys.orEmpty().toSet(),
+                                    baseWallsOverride = if (selfFloor <= 1) Farm3DWorld.staticNonHouseWalls else emptyList()
+                                )
+                            if (blocked) {
+                                view.post { rejectWallBlockedInteraction() }
+                            } else {
+                                view.post { arrival.onArrive() }
+                            }
                         }
                     },
                     isEditMode = isEditMode,
@@ -4080,7 +4488,8 @@ fun GardenScreen(
                             } else {
                                 Farm3DWorld.validateWallPlacement(x0, z0, x1, z1, mergedDecorItems, plots)
                             }
-                            wallDragPreview = WallDragPreview(x0, z0, x1, z1, check.valid)
+                            val previewStyle = buildToolMode.barrierStyleId
+                            wallDragPreview = WallDragPreview(x0, z0, x1, z1, check.valid, style = previewStyle)
                             buildWarningText = if (check.valid) null else check.reason
                         }
                     },
@@ -5339,23 +5748,29 @@ fun GardenScreen(
                 viewModel.showHint("Tarladan malzeme yok; $sparkleFallbackCost Parıltı gerekli.")
                 return@GardenDialogsHost
             }
-            showKitchenSheet = false
-            focusRoom("kitchen")
             val counter = preferredKitchenCounterDecor(mergedDecorItems)
             val targetWx: Float
             val targetWz: Float
             val targetYaw: Float
+            val counterWx: Float?
+            val counterWz: Float?
             if (counter != null) {
                 val cSpec = ModelCustomSpec.decode(counter.customSpec).clampedTo(ModelCustomizationCatalog.capabilityForDecor(counter.accessoryId))
                 val stoveX = resolvedCounterStoveOffsetX(counter, cSpec)
-                val anchor = Farm3DWorld.standingInteractionAnchor(counter, stoveX, halfDepth = 0.43f, clearance = 0.45f, yawOffsetDeg = 180f)
+                val candidate = Farm3DWorld.standingInteractionAnchor(counter, stoveX, halfDepth = 0.43f, clearance = 0.45f, yawOffsetDeg = 180f)
+                val anchor = resolveDecorAnchor(counter, listOf(candidate)) ?: return@GardenDialogsHost
                 targetWx = anchor.wx; targetWz = anchor.wz; targetYaw = anchor.yawDeg
+                counterWx = Farm3DWorld.normToWorldX(counter.posX)
+                counterWz = Farm3DWorld.normToWorldZ(counter.posY)
             } else {
                 targetWx = 0.4f; targetWz = -4.4f; targetYaw = 180f
+                counterWx = null; counterWz = null
             }
+            showKitchenSheet = false
+            focusRoom("kitchen")
             val prepStyle = FarmLifeCatalog.recipePrepStyle(recipe.id)
             val initialPrepAction = if (prepStyle == "pot_only") "prep_pot" else "prep_chop"
-            walkAndRunAtArrival(targetWx, targetWz, initialPrepAction, true, "house", targetYaw, targetDecorIdOverride = counter?.id) {
+            walkAndRunAtArrival(targetWx, targetWz, initialPrepAction, true, "house", targetYaw, targetDecorIdOverride = counter?.id, targetWorldX = counterWx, targetWorldZ = counterWz) {
                 prepJob?.cancel()
                 activePrepLabel = recipe.name
                 prepJob = scope.launch {
@@ -5439,23 +5854,29 @@ fun GardenScreen(
                     viewModel.showHint("Tarladan malzeme yok; $sparkleFallbackCost Parıltı gerekli.")
                     return@StoveActionDialog
                 }
-                showStoveSheet = false
-                focusRoom("kitchen")
                 val counter = preferredKitchenCounterDecor(mergedDecorItems)
                 val targetWx: Float
                 val targetWz: Float
                 val targetYaw: Float
+                val counterWx: Float?
+                val counterWz: Float?
                 if (counter != null) {
                     val cSpec = ModelCustomSpec.decode(counter.customSpec).clampedTo(ModelCustomizationCatalog.capabilityForDecor(counter.accessoryId))
                     val stoveX = resolvedCounterStoveOffsetX(counter, cSpec)
-                    val anchor = Farm3DWorld.standingInteractionAnchor(counter, stoveX, halfDepth = 0.43f, clearance = 0.45f, yawOffsetDeg = 180f)
+                    val candidate = Farm3DWorld.standingInteractionAnchor(counter, stoveX, halfDepth = 0.43f, clearance = 0.45f, yawOffsetDeg = 180f)
+                    val anchor = resolveDecorAnchor(counter, listOf(candidate)) ?: return@StoveActionDialog
                     targetWx = anchor.wx; targetWz = anchor.wz; targetYaw = anchor.yawDeg
+                    counterWx = Farm3DWorld.normToWorldX(counter.posX)
+                    counterWz = Farm3DWorld.normToWorldZ(counter.posY)
                 } else {
                     targetWx = 0.4f; targetWz = -4.4f; targetYaw = 180f
+                    counterWx = null; counterWz = null
                 }
+                showStoveSheet = false
+                focusRoom("kitchen")
                 val prepStyle = FarmLifeCatalog.recipePrepStyle(recipe.id)
                 val initialPrepAction = if (prepStyle == "pot_only") "prep_pot" else "prep_chop"
-                walkAndRunAtArrival(targetWx, targetWz, initialPrepAction, true, "house", targetYaw, targetDecorIdOverride = counter?.id) {
+                walkAndRunAtArrival(targetWx, targetWz, initialPrepAction, true, "house", targetYaw, targetDecorIdOverride = counter?.id, targetWorldX = counterWx, targetWorldZ = counterWz) {
                     prepJob?.cancel()
                     activePrepLabel = recipe.name
                     prepJob = scope.launch {
@@ -6306,12 +6727,21 @@ private fun GardenStructureTransformHost(
         selectedWallId != null -> {
             val wid = selectedWallId
             val seg = allEditableWalls.firstOrNull { it.id == wid }
-            val canStretchUp = seg != null && !com.example.ui.farm3d.FarmWallGeometry.hasUpperFloorAbove(seg, chat.houseFloorsData, allEditableWalls)
+            val isBarrier = seg?.isOutdoorBarrier == true
+            val canStretchUp = seg != null && (isBarrier || !com.example.ui.farm3d.FarmWallGeometry.hasUpperFloorAbove(seg, chat.houseFloorsData, allEditableWalls))
             StructureEditTransformBar(
-                title = if (wid.startsWith("hw_")) "Ev Duvarı" else "Özel Duvar",
-                subtitle = if (canStretchUp) "Oklarla yatay/dikey uzat, taşı, sil veya 'Tüm Bina' seç." else "Oklarla yatay uzat, taşı, sil veya 'Tüm Bina' seç.",
-                canSlideOpening = seg?.effectiveOpenings?.size == 1,
-                canCycleOpening = true,
+                title = when {
+                    isBarrier && seg != null -> seg.barrierLabel
+                    wid.startsWith("hw_") -> "Ev Duvarı"
+                    else -> "Özel Duvar"
+                },
+                subtitle = when {
+                    isBarrier -> "Tür seç, oklarla uzat/boyunu ayarla, taşı veya kaldır."
+                    canStretchUp -> "Oklarla yatay/dikey uzat, taşı, sil veya 'Tüm Bina' seç."
+                    else -> "Oklarla yatay uzat, taşı, sil veya 'Tüm Bina' seç."
+                },
+                canSlideOpening = !isBarrier && seg?.effectiveOpenings?.size == 1,
+                canCycleOpening = !isBarrier,
                 canNudge = true,
                 canDelete = true,
                 canExtendWall = seg != null,
@@ -6323,7 +6753,11 @@ private fun GardenStructureTransformHost(
                 onWallHeightDelta = { delta ->
                     if (seg != null) viewModel.setWallHeight(chat, wid, seg.height + delta)
                 },
-                canPromoteWholeBuilding = true,
+                canPromoteWholeBuilding = !isBarrier,
+                barrierStyleId = if (isBarrier) seg?.style else null,
+                onSelectBarrierStyle = { nextStyle ->
+                    viewModel.setOutdoorBarrierStyle(chat, wid, nextStyle)
+                },
                 onSlideDelta = { d -> viewModel.slideWallOpening(chat, wid, d) },
                 onCycleOpening = {
                     viewModel.cycleWallOpeningById(chat, wid) { label ->
@@ -6996,5 +7430,7 @@ private data class PendingArrivalAction(
     val x: Float,
     val z: Float,
     val floor: Int,
-    val onArrive: () -> Unit
+    val onArrive: () -> Unit,
+    val targetWorldX: Float? = null,
+    val targetWorldZ: Float? = null
 )

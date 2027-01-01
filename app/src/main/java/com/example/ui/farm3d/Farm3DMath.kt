@@ -106,33 +106,33 @@ object Farm3DWorld {
 
     // Wild & irregular organic woodland — varied spacing, heights, leans & species (clear central gate path around Z=-1.2..1.2)
     val FOREST_TREES: List<com.example.data.model.ForestTreeDef> = listOf(
-        com.example.data.model.ForestTreeDef("ft_1", -15.6f, -10.4f, 0.88f, "pine", leanX = 2.4f, leanZ = -1.8f, yawDeg = 18f),
-        com.example.data.model.ForestTreeDef("ft_2", -16.8f, -7.1f, 1.24f, "oak", leanX = -3.2f, leanZ = 2.1f, yawDeg = 72f),
-        com.example.data.model.ForestTreeDef("ft_3", -15.4f, -3.5f, 0.79f, "pine", leanX = 1.6f, leanZ = 2.6f, yawDeg = 135f),
-        com.example.data.model.ForestTreeDef("ft_4", -16.2f, 2.7f, 1.15f, "oak", leanX = -2.1f, leanZ = -3.4f, yawDeg = 210f),
-        com.example.data.model.ForestTreeDef("ft_5", -15.5f, 6.2f, 1.32f, "pine", leanX = 3.5f, leanZ = 1.4f, yawDeg = 284f),
-        com.example.data.model.ForestTreeDef("ft_6", -16.6f, 10.1f, 0.84f, "oak", leanX = -1.8f, leanZ = 2.9f, yawDeg = 44f),
+        com.example.data.model.ForestTreeDef("ft_1", -15.6f, -10.4f, 1.18f, "pine", leanX = 2.4f, leanZ = -1.8f, yawDeg = 18f),
+        com.example.data.model.ForestTreeDef("ft_2", -16.8f, -7.1f, 1.56f, "oak", leanX = -3.2f, leanZ = 2.1f, yawDeg = 72f),
+        com.example.data.model.ForestTreeDef("ft_3", -15.4f, -3.5f, 1.06f, "pine", leanX = 1.6f, leanZ = 2.6f, yawDeg = 135f),
+        com.example.data.model.ForestTreeDef("ft_4", -16.2f, 2.7f, 1.46f, "oak", leanX = -2.1f, leanZ = -3.4f, yawDeg = 210f),
+        com.example.data.model.ForestTreeDef("ft_5", -15.5f, 6.2f, 1.66f, "pine", leanX = 3.5f, leanZ = 1.4f, yawDeg = 284f),
+        com.example.data.model.ForestTreeDef("ft_6", -16.6f, 10.1f, 1.14f, "oak", leanX = -1.8f, leanZ = 2.9f, yawDeg = 44f),
 
-        com.example.data.model.ForestTreeDef("ft_7", -18.7f, -10.8f, 1.28f, "oak", leanX = 2.9f, leanZ = -2.2f, yawDeg = 112f),
-        com.example.data.model.ForestTreeDef("ft_8", -17.9f, -4.9f, 0.94f, "pine", leanX = -4.1f, leanZ = -1.2f, yawDeg = 165f),
-        com.example.data.model.ForestTreeDef("ft_9", -19.2f, -1.5f, 1.38f, "oak", leanX = 1.4f, leanZ = 3.8f, yawDeg = 248f),
-        com.example.data.model.ForestTreeDef("ft_10", -18.2f, 4.4f, 0.76f, "pine", leanX = -2.6f, leanZ = 2.4f, yawDeg = 319f),
-        com.example.data.model.ForestTreeDef("ft_11", -19.5f, 8.7f, 1.18f, "pine", leanX = 3.2f, leanZ = -2.7f, yawDeg = 55f),
+        com.example.data.model.ForestTreeDef("ft_7", -18.7f, -10.8f, 1.62f, "oak", leanX = 2.9f, leanZ = -2.2f, yawDeg = 112f),
+        com.example.data.model.ForestTreeDef("ft_8", -17.9f, -4.9f, 1.24f, "pine", leanX = -4.1f, leanZ = -1.2f, yawDeg = 165f),
+        com.example.data.model.ForestTreeDef("ft_9", -19.2f, -1.5f, 1.72f, "oak", leanX = 1.4f, leanZ = 3.8f, yawDeg = 248f),
+        com.example.data.model.ForestTreeDef("ft_10", -18.2f, 4.4f, 1.04f, "pine", leanX = -2.6f, leanZ = 2.4f, yawDeg = 319f),
+        com.example.data.model.ForestTreeDef("ft_11", -19.5f, 8.7f, 1.50f, "pine", leanX = 3.2f, leanZ = -2.7f, yawDeg = 55f),
 
-        com.example.data.model.ForestTreeDef("ft_12", -21.6f, -8.3f, 1.06f, "pine", leanX = -2.8f, leanZ = 3.1f, yawDeg = 192f),
-        com.example.data.model.ForestTreeDef("ft_13", -20.8f, -3.1f, 1.34f, "oak", leanX = 4.2f, leanZ = -1.5f, yawDeg = 88f),
-        com.example.data.model.ForestTreeDef("ft_14", -22.1f, 1.2f, 0.89f, "pine", leanX = -1.9f, leanZ = -3.6f, yawDeg = 267f),
-        com.example.data.model.ForestTreeDef("ft_15", -21.1f, 6.4f, 1.22f, "oak", leanX = 2.2f, leanZ = 2.8f, yawDeg = 143f),
-        com.example.data.model.ForestTreeDef("ft_16", -22.4f, 10.6f, 0.74f, "pine", leanX = -3.7f, leanZ = 1.1f, yawDeg = 301f),
+        com.example.data.model.ForestTreeDef("ft_12", -21.6f, -8.3f, 1.38f, "pine", leanX = -2.8f, leanZ = 3.1f, yawDeg = 192f),
+        com.example.data.model.ForestTreeDef("ft_13", -20.8f, -3.1f, 1.68f, "oak", leanX = 4.2f, leanZ = -1.5f, yawDeg = 88f),
+        com.example.data.model.ForestTreeDef("ft_14", -22.1f, 1.2f, 1.20f, "pine", leanX = -1.9f, leanZ = -3.6f, yawDeg = 267f),
+        com.example.data.model.ForestTreeDef("ft_15", -21.1f, 6.4f, 1.54f, "oak", leanX = 2.2f, leanZ = 2.8f, yawDeg = 143f),
+        com.example.data.model.ForestTreeDef("ft_16", -22.4f, 10.6f, 1.02f, "pine", leanX = -3.7f, leanZ = 1.1f, yawDeg = 301f),
 
-        com.example.data.model.ForestTreeDef("ft_17", -24.6f, -9.9f, 1.26f, "oak", leanX = 2.1f, leanZ = 3.2f, yawDeg = 64f),
-        com.example.data.model.ForestTreeDef("ft_18", -23.7f, -5.2f, 0.96f, "pine", leanX = -3.4f, leanZ = -2.5f, yawDeg = 178f),
-        com.example.data.model.ForestTreeDef("ft_19", -25.1f, 0.4f, 1.40f, "pine", leanX = 3.8f, leanZ = 1.9f, yawDeg = 232f),
-        com.example.data.model.ForestTreeDef("ft_20", -24.1f, 4.9f, 1.09f, "oak", leanX = -2.5f, leanZ = -3.1f, yawDeg = 340f),
-        com.example.data.model.ForestTreeDef("ft_21", -25.3f, 8.9f, 0.85f, "oak", leanX = 1.9f, leanZ = 2.7f, yawDeg = 119f),
-        com.example.data.model.ForestTreeDef("ft_22", -20.1f, -11.1f, 0.81f, "pine", leanX = -2.2f, leanZ = 1.6f, yawDeg = 25f),
-        com.example.data.model.ForestTreeDef("ft_23", -23.3f, -1.7f, 0.72f, "oak", leanX = 4.5f, leanZ = 2.0f, yawDeg = 205f),
-        com.example.data.model.ForestTreeDef("ft_24", -17.4f, 10.9f, 1.04f, "pine", leanX = -1.5f, leanZ = -2.4f, yawDeg = 290f)
+        com.example.data.model.ForestTreeDef("ft_17", -24.6f, -9.9f, 1.60f, "oak", leanX = 2.1f, leanZ = 3.2f, yawDeg = 64f),
+        com.example.data.model.ForestTreeDef("ft_18", -23.7f, -5.2f, 1.28f, "pine", leanX = -3.4f, leanZ = -2.5f, yawDeg = 178f),
+        com.example.data.model.ForestTreeDef("ft_19", -25.1f, 0.4f, 1.74f, "pine", leanX = 3.8f, leanZ = 1.9f, yawDeg = 232f),
+        com.example.data.model.ForestTreeDef("ft_20", -24.1f, 4.9f, 1.40f, "oak", leanX = -2.5f, leanZ = -3.1f, yawDeg = 340f),
+        com.example.data.model.ForestTreeDef("ft_21", -25.3f, 8.9f, 1.16f, "oak", leanX = 1.9f, leanZ = 2.7f, yawDeg = 119f),
+        com.example.data.model.ForestTreeDef("ft_22", -20.1f, -11.1f, 1.10f, "pine", leanX = -2.2f, leanZ = 1.6f, yawDeg = 25f),
+        com.example.data.model.ForestTreeDef("ft_23", -23.3f, -1.7f, 1.00f, "oak", leanX = 4.5f, leanZ = 2.0f, yawDeg = 205f),
+        com.example.data.model.ForestTreeDef("ft_24", -17.4f, 10.9f, 1.36f, "pine", leanX = -1.5f, leanZ = -2.4f, yawDeg = 290f)
     )
 
     val YARD_PILES: List<com.example.data.model.YardPileDef> = listOf(
@@ -400,19 +400,24 @@ object Farm3DWorld {
 
     /** Compute front-facing custom walls from each connected structure per floor, honoring each wall's custom height. */
     fun customCutawayHeights(walls: List<com.example.data.model.HouseWallSegment>, mode: String, yaw: Float): Map<String, Float> {
-        if (mode != "cutaway") {
-            return walls.associate { w ->
-                val baseH = if (mode == "closed") w.height.coerceIn(1.2f, 4.6f) else cutawayWallHeight(w.id, mode, yaw)
-                w.id to baseH
-            }
-        }
+        val structural = walls.filterNot { it.isOutdoorBarrier }
         val heights = mutableMapOf<String, Float>()
-        for (wall in walls.filter { it.id.startsWith("hw_") }) {
+        for (barrier in walls.filter { it.isOutdoorBarrier }) {
+            heights[barrier.id] = com.example.data.model.HouseWallSegment.naturalHeightForStyle(barrier.style)
+        }
+        if (mode != "cutaway") {
+            for (w in structural) {
+                val baseH = if (mode == "closed") w.height.coerceIn(1.2f, 4.6f) else cutawayWallHeight(w.id, mode, yaw)
+                heights[w.id] = baseH
+            }
+            return heights
+        }
+        for (wall in structural.filter { it.id.startsWith("hw_") }) {
             val base = cutawayWallHeight(wall.id, mode, yaw)
             heights[wall.id] = if (base >= WALL_HEIGHT - 0.05f) wall.height.coerceIn(1.2f, 4.6f) else base
         }
         for (floorLevel in 1..com.example.data.model.MAX_HOUSE_FLOORS) {
-            val allOnFloor = walls.filter { it.floor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS) == floorLevel }
+            val allOnFloor = structural.filter { it.floor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS) == floorLevel }
             if (allOnFloor.none { !it.id.startsWith("hw_") }) continue
             val includeSeed = floorLevel == 1 && allOnFloor.none { it.id.startsWith("hw_") }
             val topoHeights = FarmWallTopology.cutawayHeightsForFloor(
@@ -1645,6 +1650,25 @@ object Farm3DWorld {
      * Living tree trunk collision boxes for the expanded west forest.
      * Cut stumps remain walkable until they regrow!
      */
+    fun isForestTreeFallen(cutValue: Long): Boolean = cutValue < 0L
+
+    fun isForestTreeStump(cutValue: Long, nowMs: Long): Boolean = cutValue > nowMs
+
+    /** Chop time scales with forest tree size (~2.7s small up to ~6.3s giant). */
+    fun forestChopDurationMs(scale: Float): Long {
+        val t = ((scale - 0.90f) / 0.90f).coerceIn(0f, 1f)
+        return (2700L + (t * 3600f).toLong()).coerceIn(2700L, 6300L)
+    }
+
+    /** Log yield scales with forest tree size (3 logs small, up to 7 logs giant). */
+    fun forestLogYield(scale: Float): Long = when {
+        scale >= 1.60f -> 7L
+        scale >= 1.46f -> 6L
+        scale >= 1.32f -> 5L
+        scale >= 1.15f -> 4L
+        else -> 3L
+    }
+
     fun forestTreeCollisionBoxes(
         forestCutData: Map<String, Long>,
         nowMs: Long
@@ -1652,12 +1676,277 @@ object Farm3DWorld {
         val out = ArrayList<WallBox>(FOREST_TREES.size)
         for (tree in FOREST_TREES) {
             val regrowAt = forestCutData[tree.id] ?: 0L
-            if (regrowAt > nowMs) continue
+            if (isForestTreeStump(regrowAt, nowMs) || isForestTreeFallen(regrowAt)) continue
             val pos = forestTreeLivePos(tree, forestCutData)
             val r = 0.34f * tree.scale
             out.add(WallBox(pos.x - r, pos.x + r, pos.z - r, pos.z + r))
         }
         return out
+    }
+
+    /**
+     * Checks if line-of-sight between actor `(ax, az)` and target `(tx, tz)` on [floor] is blocked
+     * by a full-height solid wall (honoring open doors and walkable windows; ignoring low fences/hedges).
+     */
+    fun isLineBlockedByWall(
+        ax: Float,
+        az: Float,
+        tx: Float,
+        tz: Float,
+        floor: Int,
+        customWalls: List<com.example.data.model.HouseWallSegment>,
+        openWindowKeys: Set<String> = emptySet(),
+        baseWallsOverride: List<WallBox>? = null
+    ): Boolean {
+        val dist = kotlin.math.hypot(tx - ax, tz - az)
+        if (dist <= 0.14f) return false
+        val structural = customWalls.filter {
+            !it.isOutdoorBarrier && if (floor <= 1) it.floor <= 1 else it.floor == floor
+        }
+        val boxes = ArrayList<WallBox>()
+        if (floor <= 1) {
+            val effectiveBase = baseWallsOverride ?: if (structural.any { it.id.startsWith("hw_") }) {
+                staticNonHouseWalls
+            } else {
+                houseWallsWithOffset(activeHouseOffsetX, activeHouseOffsetZ)
+            }
+            boxes.addAll(effectiveBase)
+        }
+        boxes.addAll(customWallsToBoxes(structural, openWindowKeys))
+
+        fun segIntersectsBox(box: WallBox): Boolean {
+            // Liang-Barsky clip along t in [0.05, 0.88] so flush/wall-mounted props don't self-block
+            val dx = tx - ax
+            val dz = tz - az
+            var t0 = 0.05f
+            var t1 = 0.88f
+            fun clip(p: Float, q: Float): Boolean {
+                if (kotlin.math.abs(p) < 1e-6f) return q >= 0f
+                val r = q / p
+                if (p < 0f) {
+                    if (r > t1) return false
+                    if (r > t0) t0 = r
+                } else {
+                    if (r < t0) return false
+                    if (r < t1) t1 = r
+                }
+                return true
+            }
+            if (!clip(-dx, ax - box.minX)) return false
+            if (!clip(dx, box.maxX - ax)) return false
+            if (!clip(-dz, az - box.minZ)) return false
+            if (!clip(dz, box.maxZ - az)) return false
+            return t0 <= t1
+        }
+        return boxes.any { segIntersectsBox(it) }
+    }
+
+    data class ReachableAnchorResult(
+        val anchor: InteractionAnchor,
+        val landX: Float,
+        val landZ: Float,
+        val reachedFloor: Int
+    )
+
+    /**
+     * Resolves the first candidate interaction anchor that:
+     * 1) stays on the **same side of all structural walls** as `(targetX, targetZ)` after clamping, and
+     * 2) has an actual walkable multi-floor doorway/stair route from `(startX, startZ, startFloor)`
+     *    whose final arrival point also lies on the target's side of walls (never routing outside a house
+     *    wall to reach an indoor item from behind the exterior wall).
+     * Returns `null` when every candidate is sealed off or blocked by a wall.
+     */
+    fun resolveReachableTargetAnchor(
+        startX: Float,
+        startZ: Float,
+        startFloor: Int,
+        targetX: Float,
+        targetZ: Float,
+        targetFloor: Int,
+        candidates: List<InteractionAnchor>,
+        customWalls: List<com.example.data.model.HouseWallSegment>,
+        openWindowKeys: Set<String> = emptySet(),
+        decorItems: List<com.example.data.model.GardenDecor> = emptyList(),
+        floorOverrides: List<com.example.data.model.HouseFloorOverride> = emptyList(),
+        hox: Float = activeHouseOffsetX,
+        hoz: Float = activeHouseOffsetZ,
+        floor1BaseWallsOverride: List<WallBox>? = null,
+        radialFallbackRadius: Float? = null,
+        exemptAnchorWallPadding: Boolean = false
+    ): ReachableAnchorResult? {
+        val sf = startFloor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS)
+        val ef = targetFloor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS)
+        val allF1 = customWalls.filter { it.floor <= 1 }
+        val allF2 = customWalls.filter { it.floor >= 2 }
+        val structuralTarget = customWalls.filter {
+            !it.isOutdoorBarrier && if (ef <= 1) it.floor <= 1 else it.floor == ef
+        }
+        val effectiveBaseF1 = floor1BaseWallsOverride ?: if (allF1.any { it.id.startsWith("hw_") }) {
+            staticNonHouseWalls
+        } else {
+            houseWallsWithOffset(hox, hoz)
+        }
+        val goalStructuralBase = if (ef <= 1) effectiveBaseF1 else emptyList()
+        val extraF1Boxes = customWallsToBoxes(allF1, openWindowKeys)
+        val extraF2Boxes = customWallsToBoxes(allF2, openWindowKeys)
+        val goalExtraBoxes = if (ef <= 1) extraF1Boxes else extraF2Boxes
+
+        val expandedCandidates = ArrayList<InteractionAnchor>(candidates.size + 8)
+        expandedCandidates.addAll(candidates)
+        if (radialFallbackRadius != null && radialFallbackRadius > 0.1f) {
+            val baseAngle = kotlin.math.atan2((startZ - targetZ).toDouble(), (startX - targetX).toDouble())
+            val offsetsDeg = intArrayOf(0, 45, -45, 90, -90, 135, -135, 180)
+            for (deg in offsetsDeg) {
+                val ang = baseAngle + Math.toRadians(deg.toDouble())
+                val cx = (targetX + kotlin.math.cos(ang).toFloat() * radialFallbackRadius).coerceIn(-25.6f, 13.8f)
+                val cz = (targetZ + kotlin.math.sin(ang).toFloat() * radialFallbackRadius).coerceIn(-12.4f, 12.6f)
+                val yaw = normalizeYawDeg(
+                    Math.toDegrees(kotlin.math.atan2((targetX - cx).toDouble(), (targetZ - cz).toDouble())).toFloat()
+                )
+                expandedCandidates.add(InteractionAnchor(cx, cz, yaw))
+            }
+        }
+
+        val pad = 0.24f
+        for (cand in expandedCandidates) {
+            val clampedWall = if (exemptAnchorWallPadding) {
+                Point2D(cand.wx, cand.wz)
+            } else {
+                clampOutsideWalls(cand.wx, cand.wz, pad, goalExtraBoxes, goalStructuralBase)
+            }
+            val clamped = if (ef >= 2 && floorOverrides.isNotEmpty() && !exemptAnchorWallPadding) {
+                clampToFloor2Walkable(clampedWall.x, clampedWall.z, pad, floorOverrides, hox, hoz)
+            } else clampedWall
+
+            if (isLineBlockedByWall(
+                    ax = clamped.x,
+                    az = clamped.z,
+                    tx = targetX,
+                    tz = targetZ,
+                    floor = ef,
+                    customWalls = structuralTarget,
+                    openWindowKeys = openWindowKeys,
+                    baseWallsOverride = goalStructuralBase
+                )
+            ) {
+                continue
+            }
+
+            val navPts = findPathTwoFloors(
+                startX = startX,
+                startZ = startZ,
+                startFloor = sf,
+                endX = clamped.x,
+                endZ = clamped.z,
+                endFloor = ef,
+                floor1ExtraWalls = extraF1Boxes,
+                floor2Walls = extraF2Boxes,
+                floor1BaseWallsOverride = effectiveBaseF1,
+                decorItems = decorItems,
+                hox = hox,
+                hoz = hoz
+            ) ?: continue
+            if (navPts.isEmpty()) continue
+            val last = navPts.last()
+            if (last.floor != ef) continue
+            val arrivalDrift = kotlin.math.hypot(last.x - clamped.x, last.z - clamped.z)
+            if (arrivalDrift > 0.65f) continue
+            if (isLineBlockedByWall(
+                    ax = last.x,
+                    az = last.z,
+                    tx = targetX,
+                    tz = targetZ,
+                    floor = ef,
+                    customWalls = structuralTarget,
+                    openWindowKeys = openWindowKeys,
+                    baseWallsOverride = goalStructuralBase
+                )
+            ) {
+                continue
+            }
+            return ReachableAnchorResult(
+                anchor = InteractionAnchor(clamped.x, clamped.z, cand.yawDeg),
+                landX = last.x,
+                landZ = last.z,
+                reachedFloor = last.floor
+            )
+        }
+        return null
+    }
+
+    /**
+     * Picks a safe parking position **beside** the woodshed (never inside it or clipping walls/fences)
+     * when unloading logs from the wheelbarrow.
+     */
+    fun findWoodshedUnloadSpot(
+        woodshedDecor: com.example.data.model.GardenDecor,
+        otherWalls: List<WallBox>,
+        baseWallsOverride: List<WallBox>? = null
+    ): Point2D {
+        val wx = normToWorldX(woodshedDecor.posX)
+        val wz = normToWorldZ(woodshedDecor.posY)
+        val s = woodshedDecor.scale.toFloat().coerceIn(0.45f, 2.0f)
+        val shedBox = decorCollisionBox(woodshedDecor)
+        val rad = Math.toRadians(woodshedDecor.rotationDeg)
+        val cosA = kotlin.math.cos(rad).toFloat()
+        val sinA = kotlin.math.sin(rad).toFloat()
+        val candidates = listOf(
+            // Preferred left & right sides beside the woodshed
+            (1.68f * s) to (0.15f * s),
+            (-1.68f * s) to (0.15f * s),
+            (1.95f * s) to (0.65f * s),
+            (-1.95f * s) to (0.65f * s),
+            // Fallback in front of the woodshed outside collision
+            0f to (1.55f * s)
+        ).map { (lx, lz) ->
+            Point2D(
+                (wx + lx * cosA - lz * sinA).coerceIn(-13.2f, 13.2f),
+                (wz + lx * sinA + lz * cosA).coerceIn(-12.0f, 12.2f)
+            )
+        }
+        val pad = 0.56f
+        for (pt in candidates) {
+            val hitsShed = shedBox != null &&
+                pt.x > shedBox.minX - pad && pt.x < shedBox.maxX + pad &&
+                pt.z > shedBox.minZ - pad && pt.z < shedBox.maxZ + pad
+            if (!hitsShed && !isBlockedByWall(pt.x, pt.z, pad, otherWalls, baseWallsOverride)) {
+                return pt
+            }
+        }
+        return clampOutsideWalls(
+            (wx + 1.85f * s).coerceIn(-13.2f, 13.2f),
+            wz.coerceIn(-12.0f, 12.2f),
+            pad,
+            otherWalls,
+            baseWallsOverride
+        )
+    }
+
+    /**
+     * Determines whether a mounted horse may navigate to `(wx, wz)`:
+     * - Anywhere outside the farmhouse is allowed.
+     * - Inside the farmhouse footprint, allowed ONLY when the destination lies inside an open-sky
+     *   enclosed interior courtyard (no roof covering the cell), allowing pass-through from the house.
+     */
+    fun canHorseEnterDestination(
+        wx: Float,
+        wz: Float,
+        customWalls: List<com.example.data.model.HouseWallSegment>,
+        customRoofs: List<com.example.data.model.CustomRoofSpec> = emptyList(),
+        hox: Float = activeHouseOffsetX,
+        hoz: Float = activeHouseOffsetZ
+    ): Boolean {
+        if (!isInsideHouse(wx, wz, hox, hoz)) return true
+        // If there are custom interior walls creating a courtyard pocket with no roof covering `(wx, wz)`:
+        val roofCovers = customRoofs.any { roof ->
+            roof.style != "none" && roof.floor <= 1 &&
+                roof.effectiveRects.any { r -> wx in r.minX..r.maxX && wz in r.minZ..r.maxZ }
+        }
+        val hasInteriorWalls = customWalls.any {
+            !it.isOutdoorBarrier && !it.id.startsWith("hw_") && it.floor <= 1 &&
+                isInsideHouse((it.x0 + it.x1) * 0.5f, (it.z0 + it.z1) * 0.5f, hox, hoz)
+        }
+        return hasInteriorWalls && !roofCovers
     }
 
     /**
@@ -1723,18 +2012,19 @@ object Farm3DWorld {
         box: Float = activeBarnOffsetX,
         boz: Float = activeBarnOffsetZ
     ): List<Pair<Float, Float>> {
-        if (customWalls.isEmpty()) return emptyList()
+        val structural = customWalls.filterNot { it.isOutdoorBarrier }
+        if (structural.isEmpty()) return emptyList()
         val cellSize = 1.0f
         val minX = -14; val maxX = 14
         val minZ = -13; val maxZ = 13
         val cols = maxX - minX + 1
         val rows = maxZ - minZ + 1
         val baseHouseWallBoxes = houseWallsWithOffset(hox, hoz)
-        val wallBoxes = ArrayList<WallBox>(baseHouseWallBoxes.size + customWalls.size)
-        if (customWalls.none { it.id.startsWith("hw_") }) {
+        val wallBoxes = ArrayList<WallBox>(baseHouseWallBoxes.size + structural.size)
+        if (structural.none { it.id.startsWith("hw_") }) {
             wallBoxes.addAll(baseHouseWallBoxes)
         }
-        wallBoxes.addAll(customWallsToBoxes(customWalls))
+        wallBoxes.addAll(customWallsToBoxes(structural))
 
         fun isEdgeBlocked(x0: Float, z0: Float, x1: Float, z1: Float): Boolean {
             val loX = minOf(x0, x1)
@@ -1876,7 +2166,7 @@ object Farm3DWorld {
             val t = if (lenSq > 1e-4f) (((wx - w.x0) * dx + (wz - w.z0) * dz) / lenSq).coerceIn(0f, 1f) else 0f
             return kotlin.math.hypot(wx - (w.x0 + dx * t), wz - (w.z0 + dz * t))
         }
-        val customOnly = customWalls.filterNot { it.id.startsWith("hw_") }
+        val customOnly = customWalls.filter { !it.id.startsWith("hw_") && !it.isOutdoorBarrier }
         val nearestCustom = customOnly.minByOrNull { distToWall(it) }
         if (nearestCustom != null && distToWall(nearestCustom) <= 3.5f) {
             val clusterIds = findConnectedWallClusterIds(customOnly, nearestCustom.id)
@@ -2139,8 +2429,9 @@ object Farm3DWorld {
         walls: List<com.example.data.model.HouseWallSegment>,
         fallback: Float = WALL_HEIGHT
     ): Float {
-        if (walls.isEmpty()) return fallback
-        val valid = walls.filter { it.height.isFinite() }
+        val structural = walls.filterNot { it.isOutdoorBarrier }
+        if (structural.isEmpty()) return fallback
+        val valid = structural.filter { it.height.isFinite() }
         if (valid.isEmpty()) return fallback
         val full = valid.filter { it.height >= MIN_FULL_STORY_HEIGHT }
         val pool = if (full.isNotEmpty()) full else valid
@@ -2436,7 +2727,7 @@ object Farm3DWorld {
         hox: Float = activeHouseOffsetX,
         hoz: Float = activeHouseOffsetZ
     ): Set<String> {
-        val customF1 = walls.filter { !it.id.startsWith("hw_") && it.floor <= 1 }
+        val customF1 = walls.filter { !it.id.startsWith("hw_") && !it.isOutdoorBarrier && it.floor <= 1 }
         if (customF1.isEmpty()) return emptySet()
         val hx0 = HOUSE_MIN_X + hox - 0.35f
         val hx1 = HOUSE_MAX_X + hox + 0.35f

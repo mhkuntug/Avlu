@@ -35,6 +35,12 @@ enum class BuildToolMode(val id: String, val label: String) {
     WALL("wall", "Düz Duvar"),
     DOOR_WALL("door", "Kapılı Duvar"),
     WINDOW_WALL("window", "Pencereli Duvar"),
+    FENCE_WOOD("fence_wood", "Ahşap Çit"),
+    FENCE_WHITE("fence_white", "Beyaz Çit"),
+    FENCE_IRON("fence_iron", "Ferforje Çit"),
+    GARDEN_WALL("garden_wall", "Bahçe Duvarı"),
+    HEDGE_FENCE("hedge_fence", "Çalı Çit"),
+    HEDGE_FLOWER("hedge_flower", "Çiçekli Çit"),
     FLOOR("floor", "Zemin Döşe"),
     SECOND_FLOOR("second_floor", "2. Kat Zemini"),
     STAIRS("stairs", "Merdiven"),
@@ -52,8 +58,23 @@ enum class BuildToolMode(val id: String, val label: String) {
     MOVE_BUILDING("move_building", "Bina Taşı"),
     DEMOLISH("demolish", "Kaldır");
 
+    val barrierStyleId: String
+        get() = when (this) {
+            FENCE_WOOD -> "fence_wood"
+            FENCE_WHITE -> "fence_white"
+            FENCE_IRON -> "fence_iron"
+            GARDEN_WALL -> "garden_wall"
+            HEDGE_FENCE -> "hedge_fence"
+            HEDGE_FLOWER -> "hedge_flower"
+            else -> "wall"
+        }
+
     val isWallTool: Boolean
-        get() = this == WALL || this == DOOR_WALL || this == WINDOW_WALL
+        get() = this == WALL || this == DOOR_WALL || this == WINDOW_WALL || isOutdoorBarrierTool
+
+    val isOutdoorBarrierTool: Boolean
+        get() = this == FENCE_WOOD || this == FENCE_WHITE || this == FENCE_IRON ||
+            this == GARDEN_WALL || this == HEDGE_FENCE || this == HEDGE_FLOWER
 
     val isOpeningTool: Boolean
         get() = this == ADD_DOOR || this == ADD_WINDOW || this == EDIT_OPENING
@@ -476,9 +497,12 @@ data class HouseWallSegment(
     val openingOffset: Float = 0.5f,
     val openings: List<WallOpening> = emptyList(),
     val floor: Int = 1,
-    val height: Float = WallOpeningGeometry.WALL_HEIGHT
+    val height: Float = WallOpeningGeometry.WALL_HEIGHT,
+    val style: String = "wall" // "wall" | "fence_wood" | "fence_white" | "fence_iron" | "garden_wall" | "hedge_fence" | "hedge_flower"
 ) {
     val wallLength: Float get() = kotlin.math.hypot(x1 - x0, z1 - z0)
+    val isOutdoorBarrier: Boolean get() = style != "wall"
+    val barrierLabel: String get() = barrierStyleLabel(style)
 
     val effectiveOpenings: List<WallOpening>
         get() = when {
@@ -513,28 +537,68 @@ data class HouseWallSegment(
         val legOp = first?.kind ?: "none"
         val legOff = first?.offset ?: 0.5f
         val safeFloor = floor.coerceIn(1, MAX_HOUSE_FLOORS)
-        val safeH = if (height.isFinite()) height.coerceIn(1.2f, 4.6f) else WallOpeningGeometry.WALL_HEIGHT
+        val safeH = if (height.isFinite()) height.coerceIn(0.6f, 4.6f) else WallOpeningGeometry.WALL_HEIGHT
         val hasCustomHeight = kotlin.math.abs(safeH - WallOpeningGeometry.WALL_HEIGHT) > 0.02f
+        val safeStyle = style.takeIf { it in SUPPORTED_STYLES } ?: "wall"
+        val hasCustomStyle = safeStyle != "wall"
         val base = "$id|$x0|$z0|$x1|$z1|$legOp|$colorId|${if (isExterior) 1 else 0}|$legOff"
         val hasCustomSpec = list.any { it.customSpec.isNotBlank() }
         val needsExtra = list.isNotEmpty() && (hasCustomSpec || list.size > 1 || (first?.kind == "window" && first.sillHeight != WallOpeningGeometry.DEFAULT_WINDOW_SILL))
-        if (!needsExtra && safeFloor == 1 && !hasCustomHeight) return base
+        if (!needsExtra && safeFloor == 1 && !hasCustomHeight && !hasCustomStyle) return base
         val extra = if (needsExtra) {
             list.joinToString(",") { op ->
                 val head = "${op.kind}:${String.format(java.util.Locale.US, "%.3f", op.offset)}:${String.format(java.util.Locale.US, "%.3f", op.sillHeight)}"
                 if (op.customSpec.isNotBlank()) "$head:${op.customSpec.trim()}" else head
             }
         } else ""
-        return if (hasCustomHeight) {
-            "$base|$extra|$safeFloor|${String.format(java.util.Locale.US, "%.2f", safeH)}"
-        } else if (safeFloor > 1) {
-            "$base|$extra|$safeFloor"
-        } else {
-            "$base|$extra"
+        return when {
+            hasCustomStyle -> "$base|$extra|$safeFloor|${String.format(java.util.Locale.US, "%.2f", safeH)}|$safeStyle"
+            hasCustomHeight -> "$base|$extra|$safeFloor|${String.format(java.util.Locale.US, "%.2f", safeH)}"
+            safeFloor > 1 -> "$base|$extra|$safeFloor"
+            else -> "$base|$extra"
         }
     }
 
     companion object {
+        val SUPPORTED_STYLES: Set<String> = setOf(
+            "wall",
+            "fence_wood",
+            "fence_white",
+            "fence_iron",
+            "garden_wall",
+            "hedge_fence",
+            "hedge_flower"
+        )
+
+        val OUTDOOR_BARRIER_PRESETS: List<Pair<String, String>> = listOf(
+            "fence_wood" to "Ahşap Çit",
+            "fence_white" to "Beyaz Çit",
+            "fence_iron" to "Ferforje Çit",
+            "garden_wall" to "Bahçe Duvarı",
+            "hedge_fence" to "Çalı Çit",
+            "hedge_flower" to "Çiçekli Çit"
+        )
+
+        fun barrierStyleLabel(style: String): String = when (style) {
+            "fence_wood" -> "Ahşap Çit"
+            "fence_white" -> "Beyaz Çit"
+            "fence_iron" -> "Ferforje Çit"
+            "garden_wall" -> "Bahçe Duvarı"
+            "hedge_fence" -> "Çalı Çit"
+            "hedge_flower" -> "Çiçekli Çit"
+            else -> "Duvar"
+        }
+
+        fun naturalHeightForStyle(style: String): Float = when (style) {
+            "fence_wood" -> 1.05f
+            "fence_white" -> 0.98f
+            "fence_iron" -> 1.18f
+            "garden_wall" -> 1.15f
+            "hedge_fence" -> 1.25f
+            "hedge_flower" -> 1.25f
+            else -> WallOpeningGeometry.WALL_HEIGHT
+        }
+
         fun decode(raw: String): HouseWallSegment? {
             val parts = raw.split("|")
             if (parts.size < 6) return null
@@ -563,8 +627,9 @@ data class HouseWallSegment(
                 else -> emptyList()
             }
             val parsedFloor = parts.getOrNull(10)?.toIntOrNull()?.coerceIn(1, MAX_HOUSE_FLOORS) ?: 1
-            val parsedHeight = parts.getOrNull(11)?.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(1.2f, 4.6f)
-                ?: WallOpeningGeometry.WALL_HEIGHT
+            val parsedStyle = parts.getOrNull(12)?.takeIf { it in SUPPORTED_STYLES } ?: "wall"
+            val parsedHeight = parts.getOrNull(11)?.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(0.6f, 4.6f)
+                ?: naturalHeightForStyle(parsedStyle)
             val first = finalOpenings.firstOrNull()
             return HouseWallSegment(
                 id = parts[0],
@@ -575,7 +640,8 @@ data class HouseWallSegment(
                 openingOffset = first?.offset ?: 0.5f,
                 openings = finalOpenings,
                 floor = parsedFloor,
-                height = parsedHeight
+                height = parsedHeight,
+                style = parsedStyle
             )
         }
     }
@@ -860,7 +926,8 @@ sealed interface AnchoredBubbleTarget {
         val regrowthMinLeft: Int,
         override val worldX: Float,
         override val worldY: Float,
-        override val worldZ: Float
+        override val worldZ: Float,
+        val isFallen: Boolean = false
     ) : AnchoredBubbleTarget
 
     data class YardPile(

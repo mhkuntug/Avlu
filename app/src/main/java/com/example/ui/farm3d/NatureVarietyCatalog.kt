@@ -87,9 +87,9 @@ object NatureVarietyCatalog {
     )
 
     private val mapleSummerFoliagePalette: List<Rgba> = listOf(
-        Rgba(1.02f, 0.94f, 0.86f, 1f), // Sıcak kızıl-bronz akçaağaç
-        Rgba(1.06f, 0.99f, 0.84f, 1f), // Altın kehribar akçaağaç
-        Rgba(0.96f, 1.02f, 0.88f, 1f)  // Yeşilimsi bahar akçaağacı
+        Rgba(0.94f, 1.04f, 0.88f, 1f), // Canlı yaz akçaağaç yeşili
+        Rgba(0.88f, 1.01f, 0.85f, 1f), // Derin akçaağaç yeşili
+        Rgba(0.98f, 1.05f, 0.86f, 1f)  // Parlak bahar-yaz yeşili
     )
 
     private val deciduousAutumnFoliagePalette: List<Rgba> = listOf(
@@ -256,6 +256,45 @@ object NatureVarietyCatalog {
         accessoryId in setOf("oak_tree", "cypress_tree", "tree_cherry", "tree_lemon", "tree_peach", "tree_apple", "apple_tree", "tree_orange",
             "maple_tree", "birch_tree", "common_tree_3", "common_tree_5", "twisted_tree_3", "dead_tree", "dead_tree_1") ||
             variantById[accessoryId]?.subCategory == "trees"
+
+    fun isEvergreenAccessory(accessoryId: String): Boolean =
+        accessoryId.startsWith("pine_tree") ||
+            accessoryId == "cypress_tree" ||
+            accessoryId == "bush_boxwood" ||
+            accessoryId == "fern_1"
+
+    fun isFoliageBushOrTree(accessoryId: String): Boolean =
+        isTreeAccessory(accessoryId) ||
+            isDiversifiedNatureAccessory(accessoryId) ||
+            accessoryId.startsWith("pine_tree") ||
+            accessoryId == "fern_1"
+
+    /**
+     * Seasonal leaf density multiplier (`0f` = bare winter branches, `0.48f` = thinning autumn,
+     * `0.68..0.78f` = regrowing spring canopy, `1f` = lush full summer canopy).
+     * Evergreens (`pine_*`, `cypress_tree`, `bush_boxwood`) stay at `1.0f` year-round.
+     */
+    fun seasonalLeafDensity(accessoryId: String, season: FarmSeason): Float {
+        if (isEvergreenAccessory(accessoryId)) return 1.0f
+        if (!isFoliageBushOrTree(accessoryId)) return 1.0f
+        return when (season) {
+            FarmSeason.SUMMER -> 1.0f
+            FarmSeason.SPRING -> if (accessoryId in setOf("tree_cherry", "tree_peach", "blossom_bush")) 0.78f else 0.68f
+            FarmSeason.AUTUMN -> 0.48f
+            FarmSeason.WINTER -> 0.0f
+        }
+    }
+
+    /** Leaf density for forest undergrowth bushes & ferns (deciduous bushes shed in autumn/winter). */
+    fun forestBushLeafDensity(modelId: String, season: FarmSeason): Float {
+        if (modelId == "fern_1") return 1.0f
+        return when (season) {
+            FarmSeason.SUMMER -> 1.0f
+            FarmSeason.SPRING -> 0.66f
+            FarmSeason.AUTUMN -> 0.46f
+            FarmSeason.WINTER -> 0.0f
+        }
+    }
 
     fun resolveBaseModelId(accessoryId: String): String? = when (accessoryId) {
         "oak_tree" -> "common_tree_5"
@@ -453,10 +492,11 @@ object NatureVarietyCatalog {
         variantById[accessoryId]?.let { v ->
             return when (accessoryId) {
                 "bush_boxwood" -> applySeasonalConiferTone(v.foliageTint, season)
-                "maple_tree_golden" -> if (season == FarmSeason.WINTER) {
-                    Rgba.lerp(v.foliageTint, Rgba(0.82f, 0.84f, 0.88f, 1f), 0.38f)
-                } else {
-                    v.foliageTint
+                "maple_tree_golden" -> when (season) {
+                    FarmSeason.AUTUMN -> v.foliageTint // Altın-kehribar sadece sonbaharda
+                    FarmSeason.WINTER -> Rgba(0.82f, 0.86f, 0.92f, 1f)
+                    FarmSeason.SPRING -> Rgba(0.96f, 1.08f, 0.88f, 1f)
+                    FarmSeason.SUMMER -> Rgba(0.92f, 1.03f, 0.86f, 1f)
                 }
                 else -> applySeasonalDeciduousLeafTone(v.foliageTint, season)
             }

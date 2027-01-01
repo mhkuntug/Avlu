@@ -194,7 +194,7 @@ internal fun shortestAngleDeltaDeg(fromDeg: Float, toDeg: Float): Float {
     return delta
 }
 
-internal const val WHEELBARROW_LOAD_RANGE = 5.0f
+internal const val WHEELBARROW_LOAD_RANGE = 8.0f
 
 internal fun isParkedWheelbarrowNearLogPile(
     cartWx: Float,

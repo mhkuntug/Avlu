@@ -66,20 +66,21 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 - Çalışılan aşamayı ve varsa eşzamanlı işleri not et. İlgisiz değişiklikleri ezme; gerekirse ayrı dal ve PR kullan.
 - Derleme, birim test, emülatör/cihaz ve manuel görsel doğrulama birbirinden ayrıdır. Çalıştırılmayan testleri geçmiş gösterme.
 - Yeni varlık eklendiyse `AVLU_ASSETS.md` dosyasındaki gerçek varlık kaydını güncelle. Lisans/dağıtım kontrolünü unutma.
+- **Kalıcı model ayrımı kuralı (01.01.2027, kullanıcı talimatı):** Çok ufak değişiklikler dışındaki her görevde derin 3D/render/skinning/fizik/durum makinesi işleri **Helium**'a, katalog eşleme/varsayılan model geri getirme/etiket/ikon/preset/küçük UI cilası işleri **Hydrogen**'e ayrılır. Bir model kendi paketini doğrulayıp bu dosyayı güncelledikten sonra işlemi **duraklatır** ve kullanıcı modeli değiştirip devam ettirir.
 
 ## 4. Aktif devir notu
 
 | Alan | Son bilgi |
 |---|---|
-| Tarih ve çalışan ortam | 31.12.2026 / OpenCode (bekleyen lisans paketlerinin oyun entegrasyonu) |
-| Aşama ve alt görev | **5 `unverified` paketin 280 modeli oyun + APK'ya entegre edildi (§43):** kullanıcı kararıyla "unverified → APK'ya girmez" kuralı bu paketler için değiştirildi; lisans bayrağı (`manifest.pendingLicenses`, `RAW_FILES.md`, `AVLU_ASSETS.md`, katalog kayıtlarında `unverified` bayrağı korunuyor) `unverified` olarak korunuyor. Kalan 596 CC0 hazır modelin entegrasyonu + doku işleme AI Studio'ya ait. |
-| Dal / commit | `codex/avlu-pending-packs-integration` (main `7818935` üzerinde). **Commit/merge/push kullanıcı onayı bekliyor — OpenCode main'e onaysız push/merge yapmaz (kullanıcı talimatı, 31.12.2026).** |
-| Uygulanan işler | 280 bekleyen GLB `app/src/main/assets/avlu_models/` altına kopyalandı (356 kök GLB; sıfır ad çakışması). Yeni `PendingPackCatalog.kt` (280 kayıt: Türkçe ad, paket, oyun kategorisi, sınırlar, çarpışma/yürünebilirlik, ikon, yetenek meta verisi — tek doğruluk kaynağı) + `PendingPackModelSpecs.kt` (280 `ExternalModelSpec`: BOTTOM_CENTER, hedef yükseklik yok, tint kapalı, prosedürel fallback açık). `Farm3DModelCatalog` +280 spec (426 toplam); bütçeler PROP/FURNITURE 5k→12k, FOLIAGE 1,5k→2k üçgen. `FarmLifeCatalog.placeableProps` +279, dekor kategori setleri genişletildi; `GardenCatalog.accessories` +279; `capabilityForDecor` bekleyen kancası (genel "Dekor"/"Ağaç" fallback'i değil, gerçek Türkçe ad + hazırlık sınırları); bölgeler (ev props → ev), çarpışma (yürünebilir → null; katı → hazırlık yarı-eksenleri), renderer üst yüksekliği, prosedürel fallback, sprite ikonları bağlandı. Mobilya paketinin `coffee_table` id'si mevcut prosedürel oyun prop'uyla çakıştığı için yalnız spec olarak `fur_coffee_table` takma adıyla kayıtlı (`inGameCatalog=false`). Testler: yeni `Farm3DNewPacksTest` (8 test), `Farm3DActorCatalogTest` 426, `Farm3DG4Part2CropsTest` 356, `NatureTextureCatalogTest` 23 ağaç/20 bitki/20 kaya. (§43) |
-| Kalan işler | **Kullanıcıdan beklenen:** 5 `unverified` paketin lisans metinleri (280 model artık APK'da; teyit gelince/bazı gelmezse karar verilecek) + ikinci parti 40 dokunun lisans metinleri. **AI Studio'ya ait:** kalan 596 CC0 hazır GLB'nin katalog/test entegrasyonu, `texture_sources/` 76 dokunun G2 kurallarıyla işlenmesi, emülatör görsel/FPS doğrulamaları. **Ayrıca bekleyen (önceki devirler):** 8 doku slotu, 17 aktif `unverified` doku lisansı, eksik 3D modeller (`cat`, `chicken`, el eşyaları), G11/G12 UI aşaması onayı. |
-| Derleme ve birim testleri | **Çalıştırıldı (OpenCode, 31.12.2026):** `:app:compileDebugKotlin` + `:app:compileDebugUnitTestKotlin` BUILD SUCCESSFUL; tam `:app:testDebugUnitTest` -> **BUILD SUCCESSFUL, `SUITES=36 TESTS=267 FAIL=0 ERR=0 SKIP=0`**; `:app:assembleDebug` BUILD SUCCESSFUL; APK envanteri doğrulandı (426 GLB). 356 statik model 96 MiB CPU önbelleğinde **sıfır tahliye** ile yükleniyor (test assert'i). |
-| Emülatör / gerçek cihaz kontrolü | Yapılmadı (ADB/emülatör erişimi yok). 280 yeni modelin dekor menülerinde görünümü + yerleştirilmesi cihaz tarafında doğrulanmayı bekliyor. |
-| Bilinen hata veya engel | Bilinen derleme/test hatası yok. **Lisans engeli:** 280 model + 76 doku kaynağı `unverified` — teyide kadar APK'ya alınmaz. `model_sources/` ve `texture_sources/` APK'ya girmez. |
-| Sonraki somut adım | (1) Kullanıcı lisans metinlerini yükleyecek → teyit edilenler `AVLU_ASSETS.md`'ye işlenecek. (2) AI Studio Faz 1+2 entegrasyonuna başlayacak (önce CC0 596 model). (3) Bu devir notu güncellemesi kullanıcı onayıyla commit/merge/push edilecek. |
+| Tarih ve çalışan ortam | 01.01.2027 / AI Studio (Hydrogen — §53 duvar kenarı/kapıdan etkileşim düzeltmesi **TAMAMLANDI**) |
+| Aşama ve alt görev | **Duvar arkası etkileşim & kapıdan geçiş düzeltmesi (§53):** Önceden evin dışından iç mekândaki eşya veya hayvana dokununca çıkan sahte `"Duvarın arkasındaki eşyaya/hayvana ulaşılamıyor."` engeli kaldırıldı; bunun yerine duvar kenarındaki nesnelerle etkileşimde karakterin evin dışına/duvarın öbür tarafına dolaşıp duvar arkasından işlem yapması engellendi. Kapalı/mühürlü odalar hareket başlamadan reddedilir; açık kapı/merdiven varsa karakter içeriden doğru yüze yürür. |
+| Dal / commit | Çalışma ağacı (`app/`); `compile_applet` ve tüm 41 test suite'i (`289/289`) yeşil. |
+| Uygulanan işler | §53: `Farm3DMath.kt` (`isLineBlockedByWall` duvar dibi toleransı & canlı `hw_*` seçimi, `ReachableAnchorResult`, `resolveReachableTargetAnchor`), `GardenScreen.kt` (`DecorHit`/`PetHit` ön ret kaldırma, `resolveTargetAnchor`/`resolveDecorAnchor`/`decorMultiSideStandAnchors`/`rejectWallBlockedInteraction`, `walkAndRunAtArrival` hedef koordinat & `blockedFromHere` kontrolü, `onAvatarWalked` varışta duvar kontrolü, `handleBubbleAction`, `handleFurnitureInteraction`, `PetMessHit`, yemek pişirme hazırlıkları), `HydrogenCatalogAndFencesTest.kt` (açık kapı/kapalı oda/duvar kenarı yatak-buzdolabı/evcil hayvan/2. kat merdiven testi). Önceki §49–§52 korundu. |
+| Kalan işler | **Doğrudan uygulama kodu işi kalmadı.** Yalnızca kullanıcı ortamına bağlı dış işlemler: (1) `firestore.indexes.json` canlı deploy (HTTP `403`, yetkili ortamda kullanıcı tarafından), (2) Streaming emülatör / fiziksel cihazda yeni 3D davranışların, varsayılan mutfak/banyo modellerinin, çit presetlerinin ve duvar/kapı etkileşim akışının görsel kontrolü. |
+| Derleme ve birim testleri | **Çalıştırıldı (01.01.2027, Hydrogen):** `compile_applet` → **Build succeeded**; `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` → **BUILD SUCCESSFUL**, **`SUITES=41 TESTS=289 FAIL=0 ERR=0 SKIP=0`**. |
+| Emülatör / gerçek cihaz kontrolü | Yapılmadı (ADB/emülatör erişimi yok). Tüm yeni 3D davranışların ve katalog varsayılanlarının cihazda/streaming emülatörde görsel kontrolü bekleniyor. |
+| Bilinen hata veya engel | Helium + Hydrogen + §53 düzeltmelerinde bilinen derleme/test hatası yok. (`firestore.indexes.json` deploy'u §50'de HTTP `403` ile engelli kalmaya devam ediyor.) |
+| Sonraki somut adım | Kullanıcının streaming emülatörde görsel kontrolü ve gerekirse `firebase deploy --only firestore:indexes` komutunu kendi yetkili oturumunda çalıştırması. |
 
 **Paralel M serisi (29.12.2026):** M1 ve M2 tamamlandı; M3, M4 ve M5 çekirdekleri Helium tarafından tamamlandı (§26). Ayrıntılar [AVLU_MIMARI_GELISTIRME_PLANI.md](AVLU_MIMARI_GELISTIRME_PLANI.md) içinde. Mevcut G serisi ve emülatör doğrulama işleri bağımsız olarak sürer.
 
@@ -883,4 +884,104 @@ Teknik ayrıntı ve doğrulama listesi: [docs/AVLU-G4-NATURE.md](docs/AVLU-G4-NA
   - `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` → **BUILD SUCCESSFUL**, **`SUITES=39 TESTS=278 FAIL=0 ERR=0 SKIP=0`**.
   - `compile_applet` → **Build succeeded**.
 
+---
+
+## 49. Banyo Sırasında Gömülü Koyu Mayo İzlerinin Çalışma Zamanında Temizlenmesi (01.01.2027, AI Studio)
+
+- **Kapsam:** Diskteki orijinal GLB varlıklarını değiştirmeden ve PG-13 sabun köpüğü örtüsünü (`buildSkinnedBathTowelAndSuds` + prosedürel köpük halkaları) koruyarak, banyo/duş sırasında gömülü karakter dokusundaki koyu süper kahraman mayo/askı/yaka çizgilerinin köpüğün altından ve kenarlarından görünmesi tamamen giderildi.
+- **Uygulanan değişiklikler:**
+  - `Farm3DGltfGpuStore.kt`: `sanitizeBathSkinRgba` (yüz/göz/dudak UV bölgesine dokunmadan koyu mayo pikselleri ve 2 px kenar halesini çevre ten renginden doldurup 3 geçişli yumuşatma uygular) ve tembel olarak yüklenip `releaseAll`/`trimUnused`/`onContextLost` ile temizlenen `ensureBathSkinTextureUploaded` eklendi.
+  - `Farm3DActorCatalog.kt` & `Farm3DSkinnedActorRenderer.kt` & `Farm3DRenderer.kt`: `CharacterAppearance.isBathing` ve `SkinnedDrawPrimitive.sanitizeBathSkin` eklendi; banyo dokusu yalnızca `isBathing == true` iken `MI_Superhero_*` gövde materyallerine bağlandı.
+  - `Farm3DActorCatalogTest.kt`: `body_female` ve `body_male` üzerinde yüz piksellerinin korunduğu ve yüz dışında sıfır koyu mayo pikseli kaldığı, giyinik karakterlerde bu bayrağın kapalı olduğu testlerle doğrulandı.
+- **Doğrulama (01.01.2027, AI Studio):**
+  - `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` → **BUILD SUCCESSFUL**, **`SUITES=39 TESTS=278 FAIL=0 ERR=0 SKIP=0`**.
+  - `compile_applet` → **Build succeeded**.
+
+---
+
+## 50. Firestore Veri Modeli, Sorgu/Batch Optimizasyonu, Sayfalama ve Güvenlik Kuralları Sertleştirmesi (01.01.2027, AI Studio)
+
+- **Kapsam:** Firestore şeması, sorgu sınırları, imleç tabanlı sayfalama (**50 sohbet, 50 mesaj, 50 arama** + "Daha fazla yükle"), atomik toplu yazmalar/transaction'lar ve sıkılaştırılmış güvenlik kuralları (ortak odalarda tüm üyeler düzenleyebilir / herhangi bir üye mesaj silebilir, kişisel veriler sahip özelinde, tepkiler yalnızca `reactions[uid]` anahtarında).
+- **Uygulanan değişiklikler:**
+  - `firestore.indexes.json`, `firebase.json`, `firebase-blueprint.json`: 5 bileşik indeks (`chats`, `messages`, `calls` ×2, `gardenPlots`) tanımlandı ve şema aktif alanlarla eşitlendi.
+  - `firestore.rules`: `isValidSha256Hex`, `isChatMember`, `matchesChatMembersAfter`, `isValidReactionUpdate` ve `isValidMemberChange` eklendi; `resource == null` açıkları kapatıldı; 60 alanlı `chats` dokümanlarının 1000 ifade sınırına takılmaması için `isValidChat` ve `isValidChatUpdate` alt fonksiyonlara ayrıldı.
+  - `AvluRepository.kt`: `FirestorePage<T>` ile `observeChatsPage`/`fetchOlderChats`, `observeMessagesPage`/`fetchOlderMessages`, `observeCallsPage`/`fetchOlderCalls`; sınırlı bahçe dinleyicileri (`256/500/50/100`); `saveProfileAndPhone`, `ensureStarterCourtyardChat`, `updateSharedChatTheme`, `sendMessage`, `deleteMessage`, `syncPetRoutine` ve `updateWeatherAndAutoWater` için `WriteBatch`; ekin/hayvan/hasat işlemleri için `runTransaction`; `toggleReaction` için tek alan güncellemesi; `resetChatMessages` ve `deleteChat` için `deleteQueryInBatches`.
+  - `MainViewModel.kt`, `ConversationViewModel.kt`, `ChatsListScreen.kt`, `CallsScreen.kt`, `ConversationScreen.kt`, `MainActivity.kt`: canlı ilk 50 + eski sayfalar birleştirilip "Daha fazla yükle" düğmeleri bağlandı; eski mesajlar yüklenirken alta sıçrama `LaunchedEffect(latestMessageId)` ile engellendi.
+  - `firestore.test.js`: 13 teste çıkarıldı (atomik başlangıç batch'i, üye yönetimi, tepki izolasyonu, üye silme, SHA-256 `phoneIndex`, dışarıdan müdahale engeli, sıralı/sayfalı sorgular).
+- **Doğrulama ve canlı dağıtım (01.01.2027, AI Studio):**
+  - `FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" node --test firestore.test.js` → **13/13 pass**; 60 alanlı tam sohbet stres testi → **`FULL_CHAT_STRESS_OK`**.
+  - `compile_applet` → **Build succeeded**.
+  - `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` → **BUILD SUCCESSFUL**, **`SUITES=39 TESTS=278 FAIL=0`**.
+  - **`firestore.rules` canlıya deploy edildi:** `rpc_action fax.DeployRules` → `{}`.
+  - **`firestore.indexes.json` deploy engeli:** `firebase deploy --only firestore:indexes --project gen-lang-client-0975383836` → HTTP `403` (`roles/serviceusage.serviceUsageConsumer` eksik). Kullanıcı yetkili bir ortamdan bu komutu çalıştırarak 5 bileşik indeksi yüklemeli.
+
+---
+
+## 51. Helium Paketi: 3D Karakter/Araç, Mevsimsel Yaprak Döngüsü, Orman Devirme, Duvar/Çit Çekirdeği ve At/Hayvan Fiziği (01.01.2027, AI Studio / Helium)
+
+- **Kapsam:** Kullanıcı talimatındaki kalıcı Helium/Hydrogen ayrımına göre derin 3D, skinning, shader, çarpışma ve durum makinesi değişiklikleri tamamlandı; katalog/varsayılan model geri getirme ve UI preset cilası Hydrogen'e bırakılarak işlem **duraklatıldı**. §49 ve §50 korundu; `firestore.rules` değişikliği gerekmedi (`forestCutData` negatif zaman damgası ve `houseWallsData` opsiyonel `|style` alanı mevcut kurallarla uyumlu).
+- **Tamamlanan Helium maddeleri:**
+  1. **Karakter kolları (`Farm3DSkinnedActorRenderer.kt`):** `buildOccludedJointMask` içinde `coverSleeves` -> `coverUpperArms` / `coverForearms` olarak ayrıldı; `male_peasant` kısa kol altında önkol ve eller görünür bırakıldı.
+  2. **El soketi tutuşları (`InteriorCc0ModelSpecs.kt`):** `axe`, `pickaxe`, `shovel`, `chef_knife`, `ladle` ofsetleri avuç içine oturacak şekilde yeniden kalibre edildi.
+  3. **Sulama ibriği (`Farm3DActorModels.kt`, `Farm3DRenderer.kt`):** `watering_can` geometrisi/akış efekti güçlendirildi; `resolveHeldPropName` ile `water_crop`, `water`, `fill_corner_bowl` eylemleri hem kendinde hem partnerde `hasWaterBucket` ve hareket kontrolünün önüne alındı.
+  4. **Banyo köpüğü temizliği (`Farm3DActorModels.kt`):** Eski bel/sırt saran `addFoamBandRing` kaldırıldı; hem iskeletli hem prosedürel banyo yolunda yalnızca ön yüz PG-13 `addFrontFoamCluster` kullanıldı.
+  5. **Mevsimsel yaprak rengi ve dökülme döngüsü (`NatureVarietyCatalog.kt`, `Farm3DGltfGpuStore.kt`, `Farm3DRenderer.kt`):** `maple_tree_golden` ilkbahar/yazda yeşil, yalnızca sonbaharda sıcak altın-kırmızı tonuna geçer; yaprak döken ağaç ve çalılar `seasonalLeafDensity`/`forestBushLeafDensity` ile sonbaharda seyrelir (`0.46–0.48`), kışın yapraksız kalır (`0f`), baharda büyür (`0.66–0.78`), yazın tam olur (`1f`). Herdem yeşil türler (`pine_*`, `cypress_tree`, `bush_boxwood`, `fern_1`) `1f` sabit kalır.
+  6. **Ağaç silkeleme sarsıntısı (`Farm3DRenderer.kt`):** `harvest_tree` sırasında `2.65f` yakındaki ağaç örneklerinde sönümlü `shakeLeanX`/`shakeLeanZ` dal/taç salınımı eklendi.
+  7. **Orman ağaçları, 2 aşamalı devirme, kütük, 8 m el arabası menzili ve odunluk yanı park (`Farm3DMath.kt`, `Farm3DWorldModels.kt`, `Farm3DRenderer.kt`, `FarmInteractionGeometry.kt`, `GardenExpansionActions.kt`, `FarmWardrobeAndBubbles.kt`, `GardenScreen.kt`):** Orman ağaç ölçekleri `1.00..1.74` aralığına büyütüldü; kesim süresi (`2700..6300ms`) ve odun verimi (`3..7`, yığın üst sınırı `8`) boyuta göre ölçeklendi. İlk kesim ağacı devirir (`fellForestTree`, `forestCutData[id] = -nowMs`), devrik gövdeye tıklayınca oduna kesilir; kütük boyutu yeni modellere küçültüldü. `WHEELBARROW_LOAD_RANGE` `5.0f` -> `8.0f` artırıldı. Boşaltmada `findWoodshedUnloadSpot` el arabasını odunluğun veya çitlerin içine girmeden yan tarafa park eder.
+  8. **Duvar arkası etkileşim engeli (`Farm3DMath.kt`, `GardenScreen.kt`):** `isLineBlockedByWall` (Liang-Barsky) ile `DecorHit` ve `PetHit` dolu duvar arkasından engellendi; açık kapı ve alçak çit/çalı çit etkileşimi engellemez.
+  9. **Doğrusal çit / bahçe duvarı / çalı çit çekirdeği (`FarmExpansionModels.kt`, `FarmWallGeometry.kt`, `Farm3DMath.kt`, `Farm3DWorldModels.kt`, `Farm3DRenderer.kt`, `GardenExpansionActions.kt`, `FarmWardrobeAndBubbles.kt`, `GardenScreen.kt`):** `BuildToolMode` içine `FENCE_WOOD`, `GARDEN_WALL`, `HEDGE_FENCE` ve `HouseWallSegment.style` eklendi; duvar çeker gibi doğrusal sürükleme/önizleme/birleştirme desteklenir, iç mekân beton/çatı/kat yüksekliği flood-fill hesaplarından hariç tutulur.
+  10. **At sürüşü & hayvan çarpışma/avlu kuralı (`Farm3DMath.kt`, `Farm3DRenderer.kt`, `GardenScreen.kt`):** Ata binili zemin dokunuşları `ride_horse` hareketine yönlendirildi; otonom hayvanlar duvar/nesne çarpışmasında eksen kaydırmasıyla durur; `canHorseEnterDestination` atın çatılı ev içine girmesini engellerken iç duvarlı/çatısız açık avluya geçişe izin verir.
+- **Doğrulama (01.01.2027, Helium):**
+  - `compile_applet` → **Build succeeded**.
+  - Güncellenen testler: `NatureVarietyCatalogTest.kt` & `PineVarietyCatalogTest.kt` (büyütülmüş orman ölçek aralığı), `FarmInteractionGeometryTest.kt` (`8.0f` el arabası menzili).
+  - Yeni test suite: `HeliumCoreMechanicsTest.kt` (8 test: `male_peasant` kol/el maskesi, `watering_can` önceliği, ön yüz köpük ışın kontrolü, mevsimsel yaprak yoğunluğu & akçaağaç tonu, dış engel encode/decode & flood-fill dışlaması, duvar LOS engeli, orman devirme/park yardımcıları, at açık avlu kuralı).
+  - `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` → **BUILD SUCCESSFUL**, **`SUITES=40 TESTS=286 FAIL=0 ERR=0 SKIP=0`**.
+- **Hydrogen devir listesi (TAMAMLANDI → §52):**
+  1. Eski buzdolabı modelini varsayılan olarak geri getir, yeni `kitchen_fridge` modelini katalogda bırak.
+  2. Eski lavabo modelini varsayılan olarak geri getir (`kitchen_sink` / `bathroom_sink`).
+  3. Eski banyo küveti + köpüklü su modelini varsayılan olarak geri getir, yeni `bathroom_bathtub` modelini katalogda bırak.
+  4. Helium'un doğrusal çit/bahçe duvarı/çalı çit sistemi üzerine ek stil presetleri, katalog etiketleri, ikonlar ve ufak UI cilası ekle.
+  5. Bu katalog değişikliklerine ait test ve doküman kayıtlarını güncelle.
+
+---
+
+## 52. Hydrogen Paketi: Klasik Buzdolabı/Lavabo/Küvet Varsayılanları ve Doğrusal Çit/Duvar/Çalı Preset Cilası (01.01.2027, AI Studio / Hydrogen)
+
+- **Kapsam:** §51'de Hydrogen'e devredilen 5 maddelik katalog, varsayılan prosedürel model dönüşü ve doğrusal dış bariyer preset/UI cilası paketi eksiksiz tamamlandı. §49, §50 ve §51 korundu.
+- **Uygulanan değişiklikler:**
+  1. **Varsayılan prosedürel modellerin geri getirilmesi & modern GLB seçeneklerinin korunması (`InteriorCc0ModelSpecs.kt`, `Farm3DModelCatalog.kt`, `InteriorCc0PackCatalog.kt`):**
+     - `proceduralDefaultIds = setOf("retro_fridge", "bathroom_sink", "bathtub")` eklendi; `visualReplacementMap` `24 → 21` girdiye düşürülerek `retro_fridge`, `bathroom_sink` ve `bathtub` için GLB eşlemesi kaldırıldı (`dynamicOverlayProps` 7 girdi).
+     - `Farm3DModelCatalog.decorSpecForState(...)` girişinde `proceduralDefaultIds` erken `null` dönüşü eklendi; böylece oyuk porselen lavabo + su (`buildBathroomSink`), yarı saydam su + 22 köpük kabarcığı + ördekli ayaklı küvet (`buildBathtub`) ve animasyonlu kapılı retro buzdolabı (`buildRetroFridgeProp` / `buildRetroFridgeDoorDynamic`) doğrudan varsayılan olarak çizilir. Parametrik `kitchen_counter` korundu.
+     - Yeni CC0 GLB modeller `Modern Küvet` (`bathroom_bathtub`) ve `Modern Buzdolabı` (`kitchen_fridge`) Türkçe etiketleriyle `inGameCatalog = true` olarak katalogda bırakıldı (`142` toplam / `139` oyun kataloğu kaydı korundu).
+  2. **Doğrusal çit / bahçe duvarı / çalı çit presetleri & mevsimsel çalılar (`FarmExpansionModels.kt`, `Farm3DWorldModels.kt`, `Farm3DRenderer.kt`):**
+     - `BuildToolMode` içine `FENCE_WHITE("fence_white", "Beyaz Çit")`, `FENCE_IRON("fence_iron", "Ferforje Çit")` ve `HEDGE_FLOWER("hedge_flower", "Çiçekli Çit")` eklendi (`FENCE_WOOD` → `"Ahşap Çit"`).
+     - `HouseWallSegment.SUPPORTED_STYLES` 7 stile genişletildi; `OUTDOOR_BARRIER_PRESETS`, `barrierStyleLabel` ve `barrierLabel` eklendi; doğal yükseklikler (`fence_white = 0.98f`, `fence_iron = 1.18f`, `hedge_flower = 1.25f`) tanımlandı.
+     - `Farm3DWorldModels.buildCustomWallsAndFloors(..., season = snap.season)` içine beyaz kazıklı çit, taş kaideli ferforje çit ve mevsimsel renklere/kış dökülmesine uyup kış dışında çiçek açan `hedge_flower` 3D geometrisi eklendi.
+  3. **Düzenleme araç çubuğu & canlı stil değiştirici (`GardenExpansionActions.kt`, `FarmWardrobeAndBubbles.kt`, `GardenScreen.kt`):**
+     - `GardenViewModel.setOutdoorBarrierStyle` eklendi ve `setWallHeight` seçili dış bariyer için `0.6f..2.2f` aralığına serbest bırakıldı.
+     - `BuildToolsOverlayBar` (`BuildCategory.STRUCTURE`) tüm 6 dış bariyer çipi, Material 3 ikonları (`Icons.Rounded.LocalFlorist` dahil), `testTag` etiketleri ve bariyere özel Türkçe maliyet/kullanım ipuçlarıyla güncellendi.
+     - Seçili dış bariyer düzenlemesinde `StructureEditTransformBar` üzerinde doğrudan yatay preset değiştirme şeridi (`barrier_style_<id>`) açıldı.
+- **Doğrulama (01.01.2027, Hydrogen):**
+  - `compile_applet` → **Build succeeded**.
+  - Güncellenen test: `InteriorCc0AndToolsTest.kt` (`21` görsel değiştirme, `proceduralDefaultIds` null çözümlemesi, `kitchen_fridge` = `"Modern Buzdolabı"` & `bathroom_bathtub` = `"Modern Küvet"` kontrolleri).
+  - Yeni test suite: `HydrogenCatalogAndFencesTest.kt` (2 Robolectric testi: prosedürel buzdolabı/lavabo/küvet su+köpük+ördek mesh doğrulaması + katalog korunumu; tüm 6 doğrusal bariyer presetinin encode/decode, 3D mesh üretimi, beton flood-fill/LOS izolasyonu ve `hedge_flower` bahar/kış farkı).
+  - `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` → **BUILD SUCCESSFUL**, **`SUITES=41 TESTS=288 FAIL=0 ERR=0 SKIP=0`**.
+
+---
+
+## 53. Duvar Kenarı Etkileşimi & Kapıdan Oda İçi Erişim Düzeltmesi (01.01.2027, AI Studio / Hydrogen)
+
+- **Kapsam:** Kullanıcı geri bildirimi üzerine `"duvarın arkasındaki eşya/hayvan"` kuralı düzeltildi. Oyuncu evin dışında veya başka bir odada dururken iç mekândaki nesne/hayvanlara tıkladığında artık peşinen engellenmez; açık kapı/merdiven varsa içeriden yürür. Buna karşılık duvar kenarındaki bir eşyanın etkileşim noktası duvarın dış/karşı tarafına itiliyorsa veya oda tamamen kapalıysa karakter evin dışına çıkıp duvarın arkasından etkileşime geçmeden işlem baştan (veya varışta geometri değiştiyse varış anında) reddedilir.
+- **Uygulanan değişiklikler:**
+  1. **Hedef tarafı ankraj & yol doğrulama (`Farm3DMath.kt`):**
+     - `isLineBlockedByWall`: duvar dibine yaslı eşyaların (`retro_fridge`, `double_bed`, `bathroom_sink`, `toilet`, perde/dolap) oda içindeki etkileşim noktalarında kendini bloklamaması için yakın mesafe eşiği `0.14f` ve segment kesişim aralığı `[0.05f, 0.88f]` olarak ayarlandı; canlı `hw_*` duvarları varken `staticNonHouseWalls` temel alınarak eski varsayılan kapı/duvar hayaletlerinin müdahalesi önlendi.
+     - `ReachableAnchorResult` ve `resolveReachableTargetAnchor`: aday etkileşim noktalarını duvar/2. kat zeminine göre kısıtladıktan sonra hedefle aynı duvar tarafında kaldığını (`!isLineBlockedByWall`), `findPathTwoFloors` ile iki kat arasında geçerli kapı/merdiven rotası bulunduğunu, varış sapmasının `<= 0.65f` olduğunu ve varış noktasından hedefe görüş hattının duvarla kesilmediğini doğrular; radyal hedeflerde açık açılara otomatik geçiş yapar.
+  2. **Dokunma, baloncuk & varış korumaları (`GardenScreen.kt`):**
+     - `DecorHit` ve `PetHit` içindeki ön `isLineBlockedByWall` engelleri kaldırıldı; dışarıdan dokunulan iç eşyalarda baloncuk/yürüme akışı kapılardan içeri yönlendirilir.
+     - `resolveTargetAnchor`, `resolveDecorAnchor`, `decorMultiSideStandAnchors` ve `rejectWallBlockedInteraction` yardımcıları eklendi; çok taraflı mobilyalar (`double_bed`, `cozy_sofa`, `dining_table`, `coffee_table`, `kitchen_bar` tabureleri) açık oda tarafını seçer.
+     - `handleBubbleAction`, `handleFurnitureInteraction`, `PetMessHit` ve ocak/tezgâh yemek hazırlama (`onCookRecipe` / `onCook`) akışları `resolveDecorAnchor` / `resolveTargetAnchor` ile bağlandı; `walkAndRunAtArrival` (`blockedFromHere` kontrolü dahil) ve `onAvatarWalked` varış anında hedef dünya koordinatına son duvar kontrolü uygular.
+- **Doğrulama (01.01.2027, Hydrogen):**
+  - `compile_applet` → **Build succeeded**.
+  - `HydrogenCatalogAndFencesTest.kt`: `doorwayCrossRoomAnchorResolvesWhileSealedOrWallBlockedSideRejectsBeforeWalking` testi eklendi (açık kapıdan ev içi buzdolabına erişim, mühürlü odada yürümeden ret, Batı duvarına yaslı yatakta açık Doğu kenarının seçimi, duvara dönük tek önlü buzdolabının reddi, açık/kapalı odada hayvan erişimi ve 2. kat merdiven doğrulaması).
+  - `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` → **BUILD SUCCESSFUL**, **`SUITES=41 TESTS=289 FAIL=0 ERR=0 SKIP=0`**.
 

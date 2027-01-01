@@ -33,6 +33,8 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Transaction
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -43,7 +45,22 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
 
+data class FirestorePage<T>(
+    val items: List<T> = emptyList(),
+    val lastCursor: DocumentSnapshot? = null,
+    val hasMore: Boolean = false
+)
+
 class AvluRepository(private val db: FirebaseFirestore) {
+
+    companion object {
+        const val DEFAULT_PAGE_SIZE = 50L
+        const val MAX_PLOTS_LIMIT = 256L
+        const val MAX_AVATARS_LIMIT = 50L
+        const val MAX_DECOR_LIMIT = 500L
+        const val MAX_PETS_LIMIT = 100L
+        private const val DELETE_BATCH_LIMIT = 400L
+    }
 
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
@@ -127,9 +144,22 @@ class AvluRepository(private val db: FirebaseFirestore) {
 
         return try {
             val userRef = db.collection("users").document(uid)
+            val privRef = userRef.collection("private").document("info")
+            val hashesToIndex = buildList {
+                if (normalizedPhone.isNotBlank()) add(CryptoEngine.hashPhoneNumber(normalizedPhone))
+                if (email.contains("@")) add(CryptoEngine.hashPhoneNumber(email))
+            }.distinct()
+
             val existingUser = userRef.get().await()
+            val existingPriv = privRef.get().await()
+            val existingIndices = hashesToIndex.associateWith { hash ->
+                db.collection("phoneIndex").document(hash).get().await()
+            }
+
+            val batch = db.batch()
             if (existingUser.exists()) {
-                userRef.update(
+                batch.update(
+                    userRef,
                     mapOf(
                         "displayName" to cleanName,
                         "bio" to cleanBio,
@@ -138,9 +168,10 @@ class AvluRepository(private val db: FirebaseFirestore) {
                         "online" to true,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
+                )
             } else {
-                userRef.set(
+                batch.set(
+                    userRef,
                     mapOf(
                         "userId" to uid,
                         "displayName" to cleanName,
@@ -152,22 +183,22 @@ class AvluRepository(private val db: FirebaseFirestore) {
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
+                )
             }
 
-            val privRef = userRef.collection("private").document("info")
-            val existingPriv = privRef.get().await()
             if (existingPriv.exists()) {
-                privRef.update(
+                batch.update(
+                    privRef,
                     mapOf(
                         "email" to email,
                         "phoneNumber" to normalizedPhone.take(32),
                         "phoneHash" to primaryHash.take(128),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
+                )
             } else {
-                privRef.set(
+                batch.set(
+                    privRef,
                     mapOf(
                         "userId" to uid,
                         "email" to email,
@@ -176,29 +207,26 @@ class AvluRepository(private val db: FirebaseFirestore) {
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
+                )
             }
 
-            // Index both phone (if provided) and email (if provided) using SHA-256 hashes only
-            val hashesToIndex = buildList {
-                if (normalizedPhone.isNotBlank()) add(CryptoEngine.hashPhoneNumber(normalizedPhone))
-                if (email.contains("@")) add(CryptoEngine.hashPhoneNumber(email))
-            }.distinct()
-
+            // Index both phone (if provided) and email (if provided) using SHA-256 hex hashes only
             for (hash in hashesToIndex) {
                 val indexRef = db.collection("phoneIndex").document(hash)
-                val existingIdx = indexRef.get().await()
-                if (existingIdx.exists() && existingIdx.getString("userId") == uid) {
-                    indexRef.update(
+                val existingIdx = existingIndices[hash]
+                if (existingIdx != null && existingIdx.exists() && existingIdx.getString("userId") == uid) {
+                    batch.update(
+                        indexRef,
                         mapOf(
                             "displayName" to cleanName,
                             "avatarColorHex" to avatarColorHex.take(16),
                             "publicKeyB64" to publicKeyB64.take(500),
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
-                    ).await()
+                    )
                 } else {
-                    indexRef.set(
+                    batch.set(
+                        indexRef,
                         mapOf(
                             "userId" to uid,
                             "displayName" to cleanName,
@@ -206,9 +234,10 @@ class AvluRepository(private val db: FirebaseFirestore) {
                             "publicKeyB64" to publicKeyB64.take(500),
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
-                    ).await()
+                    )
                 }
             }
+            batch.commit().await()
 
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -241,16 +270,21 @@ class AvluRepository(private val db: FirebaseFirestore) {
 
     // --- Chats (1:1 and Groups) ---
 
-    fun observeChats(): Flow<List<ChatRoom>> = flow {
+    fun observeChatsPage(pageSize: Long = DEFAULT_PAGE_SIZE): Flow<FirestorePage<ChatRoom>> = flow {
         val uid = requireUserId()
         val path = "chats"
         emitAll(
             db.collection("chats")
                 .whereArrayContains("memberUids", uid)
+                .orderBy("updatedAt", Query.Direction.DESCENDING)
+                .limit(pageSize)
                 .snapshots()
                 .map { snap ->
-                    snap.toObjects(ChatRoom::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedByDescending { it.updatedAt?.toDate()?.time ?: 0L }
+                    FirestorePage(
+                        items = snap.toObjects(ChatRoom::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
+                        lastCursor = snap.documents.lastOrNull(),
+                        hasMore = snap.documents.size >= pageSize.toInt()
+                    )
                 }
                 .catch { error ->
                     val fsErr = extractFirestoreError(error)
@@ -262,6 +296,41 @@ class AvluRepository(private val db: FirebaseFirestore) {
                 }
         )
     }
+
+    suspend fun fetchOlderChats(
+        after: DocumentSnapshot,
+        pageSize: Long = DEFAULT_PAGE_SIZE
+    ): Result<FirestorePage<ChatRoom>> {
+        val uid = try {
+            requireUserId()
+        } catch (e: Exception) {
+            return Result.failure(e)
+        }
+        return try {
+            val snap = db.collection("chats")
+                .whereArrayContains("memberUids", uid)
+                .orderBy("updatedAt", Query.Direction.DESCENDING)
+                .startAfter(after)
+                .limit(pageSize)
+                .get()
+                .await()
+            Result.success(
+                FirestorePage(
+                    items = snap.toObjects(ChatRoom::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
+                    lastCursor = snap.documents.lastOrNull(),
+                    hasMore = snap.documents.size >= pageSize.toInt()
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, "chats")
+            Result.failure(e)
+        }
+    }
+
+    fun observeChats(pageSize: Long = DEFAULT_PAGE_SIZE): Flow<List<ChatRoom>> =
+        observeChatsPage(pageSize).map { it.items }
 
     fun observeChat(chatId: String): Flow<ChatRoom?> = flow {
         val uid = requireUserId()
@@ -320,16 +389,16 @@ class AvluRepository(private val db: FirebaseFirestore) {
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-                chatRef.set(payload).await()
+                val batch = db.batch()
+                batch.set(chatRef, payload)
 
-                currentPath = "chats/$starterId/messages/welcome_1"
                 val secret = CryptoEngine.deriveChatKey(starterId, keyHint)
                 val welcomeEnc = CryptoEngine.encrypt(
                     "Avlu'na hoş geldin! Bu oda uçtan uca şifrelidir. Üstteki palet simgesiyle ortak temayı değiştirebilir, çıkartma ve sesli mesaj gönderebilir veya birlikte büyüteceğin bahçene geçebilirsin.",
                     secret
                 )
-                val msgRef = chatRef.collection("messages").document("welcome_1")
-                msgRef.set(
+                batch.set(
+                    chatRef.collection("messages").document("welcome_1"),
                     mapOf(
                         "memberUids" to listOf(uid),
                         "senderId" to uid,
@@ -339,11 +408,11 @@ class AvluRepository(private val db: FirebaseFirestore) {
                         "iv" to welcomeEnc.ivB64,
                         "createdAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
+                )
 
                 // Seed 2 starter plants (fertile + tilled) and cozy starter decor around the cottage
-                currentPath = "chats/$starterId/gardenPlots/plot_7"
-                chatRef.collection("gardenPlots").document("plot_7").set(
+                batch.set(
+                    chatRef.collection("gardenPlots").document("plot_7"),
                     mapOf(
                         "memberUids" to listOf(uid),
                         "slotIndex" to 7L,
@@ -358,9 +427,9 @@ class AvluRepository(private val db: FirebaseFirestore) {
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
-                currentPath = "chats/$starterId/gardenPlots/plot_8"
-                chatRef.collection("gardenPlots").document("plot_8").set(
+                )
+                batch.set(
+                    chatRef.collection("gardenPlots").document("plot_8"),
                     mapOf(
                         "memberUids" to listOf(uid),
                         "slotIndex" to 8L,
@@ -375,9 +444,9 @@ class AvluRepository(private val db: FirebaseFirestore) {
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
-                currentPath = "chats/$starterId/gardenDecor/decor_starter_1"
-                chatRef.collection("gardenDecor").document("decor_starter_1").set(
+                )
+                batch.set(
+                    chatRef.collection("gardenDecor").document("decor_starter_1"),
                     mapOf(
                         "memberUids" to listOf(uid),
                         "accessoryId" to "lantern",
@@ -387,7 +456,8 @@ class AvluRepository(private val db: FirebaseFirestore) {
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
+                )
+                batch.commit().await()
             }
             Result.success(starterId)
         } catch (e: CancellationException) {
@@ -464,7 +534,10 @@ class AvluRepository(private val db: FirebaseFirestore) {
         }
         return try {
             val chatRef = db.collection("chats").document(chatId)
-            chatRef.update(
+            val msgRef = chatRef.collection("messages").document()
+            val batch = db.batch()
+            batch.update(
+                chatRef,
                 mapOf(
                     "themeId" to themeId.take(40),
                     "bubbleStyle" to bubbleStyle.take(30),
@@ -473,10 +546,9 @@ class AvluRepository(private val db: FirebaseFirestore) {
                     "themeUpdatedBy" to updaterName.take(80),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
-
-            val msgRef = chatRef.collection("messages").document()
-            msgRef.set(
+            )
+            batch.set(
+                msgRef,
                 mapOf(
                     "memberUids" to memberUids,
                     "senderId" to uid,
@@ -485,7 +557,8 @@ class AvluRepository(private val db: FirebaseFirestore) {
                     "ciphertext" to "$updaterName ortak sohbet temasını \"$themeLabel\" olarak güncelledi",
                     "createdAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            )
+            batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -497,16 +570,26 @@ class AvluRepository(private val db: FirebaseFirestore) {
 
     // --- Encrypted Messages ---
 
-    fun observeMessages(chatId: String): Flow<List<ChatMessage>> = flow {
+    fun observeMessagesPage(
+        chatId: String,
+        pageSize: Long = DEFAULT_PAGE_SIZE
+    ): Flow<FirestorePage<ChatMessage>> = flow {
         val uid = requireUserId()
         val path = "chats/$chatId/messages"
         emitAll(
             db.collection("chats").document(chatId).collection("messages")
                 .whereArrayContains("memberUids", uid)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(pageSize)
                 .snapshots()
                 .map { snap ->
-                    snap.toObjects(ChatMessage::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedBy { it.createdAt?.toDate()?.time ?: Long.MAX_VALUE }
+                    val items = snap.toObjects(ChatMessage::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .asReversed()
+                    FirestorePage(
+                        items = items,
+                        lastCursor = snap.documents.lastOrNull(),
+                        hasMore = snap.documents.size >= pageSize.toInt()
+                    )
                 }
                 .catch { error ->
                     val fsErr = extractFirestoreError(error)
@@ -518,6 +601,47 @@ class AvluRepository(private val db: FirebaseFirestore) {
                 }
         )
     }
+
+    suspend fun fetchOlderMessages(
+        chatId: String,
+        after: DocumentSnapshot,
+        pageSize: Long = DEFAULT_PAGE_SIZE
+    ): Result<FirestorePage<ChatMessage>> {
+        val uid = try {
+            requireUserId()
+        } catch (e: Exception) {
+            return Result.failure(e)
+        }
+        val path = "chats/$chatId/messages"
+        return try {
+            val snap = db.collection("chats").document(chatId).collection("messages")
+                .whereArrayContains("memberUids", uid)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .startAfter(after)
+                .limit(pageSize)
+                .get()
+                .await()
+            val items = snap.toObjects(ChatMessage::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                .asReversed()
+            Result.success(
+                FirestorePage(
+                    items = items,
+                    lastCursor = snap.documents.lastOrNull(),
+                    hasMore = snap.documents.size >= pageSize.toInt()
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeMessages(
+        chatId: String,
+        pageSize: Long = DEFAULT_PAGE_SIZE
+    ): Flow<List<ChatMessage>> = observeMessagesPage(chatId, pageSize).map { it.items }
 
     suspend fun sendMessage(
         chatId: String,
@@ -563,15 +687,18 @@ class AvluRepository(private val db: FirebaseFirestore) {
                 "createdAt" to FieldValue.serverTimestamp()
             ).filterValues { it != null }
 
-            msgRef.set(map).await()
-            chatRef.update(
+            val batch = db.batch()
+            batch.set(msgRef, map)
+            batch.update(
+                chatRef,
                 mapOf(
                     "lastMessagePreview" to previewLabel.take(240),
                     "lastMessageSenderId" to uid,
                     "lastMessageType" to type.take(32),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            )
+            batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -593,10 +720,13 @@ class AvluRepository(private val db: FirebaseFirestore) {
             return Result.failure(e)
         }
         return try {
-            val updated = currentReactions.toMutableMap()
-            if (updated[uid] == emoji) updated.remove(uid) else updated[uid] = emoji
+            val value: Any = if (currentReactions[uid] == emoji) {
+                FieldValue.delete()
+            } else {
+                emoji.take(16)
+            }
             db.collection("chats").document(chatId).collection("messages").document(messageId)
-                .update(mapOf("reactions" to updated)).await()
+                .update("reactions.$uid", value).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -621,16 +751,22 @@ class AvluRepository(private val db: FirebaseFirestore) {
         }
         return try {
             val chatRef = db.collection("chats").document(chatId)
-            chatRef.collection("messages").document(messageId).delete().await()
+            val msgRef = chatRef.collection("messages").document(messageId)
             if (updateChatPreview) {
-                chatRef.update(
+                val batch = db.batch()
+                batch.delete(msgRef)
+                batch.update(
+                    chatRef,
                     mapOf(
                         "lastMessagePreview" to fallbackPreview.take(240),
                         "lastMessageSenderId" to fallbackSenderId.ifBlank { uid }.take(128),
                         "lastMessageType" to fallbackType.ifBlank { "system" }.take(32),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
+                )
+                batch.commit().await()
+            } else {
+                msgRef.delete().await()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -641,12 +777,41 @@ class AvluRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    private suspend fun deleteDocsInBatches(docs: List<DocumentSnapshot>) {
-        if (docs.isEmpty()) return
-        docs.chunked(400).forEach { chunk ->
-            val batch = db.batch()
-            chunk.forEach { batch.delete(it.reference) }
-            batch.commit().await()
+    private suspend fun deleteQueryInBatches(
+        query: Query,
+        predicate: (DocumentSnapshot) -> Boolean = { true },
+        onFinalBatch: ((com.google.firebase.firestore.WriteBatch) -> Unit)? = null
+    ) {
+        var cursor: DocumentSnapshot? = null
+        while (true) {
+            val pageQuery = if (cursor == null) {
+                query.limit(DELETE_BATCH_LIMIT)
+            } else {
+                query.startAfter(cursor).limit(DELETE_BATCH_LIMIT)
+            }
+            val snap = pageQuery.get().await()
+            val docs = snap.documents
+            if (docs.isEmpty()) {
+                if (onFinalBatch != null) {
+                    val finalBatch = db.batch()
+                    onFinalBatch(finalBatch)
+                    finalBatch.commit().await()
+                }
+                break
+            }
+            val toDelete = docs.filter(predicate)
+            val isLastPage = docs.size < DELETE_BATCH_LIMIT.toInt()
+            if (toDelete.isNotEmpty() || (isLastPage && onFinalBatch != null)) {
+                val batch = db.batch()
+                toDelete.forEach { batch.delete(it.reference) }
+                if (isLastPage && onFinalBatch != null) {
+                    onFinalBatch(batch)
+                }
+                batch.commit().await()
+            }
+            if (isLastPage) break
+            // When all docs on the page were deleted, restart from the head; otherwise advance cursor.
+            cursor = if (toDelete.size == docs.size) null else docs.last()
         }
     }
 
@@ -662,19 +827,22 @@ class AvluRepository(private val db: FirebaseFirestore) {
         val path = "chats/$chatId/messages"
         return try {
             val chatRef = db.collection("chats").document(chatId)
-            val msgsSnap = chatRef.collection("messages")
+            val msgsQuery = chatRef.collection("messages")
                 .whereArrayContains("memberUids", uid)
-                .get()
-                .await()
-            deleteDocsInBatches(msgsSnap.documents)
-            chatRef.update(
-                mapOf(
-                    "lastMessagePreview" to "Sohbet sıfırlandı",
-                    "lastMessageSenderId" to uid,
-                    "lastMessageType" to "system",
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            deleteQueryInBatches(
+                query = msgsQuery,
+                onFinalBatch = { batch ->
+                    batch.update(
+                        chatRef,
+                        mapOf(
+                            "lastMessagePreview" to "Sohbet sıfırlandı",
+                            "lastMessageSenderId" to uid,
+                            "lastMessageType" to "system",
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -699,36 +867,32 @@ class AvluRepository(private val db: FirebaseFirestore) {
         return try {
             val chatRef = db.collection("chats").document(chatId)
             if (chat.createdBy == uid) {
-                val msgsSnap = chatRef.collection("messages")
-                    .whereArrayContains("memberUids", uid).get().await()
-                deleteDocsInBatches(msgsSnap.documents)
-
-                val plotsSnap = chatRef.collection("gardenPlots")
-                    .whereArrayContains("memberUids", uid).get().await()
-                deleteDocsInBatches(plotsSnap.documents)
-
-                val decorSnap = chatRef.collection("gardenDecor")
-                    .whereArrayContains("memberUids", uid).get().await()
-                deleteDocsInBatches(decorSnap.documents)
-
-                val petsSnap = chatRef.collection("gardenPets")
-                    .whereArrayContains("memberUids", uid).get().await()
-                deleteDocsInBatches(petsSnap.documents.filter { it.getString("ownerUid") == uid })
-
-                val avatarRef = chatRef.collection("gardenAvatars").document(uid)
-                if (avatarRef.get().await().exists()) {
-                    avatarRef.delete().await()
-                }
-
-                val callsSnap = db.collection("calls")
-                    .whereArrayContains("memberUids", uid).get().await()
-                deleteDocsInBatches(
-                    callsSnap.documents.filter {
-                        it.getString("callerId") == uid && it.getString("chatId") == chatId
-                    }
+                deleteQueryInBatches(
+                    chatRef.collection("messages").whereArrayContains("memberUids", uid)
+                )
+                deleteQueryInBatches(
+                    chatRef.collection("gardenPlots").whereArrayContains("memberUids", uid)
+                )
+                deleteQueryInBatches(
+                    chatRef.collection("gardenDecor").whereArrayContains("memberUids", uid)
+                )
+                deleteQueryInBatches(
+                    query = chatRef.collection("gardenPets").whereArrayContains("memberUids", uid),
+                    predicate = { it.getString("ownerUid") == uid }
+                )
+                deleteQueryInBatches(
+                    query = db.collection("calls")
+                        .whereArrayContains("memberUids", uid)
+                        .whereEqualTo("chatId", chatId),
+                    predicate = { it.getString("callerId") == uid }
                 )
 
-                chatRef.delete().await()
+                val avatarRef = chatRef.collection("gardenAvatars").document(uid)
+                val avatarExists = avatarRef.get().await().exists()
+                val finalBatch = db.batch()
+                if (avatarExists) finalBatch.delete(avatarRef)
+                finalBatch.delete(chatRef)
+                finalBatch.commit().await()
                 Result.success(true)
             } else {
                 val remaining = chat.memberUids.filter { it != uid }
@@ -736,15 +900,17 @@ class AvluRepository(private val db: FirebaseFirestore) {
                     return Result.failure(IllegalStateException("Bu sohbeti yalnızca oluşturan kişi silebilir."))
                 }
                 val avatarRef = chatRef.collection("gardenAvatars").document(uid)
-                if (avatarRef.get().await().exists()) {
-                    avatarRef.delete().await()
-                }
-                chatRef.update(
+                val avatarExists = avatarRef.get().await().exists()
+                val batch = db.batch()
+                if (avatarExists) batch.delete(avatarRef)
+                batch.update(
+                    chatRef,
                     mapOf(
                         "memberUids" to remaining,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
+                )
+                batch.commit().await()
                 Result.success(false)
             }
         } catch (e: CancellationException) {
@@ -763,10 +929,11 @@ class AvluRepository(private val db: FirebaseFirestore) {
         emitAll(
             db.collection("chats").document(chatId).collection("gardenPlots")
                 .whereArrayContains("memberUids", uid)
+                .orderBy("slotIndex", Query.Direction.ASCENDING)
+                .limit(MAX_PLOTS_LIMIT)
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(GardenPlot::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedBy { it.slotIndex }
                 }
                 .catch { error ->
                     val fsErr = extractFirestoreError(error)
@@ -785,6 +952,7 @@ class AvluRepository(private val db: FirebaseFirestore) {
         emitAll(
             db.collection("chats").document(chatId).collection("gardenDecor")
                 .whereArrayContains("memberUids", uid)
+                .limit(MAX_DECOR_LIMIT)
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(GardenDecor::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -806,6 +974,7 @@ class AvluRepository(private val db: FirebaseFirestore) {
         emitAll(
             db.collection("chats").document(chatId).collection("gardenAvatars")
                 .whereArrayContains("memberUids", uid)
+                .limit(MAX_AVATARS_LIMIT)
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(GardenAvatar::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -827,6 +996,7 @@ class AvluRepository(private val db: FirebaseFirestore) {
         emitAll(
             db.collection("chats").document(chatId).collection("gardenPets")
                 .whereArrayContains("memberUids", uid)
+                .limit(MAX_PETS_LIMIT)
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(GardenPet::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -904,8 +1074,13 @@ class AvluRepository(private val db: FirebaseFirestore) {
                 if (ridingHorse != null) updates["ridingHorse"] = ridingHorse
                 ref.update(updates).await()
             } else {
+                val liveMembers = (db.collection("chats").document(chat.id).get().await()
+                    .get("memberUids") as? List<*>)
+                    ?.filterIsInstance<String>()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: chat.memberUids
                 val createMap = mutableMapOf<String, Any>(
-                    "memberUids" to (chat.memberUids + uid).distinct().take(50),
+                    "memberUids" to liveMembers,
                     "userId" to uid,
                     "displayName" to cleanName,
                     "avatarId" to avatarId,
@@ -958,39 +1133,48 @@ class AvluRepository(private val db: FirebaseFirestore) {
             val color = FarmLifeCatalog.petColorById(sp.id, colorVariant)
             val petId = "pet_${UUID.randomUUID().toString().replace("-", "").take(10)}"
             val cleanName = name.trim().take(40).ifEmpty { sp.label }
-            db.collection("chats").document(chat.id).collection("gardenPets").document(petId).set(
-                mapOf(
-                    "memberUids" to (chat.memberUids + uid).distinct().take(50),
-                    "ownerUid" to uid,
-                    "species" to sp.id,
-                    "colorVariant" to color.id,
-                    "name" to cleanName,
-                    "zone" to sp.defaultZone,
-                    "posX" to sp.homeX,
-                    "posY" to sp.homeY,
-                    "facingLeft" to false,
-                    "mood" to "happy",
-                    "level" to 1L,
-                    "energy" to 85L,
-                    "thirst" to 80L,
-                    "hygiene" to 90L,
-                    "routineState" to "wander",
-                    "needsClean" to false,
-                    "messPosX" to 0.0,
-                    "messPosY" to 0.0,
-                    "lastPettedAt" to FieldValue.serverTimestamp(),
-                    "lastCaredAt" to FieldValue.serverTimestamp(),
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
+            val roomRef = db.collection("chats").document(chat.id)
+            val petRef = roomRef.collection("gardenPets").document(petId)
+            db.runTransaction { tx ->
+                val roomSnap = tx.get(roomRef)
+                val live = roomSnap.toObject(ChatRoom::class.java) ?: error("Bahçe bulunamadı")
+                tx.set(
+                    petRef,
+                    mapOf(
+                        "memberUids" to live.memberUids,
+                        "ownerUid" to uid,
+                        "species" to sp.id,
+                        "colorVariant" to color.id,
+                        "name" to cleanName,
+                        "zone" to sp.defaultZone,
+                        "posX" to sp.homeX,
+                        "posY" to sp.homeY,
+                        "facingLeft" to false,
+                        "mood" to "happy",
+                        "level" to 1L,
+                        "energy" to 85L,
+                        "thirst" to 80L,
+                        "hygiene" to 90L,
+                        "routineState" to "wander",
+                        "needsClean" to false,
+                        "messPosX" to 0.0,
+                        "messPosY" to 0.0,
+                        "lastPettedAt" to FieldValue.serverTimestamp(),
+                        "lastCaredAt" to FieldValue.serverTimestamp(),
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
-            applyProgressDelta(
-                chat = chat,
-                sparkleDelta = 10L,
-                xpDelta = 25L,
-                lastAction = "$cleanName (${color.label} ${sp.label}) çiftliğe katıldı",
-                unlockBadge = "pet_friend"
-            )
+                applyProgressInTransaction(
+                    tx = tx,
+                    roomRef = roomRef,
+                    live = live,
+                    sparkleDelta = 10L,
+                    xpDelta = 25L,
+                    lastAction = "$cleanName (${color.label} ${sp.label}) çiftliğe katıldı",
+                    unlockBadge = "pet_friend"
+                )
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1003,23 +1187,29 @@ class AvluRepository(private val db: FirebaseFirestore) {
     suspend fun petAnimal(chat: ChatRoom, pet: GardenPet, actorName: String): Result<Unit> {
         return try {
             requireUserId()
-            db.collection("chats").document(chat.id)
-                .collection("gardenPets").document(pet.id)
-                .update(
+            val roomRef = db.collection("chats").document(chat.id)
+            val petRef = roomRef.collection("gardenPets").document(pet.id)
+            db.runTransaction { tx ->
+                val live = tx.get(roomRef).toObject(ChatRoom::class.java) ?: error("Bahçe bulunamadı")
+                tx.update(
+                    petRef,
                     mapOf(
                         "mood" to "playful",
                         "lastPettedAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
-            applyProgressDelta(
-                chat = chat,
-                sparkleDelta = 6L,
-                xpDelta = 12L,
-                lastAction = "$actorName ${pet.name} adlı dostunu sevdi",
-                questId = "pet_2",
-                unlockBadge = "pet_friend"
-            )
+                )
+                applyProgressInTransaction(
+                    tx = tx,
+                    roomRef = roomRef,
+                    live = live,
+                    sparkleDelta = 6L,
+                    xpDelta = 12L,
+                    lastAction = "$actorName ${pet.name} adlı dostunu sevdi",
+                    questId = "pet_2",
+                    unlockBadge = "pet_friend"
+                )
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1051,9 +1241,12 @@ class AvluRepository(private val db: FirebaseFirestore) {
     suspend fun cleanPetMess(chat: ChatRoom, pet: GardenPet, actorName: String): Result<Unit> {
         return try {
             requireUserId()
-            db.collection("chats").document(chat.id)
-                .collection("gardenPets").document(pet.id)
-                .update(
+            val roomRef = db.collection("chats").document(chat.id)
+            val petRef = roomRef.collection("gardenPets").document(pet.id)
+            db.runTransaction { tx ->
+                val live = tx.get(roomRef).toObject(ChatRoom::class.java) ?: error("Bahçe bulunamadı")
+                tx.update(
+                    petRef,
                     mapOf(
                         "needsClean" to false,
                         "hygiene" to 100L,
@@ -1062,14 +1255,17 @@ class AvluRepository(private val db: FirebaseFirestore) {
                         "lastCaredAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
-            applyProgressDelta(
-                chat = chat,
-                sparkleDelta = 8L,
-                xpDelta = 16L,
-                lastAction = "$actorName ${pet.name} dostunun alanını temizledi",
-                unlockBadge = "tidy_yard"
-            )
+                )
+                applyProgressInTransaction(
+                    tx = tx,
+                    roomRef = roomRef,
+                    live = live,
+                    sparkleDelta = 8L,
+                    xpDelta = 16L,
+                    lastAction = "$actorName ${pet.name} dostunun alanını temizledi",
+                    unlockBadge = "tidy_yard"
+                )
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1082,9 +1278,12 @@ class AvluRepository(private val db: FirebaseFirestore) {
     suspend fun feedPet(chat: ChatRoom, pet: GardenPet, actorName: String): Result<Unit> {
         return try {
             requireUserId()
-            db.collection("chats").document(chat.id)
-                .collection("gardenPets").document(pet.id)
-                .update(
+            val roomRef = db.collection("chats").document(chat.id)
+            val petRef = roomRef.collection("gardenPets").document(pet.id)
+            db.runTransaction { tx ->
+                val live = tx.get(roomRef).toObject(ChatRoom::class.java) ?: error("Bahçe bulunamadı")
+                tx.update(
+                    petRef,
                     mapOf(
                         "energy" to 100L,
                         "mood" to "happy",
@@ -1093,13 +1292,16 @@ class AvluRepository(private val db: FirebaseFirestore) {
                         "lastCaredAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
-            applyProgressDelta(
-                chat = chat,
-                sparkleDelta = 5L,
-                xpDelta = 10L,
-                lastAction = "$actorName ${pet.name} dostunu besledi (24 sa tok)"
-            )
+                )
+                applyProgressInTransaction(
+                    tx = tx,
+                    roomRef = roomRef,
+                    live = live,
+                    sparkleDelta = 5L,
+                    xpDelta = 10L,
+                    lastAction = "$actorName ${pet.name} dostunu besledi (24 sa tok)"
+                )
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1112,9 +1314,12 @@ class AvluRepository(private val db: FirebaseFirestore) {
     suspend fun waterPet(chat: ChatRoom, pet: GardenPet, actorName: String): Result<Unit> {
         return try {
             requireUserId()
-            db.collection("chats").document(chat.id)
-                .collection("gardenPets").document(pet.id)
-                .update(
+            val roomRef = db.collection("chats").document(chat.id)
+            val petRef = roomRef.collection("gardenPets").document(pet.id)
+            db.runTransaction { tx ->
+                val live = tx.get(roomRef).toObject(ChatRoom::class.java) ?: error("Bahçe bulunamadı")
+                tx.update(
+                    petRef,
                     mapOf(
                         "thirst" to 100L,
                         "mood" to "happy",
@@ -1123,13 +1328,16 @@ class AvluRepository(private val db: FirebaseFirestore) {
                         "lastCaredAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
-            applyProgressDelta(
-                chat = chat,
-                sparkleDelta = 5L,
-                xpDelta = 10L,
-                lastAction = "$actorName ${pet.name} dostuna taze su verdi (24 sa)"
-            )
+                )
+                applyProgressInTransaction(
+                    tx = tx,
+                    roomRef = roomRef,
+                    live = live,
+                    sparkleDelta = 5L,
+                    xpDelta = 10L,
+                    lastAction = "$actorName ${pet.name} dostuna taze su verdi (24 sa)"
+                )
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1440,29 +1648,33 @@ class AvluRepository(private val db: FirebaseFirestore) {
     ): Result<Unit> {
         return try {
             requireUserId()
-            db.collection("chats").document(chat.id)
-                .collection("gardenPets").document(pet.id)
-                .update(
-                    mapOf(
-                        "energy" to step.energy,
-                        "thirst" to step.thirst,
-                        "hygiene" to step.hygiene,
-                        "routineState" to step.routineState,
-                        "needsClean" to step.needsClean,
-                        "messPosX" to step.messPosX,
-                        "messPosY" to step.messPosY,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+            val roomRef = db.collection("chats").document(chat.id)
+            val petRef = roomRef.collection("gardenPets").document(pet.id)
+            val batch = db.batch()
+            batch.update(
+                petRef,
+                mapOf(
+                    "energy" to step.energy,
+                    "thirst" to step.thirst,
+                    "hygiene" to step.hygiene,
+                    "routineState" to step.routineState,
+                    "needsClean" to step.needsClean,
+                    "messPosX" to step.messPosX,
+                    "messPosY" to step.messPosY,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
             if (step.waterConsumed > 0.0) {
                 val nextLevel = (chat.waterTroughLevel - step.waterConsumed).coerceIn(0.0, 1.0)
-                db.collection("chats").document(chat.id).update(
+                batch.update(
+                    roomRef,
                     mapOf(
                         "waterTroughLevel" to nextLevel,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
+                )
             }
+            batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1555,25 +1767,13 @@ class AvluRepository(private val db: FirebaseFirestore) {
     ): Result<Int> {
         return try {
             requireUserId()
-            var wateredCount = 0
-            if (weather.isRainy) {
-                activePlots.filter { it.species.isNotBlank() }.forEach { plot ->
-                    val health = GardenClockEngine.evaluatePlotHealth(plot)
-                    if (health.state.canWater) {
-                        db.collection("chats").document(chat.id)
-                            .collection("gardenPlots").document(plot.id)
-                            .update(
-                                mapOf(
-                                    "hydration" to 100L,
-                                    "lastWateredBy" to "Yağmur",
-                                    "lastWateredAt" to FieldValue.serverTimestamp(),
-                                    "updatedAt" to FieldValue.serverTimestamp()
-                                )
-                            ).await()
-                        wateredCount++
-                    }
-                }
+            val roomRef = db.collection("chats").document(chat.id)
+            val plotsToWater = if (weather.isRainy) {
+                activePlots.filter { it.species.isNotBlank() && GardenClockEngine.evaluatePlotHealth(it).state.canWater }
+            } else {
+                emptyList()
             }
+            val wateredCount = plotsToWater.size
             val msg = if (wateredCount > 0) {
                 "$cityLabel yağmurlu · $wateredCount ekin otomatik sulandı"
             } else {
@@ -1589,7 +1789,30 @@ class AvluRepository(private val db: FirebaseFirestore) {
             if (weather.isRainy && !chat.gardenBadges.contains("rain_blessing")) {
                 updates["gardenBadges"] = (chat.gardenBadges + "rain_blessing").distinct().take(40)
             }
-            db.collection("chats").document(chat.id).update(updates).await()
+
+            if (plotsToWater.isEmpty()) {
+                roomRef.update(updates).await()
+            } else {
+                val chunks = plotsToWater.chunked(DELETE_BATCH_LIMIT.toInt())
+                chunks.forEachIndexed { idx, chunk ->
+                    val batch = db.batch()
+                    chunk.forEach { plot ->
+                        batch.update(
+                            roomRef.collection("gardenPlots").document(plot.id),
+                            mapOf(
+                                "hydration" to 100L,
+                                "lastWateredBy" to "Yağmur",
+                                "lastWateredAt" to FieldValue.serverTimestamp(),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                    }
+                    if (idx == chunks.lastIndex) {
+                        batch.update(roomRef, updates)
+                    }
+                    batch.commit().await()
+                }
+            }
             Result.success(wateredCount)
         } catch (e: CancellationException) {
             throw e
@@ -1690,25 +1913,31 @@ class AvluRepository(private val db: FirebaseFirestore) {
             val prop = FarmLifeCatalog.propById(decor.accessoryId)
             val fruitId = prop.fruitId ?: return Result.failure(IllegalStateException("Bu ağaç meyve vermez."))
             val fruitLabel = FarmLifeCatalog.ingredientLabel(fruitId)
-            val updatedPantry = chat.gardenPantry.toMutableMap()
-            updatedPantry[fruitId] = (updatedPantry[fruitId] ?: 0L) + 2L
-            db.collection("chats").document(chat.id)
-                .collection("gardenDecor").document(decor.id)
-                .update(
+            val roomRef = db.collection("chats").document(chat.id)
+            val decorRef = roomRef.collection("gardenDecor").document(decor.id)
+            db.runTransaction { tx ->
+                val live = tx.get(roomRef).toObject(ChatRoom::class.java) ?: error("Bahçe bulunamadı")
+                val updatedPantry = live.gardenPantry.toMutableMap()
+                updatedPantry[fruitId] = (updatedPantry[fruitId] ?: 0L) + 2L
+                tx.update(
+                    decorRef,
                     mapOf(
                         "lastHarvestedAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
-            applyProgressDelta(
-                chat = chat,
-                sparkleDelta = 24L,
-                xpDelta = 26L,
-                lastAction = "$actorName ${prop.name} ağacından 2 $fruitLabel topladı",
-                questId = "harvest_2",
-                unlockBadge = "first_harvest",
-                pantryOverride = updatedPantry
-            )
+                )
+                applyProgressInTransaction(
+                    tx = tx,
+                    roomRef = roomRef,
+                    live = live,
+                    sparkleDelta = 24L,
+                    xpDelta = 26L,
+                    lastAction = "$actorName ${prop.name} ağacından 2 $fruitLabel topladı",
+                    questId = "harvest_2",
+                    unlockBadge = "first_harvest",
+                    pantryOverride = updatedPantry
+                )
+            }.await()
             Result.success(fruitLabel)
         } catch (e: CancellationException) {
             throw e
@@ -1716,6 +1945,62 @@ class AvluRepository(private val db: FirebaseFirestore) {
             handleFirestoreError(e, OperationType.UPDATE, "chats/${chat.id}/gardenDecor/${decor.id}")
             Result.failure(e)
         }
+    }
+
+    private fun applyProgressInTransaction(
+        tx: Transaction,
+        roomRef: com.google.firebase.firestore.DocumentReference,
+        live: ChatRoom,
+        sparkleDelta: Long,
+        xpDelta: Long,
+        lastAction: String,
+        questId: String? = null,
+        unlockBadge: String? = null,
+        pantryOverride: Map<String, Long>? = null,
+        extraChatUpdates: Map<String, Any>? = null
+    ) {
+        val todayKey = FarmLifeCatalog.todayQuestKey()
+        val progress = if (live.dailyQuestKey == todayKey) {
+            live.dailyQuestProgress.toMutableMap()
+        } else {
+            mutableMapOf()
+        }
+        var bonusSparkles = 0L
+        var bonusXp = 0L
+        if (questId != null) {
+            val def = FarmLifeCatalog.todaysQuests().firstOrNull { it.id == questId }
+            if (def != null) {
+                val prev = progress[questId] ?: 0L
+                val next = (prev + 1L).coerceAtMost(def.target)
+                progress[questId] = next
+                if (prev < def.target && next >= def.target) {
+                    bonusSparkles += def.rewardSparkles
+                    bonusXp += def.rewardXp
+                }
+            }
+        }
+        val newSparkles = (live.gardenSparkles + sparkleDelta + bonusSparkles).coerceAtLeast(0L)
+        val newXp = (live.gardenXp + xpDelta + bonusXp).coerceAtLeast(0L)
+        val (newLevel, _) = FarmLifeCatalog.levelFromXp(newXp)
+        val updates = mutableMapOf<String, Any>(
+            "gardenSparkles" to newSparkles,
+            "gardenXp" to newXp,
+            "gardenLevel" to newLevel,
+            "dailyQuestKey" to todayKey,
+            "dailyQuestProgress" to progress,
+            "gardenLastAction" to lastAction.take(160),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        if (pantryOverride != null) {
+            updates["gardenPantry"] = pantryOverride
+        }
+        if (unlockBadge != null && !live.gardenBadges.contains(unlockBadge)) {
+            updates["gardenBadges"] = (live.gardenBadges + unlockBadge).distinct().take(40)
+        }
+        if (extraChatUpdates != null) {
+            updates.putAll(extraChatUpdates)
+        }
+        tx.update(roomRef, updates)
     }
 
     private suspend fun applyProgressDelta(
@@ -1731,48 +2016,18 @@ class AvluRepository(private val db: FirebaseFirestore) {
         val room = db.collection("chats").document(chat.id)
         db.runTransaction { tx ->
             val live = tx.get(room).toObject(ChatRoom::class.java) ?: error("Bahçe bulunamadı")
-            val todayKey = FarmLifeCatalog.todayQuestKey()
-            val progress = if (live.dailyQuestKey == todayKey) {
-                live.dailyQuestProgress.toMutableMap()
-            } else {
-                mutableMapOf()
-            }
-            var bonusSparkles = 0L
-            var bonusXp = 0L
-            if (questId != null) {
-                val def = FarmLifeCatalog.todaysQuests().firstOrNull { it.id == questId }
-                if (def != null) {
-                    val prev = progress[questId] ?: 0L
-                    val next = (prev + 1L).coerceAtMost(def.target)
-                    progress[questId] = next
-                    if (prev < def.target && next >= def.target) {
-                        bonusSparkles += def.rewardSparkles
-                        bonusXp += def.rewardXp
-                    }
-                }
-            }
-            val newSparkles = (live.gardenSparkles + sparkleDelta + bonusSparkles).coerceAtLeast(0L)
-            val newXp = (live.gardenXp + xpDelta + bonusXp).coerceAtLeast(0L)
-            val (newLevel, _) = FarmLifeCatalog.levelFromXp(newXp)
-            val updates = mutableMapOf<String, Any>(
-                "gardenSparkles" to newSparkles,
-                "gardenXp" to newXp,
-                "gardenLevel" to newLevel,
-                "dailyQuestKey" to todayKey,
-                "dailyQuestProgress" to progress,
-                "gardenLastAction" to lastAction.take(160),
-                "updatedAt" to FieldValue.serverTimestamp()
+            applyProgressInTransaction(
+                tx = tx,
+                roomRef = room,
+                live = live,
+                sparkleDelta = sparkleDelta,
+                xpDelta = xpDelta,
+                lastAction = lastAction,
+                questId = questId,
+                unlockBadge = unlockBadge,
+                pantryOverride = pantryOverride,
+                extraChatUpdates = extraChatUpdates
             )
-            if (pantryOverride != null) {
-                updates["gardenPantry"] = pantryOverride
-            }
-            if (unlockBadge != null && !live.gardenBadges.contains(unlockBadge)) {
-                updates["gardenBadges"] = (live.gardenBadges + unlockBadge).distinct().take(40)
-            }
-            if (extraChatUpdates != null) {
-                updates.putAll(extraChatUpdates)
-            }
-            tx.update(room, updates)
         }.await()
     }
 
@@ -1801,52 +2056,58 @@ class AvluRepository(private val db: FirebaseFirestore) {
         clearedWithered: Boolean = false
     ): Result<Unit> {
         return try {
-            val uid = requireUserId()
+            requireUserId()
             val safeSlot = slotIndex.toLong().coerceIn(0L, 255L)
             val plotId = existingPlot?.id?.ifBlank { "plot_$safeSlot" } ?: "plot_$safeSlot"
-            val plotRef = db.collection("chats").document(chat.id)
-                .collection("gardenPlots").document(plotId)
-            val existingSnap = plotRef.get().await()
-            if (existingSnap.exists()) {
-                plotRef.update(
+            val roomRef = db.collection("chats").document(chat.id)
+            val plotRef = roomRef.collection("gardenPlots").document(plotId)
+            db.runTransaction { tx ->
+                val liveRoom = tx.get(roomRef).toObject(ChatRoom::class.java) ?: error("Bahçe bulunamadı")
+                val existingSnap = tx.get(plotRef)
+                if (existingSnap.exists()) {
+                    tx.update(
+                        plotRef,
+                        mapOf(
+                            "soilState" to "tilled",
+                            "species" to "",
+                            "stage" to 0L,
+                            "hydration" to 0L,
+                            "waterCount" to 0L,
+                            "plantedBy" to actorName.take(80),
+                            "lastWateredBy" to "",
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                } else {
+                    tx.set(
+                        plotRef,
+                        mapOf(
+                            "memberUids" to liveRoom.memberUids,
+                            "slotIndex" to safeSlot,
+                            "soilState" to "tilled",
+                            "species" to "",
+                            "stage" to 0L,
+                            "hydration" to 0L,
+                            "waterCount" to 0L,
+                            "plantedBy" to actorName.take(80),
+                            "lastWateredBy" to "",
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+                tx.update(
+                    roomRef,
                     mapOf(
-                        "soilState" to "tilled",
-                        "species" to "",
-                        "stage" to 0L,
-                        "hydration" to 0L,
-                        "waterCount" to 0L,
-                        "plantedBy" to actorName.take(80),
-                        "lastWateredBy" to "",
+                        "gardenLastAction" to if (clearedWithered) {
+                            "$actorName kurumuş ekini kazmayla temizledi".take(160)
+                        } else {
+                            "$actorName yeni bir toprak karesi kazdı".take(160)
+                        },
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
-            } else {
-                plotRef.set(
-                    mapOf(
-                        "memberUids" to (chat.memberUids + uid).distinct().take(50),
-                        "slotIndex" to safeSlot,
-                        "soilState" to "tilled",
-                        "species" to "",
-                        "stage" to 0L,
-                        "hydration" to 0L,
-                        "waterCount" to 0L,
-                        "plantedBy" to actorName.take(80),
-                        "lastWateredBy" to "",
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            }
-            db.collection("chats").document(chat.id).update(
-                mapOf(
-                    "gardenLastAction" to if (clearedWithered) {
-                        "$actorName kurumuş ekini kazmayla temizledi"
-                    } else {
-                        "$actorName yeni bir toprak karesi kazdı"
-                    },
-                    "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1864,47 +2125,47 @@ class AvluRepository(private val db: FirebaseFirestore) {
         val safeSlot = plot.slotIndex.coerceIn(0L, 255L)
         val plotId = plot.id.ifBlank { "plot_$safeSlot" }
         return try {
-            val uid = requireUserId()
-            val plotRef = db.collection("chats").document(chat.id)
-                .collection("gardenPlots").document(plotId)
-            val existingSnap = plotRef.get().await()
-            if (existingSnap.exists()) {
-                plotRef.update(
-                    mapOf(
-                        "soilState" to "fertile",
-                        "updatedAt" to FieldValue.serverTimestamp()
+            requireUserId()
+            val roomRef = db.collection("chats").document(chat.id)
+            val plotRef = roomRef.collection("gardenPlots").document(plotId)
+            db.runTransaction { tx ->
+                val live = tx.get(roomRef).toObject(ChatRoom::class.java) ?: error("Bahçe bulunamadı")
+                val existingSnap = tx.get(plotRef)
+                if (existingSnap.exists()) {
+                    tx.update(
+                        plotRef,
+                        mapOf(
+                            "soilState" to "fertile",
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
                     )
-                ).await()
-            } else {
-                plotRef.set(
-                    mapOf(
-                        "memberUids" to (chat.memberUids + uid).distinct().take(50),
-                        "slotIndex" to safeSlot,
-                        "soilState" to "fertile",
-                        "species" to plot.species.take(40),
-                        "stage" to plot.stage.coerceIn(0L, 3L),
-                        "hydration" to plot.hydration.coerceIn(0L, 100L),
-                        "waterCount" to plot.waterCount.coerceIn(0L, 10_000L),
-                        "plantedBy" to plot.plantedBy.ifBlank { actorName }.take(80),
-                        "lastWateredBy" to plot.lastWateredBy.take(80),
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
+                } else {
+                    tx.set(
+                        plotRef,
+                        mapOf(
+                            "memberUids" to live.memberUids,
+                            "slotIndex" to safeSlot,
+                            "soilState" to "fertile",
+                            "species" to plot.species.take(40),
+                            "stage" to plot.stage.coerceIn(0L, 3L),
+                            "hydration" to plot.hydration.coerceIn(0L, 100L),
+                            "waterCount" to plot.waterCount.coerceIn(0L, 10_000L),
+                            "plantedBy" to plot.plantedBy.ifBlank { actorName }.take(80),
+                            "lastWateredBy" to plot.lastWateredBy.take(80),
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
                     )
-                ).await()
-            }
-            try {
-                db.collection("chats").document(chat.id).update(
-                    mapOf(
-                        "gardenSparkles" to (chat.gardenSparkles + 2L).coerceAtMost(1_000_000L),
-                        "gardenLastAction" to "$actorName toprağı tırmıkla verimli hale getirdi".take(160),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            } catch (chatErr: CancellationException) {
-                throw chatErr
-            } catch (chatErr: Exception) {
-                handleFirestoreError(chatErr, OperationType.UPDATE, "chats/${chat.id}")
-            }
+                }
+                applyProgressInTransaction(
+                    tx = tx,
+                    roomRef = roomRef,
+                    live = live,
+                    sparkleDelta = 2L,
+                    xpDelta = 0L,
+                    lastAction = "$actorName toprağı tırmıkla verimli hale getirdi"
+                )
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1922,50 +2183,57 @@ class AvluRepository(private val db: FirebaseFirestore) {
         val safeSlot = plot.slotIndex.coerceIn(0L, 255L)
         val plotId = plot.id.ifBlank { "plot_$safeSlot" }
         return try {
-            val uid = requireUserId()
-            val plotRef = db.collection("chats").document(chat.id)
-                .collection("gardenPlots").document(plotId)
-            val existingSnap = plotRef.get().await()
+            requireUserId()
+            val roomRef = db.collection("chats").document(chat.id)
+            val plotRef = roomRef.collection("gardenPlots").document(plotId)
             val nextHydration = (plot.hydration + 15L).coerceIn(0L, 100L)
             val nextStage = if (plot.species.isNotBlank() && plot.stage < 3L) {
                 (plot.stage + 1L).coerceAtMost(3L)
             } else {
                 plot.stage.coerceIn(0L, 3L)
             }
-            if (existingSnap.exists()) {
-                plotRef.update(
-                    mapOf(
-                        "soilState" to "fertile",
-                        "fertilizedAt" to FieldValue.serverTimestamp(),
-                        "hydration" to nextHydration,
-                        "stage" to nextStage,
-                        "updatedAt" to FieldValue.serverTimestamp()
+            db.runTransaction { tx ->
+                val live = tx.get(roomRef).toObject(ChatRoom::class.java) ?: error("Bahçe bulunamadı")
+                val existingSnap = tx.get(plotRef)
+                if (existingSnap.exists()) {
+                    tx.update(
+                        plotRef,
+                        mapOf(
+                            "soilState" to "fertile",
+                            "fertilizedAt" to FieldValue.serverTimestamp(),
+                            "hydration" to nextHydration,
+                            "stage" to nextStage,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
                     )
-                ).await()
-            } else {
-                plotRef.set(
-                    mapOf(
-                        "memberUids" to (chat.memberUids + uid).distinct().take(50),
-                        "slotIndex" to safeSlot,
-                        "soilState" to "fertile",
-                        "fertilizedAt" to FieldValue.serverTimestamp(),
-                        "species" to plot.species.take(40),
-                        "stage" to nextStage,
-                        "hydration" to nextHydration,
-                        "waterCount" to plot.waterCount.coerceIn(0L, 10_000L),
-                        "plantedBy" to plot.plantedBy.ifBlank { actorName }.take(80),
-                        "lastWateredBy" to plot.lastWateredBy.take(80),
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
+                } else {
+                    tx.set(
+                        plotRef,
+                        mapOf(
+                            "memberUids" to live.memberUids,
+                            "slotIndex" to safeSlot,
+                            "soilState" to "fertile",
+                            "fertilizedAt" to FieldValue.serverTimestamp(),
+                            "species" to plot.species.take(40),
+                            "stage" to nextStage,
+                            "hydration" to nextHydration,
+                            "waterCount" to plot.waterCount.coerceIn(0L, 10_000L),
+                            "plantedBy" to plot.plantedBy.ifBlank { actorName }.take(80),
+                            "lastWateredBy" to plot.lastWateredBy.take(80),
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
                     )
-                ).await()
-            }
-            applyProgressDelta(
-                chat = chat,
-                sparkleDelta = 3L,
-                xpDelta = 10L,
-                lastAction = "$actorName toprağı gübreledi".take(160)
-            )
+                }
+                applyProgressInTransaction(
+                    tx = tx,
+                    roomRef = roomRef,
+                    live = live,
+                    sparkleDelta = 3L,
+                    xpDelta = 10L,
+                    lastAction = "$actorName toprağı gübreledi"
+                )
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1983,54 +2251,63 @@ class AvluRepository(private val db: FirebaseFirestore) {
         existingPlot: GardenPlot? = null
     ): Result<Unit> {
         return try {
-            val uid = requireUserId()
+            requireUserId()
             val safeSlot = slotIndex.toLong().coerceIn(0L, 255L)
             val species = GardenCatalog.plantById(speciesId)
-            val newSparkles = (chat.gardenSparkles - species.seedCost).coerceAtLeast(0L)
             val plotId = existingPlot?.id?.ifBlank { "plot_$safeSlot" } ?: "plot_$safeSlot"
-            val soilState = if (existingPlot?.soilState == "fertile") "fertile" else "tilled"
-            val plotRef = db.collection("chats").document(chat.id)
-                .collection("gardenPlots").document(plotId)
-            val existingSnap = plotRef.get().await()
-            if (existingSnap.exists()) {
-                plotRef.update(
+            val roomRef = db.collection("chats").document(chat.id)
+            val plotRef = roomRef.collection("gardenPlots").document(plotId)
+            db.runTransaction { tx ->
+                val live = tx.get(roomRef).toObject(ChatRoom::class.java) ?: error("Bahçe bulunamadı")
+                check(live.gardenSparkles >= species.seedCost) {
+                    "Yeterli Parıltı yok (gerekli: ${species.seedCost})."
+                }
+                val existingSnap = tx.get(plotRef)
+                val currentSoil = existingSnap.getString("soilState") ?: existingPlot?.soilState
+                val soilState = if (currentSoil == "fertile") "fertile" else "tilled"
+                if (existingSnap.exists()) {
+                    tx.update(
+                        plotRef,
+                        mapOf(
+                            "soilState" to soilState,
+                            "species" to species.id,
+                            "stage" to 0L,
+                            "hydration" to 78L,
+                            "waterCount" to 1L,
+                            "plantedBy" to actorName.take(80),
+                            "lastWateredBy" to actorName.take(80),
+                            "lastWateredAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                } else {
+                    tx.set(
+                        plotRef,
+                        mapOf(
+                            "memberUids" to live.memberUids,
+                            "slotIndex" to safeSlot,
+                            "soilState" to soilState,
+                            "species" to species.id,
+                            "stage" to 0L,
+                            "hydration" to 78L,
+                            "waterCount" to 1L,
+                            "plantedBy" to actorName.take(80),
+                            "lastWateredBy" to actorName.take(80),
+                            "lastWateredAt" to FieldValue.serverTimestamp(),
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+                tx.update(
+                    roomRef,
                     mapOf(
-                        "soilState" to soilState,
-                        "species" to species.id,
-                        "stage" to 0L,
-                        "hydration" to 78L,
-                        "waterCount" to 1L,
-                        "plantedBy" to actorName.take(80),
-                        "lastWateredBy" to actorName.take(80),
-                        "lastWateredAt" to FieldValue.serverTimestamp(),
+                        "gardenSparkles" to (live.gardenSparkles - species.seedCost).coerceAtLeast(0L),
+                        "gardenLastAction" to "$actorName ${species.name} ekti ${species.emoji}".take(160),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
-            } else {
-                plotRef.set(
-                    mapOf(
-                        "memberUids" to (chat.memberUids + uid).distinct().take(50),
-                        "slotIndex" to safeSlot,
-                        "soilState" to soilState,
-                        "species" to species.id,
-                        "stage" to 0L,
-                        "hydration" to 78L,
-                        "waterCount" to 1L,
-                        "plantedBy" to actorName.take(80),
-                        "lastWateredBy" to actorName.take(80),
-                        "lastWateredAt" to FieldValue.serverTimestamp(),
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            }
-            db.collection("chats").document(chat.id).update(
-                mapOf(
-                    "gardenSparkles" to newSparkles,
-                    "gardenLastAction" to "$actorName ${species.name} ekti ${species.emoji}",
-                    "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -2066,25 +2343,31 @@ class AvluRepository(private val db: FirebaseFirestore) {
                 newWaterCount >= 2L -> 1L
                 else -> 0L
             }
-            val plotRef = db.collection("chats").document(chat.id)
-                .collection("gardenPlots").document(plot.id)
-            plotRef.update(
-                mapOf(
-                    "hydration" to newHydration,
-                    "waterCount" to newWaterCount,
-                    "stage" to newStage,
-                    "lastWateredBy" to actorName.take(80),
-                    "lastWateredAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
+            val roomRef = db.collection("chats").document(chat.id)
+            val plotRef = roomRef.collection("gardenPlots").document(plot.id)
+            db.runTransaction { tx ->
+                val live = tx.get(roomRef).toObject(ChatRoom::class.java) ?: error("Bahçe bulunamadı")
+                tx.update(
+                    plotRef,
+                    mapOf(
+                        "hydration" to newHydration,
+                        "waterCount" to newWaterCount,
+                        "stage" to newStage,
+                        "lastWateredBy" to actorName.take(80),
+                        "lastWateredAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
-            applyProgressDelta(
-                chat = chat,
-                sparkleDelta = 5L,
-                xpDelta = 12L,
-                lastAction = "$actorName ${species.name} bitkisini ibrikle suladı",
-                questId = "water_3"
-            )
+                applyProgressInTransaction(
+                    tx = tx,
+                    roomRef = roomRef,
+                    live = live,
+                    sparkleDelta = 5L,
+                    xpDelta = 12L,
+                    lastAction = "$actorName ${species.name} bitkisini ibrikle suladı",
+                    questId = "water_3"
+                )
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -2104,11 +2387,14 @@ class AvluRepository(private val db: FirebaseFirestore) {
             val species = GardenCatalog.plantById(plot.species)
             val fertilityBonus = (if (plot.soilState == "fertile") 15 else 0) + (if (plot.isFertilized()) 10 else 0)
             val reward = species.harvestReward + fertilityBonus
-            val updatedPantry = chat.gardenPantry.toMutableMap()
-            updatedPantry[species.id] = (updatedPantry[species.id] ?: 0L) + 1L
-            db.collection("chats").document(chat.id)
-                .collection("gardenPlots").document(plot.id)
-                .update(
+            val roomRef = db.collection("chats").document(chat.id)
+            val plotRef = roomRef.collection("gardenPlots").document(plot.id)
+            db.runTransaction { tx ->
+                val live = tx.get(roomRef).toObject(ChatRoom::class.java) ?: error("Bahçe bulunamadı")
+                val updatedPantry = live.gardenPantry.toMutableMap()
+                updatedPantry[species.id] = (updatedPantry[species.id] ?: 0L) + 1L
+                tx.update(
+                    plotRef,
                     mapOf(
                         "soilState" to "tilled",
                         "species" to "",
@@ -2118,16 +2404,19 @@ class AvluRepository(private val db: FirebaseFirestore) {
                         "lastWateredBy" to "",
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
-            applyProgressDelta(
-                chat = chat,
-                sparkleDelta = reward.toLong(),
-                xpDelta = 28L,
-                lastAction = "$actorName ${species.name} hasat etti (+$reward parıltı, kilere eklendi)",
-                questId = "harvest_2",
-                unlockBadge = "first_harvest",
-                pantryOverride = updatedPantry
-            )
+                )
+                applyProgressInTransaction(
+                    tx = tx,
+                    roomRef = roomRef,
+                    live = live,
+                    sparkleDelta = reward.toLong(),
+                    xpDelta = 28L,
+                    lastAction = "$actorName ${species.name} hasat etti (+$reward parıltı, kilere eklendi)",
+                    questId = "harvest_2",
+                    unlockBadge = "first_harvest",
+                    pantryOverride = updatedPantry
+                )
+            }.await()
             Result.success(reward)
         } catch (e: CancellationException) {
             throw e
@@ -2177,15 +2466,21 @@ class AvluRepository(private val db: FirebaseFirestore) {
             }
             val room = db.collection("chats").document(chat.id)
             val ref = room.collection("gardenDecor").document(decorId)
-            db.runTransaction { tx ->
+            val placedMembers = db.runTransaction { tx ->
                 val live = tx.get(room)
                 check(!tx.get(ref).exists()) { "Eşya zaten var" }
                 check(FarmLifeCatalog.levelFromXp(live.getLong("gardenXp") ?: 0L).first >= prop.unlockLevel) { "Seviye yetersiz" }
+                val liveMembers = (live.get("memberUids") as? List<*>)
+                    ?.filterIsInstance<String>()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: chat.memberUids
+                createMap["memberUids"] = liveMembers
                 val progress = progressUpdates(live, -prop.cost.toLong(), 0L)
                 tx.set(ref, createMap)
                 tx.update(room, progress + ("gardenLastAction" to "$actorName ${prop.name} yerleştirdi".take(160)))
+                liveMembers
             }.await()
-            Result.success(GardenDecor(id = decorId, memberUids = chat.memberUids,
+            Result.success(GardenDecor(id = decorId, memberUids = placedMembers,
                 accessoryId = prop.id, posX = posX.coerceIn(0.05, 0.95),
                 posY = posY.coerceIn(0.10, 0.94), placedBy = actorName.take(80), zone = safeZone,
                 wallMount = wallMount, rotationDeg = rotationDeg, customSpec = customSpec.take(240)))
@@ -2332,14 +2627,23 @@ class AvluRepository(private val db: FirebaseFirestore) {
             if (prop.isTree && decor.plantedAt != null) {
                 createMap["plantedAt"] = decor.plantedAt
             }
-            val ref = db.collection("chats").document(chat.id).collection("gardenDecor").document(docId)
+            val roomRef = db.collection("chats").document(chat.id)
+            val ref = roomRef.collection("gardenDecor").document(docId)
             db.runTransaction { tx ->
+                val liveRoom = tx.get(roomRef)
+                val liveMembers = (liveRoom.get("memberUids") as? List<*>)
+                    ?.filterIsInstance<String>()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: chat.memberUids
                 if (tx.get(ref).exists()) {
                     val changes = createMap.toMutableMap().apply {
                         remove("createdAt"); remove("memberUids"); remove("plantedAt")
                     }
                     tx.update(ref, changes)
-                } else tx.set(ref, createMap)
+                } else {
+                    createMap["memberUids"] = liveMembers
+                    tx.set(ref, createMap)
+                }
             }.await()
             Result.success(decor.copy(id = docId, zone = safeZone))
         } catch (e: CancellationException) {
@@ -2370,16 +2674,21 @@ class AvluRepository(private val db: FirebaseFirestore) {
 
     // --- Calls (Firebase-synced signaling & history) ---
 
-    fun observeCalls(): Flow<List<CallRecord>> = flow {
+    fun observeCallsPage(pageSize: Long = DEFAULT_PAGE_SIZE): Flow<FirestorePage<CallRecord>> = flow {
         val uid = requireUserId()
         val path = "calls"
         emitAll(
             db.collection("calls")
                 .whereArrayContains("memberUids", uid)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(pageSize)
                 .snapshots()
                 .map { snap ->
-                    snap.toObjects(CallRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+                    FirestorePage(
+                        items = snap.toObjects(CallRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
+                        lastCursor = snap.documents.lastOrNull(),
+                        hasMore = snap.documents.size >= pageSize.toInt()
+                    )
                 }
                 .catch { error ->
                     val fsErr = extractFirestoreError(error)
@@ -2391,6 +2700,41 @@ class AvluRepository(private val db: FirebaseFirestore) {
                 }
         )
     }
+
+    suspend fun fetchOlderCalls(
+        after: DocumentSnapshot,
+        pageSize: Long = DEFAULT_PAGE_SIZE
+    ): Result<FirestorePage<CallRecord>> {
+        val uid = try {
+            requireUserId()
+        } catch (e: Exception) {
+            return Result.failure(e)
+        }
+        return try {
+            val snap = db.collection("calls")
+                .whereArrayContains("memberUids", uid)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .startAfter(after)
+                .limit(pageSize)
+                .get()
+                .await()
+            Result.success(
+                FirestorePage(
+                    items = snap.toObjects(CallRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
+                    lastCursor = snap.documents.lastOrNull(),
+                    hasMore = snap.documents.size >= pageSize.toInt()
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, "calls")
+            Result.failure(e)
+        }
+    }
+
+    fun observeCalls(pageSize: Long = DEFAULT_PAGE_SIZE): Flow<List<CallRecord>> =
+        observeCallsPage(pageSize).map { it.items }
 
     suspend fun startCall(
         chat: ChatRoom,
