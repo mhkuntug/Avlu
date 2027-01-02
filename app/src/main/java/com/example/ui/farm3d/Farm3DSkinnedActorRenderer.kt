@@ -193,6 +193,7 @@ class Farm3DSkinnedActorRenderer(
 
             // Farming, forestry & yard chores
             "water_crop", "water", "pour_water", "fill_corner_bowl" -> ual2("Farm_Watering", loop = true) ?: ual1("Interact")
+            "well_crank", "well_pickup" -> ual1("Idle_Loop") ?: ual1("Interact", loop = true)
             "draw_water" -> ual1("PickUp_Table", loop = false) ?: ual1("Interact", loop = false)
             "plant_seed", "plant", "plant_tree" -> ual2("Farm_PlantSeed", loop = true) ?: ual1("Interact")
             "harvest", "gather" -> ual2("Farm_Harvest", loop = true) ?: ual1("PickUp_Table")
@@ -318,7 +319,8 @@ class Farm3DSkinnedActorRenderer(
         rawPose: Array<Farm3DSkeleton.LocalBonePose>,
         action: String,
         phaseSec: Float,
-        overlayDoorReach01: Float
+        overlayDoorReach01: Float,
+        wellReach01: Float? = null
     ): Array<Farm3DSkeleton.LocalBonePose> {
         val key = action.lowercase().trim()
         val doorWeight = if (overlayDoorReach01 in 0.001f..0.999f) {
@@ -327,6 +329,7 @@ class Farm3DSkinnedActorRenderer(
         val needsOverlay = doorWeight > 0.001f || key in setOf(
             "push_wheelbarrow", "hold_wheelbarrow",
             "walk_carry_bucket", "idle_carry_bucket", "carry_water",
+            "well_crank", "well_pickup",
             "stair_climb_up", "stair_climb_down", "climb_stair",
             "harvest_tree", "chop_wood", "chop_tree", "axe", "dig",
             "shovel", "clear_snow", "snow_shovel",
@@ -366,6 +369,22 @@ class Farm3DSkinnedActorRenderer(
                 aimRight("lowerarm_r", -0.06f, -0.28f + bob * 0.5f, 0.96f)
                 aimLeft("upperarm_l", 0.18f, -0.78f + bob, 0.60f)
                 aimLeft("lowerarm_l", 0.06f, -0.28f + bob * 0.5f, 0.96f)
+            }
+            "well_crank" -> {
+                val stroke = sin(phaseSec * 6.0f)
+                rotBone("spine_01", 1f, 0f, 0f, 0.12f)
+                rotBone("Head", 1f, 0f, 0f, 0.10f)
+                aimRight("upperarm_r", -0.18f, -0.54f + 0.25f * stroke, 0.82f)
+                aimRight("lowerarm_r", 0.06f, 0.12f - 0.30f * stroke, 0.96f)
+                aimLeft("upperarm_l", 0.18f, -0.68f, 0.72f)
+                aimLeft("lowerarm_l", -0.06f, -0.15f, 0.96f)
+            }
+            "well_pickup" -> {
+                val reach = wellReach01 ?: WellDrawTimeline.frameAt(WellDrawTimeline.REACH_START_MS + (phaseSec * 1000f).toLong()).reach01
+                rotBone("spine_01", 1f, 0f, 0f, 0.15f * reach)
+                rotBone("Head", 1f, 0f, 0f, 0.12f * reach)
+                aimRight("upperarm_r", -0.24f, -0.96f + 0.55f * reach, 0.10f + 0.79f * reach)
+                aimRight("lowerarm_r", -0.12f + 0.18f * reach, -0.94f + 1.05f * reach, 0.28f + 0.68f * reach)
             }
             "walk_carry_bucket", "idle_carry_bucket", "carry_water" -> {
                 // Natural relaxed side-hang grip at hip height — upright torso, NO lantern raise, NO backward lean
@@ -570,7 +589,8 @@ class Farm3DSkinnedActorRenderer(
         fallbackRig: PreparedGltfRig,
         assets: AssetManager?,
         onAssetLoaded: (() -> Unit)?,
-        overlayDoorReach01: Float = 0f
+        overlayDoorReach01: Float = 0f,
+        wellReach01: Float? = null
     ): Pair<PreparedGltfRig, Array<Farm3DSkeleton.LocalBonePose>> {
         val ual1Asset = resolveAsset("ual1_standard", assets, onAssetLoaded)?.also {
             retainedUal1Asset = it
@@ -613,7 +633,7 @@ class Farm3DSkinnedActorRenderer(
         actorPhaseSec[actorId] = phaseSec
         player.step(scaledDt)
         val rawPose = player.evaluateLocalPose()
-        val finalPose = applyActionPoseOverlay(targetRig, rawPose, action, phaseSec, overlayDoorReach01)
+        val finalPose = applyActionPoseOverlay(targetRig, rawPose, action, phaseSec, overlayDoorReach01, wellReach01)
         return targetRig to finalPose
     }
 
@@ -915,6 +935,7 @@ class Farm3DSkinnedActorRenderer(
         scale: Float = 1.0f,
         playbackRate: Float = 1.0f,
         overlayDoorReach01: Float = 0f,
+        wellReach01: Float? = null,
         assets: AssetManager? = null,
         onAssetLoaded: (() -> Unit)? = null,
         onHandSocketResolved: ((Vec3) -> Unit)? = null,
@@ -965,7 +986,7 @@ class Farm3DSkinnedActorRenderer(
         }
 
         // Advance dual-library (UAL1 + UAL2) animation player + procedural action overlays
-        val (srcRig, srcPose) = stepAvatarAnimation(actorId, action, dtSec, playbackRate, bodyRig, assets, onAssetLoaded, overlayDoorReach01)
+        val (srcRig, srcPose) = stepAvatarAnimation(actorId, action, dtSec, playbackRate, bodyRig, assets, onAssetLoaded, overlayDoorReach01, wellReach01)
 
         // 1. Retarget onto body's own 65-joint rest pose, masking covered superhero zones
         if (computeRetargetedSkinMatrices(srcRig, srcPose, bodyRig) <= 0) return false

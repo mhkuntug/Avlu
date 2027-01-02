@@ -174,6 +174,9 @@ import com.example.ui.farm3d.Farm3DHitResult
 import com.example.ui.farm3d.Farm3DSceneState
 import com.example.ui.farm3d.Farm3DWorld
 import com.example.ui.farm3d.Farm3DWorldView
+import com.example.ui.farm3d.WellDrawRun
+import com.example.ui.farm3d.WellDrawTimeline
+import com.example.viewmodel.BUCKET_MAX_CHARGES
 import com.example.ui.farm3d.FarmAudioManager
 import com.example.ui.farm3d.FarmHaptic
 import com.example.ui.farm3d.FarmSfx
@@ -690,8 +693,8 @@ fun GardenScreen(
     var selectedFloorStyleId by remember { mutableStateOf("oak") }
     var wallDragPreview by remember { mutableStateOf<WallDragPreview?>(null) }
     var buildWarningText by remember { mutableStateOf<String?>(null) }
-    var wellAnimActive by remember { mutableStateOf(false) }
-    var wellBucketTakenOrigin by remember { mutableStateOf<Pair<Float, Float>?>(null) }
+    var wellDrawRun by remember(chat?.id) { mutableStateOf<WellDrawRun?>(null) }
+    var wellBucketTakenOrigins by remember(chat?.id) { mutableStateOf<Map<String, Pair<Float, Float>>>(emptyMap()) }
     var pendingFloorDelete by remember { mutableStateOf<Int?>(null) }
     var orphanCurtainsCleaned by remember { mutableStateOf(false) }
     var ridingHorsePetId by remember { mutableStateOf<String?>(null) }
@@ -841,7 +844,7 @@ fun GardenScreen(
             selfTargetZ = Farm3DWorld.normToWorldZ(serverSelfAvatar.posY)
             selfFacingLeft = serverSelfAvatar.facingLeft
             selfZone = serverSelfAvatar.zone.ifBlank { "garden" }
-            selfAction = serverSelfAvatar.activeAction.ifBlank { "idle" }
+            selfAction = serverSelfAvatar.activeAction.takeUnless { it == "well_crank" || it == "well_pickup" }.orEmpty().ifBlank { "idle" }
             avatarHydrated = true
         }
         val activeChat = chat
@@ -1008,7 +1011,7 @@ fun GardenScreen(
 
     fun hasCarriedBucket() = (localWaterBucketOverride ?: serverSelfAvatar?.waterBucketCharges ?: 0L) > 0L
     fun handsFree(): Boolean {
-        if (isParkingWheelbarrow || isTransferringBucket) return false
+        if (isParkingWheelbarrow || isTransferringBucket || wellDrawRun != null) return false
         if (isPushingWheelbarrow || hasCarriedBucket()) {
             viewModel.showHint(if (isPushingWheelbarrow) "Önce el arabasını bırak." else "Önce su kovasını bırak.")
             return false
@@ -1016,7 +1019,7 @@ fun GardenScreen(
         return true
     }
     fun canPerformHeldAction(action: String, zone: String): Boolean {
-        if (isParkingWheelbarrow || isTransferringBucket) return false
+        if (isParkingWheelbarrow || isTransferringBucket || wellDrawRun != null) return false
         if (!carriedActionAllowed(isPushingWheelbarrow,hasCarriedBucket(),action,zone)) {
             viewModel.showHint(if (isPushingWheelbarrow) "Önce el arabasını bırak." else "Önce su kovasını bırak.")
             return false
@@ -1185,6 +1188,34 @@ fun GardenScreen(
         )
     } else {
         baseSelfAvatar
+    }
+
+    LaunchedEffect(wellDrawRun, chat?.id) {
+        val run = wellDrawRun ?: return@LaunchedEffect
+        delay((run.startedAtMs + WellDrawTimeline.TOTAL_MS - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+        if (wellDrawRun != run) return@LaunchedEffect
+        val room = (viewModel.chatState.value as? UiState.Success)?.data ?: chat
+        if (room == null || room.id != chat?.id) {
+            wellDrawRun = null
+            selfAction = "idle"
+            selfActionTick++
+            return@LaunchedEffect
+        }
+        // The full bucket exists in the hand only after the visible handoff completes.
+        wellBucketTakenOrigins = wellBucketTakenOrigins + (run.wellId to (run.originX to run.originZ))
+        localWaterBucketOverride = BUCKET_MAX_CHARGES
+        selfAction = "carry_water"
+        selfActionTick++
+        targetDecorId = null
+        wellDrawRun = null
+        viewModel.takeWaterBucketFromWell(room, effectiveSelfAvatar.copy(
+            avatarId = selectedAvatarId,
+            offlineRoutine = selectedRoutine.id,
+            posX = Farm3DWorld.worldToNormX(selfTargetX),
+            posY = Farm3DWorld.worldToNormY(selfTargetZ),
+            facingLeft = selfFacingLeft,
+            zone = selfZone
+        ), currentUserName)
     }
 
     val isColdOutside = (weatherTempC ?: 20.0) <= 10.0 || season == FarmSeason.WINTER || weather == FarmWeather.SNOW
@@ -2197,11 +2228,37 @@ fun GardenScreen(
         }
     }
 
+    // Both direct interaction and the action bubble use exactly the same arrival / pickup flow.
+    fun startWellDraw(decor: GardenDecor) {
+        if (!handsFree() || wellDrawRun != null) return
+        if (ridingHorsePetId != null) {
+            viewModel.showHint("Bunun için önce attan inmelisin.")
+            return
+        }
+        if (decor.id in wellBucketTakenOrigins) {
+            viewModel.showHint("Kovayı yenilemek için kuyudan biraz uzaklaş.")
+            return
+        }
+        val x = Farm3DWorld.normToWorldX(decor.posX)
+        val z = Farm3DWorld.normToWorldZ(decor.posY)
+        val anchor = resolveDecorAnchor(decor, listOf(Farm3DWorld.interactionAnchor(decor, 0f, 1.18f, yawOffsetDeg = 180f)), radialFallbackRadius = 1.18f) ?: return
+        walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg,
+            targetDecorIdOverride = decor.id, targetWorldX = x, targetWorldZ = z) {
+            if (wellDrawRun != null || !handsFree() || decor.id in wellBucketTakenOrigins ||
+                ridingHorsePetId != null || kotlin.math.hypot(selfTargetX - anchor.wx, selfTargetZ - anchor.wz) > 0.1f) return@walkAndRunAtArrival
+            sendAvatarAction(anchor.wx, anchor.wz, "well_crank", true, decor.zone,
+                facingYawDeg = anchor.yawDeg, pendingDecorId = decor.id)
+            wellDrawRun = WellDrawRun(decor.id, x, z, android.os.SystemClock.elapsedRealtime())
+            audioManager.performHaptic(view, FarmHaptic.CONFIRM)
+            audioManager.playRecorded("well", 0.60f)
+        }
+    }
+
     fun handleBubbleAction(actionKey: String, explicitTarget: AnchoredBubbleTarget? = null) {
         val target = explicitTarget ?: activeBubble ?: return
         val activeChat = chat ?: return
         activeBubble = null // Always close immediately on picking an action!
-        if (isParkingWheelbarrow || isTransferringBucket) return
+        if (isParkingWheelbarrow || isTransferringBucket || wellDrawRun != null) return
         val mountedBlockedAction = ridingHorsePetId != null && (
             actionKey in setOf(
                 "forest_chop", "logs_load", "pile_clear", "wb_take", "wb_drop", "woodshed_unload",
@@ -2263,19 +2320,7 @@ fun GardenScreen(
                 val dWx = Farm3DWorld.normToWorldX(d.posX)
                 val dWz = Farm3DWorld.normToWorldZ(d.posY)
                 when (actionKey) {
-                    "well_take_bucket" -> {
-                        val a = resolveDecorAnchor(d, listOf(Farm3DWorld.interactionAnchor(d, 0f, 1.18f, yawOffsetDeg = 180f)), radialFallbackRadius = 1.18f) ?: return
-                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg, targetWorldX = dWx, targetWorldZ = dWz) {
-                            audioManager.performHaptic(view, FarmHaptic.CONFIRM)
-                            wellAnimActive = true
-                            wellBucketTakenOrigin = Farm3DWorld.normToWorldX(d.posX) to Farm3DWorld.normToWorldZ(d.posY)
-                            scope.launch { delay(2200L); wellAnimActive = false }
-                            localWaterBucketOverride = 5L
-                            viewModel.takeWaterBucketFromWell(activeChat, effectiveSelfAvatar, currentUserName)
-                            sendAvatarAction(a.wx, a.wz, "draw_water", false, d.zone, facingYawDeg = a.yawDeg)
-                            audioManager.playRecorded("well", 0.60f)
-                        }
-                    }
+                    "well_take_bucket" -> startWellDraw(d)
                     "sofa_tv" -> {
                         val (seatLeftX, seatRightX) = Farm3DWorld.cozySofaSeatOffsetsX(d)
                         val partnerAction = avatarsList.firstOrNull { it.userId != currentUid }
@@ -3032,7 +3077,7 @@ fun GardenScreen(
         hitWorldZ: Float = Float.NaN
     ) {
         val activeChat = chat ?: return
-        if (isParkingWheelbarrow || isTransferringBucket) return
+        if (isParkingWheelbarrow || isTransferringBucket || wellDrawRun != null) return
         if ((isPushingWheelbarrow && decor.accessoryId !in setOf("wheelbarrow","woodshed")) ||
             (hasCarriedBucket() && decor.accessoryId !in setOf("kitchen_water_barrel","garden_water_barrel","water_trough","corner_water_bowl"))) { handsFree(); return }
         val prop = FarmLifeCatalog.propById(decor.accessoryId)
@@ -3263,18 +3308,7 @@ fun GardenScreen(
                     sendAvatarAction(anchor.wx, anchor.wz, "watch_tv", continuous = true, zone = "house", facingYawDeg = anchor.yawDeg, targetFloor = targetFl)
                 }
             }
-            "wishing_well" -> {
-                val anchor = resolveDecorAnchor(decor, listOf(Farm3DWorld.interactionAnchor(decor, 0f, 1.18f, yawOffsetDeg = 180f)), radialFallbackRadius = 1.18f) ?: return
-                audioManager.play(propSfx, view, FarmHaptic.TICK)
-                walkAndRunAtArrival(anchor.wx, anchor.wz, "idle", true, decor.zone, anchor.yawDeg, targetWorldX = dWx, targetWorldZ = dWz) {
-                    wellAnimActive = true
-                    scope.launch { delay(2200L); wellAnimActive = false }
-                    localWaterBucketOverride = 5L
-                    viewModel.takeWaterBucketFromWell(activeChat, effectiveSelfAvatar, currentUserName)
-                    sendAvatarAction(anchor.wx, anchor.wz, "draw_water", false, decor.zone, facingYawDeg = anchor.yawDeg)
-                    audioManager.playRecorded("well", 0.52f)
-                }
-            }
+            "wishing_well" -> startWellDraw(decor)
             "wheelbarrow" -> {
                 if (isPushingWheelbarrow) {
                     audioManager.play(propSfx, view, FarmHaptic.TICK)
@@ -3699,7 +3733,7 @@ fun GardenScreen(
     }
 
     fun handleSingleTap(hit: Farm3DHitResult) {
-        if (isParkingWheelbarrow || isTransferringBucket) return
+        if (isParkingWheelbarrow || isTransferringBucket || wellDrawRun != null) return
         val activeChat = chat ?: return
         if (isBuildMode && (hit is Farm3DHitResult.GroundHit || hit is Farm3DHitResult.PlotHit)) {
             val tx = when (hit) {
@@ -4037,6 +4071,7 @@ fun GardenScreen(
     }
 
     fun handleLongPress(hit: Farm3DHitResult) {
+        if (wellDrawRun != null) return
         if (hit is Farm3DHitResult.DecorHit) {
             clearStructureSelections()
             selectedDecorId = hit.decor.id
@@ -4104,7 +4139,7 @@ fun GardenScreen(
         chat?.tvRemoteHolderUid, chat?.forestCutData, chat?.clearedPileIds, localFallTriggersSnapshot,
         customWalls, useDynamicBaseWalls, houseHasHall, openingPreview, houseRoofs, chat?.houseOffsetX, chat?.houseOffsetZ,
         chat?.barnOffsetX, chat?.barnOffsetZ, selectedWallIdsForHighlight, selectedRoofSpec?.id, selectedBuildingKind,
-        isPushingWheelbarrow, carriedLogsCount, floorOverrides, wallDragPreview, showWardrobeSheet, wellAnimActive,
+        isPushingWheelbarrow, carriedLogsCount, floorOverrides, wallDragPreview, showWardrobeSheet, wellDrawRun, wellBucketTakenOrigins,
         isShiveringNow, graphicsQuality, userSettings.graphicsFpsCap, userSettings.avatarHairOverride, userSettings.avatarBeardEnabled, userSettings.avatarBodySize,
         activeBubble, season, weather.id, windSpeedKmh,
         atmosphere, selectedDecorId, targetDecorId, draggingDecorId, nowMs, chat?.activeCookingData,
@@ -4209,7 +4244,7 @@ fun GardenScreen(
             coffeeTableItems = chat?.coffeeTableItems.orEmpty(),
             tvRemoteHolderUid = chat?.tvRemoteHolderUid.orEmpty(),
             wardrobeOpen = showWardrobeSheet,
-            wellAnimActive = wellAnimActive,
+            wellDrawRun = wellDrawRun,
             isShivering = isShiveringNow,
             customWalls = baseWallsForOpening,
             useDynamicBaseWalls = effectiveUseDynamicWalls,
@@ -4219,7 +4254,7 @@ fun GardenScreen(
             houseOffsetZ = (chat?.houseOffsetZ ?: 0.0).toFloat(),
             barnOffsetX = (chat?.barnOffsetX ?: 0.0).toFloat(),
             barnOffsetZ = (chat?.barnOffsetZ ?: 0.0).toFloat(),
-            hideWellBucket = wellBucketTakenOrigin != null,
+            hiddenWellBucketIds = wellBucketTakenOrigins.keys.toSet(),
             activeCookingIsPan = chat?.activeCookingData.orEmpty().any { raw ->
                 val l = raw.lowercase()
                 l.contains("omlet") || l.contains("egg") || l.contains("pan") || l.contains("krep") || l.contains("tavuk")
@@ -4449,6 +4484,20 @@ fun GardenScreen(
                     onThunderStrike = { weatherId -> audioManager.onThunderStrike(weatherId) },
                     onAvatarWalked = { wx, wz, _ ->
                         lastStepPos[0] = wx; lastStepPos[1] = wz
+                        // Actual renderer position, not the destination selected by tapping.
+                        if (wellBucketTakenOrigins.any { (_, origin) ->
+                                WellDrawTimeline.canRenew(wx, wz, origin.first, origin.second)
+                            }) {
+                            view.post {
+                                // Recheck the latest origin/position on the UI thread; do not apply a stale walk callback.
+                                val px = lastStepPos[0]
+                                val pz = lastStepPos[1]
+                                wellBucketTakenOrigins = wellBucketTakenOrigins.filterValues { origin ->
+                                    !WellDrawTimeline.canRenew(px, pz, origin.first, origin.second)
+                                }
+                            }
+                        }
+
                         val arrival = pendingArrivalAction
                         if (arrival != null && selfFloor == arrival.floor && kotlin.math.hypot(wx - arrival.x, wz - arrival.z) < 0.42f) {
                             pendingArrivalAction = null
@@ -5619,12 +5668,6 @@ fun GardenScreen(
         if (!orphanCurtainsCleaned && allAnchorWalls.isNotEmpty()) {
             orphanCurtainsCleaned = true
             viewModel.cleanupOrphanCurtains(activeChat, serverDecorItems, allAnchorWalls)
-        }
-    }
-    LaunchedEffect(selfTargetX, selfTargetZ, wellBucketTakenOrigin) {
-        val origin = wellBucketTakenOrigin ?: return@LaunchedEffect
-        if (kotlin.math.hypot(selfTargetX - origin.first, selfTargetZ - origin.second) >= 2.6f) {
-            wellBucketTakenOrigin = null
         }
     }
     val floorToConfirmDelete = pendingFloorDelete

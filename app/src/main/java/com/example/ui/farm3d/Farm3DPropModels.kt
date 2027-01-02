@@ -273,7 +273,7 @@ object Farm3DPropModels {
         decor: GardenDecor,
         animTime: Float,
         fireplaceWoodLevel: Int = 2,
-        wellAnimActive: Boolean = false,
+        wellFrame: WellDrawFrame = WellDrawFrame(),
         tvOn: Boolean = false,
         sprinklerOn: Boolean = true,
         fridgeOpenProgress: Float = 0f,
@@ -307,7 +307,7 @@ object Farm3DPropModels {
         when (decor.accessoryId) {
             "fireplace" -> if (fireplaceWoodLevel > 0) buildFireplaceFlames(b, animTime)
             "sprinkler" -> buildSprinklerHead(b, lvl, if (sprinklerOn) animTime else 0f)
-            "wishing_well" -> buildAnimatedWellBucketAndCrank(b, animTime, wellAnimActive, hideWellBucket)
+            "wishing_well" -> buildAnimatedWellBucketAndCrank(b, wellFrame, hideWellBucket)
             "tv_stand" -> buildTvScreenDynamic(b, lvl, tvOn, animTime, cSpec.widthScale, cSpec.heightScale, cSpec.depthScale)
             "retro_fridge" -> buildRetroFridgeDoorDynamic(b, fridgeOpenProgress, cSpec.widthScale, cSpec.heightScale, cSpec.depthScale)
             "curtain" -> buildCurtainDrapesDynamic(b, curtainOpenProgress, decor.customSpec, cSpec.widthScale, cSpec.heightScale)
@@ -366,39 +366,26 @@ object Farm3DPropModels {
         b.pop()
     }
 
-    private fun buildAnimatedWellBucketAndCrank(b: Farm3DMeshBuilder, t: Float, active: Boolean, hideBucket: Boolean = false) {
-        val phase = if (active) (sin(t * 2.6f) * 0.5f + 0.5f) else 0f // 0 = up, 1 = lowered into water
-        val bucketY = 0.88f - phase * 0.56f
-        val ropeLen = (1.56f - (bucketY + 0.28f)).coerceAtLeast(0.14f)
-        val crankAngle = if (active) t * 240f else 0f
-
+    private fun buildAnimatedWellBucketAndCrank(b: Farm3DMeshBuilder, frame: WellDrawFrame, hideBucket: Boolean = false) {
         b.push()
         b.translate(0.90f, 1.56f, 0f)
-        b.rotateX(crankAngle)
+        b.rotateX(frame.crankDegrees)
         b.addRoundedBoxFromBase(0f, 0f, 0.12f, 0.055f, 0.055f, 0.26f, METAL, bevel = 0.01f, gloss = 0.6f, snowMask = 0f, matId = Farm3DMaterial.METAL)
         b.addCylinder(0.08f, -0.02f, 0.24f, 0.036f, 0.036f, 0.18f, WOOD_LIGHT, 8, matId = Farm3DMaterial.WOOD)
         b.pop()
 
-        b.addCylinder(0f, bucketY + 0.26f, 0f, 0.024f, 0.024f, ropeLen, Rgba.fromHex(0xC6B284), 8, matId = Farm3DMaterial.FABRIC)
-        if (hideBucket) return
-        // Iron arched wire bail handle
-        b.addRoundedBoxFromBase(-0.155f, bucketY + 0.20f, 0f, 0.022f, 0.11f, 0.022f, METAL, bevel = 0.005f, gloss = 0.65f, matId = Farm3DMaterial.METAL)
-        b.addRoundedBoxFromBase(0.155f, bucketY + 0.20f, 0f, 0.022f, 0.11f, 0.022f, METAL, bevel = 0.005f, gloss = 0.65f, matId = Farm3DMaterial.METAL)
-        b.addRoundedBoxFromBase(0f, bucketY + 0.295f, 0f, 0.33f, 0.024f, 0.024f, METAL, bevel = 0.006f, gloss = 0.65f, matId = Farm3DMaterial.METAL)
-        // Tapered wooden-stave bucket with dual iron hoops & recessed bottom
-        b.setMaterial(Farm3DMaterial.WOOD)
-        b.addHollowCylinder(0f, bucketY, 0f, outerRBot = 0.135f, outerRTop = 0.168f, innerR = 0.128f, height = 0.25f, color = WOOD, segments = 14, innerColor = WOOD_DARK.shade(0.65f))
-        b.addInnerDisk(0f, bucketY + 0.03f, 0f, 0.124f, WOOD_DARK.shade(0.75f), 12, matId = Farm3DMaterial.WOOD)
-        // Subtle vertical stave ribs
-        for (i in 0 until 8) {
-            val a = i * (2f * PI.toFloat() / 8f)
-            b.addBoxFromBase(cos(a) * 0.150f, bucketY + 0.01f, sin(a) * 0.150f, 0.024f, 0.23f, 0.024f, WOOD_DARK.shade(0.92f + (i % 2) * 0.10f), snowMask = 0f, matId = Farm3DMaterial.WOOD)
+        // Once detached, the empty rope retracts instead of disappearing with the bucket.
+        val ropeEnd = when {
+            hideBucket -> 1.45f
+            frame.isHandoff -> frame.handleY + (1.45f - frame.handleY) * frame.handoff01
+            else -> frame.handleY
         }
-        b.addCylinder(0f, bucketY + 0.055f, 0f, 0.146f, 0.146f, 0.026f, METAL, 14, gloss = 0.65f, matId = Farm3DMaterial.METAL)
-        b.addCylinder(0f, bucketY + 0.19f, 0f, 0.166f, 0.166f, 0.028f, METAL, 14, gloss = 0.65f, matId = Farm3DMaterial.METAL)
-        if (active) {
-            b.addInnerDisk(0f, bucketY + 0.195f, 0f, 0.132f, Rgba(0.22f, 0.62f, 0.80f), 12, matId = Farm3DMaterial.PLAIN)
-        }
+        b.addCylinder(0f, ropeEnd, 0f, 0.024f, 0.024f, (1.56f - ropeEnd).coerceAtLeast(0.10f), Rgba.fromHex(0xC6B284), 8, matId = Farm3DMaterial.FABRIC)
+        if (hideBucket || frame.isHandoff) return
+        b.push()
+        b.translate(0f, frame.handleY, 0f)
+        Farm3DActorModels.buildHeldProp(b, "water_bucket", 0f, 0f, "carry_water", waterBucketFilled = frame.filled)
+        b.pop()
     }
 
     private fun buildFireplaceFlames(b: Farm3DMeshBuilder, t: Float) {
@@ -1694,7 +1681,7 @@ object Farm3DPropModels {
         )
         b.addInnerDisk(0f, 0.18f, 0f, 0.59f, Rgba.fromHex(0x232426), 14, matId = Farm3DMaterial.STONE)
         waterB.addWaterDisc(
-            cx = 0f, y = 0.34f, cz = 0f, rx = 0.585f,
+            cx = 0f, y = 0.44f, cz = 0f, rx = 0.585f,
             centerColor = Rgba(0.14f, 0.42f, 0.56f, 0.82f),
             edgeColor = Rgba(0.28f, 0.58f, 0.72f, 0.62f),
             segments = 14
@@ -1722,7 +1709,7 @@ object Farm3DPropModels {
         b.addCylinder(0f, -0.22f, 0f, 0.118f, 0.118f, 0.44f, Rgba.fromHex(0xC6B284), 12, matId = Farm3DMaterial.FABRIC)
         b.pop()
         if (includeDynamicBucket) {
-            buildAnimatedWellBucketAndCrank(b, 0f, active = false)
+            buildAnimatedWellBucketAndCrank(b, WellDrawFrame())
         }
         b.addGabledRoof(0f, roofY, 0f, 2.10f, 1.62f, 0.74f, Rgba.fromHex(0xB56046), WOOD_DARK, snowMask = 1.0f)
         // Timber ridge beam & copper cap finial
