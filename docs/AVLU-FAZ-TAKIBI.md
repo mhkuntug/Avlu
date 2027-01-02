@@ -7,7 +7,7 @@
 - **Protokol (§3):** Her dal yalnızca **kullanıcı onayıyla** `main`'e merge edilir ve `origin/main`'e push edilir. Her faz kendi birim testleriyle yeşile alınmadan kapatılmaz.
 - **Korunan kısıtlar:** 280 lisans metni bekleyen model `unverified`/`pendingLicenses` bayrağını korur; prosedürel fallback'ler ve mevcut etkileşimler bozulmaz; bütçe ≤12k üçgen / ≤512 px doku / 48 MiB CPU glTF LRU.
 
-**Son güncelleme:** 02.01.2027 (OpenCode) — Entegrasyon Faz 4 kod tamamlandı (`codex/avlu-phase4-interactions-perf`, `3b1ab74`; merge/push onayı bekliyor). Faz 3 `main`'de (`a8f9a3c`).
+**Son güncelleme:** 02.01.2027 (OpenCode) — Entegrasyon Faz 4 merge + push edildi (`main` = `a572c8f`).
 
 ---
 
@@ -24,7 +24,7 @@
 | E-fix | Conscrypt test ortam düzeltmesi | Altyapı | ✅ TAMAM | `f3fd5d5` → `main` `--no-ff` `6a51c85` + push |
 | E2 | Entegrasyon Faz 2 — Açılabilir cihaz/kapak/çekmece/lamba/perde | Entegrasyon | ✅ TAMAM | `978028c`+`e592fdd` → `main` `--no-ff` `8d3e510` + push; doc-sync `c439f82` → `4852709` |
 | E3 | Entegrasyon Faz 3 — Oturma/yatma + tam mobilya özelleştirme | Entegrasyon | ✅ TAMAM (merge + push edildi) | `main` = `a8f9a3c` (merge; kod `7a410b7`, doküman `46ff174`; taban `ab51673`) |
-| E4 | Entegrasyon Faz 4 — Kalan etkileşimler + optimizasyon/performans | Entegrasyon | ✅ KOD TAMAM (merge/push onayı bekliyor) | `codex/avlu-phase4-interactions-perf` `3b1ab74` (taban `7673fd3`) |
+| E4 | Entegrasyon Faz 4 — Kalan etkileşimler + optimizasyon/performans | Entegrasyon | ✅ TAMAM (merge + push edildi) | `main` = `a572c8f` (merge; kod `3b1ab74`, doküman `65dfd77`; taban `7673fd3`) |
 | E5 | Entegrasyon Faz 5 — Dokümantasyon + lisans + cihaz doğrulama | Entegrasyon | ⏳ Planlandı | — |
 
 ---
