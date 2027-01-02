@@ -268,6 +268,7 @@ import com.example.viewmodel.startCookingJob
 import com.example.viewmodel.takeWaterBucketFromWell
 import com.example.viewmodel.tickCookingJobs
 import com.example.viewmodel.toggleCurtainOpen
+import com.example.viewmodel.togglePropOpen
 import com.example.viewmodel.toggleSprinkler
 import com.example.viewmodel.toggleModularWindowGroup
 import com.example.viewmodel.transferWallOpeningToWall
@@ -2636,6 +2637,20 @@ fun GardenScreen(
                             audioManager.performHaptic(view, FarmHaptic.TICK)
                         }
                     }
+                    "prop_toggle" -> {
+                        // Yeni Paket Faz 2 — öğe bazlı cihaz/kapak/çekmece/lamba aç-kapa.
+                        val a = resolveDecorAnchor(d, listOf(Farm3DWorld.interactionAnchor(d, 0f, 0.62f, yawOffsetDeg = 180f)), radialFallbackRadius = 0.72f) ?: return
+                        walkAndRunAtArrival(a.wx, a.wz, "idle", true, d.zone, a.yawDeg, targetDecorIdOverride = d.id, targetFloor = d.floorLevel.coerceIn(1, 2), targetWorldX = dWx, targetWorldZ = dWz) {
+                            val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+                            viewModel.togglePropOpen(liveChat, d.id, d.accessoryId, currentUserName)
+                            if (com.example.data.model.OpenPropCatalog.isLampProp(d.accessoryId)) {
+                                audioManager.play(FarmSfx.INTERACT, view, FarmHaptic.TICK)
+                            } else {
+                                audioManager.playRecorded("cabinet", 0.54f)
+                                audioManager.performHaptic(view, FarmHaptic.TICK)
+                            }
+                        }
+                    }
                     "bowl_feed" -> {
                         val a = resolveDecorAnchor(d, listOf(Farm3DWorld.interactionAnchor(d, 0f, 0.78f, yawOffsetDeg = 180f)), radialFallbackRadius = 0.78f) ?: return
                         walkAndRunAtArrival(a.wx, a.wz, "fill_corner_bowl", false, d.zone, a.yawDeg, targetWorldX = dWx, targetWorldZ = dWz) {
@@ -4094,6 +4109,7 @@ fun GardenScreen(
         activeBubble, season, weather.id, windSpeedKmh,
         atmosphere, selectedDecorId, targetDecorId, draggingDecorId, nowMs, chat?.activeCookingData,
         customizeSession, chat?.tvOn, chat?.sprinklerOffIds, chat?.openWindowKeys, chat?.openCurtainIds,
+        chat?.openPropIds,
         effectiveFridgeOpen, chat?.readyMealsData, chat?.servedMealsData,
         paintSweepWallId, paintSweepColorId, paintSweepIsWood, paintSweepProgress01,
         selectedFloor, showRoofPreview, selfFloor, selfTargetFloor,
@@ -4227,6 +4243,7 @@ fun GardenScreen(
             sprinklerOffIds = chat?.sprinklerOffIds.orEmpty().toSet(),
             openWindowKeys = chat?.openWindowKeys.orEmpty().toSet(),
             openCurtainIds = chat?.openCurtainIds.orEmpty().toSet(),
+            openPropIds = chat?.openPropIds.orEmpty().toSet(),
             fridgeOpen = effectiveFridgeOpen,
             readyMealsCount = chat?.readyMealsData.orEmpty().size,
             servedMeals = chat?.servedMealsData.orEmpty().mapNotNull { ServedMeal.decode(it) },
@@ -4830,6 +4847,7 @@ fun GardenScreen(
                     serveTargets = availableServeTargets(mergedDecorItems),
                     sprinklerOffIds = chat.sprinklerOffIds.toSet(),
                     openCurtainIds = chat.openCurtainIds.toSet(),
+                    openPropIds = chat.openPropIds.toSet(),
                     fridgeOpen = effectiveFridgeOpen,
                     servedMealsByTarget = chat.servedMealsData.mapNotNull { ServedMeal.decode(it) }.groupBy { it.target },
                     onAction = ::handleBubbleAction,

@@ -875,6 +875,33 @@ fun GardenViewModel.toggleCurtainOpen(chat: ChatRoom, curtainId: String, actorNa
     return nowOpen
 }
 
+/// Yeni Paket Faz 2 — öğe bazlı cihaz/kapak/çekmece/lamba aç-kapa durumu.
+/// `retro_fridge` eski global `fridgeOpen` akışında kalır (geriye dönük uyumlu);
+/// bu aksiyon [com.example.data.model.OpenPropCatalog] kapsamındaki yeni öğeler içindir.
+fun GardenViewModel.togglePropOpen(
+    chat: ChatRoom,
+    decorId: String,
+    accessoryId: String,
+    actorName: String
+): Boolean {
+    val spec = com.example.data.model.OpenPropCatalog.specFor(accessoryId) ?: return false
+    val nowOpen = decorId !in chat.openPropIds.toSet()
+    val nextList = com.example.data.model.OpenPropCatalog.toggleMembership(chat.openPropIds, decorId)
+    val msg = com.example.data.model.OpenPropCatalog.messageFor(spec, nowOpen)
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(openPropIds = nextList) }
+        _gardenMessage.value = msg
+        return nowOpen
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf("openPropIds" to nextList, "gardenLastAction" to "$actorName: $msg")
+        )?.onSuccess { _gardenMessage.value = msg }
+    }
+    return nowOpen
+}
+
 fun GardenViewModel.setFridgeOpen(chat: ChatRoom, nextOpen: Boolean, actorName: String) {
     val msg = if (nextOpen) "Buzdolabı açıldı." else "Buzdolabı kapatıldı."
     if (isTesterMode) {
