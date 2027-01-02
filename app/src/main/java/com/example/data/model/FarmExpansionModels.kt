@@ -321,7 +321,16 @@ fun resolveSingleBubbleActionKey(
             "wheelbarrow" -> listOf(if (isPushingWheelbarrow) "wb_drop" else "wb_take")
             "kitchen_chair" -> listOf("chair_sit")
             "light_switch" -> listOf("light_toggle")
-            else -> listOf("decor_default")
+            else -> {
+                // Yeni Paket Faz 2 — açılabilir cihaz/kapak/çekmece/lamba (prop_toggle) ve
+                // GLB perdeler (curtain_toggle) tek aksiyonlu hedef olarak çözümlenir.
+                val phase2Spec = OpenPropCatalog.specFor(target.decor.accessoryId)
+                when (phase2Spec?.kind) {
+                    OpenPropKind.CURTAIN -> listOf("curtain_toggle")
+                    null -> listOf("decor_default")
+                    else -> listOf("prop_toggle")
+                }
+            }
         }
     }
     return actions.singleOrNull()

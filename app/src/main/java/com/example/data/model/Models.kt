@@ -104,6 +104,7 @@ data class ChatRoom(
     val sprinklerOffIds: List<String> = emptyList(),
     val openWindowKeys: List<String> = emptyList(),
     val openCurtainIds: List<String> = emptyList(),
+    val openPropIds: List<String> = emptyList(),
     val fridgeOpen: Boolean = false,
     val wallStylesData: Map<String, String> = emptyMap(),
     val readyMealsData: List<String> = emptyList(),

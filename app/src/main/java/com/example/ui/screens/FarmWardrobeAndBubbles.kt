@@ -151,6 +151,7 @@ fun FloatingAnchoredBubbleOverlay(
     serveTargets: List<ServeTargetOption> = emptyList(),
     sprinklerOffIds: Set<String> = emptySet(),
     openCurtainIds: Set<String> = emptySet(),
+    openPropIds: Set<String> = emptySet(),
     fridgeOpen: Boolean = false,
     servedMealsByTarget: Map<String, List<ServedMeal>> = emptyMap(),
     selfAction: String = "idle",
@@ -495,7 +496,31 @@ fun FloatingAnchoredBubbleOverlay(
                                 ) { onAction("light_toggle") }
                             }
                             else -> {
-                                BubbleActionPill("Kullan", Icons.Rounded.Check, Modifier.fillMaxWidth()) { onAction("decor_default") }
+                                // Yeni Paket Faz 2 — açılabilir cihaz/kapak/çekmece/lamba/perde GLB pill'leri.
+                                val phase2Spec = com.example.data.model.OpenPropCatalog.specFor(target.decor.accessoryId)
+                                if (phase2Spec != null) {
+                                    val isOpen = if (phase2Spec.kind == com.example.data.model.OpenPropKind.CURTAIN) {
+                                        target.decor.id in openCurtainIds
+                                    } else {
+                                        target.decor.id in openPropIds
+                                    }
+                                    BubbleActionPill(
+                                        label = com.example.data.model.OpenPropCatalog.bubbleLabelFor(phase2Spec, isOpen),
+                                        icon = if (phase2Spec.kind == com.example.data.model.OpenPropKind.LAMP) {
+                                            Icons.Rounded.Lightbulb
+                                        } else {
+                                            Icons.Rounded.DoorFront
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        onAction(
+                                            if (phase2Spec.kind == com.example.data.model.OpenPropKind.CURTAIN) "curtain_toggle"
+                                            else "prop_toggle"
+                                        )
+                                    }
+                                } else {
+                                    BubbleActionPill("Kullan", Icons.Rounded.Check, Modifier.fillMaxWidth()) { onAction("decor_default") }
+                                }
                             }
                         }
                     }

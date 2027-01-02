@@ -115,6 +115,7 @@ data class Farm3DSceneState(
     val sprinklerOffIds: Set<String> = emptySet(),
     val openWindowKeys: Set<String> = emptySet(),
     val openCurtainIds: Set<String> = emptySet(),
+    val openPropIds: Set<String> = emptySet(),
     val fridgeOpen: Boolean = false,
     val wallStyles: Map<String, String> = emptyMap(),
     val readyMealsCount: Int = 0,
@@ -441,6 +442,7 @@ class Farm3DRenderer(
     private val doorProgress = mutableMapOf<String, Float>()
     private val windowProgress = mutableMapOf<String, Float>()
     private val curtainProgress = mutableMapOf<String, Float>()
+    private val propOpenProgress = mutableMapOf<String, Float>()
     private var fridgeOpenProgress = 0f
     private var doorReachTimer = 0f
     private var sofaBlanketProgress = 0f
@@ -1332,6 +1334,77 @@ class Farm3DRenderer(
         buildOpeningModelMatrix(m, cx, baseY, cz, horizontal, -width * 0.5f, p * 100f, sx, sy, sz)
         activeOpeningDraws.add(OpeningGltfDraw(asset, m, tint = white))
         return true
+    }
+
+    /**
+     * Yeni Paket Faz 2 — GLB perde primitive'lerini rod (ince, Y aralığı dar) ve
+     * drape (Y aralığı yükseklik kabasını kaplar) olarak sınıflandırır.
+     */
+    private fun curtainRodAndDrapePrimitiveIndices(asset: PreparedGltfAsset): Pair<IntArray, IntArray>? {
+        if (asset.primitives.isEmpty()) return null
+        val totalH = asset.normalizedBounds.height
+        val rod = ArrayList<Int>(2)
+        val drape = ArrayList<Int>(2)
+        for ((idx, prim) in asset.primitives.withIndex()) {
+            val v = prim.vertices15
+            var minY = Float.POSITIVE_INFINITY
+            var maxY = Float.NEGATIVE_INFINITY
+            var i = 0
+            while (i + 2 < v.size) {
+                val y = v[i + 1]
+                if (y < minY) minY = y
+                if (y > maxY) maxY = y
+                i += PreparedGltfPrimitive.FLOATS_PER_VERTEX
+            }
+            if ((maxY - minY) > totalH * 0.30f) drape.add(idx) else rod.add(idx)
+        }
+        if (rod.isEmpty() && drape.isEmpty()) return null
+        return rod.toIntArray() to drape.toIntArray()
+    }
+
+    /**
+     * Yeni Paket Faz 2 — GLB perdeyi per-frame kuyruklar: rod instance matrisiyle,
+     * drape açıkken yukarı toplanmış (bunch) büzülmüş matrisle. Statik pass bu
+     * GLB'yi zaten atlıyor (curtainGlbPropIds), buradaki draws opening pipeline'ında çizilir.
+     */
+    private fun queueCurtainGlbDraw(
+        decor: GardenDecor,
+        asset: PreparedGltfAsset,
+        openProgress: Float,
+        wx: Float,
+        wz: Float,
+        fy: Float
+    ) {
+        val split = curtainRodAndDrapePrimitiveIndices(asset) ?: return
+        val cap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
+        val cSpec = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).clampedTo(cap)
+        val xf = InteriorCc0ModelSpecs.visualTransformFor(decor.accessoryId, 0, 1f)
+        val s = decor.scale.toFloat().coerceIn(0.45f, 2.0f)
+        val sx = s * cSpec.widthScale * (xf?.scaleX ?: 1f)
+        val sy = s * cSpec.heightScale * (xf?.scaleY ?: 1f)
+        val sz = s * cSpec.depthScale * (xf?.scaleZ ?: 1f)
+        val effRot = decor.rotationDeg.toFloat() + (xf?.yawOffsetDeg ?: 0f)
+        val effSx = if (decor.flipX) -sx else sx
+        val white = Rgba(1f, 1f, 1f, 1f)
+        val totalH = asset.normalizedBounds.height
+        val base = FloatArray(16)
+        Matrix.setIdentityM(base, 0)
+        Matrix.translateM(base, 0, wx, fy, wz)
+        if (effRot != 0f) Matrix.rotateM(base, 0, effRot, 0f, 1f, 0f)
+        Matrix.scaleM(base, 0, effSx, sy, sz)
+        if (split.first.isNotEmpty()) {
+            activeOpeningDraws.add(OpeningGltfDraw(asset, base.copyOf(), split.first, white))
+        }
+        if (split.second.isNotEmpty()) {
+            val p = openProgress.coerceIn(0f, 1f)
+            val drape = FloatArray(16)
+            System.arraycopy(base, 0, drape, 0, 16)
+            val sqY = 1f - 0.72f * p
+            val offY = (1f - sqY) * totalH * 0.45f
+            Matrix.translateM(drape, 0, 0f, offY, 0f)
+            Matrix.scaleM(drape, 0, 1f, sqY, 1f)
+            activeOpeningDraws.add(OpeningGltfDraw(asset, drape, split.second, white))
+        }
     }
 
     private fun ensureWindowObstacleCache(snap: Farm3DSceneState) {
@@ -3431,7 +3504,10 @@ class Farm3DRenderer(
                         ?: NatureVarietyCatalog.placedFoliageTint(decor.id, decor.accessoryId, snap.season)
                     val accentTint = NatureVarietyCatalog.placedAccentTint(decor.id, decor.accessoryId, snap.season)
                     val foliageDensity = NatureVarietyCatalog.seasonalLeafDensity(decor.accessoryId, snap.season)
-                    nextGltfInstances.add(
+                    // Yeni Paket Faz 2 — GLB perdeler açılış animasyonu için per-frame çizilir:
+                    // statik instance'a eklenmez (rod+drape ayrımı dynamic pass'te primitive bazında yapılır).
+                    if (decor.accessoryId !in com.example.data.model.OpenPropCatalog.curtainGlbPropIds) {
+                        nextGltfInstances.add(
                         ExternalGltfInstance(
                             decorId = decor.id,
                             asset = gltfAsset,
@@ -3452,6 +3528,7 @@ class Farm3DRenderer(
                             foliageDensity = foliageDensity
                         )
                     )
+                    }
                     gltfGpuStore.buildWorldPickMesh(
                         prepared = gltfAsset,
                         wx = wx,
@@ -3809,6 +3886,75 @@ class Farm3DRenderer(
                     potLidOpenProgress = maxOf(potLidProgress, snap.potLidOpenProgress),
                     showerActive = decor.accessoryId == "shower_head" && isBathFixtureActive
                 )
+            }
+            // Yeni Paket Faz 2 — öğe bazlı açılabilir cihaz/kapak/çekmece/lamba bindirmesi
+            // (fused GLB gövdeleri için runtime kapak çözümü) + GLB perde drape bunch.
+            val openPropSpec = if (modelLitProgram != 0) {
+                com.example.data.model.OpenPropCatalog.specFor(decor.accessoryId)
+            } else null
+            if (openPropSpec != null) {
+                if (openPropSpec.kind == com.example.data.model.OpenPropKind.CURTAIN) {
+                    val cGlbOpen = decor.id in snap.openCurtainIds
+                    val cGlbPrev = curtainProgress[decor.id] ?: if (cGlbOpen) 1f else 0f
+                    val cGlbNext = advanceDoorProgress(cGlbPrev, cGlbOpen, dt)
+                    curtainProgress[decor.id] = cGlbNext
+                    if (cGlbNext != cGlbPrev) boostFps(0.4f)
+                    lastDecorGltfById[decor.id]?.let { cAsset ->
+                        // Perde duvar-mount: statik GLB pass'iyle aynı duvar/pencere çözümünü kullan;
+                        // duvarı çözülemez perde çizilmez (statik gövde de çizilmiyordur).
+                        val cResolved = resolveWallDecor(decor, decorAnchorWalls) ?: return@let
+                        val cWx = Farm3DWorld.normToWorldX(cResolved.posX)
+                        val cWz = Farm3DWorld.normToWorldZ(cResolved.posY)
+                        val cFy = Farm3DWorld.decorFloorY(cResolved, snap.houseOffsetX, snap.houseOffsetZ)
+                        queueCurtainGlbDraw(cResolved, cAsset, cGlbNext, cWx, cWz, cFy)
+                    }
+                } else {
+                    val pOpen = decor.id in snap.openPropIds
+                    val pPrev = propOpenProgress[decor.id] ?: if (pOpen) 1f else 0f
+                    val pNext = advanceDoorProgress(pPrev, pOpen, dt)
+                    propOpenProgress[decor.id] = pNext
+                    if (pNext != pPrev) boostFps(0.4f)
+                    if (pNext > 0.004f) {
+                        // Duvar-mount Faz 2 cihazları (ör. upper_cabinet) statik gövde gibi
+                        // resolveWallDecor konumuyla çizilir; çözülemezse gövde de yok, overlay çizilmez.
+                        val pResolved = resolveWallDecor(decor, decorAnchorWalls)
+                        if (pResolved != null) {
+                        val propAsset = lastDecorGltfById[decor.id]
+                        val (pW, pH, pD) = if (propAsset != null) {
+                            Triple(propAsset.normalizedBounds.width, propAsset.normalizedBounds.height, propAsset.normalizedBounds.depth)
+                        } else {
+                            val dd = com.example.data.model.ModelCustomizationCatalog.resolvedDecorDimensions(pResolved)
+                            Triple(dd.width, dd.height, dd.depth)
+                        }
+                        val propCap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
+                        val propCSpec = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).clampedTo(propCap)
+                        val propXf = InteriorCc0ModelSpecs.visualTransformFor(decor.accessoryId, 0, 1f)
+                        val propS = pResolved.scale.toFloat().coerceIn(0.45f, 2.0f)
+                        val propSx = propS * propCSpec.widthScale * (propXf?.scaleX ?: 1f)
+                        val propSy = propS * propCSpec.heightScale * (propXf?.scaleY ?: 1f)
+                        val propSz = propS * propCSpec.depthScale * (propXf?.scaleZ ?: 1f)
+                        dynamicActorsBatch.push()
+                        dynamicActorsBatch.translate(
+                            Farm3DWorld.normToWorldX(pResolved.posX),
+                            Farm3DWorld.decorFloorY(pResolved, snap.houseOffsetX, snap.houseOffsetZ),
+                            Farm3DWorld.normToWorldZ(pResolved.posY)
+                        )
+                        dynamicActorsBatch.rotateY(pResolved.rotationDeg.toFloat() + (propXf?.yawOffsetDeg ?: 0f))
+                        dynamicActorsBatch.scale(if (pResolved.flipX) -propSx else propSx, propSy, propSz)
+                        OpenPropOverlayModels.buildOverlay(
+                            b = dynamicActorsBatch,
+                            spec = openPropSpec,
+                            openProgress = pNext,
+                            widthM = pW,
+                            heightM = pH,
+                            depthM = pD,
+                            leafTintHex = com.example.data.model.OpenPropCatalog.tintHexFor(decor.accessoryId),
+                            isNight = isNight
+                        )
+                        dynamicActorsBatch.pop()
+                        }
+                    }
+                }
             }
             if (decor.accessoryId == "fairy_lights" ||
                 decor.accessoryId.startsWith("rug_") ||
@@ -4567,7 +4713,12 @@ class Farm3DRenderer(
         }
 
         // Dusk / storm / night outdoor lamp glow (Point Light 2 — smooth ramp + fairy_lights shimmer)
-        val lampDecor = Farm3DEnvironment.pickExteriorLamp(snap.decorItems)
+        // Yeni Paket Faz 2: öğe bazlı söndürülmüş lambalar (openPropIds'te yok) dış ışık adayından çıkarılır.
+        val lampDecor = Farm3DEnvironment.pickExteriorLamp(
+            snap.decorItems.filterNot { d ->
+                com.example.data.model.OpenPropCatalog.isLampProp(d.accessoryId) && d.id !in snap.openPropIds
+            }
+        )
         val lampX = lampDecor?.let { Farm3DWorld.normToWorldX(it.posX) } ?: -1.8f
         val lampZ = lampDecor?.let { Farm3DWorld.normToWorldZ(it.posY) } ?: -0.5f
         val lampBaseY = lampDecor?.let { Farm3DWorld.decorFloorY(it, snap.houseOffsetX, snap.houseOffsetZ) }
