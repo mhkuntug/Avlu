@@ -372,8 +372,8 @@ class Farm3DSkinnedActorRenderer(
             }
             "well_crank" -> {
                 val stroke = sin(phaseSec * 6.0f)
-                rotBone("spine_01", 1f, 0f, 0.12f)
-                rotBone("Head", 1f, 0f, 0.10f)
+                rotBone("spine_01", 1f, 0f, 0f, 0.12f)
+                rotBone("Head", 1f, 0f, 0f, 0.10f)
                 aimRight("upperarm_r", -0.18f, -0.54f + 0.25f * stroke, 0.82f)
                 aimRight("lowerarm_r", 0.06f, 0.12f - 0.30f * stroke, 0.96f)
                 aimLeft("upperarm_l", 0.18f, -0.68f, 0.72f)
@@ -381,8 +381,8 @@ class Farm3DSkinnedActorRenderer(
             }
             "well_pickup" -> {
                 val reach = wellReach01 ?: WellDrawTimeline.frameAt(WellDrawTimeline.REACH_START_MS + (phaseSec * 1000f).toLong()).reach01
-                rotBone("spine_01", 1f, 0f, 0.15f * reach)
-                rotBone("Head", 1f, 0f, 0.12f * reach)
+                rotBone("spine_01", 1f, 0f, 0f, 0.15f * reach)
+                rotBone("Head", 1f, 0f, 0f, 0.12f * reach)
                 aimRight("upperarm_r", -0.24f, -0.96f + 0.55f * reach, 0.10f + 0.79f * reach)
                 aimRight("lowerarm_r", -0.12f + 0.18f * reach, -0.94f + 1.05f * reach, 0.28f + 0.68f * reach)
             }
