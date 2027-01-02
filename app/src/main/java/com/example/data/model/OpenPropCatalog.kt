@@ -81,6 +81,10 @@ object OpenPropCatalog {
         "Mini Fırın" to ("Mini Fırını Aç" to "Mini Fırını Kapat"),
         "Çekmece" to ("Çekmeceyi Aç" to "Çekmeceyi Kapat"),
         "Soğutucu Kutusu" to ("Soğutucu Kutusunun Kapağını Aç" to "Soğutucu Kutusunun Kapağını Kapat"),
+        // Yeni Paket Faz 4 — survival kit konteynerleri (LID ailesi)
+        "Sandık" to ("Sandığı Aç" to "Sandığı Kapat"),
+        "Hazine Sandığı" to ("Hazine Sandığını Aç" to "Hazine Sandığını Kapat"),
+        "Fıçı" to ("Fıçıyı Aç" to "Fıçıyı Kapat"),
         "Perde" to ("Perdeyi Aç" to "Perdeyi Kapat"),
         "Lamba" to ("Lambayı Yak" to "Lambayı Söndür")
     )
@@ -172,6 +176,30 @@ object OpenPropCatalog {
         )
     }
 
+    private fun lidSpec(
+        accessoryId: String,
+        noun: String,
+        swingDeg: Float = 72f,
+        widthFrac: Float = 0.96f,
+        heightFrac: Float = 0.06f,
+        yBaseFrac: Float = 0.94f,
+        depthFrac: Float = 0.96f
+    ): OpenPropSpec {
+        val (open, close) = doorLabels.getValue(noun)
+        return OpenPropSpec(
+            accessoryId = accessoryId,
+            kind = OpenPropKind.LID,
+            noun = noun,
+            openLabel = open,
+            closeLabel = close,
+            swingDeg = swingDeg,
+            widthFrac = widthFrac,
+            heightFrac = heightFrac,
+            yBaseFrac = yBaseFrac,
+            depthFrac = depthFrac
+        )
+    }
+
     private fun curtainSpec(accessoryId: String): OpenPropSpec {
         val (open, close) = doorLabels.getValue("Perde")
         return OpenPropSpec(
@@ -204,18 +232,13 @@ object OpenPropCatalog {
         ovenSpec("stove_oven", "Fırın", widthFrac = 0.84f, heightFrac = 0.72f, yBaseFrac = 0.10f),
         ovenSpec("toaster_oven", "Mini Fırın", swingDeg = 80f, widthFrac = 0.80f, heightFrac = 0.52f, yBaseFrac = 0.37f),
         // --- Soğutucu kutusu kapağı (arka menteşe) ---
-        OpenPropSpec(
-            accessoryId = "cooler_box",
-            kind = OpenPropKind.LID,
-            noun = "Soğutucu Kutusu",
-            openLabel = doorLabels.getValue("Soğutucu Kutusu").first,
-            closeLabel = doorLabels.getValue("Soğutucu Kutusu").second,
-            swingDeg = 72f,
-            widthFrac = 0.96f,
-            heightFrac = 0.06f,
-            yBaseFrac = 0.94f,
-            depthFrac = 0.96f
-        ),
+        lidSpec("cooler_box", "Soğutucu Kutusu"),
+        // --- Yeni Paket Faz 4 — survival kit konteynerleri (arka menteşeli LID) ---
+        // box_open / barrel_open açık varyant GLB'leri bilinçli olarak statik dekor
+        // kalır (zaten açık görünüyorlar); toggle yalnız kapalı gövdelerde.
+        lidSpec("chest", "Hazine Sandığı"),
+        lidSpec("box", "Sandık"),
+        lidSpec("sk_barrel", "Fıçı"),
         // --- Çekmeceler (öne kayar) ---
         drawerSpec("drawer_1"),
         drawerSpec("drawer_2", heightFrac = 0.24f, yBaseFrac = 0.70f),
