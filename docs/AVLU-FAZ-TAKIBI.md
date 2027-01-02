@@ -7,7 +7,7 @@
 - **Protokol (§3):** Her dal yalnızca **kullanıcı onayıyla** `main`'e merge edilir ve `origin/main`'e push edilir. Her faz kendi birim testleriyle yeşile alınmadan kapatılmaz.
 - **Korunan kısıtlar:** 280 lisans metni bekleyen model `unverified`/`pendingLicenses` bayrağını korur; prosedürel fallback'ler ve mevcut etkileşimler bozulmaz; bütçe ≤12k üçgen / ≤512 px doku / 48 MiB CPU glTF LRU.
 
-**Son güncelleme:** 02.01.2027 (OpenCode) — Entegrasyon Faz 3 merge + push edildi (`main` = `a8f9a3c`).
+**Son güncelleme:** 02.01.2027 (OpenCode) — Entegrasyon Faz 4 kod tamamlandı (`codex/avlu-phase4-interactions-perf`, `3b1ab74`; merge/push onayı bekliyor). Faz 3 `main`'de (`a8f9a3c`).
 
 ---
 
@@ -24,7 +24,7 @@
 | E-fix | Conscrypt test ortam düzeltmesi | Altyapı | ✅ TAMAM | `f3fd5d5` → `main` `--no-ff` `6a51c85` + push |
 | E2 | Entegrasyon Faz 2 — Açılabilir cihaz/kapak/çekmece/lamba/perde | Entegrasyon | ✅ TAMAM | `978028c`+`e592fdd` → `main` `--no-ff` `8d3e510` + push; doc-sync `c439f82` → `4852709` |
 | E3 | Entegrasyon Faz 3 — Oturma/yatma + tam mobilya özelleştirme | Entegrasyon | ✅ TAMAM (merge + push edildi) | `main` = `a8f9a3c` (merge; kod `7a410b7`, doküman `46ff174`; taban `ab51673`) |
-| E4 | Entegrasyon Faz 4 — Kalan etkileşimler + optimizasyon/performans | Entegrasyon | ⏳ Planlandı | — |
+| E4 | Entegrasyon Faz 4 — Kalan etkileşimler + optimizasyon/performans | Entegrasyon | ✅ KOD TAMAM (merge/push onayı bekliyor) | `codex/avlu-phase4-interactions-perf` `3b1ab74` (taban `7673fd3`) |
 | E5 | Entegrasyon Faz 5 — Dokümantasyon + lisans + cihaz doğrulama | Entegrasyon | ⏳ Planlandı | — |
 
 ---
@@ -77,7 +77,7 @@
 
 ## 4. Sıradaki Fazlar (plan özeti — başlatma kullanıcı onayıyla)
 
-### E3 — Oturma/Yatma Mobilyaları + Tam Mobilya Özelleştirme 🔜
+### E3 — Oturma/Yatma Mobilyaları + Tam Mobilya Özelleştirme ✅
 - **Kapsam:** Kanepeler (`ufn_sofa`, `fur_sofa`, `sofa_long/double`, `couch_*`), koltuk/sandalye (`uhi_chair_*`, `ufn_chair`, `fur_chair`, `chair_cushioned`, `fur_stool`, `od_chair/bench`), yataklar (`uhi_bed_king`, `fur_bed_king`, `bed`, `bedroll`, `bedroll_frame`, `sleepbed`), masalar/sehpalar.
 - **Dinamikler:** `sofa_sit`/`sit_bench`/`bed_sleep`/örtü akışlarına bağlama; oturma noktası/yonü; çoklu oturma + yatak örtüsü overlay'leri.
 - **Özelleştirme:** İç mekân CC0/pending kayıtlarında `UNIFORM_ONLY` kısıtını gerçek eksenlere açma (kanepede genişlik/derinlik, masada bacak yüksekliği, yatakta ölçü); desen/kumaş malzeme bölgeleri + renk varyasyonları (`capabilityForDecor` + `MaterialFinishCatalog` + `Farm3DMaterialOverrides`).
@@ -102,6 +102,8 @@
 | Lambalar artık varsayılan kapalı başlıyor (`lamp_post`/`floor_lamp` eski gece-otomatik davranışı öğe bazlı kontrole geçti) | E2 | Bilinçli davranış değişikliği |
 | Emülatör/cihazda E1+E2 görsel kontrolü (kapak hizaları, perde bunch, lamba glow) | E1/E2 | ADB/emülatör erişimi yoktu |
 | 280 model + 76 `texture_sources/` dokusunun lisans metinleri | Kullanıcı | Gelene kadar `unverified` |
+| Mutfak/banyo aksesuarları + cooking takımları bilinçli statik dekor sınıfında (kitchen_sink, bathroom_shower1, washing_machine, kettle/teacup vb.) | E4 | Etkileşim isterse `Phase4CoverageInventoryTest` envanteri üzerinden bilinçli genişletilir |
+| Emülatör/cihazda E4 görsel kontrolü (sandık/kutu/fıçı kapak bindirmesi hizaları) | E4 | ADB/emülatör erişimi yoktu |
 | `firestore.indexes.json` deploy HTTP 403 | Eski | Altyapı takip işi |
 
 ---

@@ -156,6 +156,25 @@ class OpenPropCatalogLogicTest {
     }
 
     @Test
+    fun phase4SurvivalContainersRouteToLidToggleFlow() {
+        // Yeni Paket Faz 4 — survival kit konteynerleri LID akışına bağlandı
+        // (plan §9 Faz 4: chest/box/barrel ailesi; cooler_box deseniyle aynı runtime kapak).
+        for (id in listOf("chest", "box", "sk_barrel")) {
+            val spec = OpenPropCatalog.specFor(id)
+            assertNotNull("Missing Phase 4 container spec: $id", spec)
+            assertEquals("Phase 4 container $id must be LID", OpenPropKind.LID, spec!!.kind)
+            assertTrue("Phase 4 container $id must toggle via openPropIds", OpenPropCatalog.isToggleProp(id))
+        }
+        val chest = OpenPropCatalog.specFor("chest")!!
+        assertEquals("Hazine Sandığı açıldı.", OpenPropCatalog.messageFor(chest, true))
+        assertEquals("Hazine Sandığı kapatıldı.", OpenPropCatalog.messageFor(chest, false))
+        assertEquals("Hazine Sandığını Aç", OpenPropCatalog.bubbleLabelFor(chest, false))
+        // Açık varyant GLB'leri bilinçli olarak statik dekor kalır (toggle yok).
+        assertNull("box_open is an already-open variant — stays decor", OpenPropCatalog.specFor("box_open"))
+        assertNull("barrel_open is an already-open variant — stays decor", OpenPropCatalog.specFor("barrel_open"))
+    }
+
+    @Test
     fun chatRoomDefaultsKeepOpenPropIdsEmptyAndFridgeOpenBackwardCompatible() {
         val chat = ChatRoom(id = "legacy_room")
         assertTrue(chat.openPropIds.isEmpty())
