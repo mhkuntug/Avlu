@@ -116,6 +116,7 @@ data class Farm3DSceneState(
     val openWindowKeys: Set<String> = emptySet(),
     val openCurtainIds: Set<String> = emptySet(),
     val openPropIds: Set<String> = emptySet(),
+    val openGateIds: Set<String> = emptySet(),
     val fridgeOpen: Boolean = false,
     val wallStyles: Map<String, String> = emptyMap(),
     val readyMealsCount: Int = 0,
@@ -153,6 +154,7 @@ sealed interface Farm3DHitResult {
     data class PetMessHit(val pet: GardenPet, val worldX: Float, val worldZ: Float) : Farm3DHitResult
     data class ForestLogPileHit(val tree: com.example.data.model.ForestTreeDef, val logCount: Int) : Farm3DHitResult
     data class ForestTreeHit(val tree: com.example.data.model.ForestTreeDef) : Farm3DHitResult
+    data class FenceGateHit(val wall: com.example.data.model.HouseWallSegment) : Farm3DHitResult
     data class YardPileHit(val pile: com.example.data.model.YardPileDef) : Farm3DHitResult
     data class GroundHit(val worldX: Float, val worldZ: Float, val zone: String, val floor: Int = 1) : Farm3DHitResult
 }
@@ -170,6 +172,7 @@ class Farm3DRenderer(
     private val onAudioFrame: (FarmAudioFrame) -> Unit = {},
     private val onAudioCue: (String, Float) -> Unit = { _, _ -> },
     private val onThunderStrike: (String) -> Unit = {},
+    private val onPetAteCrop: (petId: String, petName: String, slotIndex: Int) -> Unit = { _, _, _ -> },
     private val textureAssets: AssetManager? = null
 ) : GLSurfaceView.Renderer {
 
@@ -235,6 +238,7 @@ class Farm3DRenderer(
     @Volatile private var activeWallHandlePreviewDelta: Float = 0f
     @Volatile private var activeRoofEdgeHandles: List<FarmRoofPolygon.RoofEdgeArrowHandle> = emptyList()
     @Volatile private var activeRoofEdgeIndex: Int? = null
+    @Volatile private var activeRoofEdgePreviewDelta: Float = 0f
     private var potLidProgress = 0f
 
     enum class WallEditHandleKind(val id: String) { START("start"), END("end"), HEIGHT("height") }
@@ -440,6 +444,8 @@ class Farm3DRenderer(
         return cachedWallTopology
     }
     private val doorProgress = mutableMapOf<String, Float>()
+    private val gateOpenProgress = mutableMapOf<String, Float>()
+    private var fenceGatePickMeshes: List<Pair<Farm3DHitResult.FenceGateHit, FarmPickMesh>> = emptyList()
     private val windowProgress = mutableMapOf<String, Float>()
     private val curtainProgress = mutableMapOf<String, Float>()
     private val propOpenProgress = mutableMapOf<String, Float>()
@@ -451,7 +457,16 @@ class Farm3DRenderer(
     private var lastAnchorEmitNs = 0L
     private val customWallBoxesCache = ArrayList<Farm3DWorld.WallBox>()
     private val customWallBoxesF2Cache = ArrayList<Farm3DWorld.WallBox>()
+    private var gatedEnclosuresCache: List<Farm3DWorld.PenEnclosure> = emptyList()
+    private var lastEnclosureWallsHash = 0
     private var lastCustomWallsHash = 0
+    private class PetEscapeState(
+        var mode: String = "IDLE_INSIDE",
+        var timerSec: Float = 0f,
+        var targetSlot: Int? = null,
+        var eatenCooldownSec: Float = 0f
+    )
+    private val petEscapeStates = HashMap<String, PetEscapeState>()
     private val decorObstacleCache = ArrayList<Pair<GardenDecor, Farm3DWorld.WallBox>>()
     private var lastDecorObsHash = 0
     private val windowObstacleAABBsCache = ArrayList<FloatArray>()
@@ -1631,9 +1646,10 @@ class Farm3DRenderer(
         return best
     }
 
-    fun setActiveRoofEdgeHandle(edgeIndex: Int?) {
+    fun setActiveRoofEdgeHandle(edgeIndex: Int?, previewDeltaM: Float = 0f) {
         activeRoofEdgeIndex = edgeIndex
-        boostFps(0.8f)
+        activeRoofEdgePreviewDelta = if (edgeIndex == null) 0f else previewDeltaM
+        boostFps(1.2f)
     }
 
     fun hitTestRoofEdgeHandle(sx: Float, sy: Float, captureRadiusPx: Float): FarmRoofPolygon.RoofEdgeArrowHandle? {
@@ -1645,18 +1661,27 @@ class Farm3DRenderer(
         var best: FarmRoofPolygon.RoofEdgeArrowHandle? = null
         var bestDist = captureRadiusPx
         for (h in handles) {
-            val pos = floatArrayOf(h.tipWorld.x, h.tipWorld.y, h.tipWorld.z, 1f)
-            Matrix.multiplyMV(clip, 0, vpCopy, 0, pos, 0)
-            if (clip[3] <= 0.05f) continue
-            val ndcX = clip[0] / clip[3]
-            val ndcY = clip[1] / clip[3]
-            if (ndcX !in -1.15f..1.15f || ndcY !in -1.15f..1.15f) continue
-            val px = (ndcX * 0.5f + 0.5f) * viewportW
-            val py = (0.5f - ndcY * 0.5f) * viewportH
-            val d = hypot(sx - px, sy - py)
-            if (d <= bestDist) {
-                bestDist = d
-                best = h
+            val midX = (h.anchorWorld.x + h.tipWorld.x) * 0.5f
+            val midY = (h.anchorWorld.y + h.tipWorld.y) * 0.5f
+            val midZ = (h.anchorWorld.z + h.tipWorld.z) * 0.5f
+            val candidates = arrayOf(
+                floatArrayOf(h.tipWorld.x, h.tipWorld.y, h.tipWorld.z, 1f),
+                floatArrayOf(midX, midY, midZ, 1f),
+                floatArrayOf(h.tipWorld.x + h.dirWorld.x * 0.14f, h.tipWorld.y, h.tipWorld.z + h.dirWorld.z * 0.14f, 1f)
+            )
+            for (pos in candidates) {
+                Matrix.multiplyMV(clip, 0, vpCopy, 0, pos, 0)
+                if (clip[3] <= 0.05f) continue
+                val ndcX = clip[0] / clip[3]
+                val ndcY = clip[1] / clip[3]
+                if (ndcX !in -1.15f..1.15f || ndcY !in -1.15f..1.15f) continue
+                val px = (ndcX * 0.5f + 0.5f) * viewportW
+                val py = (0.5f - ndcY * 0.5f) * viewportH
+                val d = hypot(sx - px, sy - py)
+                if (d <= bestDist) {
+                    bestDist = d
+                    best = h
+                }
             }
         }
         return best
@@ -1957,6 +1982,15 @@ class Farm3DRenderer(
                     bestResult = hit
                 }
             }
+
+            // Fence gates (openable/closable outdoor barriers) compete on ray distance
+            for ((hit, mesh) in fenceGatePickMeshes) {
+                val t = mesh.hit(ray, bestT) ?: continue
+                if (t < bestT) {
+                    bestT = t
+                    bestResult = hit
+                }
+            }
         }
 
         if (bestResult != null) return bestResult to bestT
@@ -2198,13 +2232,18 @@ class Farm3DRenderer(
         )
 
         // Keep cached dynamic wall, decor prop, and living forest tree collision boxes synchronized
-        val cwHash = snap.customWalls.hashCode() * 31 + snap.openWindowKeys.hashCode()
+        val cwHash = (snap.customWalls.hashCode() * 31 + snap.openWindowKeys.hashCode()) * 31 + snap.openGateIds.hashCode()
         if (cwHash != lastCustomWallsHash) {
             lastCustomWallsHash = cwHash
             customWallBoxesCache.clear()
-            customWallBoxesCache.addAll(Farm3DWorld.customWallsToBoxes(snap.customWalls.filter { it.floor <= 1 }, snap.openWindowKeys))
+            customWallBoxesCache.addAll(Farm3DWorld.customWallsToBoxes(snap.customWalls.filter { it.floor <= 1 }, snap.openWindowKeys, snap.openGateIds))
             customWallBoxesF2Cache.clear()
-            customWallBoxesF2Cache.addAll(Farm3DWorld.customWallsToBoxes(snap.customWalls.filter { it.floor >= 2 }, snap.openWindowKeys))
+            customWallBoxesF2Cache.addAll(Farm3DWorld.customWallsToBoxes(snap.customWalls.filter { it.floor >= 2 }, snap.openWindowKeys, snap.openGateIds))
+        }
+        val encHash = snap.customWalls.hashCode()
+        if (encHash != lastEnclosureWallsHash) {
+            lastEnclosureWallsHash = encHash
+            gatedEnclosuresCache = Farm3DWorld.findGatedEnclosures(snap.customWalls)
         }
         var dObsHash = 17
         for (d in snap.decorItems) {
@@ -2481,13 +2520,14 @@ class Farm3DRenderer(
         val strikeAction = if (!selfMoving && !isRiding) snap.selfAction else ""
         val strikePhase = when(strikeAction) {
             "chop_tree" -> animTime * 1.12f - .65f
+            "chop_fallen_tree" -> animTime * 1.15f - .58f
             "dig" -> animTime * .92f - .64f
             else -> null
         }
         if (strikePhase != null) {
             val strikeIndex = kotlin.math.floor(strikePhase).toInt()
             if (audioImpactAction == strikeAction && audioImpactIndex != strikeIndex) {
-                onAudioCue(if(strikeAction == "chop_tree") "axe" else "hoe", .7f)
+                onAudioCue(if (strikeAction == "chop_tree" || strikeAction == "chop_fallen_tree") "axe" else "hoe", .7f)
             }
             audioImpactIndex = strikeIndex
         }
@@ -2513,11 +2553,11 @@ class Farm3DRenderer(
         // Trigger bursts on new avatar actions! (Bath foam is emitted strictly from the bathtub below, never the avatar!)
         if (snap.selfActionTick != lastActionTick && !selfMoving) {
             lastActionTick = snap.selfActionTick
-            if (snap.selfAction in listOf("kiss", "heart", "pet_animal", "feed_animal", "dance", "sparkle", "water", "wash", "dig", "rake", "sweep", "angry", "sleep", "cook", "tea", "prep_chop", "prep_pot", "chop_tree")) {
+            if (snap.selfAction in listOf("kiss", "heart", "pet_animal", "feed_animal", "dance", "sparkle", "water", "wash", "dig", "rake", "sweep", "angry", "sleep", "cook", "tea", "prep_chop", "prep_pot", "chop_tree", "chop_fallen_tree")) {
                 val fxType = when (snap.selfAction) {
                     "wash" -> "water"
                     "feed_animal", "prep_chop", "prep_pot" -> "sparkle"
-                    "chop_tree" -> "dig"
+                    "chop_tree", "chop_fallen_tree" -> "dig"
                     else -> snap.selfAction
                 }
                 val fxX = if (snap.selfAction == "water") spoutX else selfCurX
@@ -2534,7 +2574,7 @@ class Farm3DRenderer(
                 "dig", "rake", "sweep", "cook", "tea", "sleep", "angry", "kiss" ->
                     particles.emitBurst(selfCurX, fySelf, selfCurZ, snap.selfAction)
                 "prep_chop", "prep_pot" -> particles.emitBurst(selfCurX, fySelf, selfCurZ, "cook")
-                "chop_tree" -> particles.emitBurst(selfCurX, fySelf, selfCurZ, "dig")
+                "chop_tree", "chop_fallen_tree" -> particles.emitBurst(selfCurX, fySelf, selfCurZ, "dig")
                 "clean_mess" -> particles.emitBurst(selfCurX, fySelf, selfCurZ, "sweep")
                 "fertilize" -> particles.emitBurst(selfCurX + fwdX * 0.48f, fySelf, selfCurZ + fwdZ * 0.48f, "fertilize")
                 "paint_roller" -> particles.emitBurst(selfCurX + fwdX * 0.50f, fySelf, selfCurZ + fwdZ * 0.50f, "paint_drip")
@@ -2564,7 +2604,105 @@ class Farm3DRenderer(
             } else {
                 val homeX = Farm3DWorld.normToWorldX(pet.posX)
                 val homeZ = Farm3DWorld.normToWorldZ(pet.posY)
-                val (tgtX, tgtZ, stopDist, fixedLookYaw) = when (pet.routineState) {
+                // Check if pet belongs to a gated outdoor enclosure (e.g. sheep pasture)
+                val homeEnc = if (pet.zone != "house") {
+                    gatedEnclosuresCache.firstOrNull { homeX in it.minX..it.maxX && homeZ in it.minZ..it.maxZ }
+                } else null
+                val gateIsOpen = homeEnc != null && homeEnc.gate.id in snap.openGateIds
+                val esc = if (homeEnc != null) petEscapeStates.getOrPut(pet.id) { PetEscapeState() } else null
+                if (esc != null && esc.eatenCooldownSec > 0f) esc.eatenCooldownSec = (esc.eatenCooldownSec - dt).coerceAtLeast(0f)
+
+                var overrideTarget: QuadTarget? = null
+                if (homeEnc != null && esc != null) {
+                    val curInsidePen = cur.first in homeEnc.minX..homeEnc.maxX && cur.second in homeEnc.minZ..homeEnc.maxZ
+                    if (!gateIsOpen && curInsidePen) {
+                        esc.mode = "IDLE_INSIDE"
+                        esc.timerSec = 0f
+                        esc.targetSlot = null
+                    } else if (gateIsOpen && esc.mode == "IDLE_INSIDE") {
+                        esc.timerSec += dt
+                        if (esc.timerSec >= 3.2f + (idx % 3) * 1.1f) {
+                            esc.mode = "EXIT_GATE"
+                            esc.timerSec = 0f
+                        }
+                    } else if (esc.mode == "EXIT_GATE") {
+                        if (!gateIsOpen && curInsidePen) {
+                            esc.mode = "IDLE_INSIDE"
+                        } else {
+                            val dGate = hypot(homeEnc.gateMidX - cur.first, homeEnc.gateMidZ - cur.second)
+                            val dOut = hypot(homeEnc.outX - cur.first, homeEnc.outZ - cur.second)
+                            if (curInsidePen && dGate > 0.35f) {
+                                overrideTarget = QuadTarget(homeEnc.gateMidX, homeEnc.gateMidZ, 0.22f, null)
+                            } else if (dOut > 0.40f) {
+                                overrideTarget = QuadTarget(homeEnc.outX, homeEnc.outZ, 0.25f, null)
+                            } else {
+                                esc.mode = "ROAMING"
+                                esc.timerSec = 0f
+                            }
+                        }
+                    } else if (esc.mode == "ROAMING") {
+                        esc.timerSec += dt
+                        val roamX = (homeEnc.outX - 2.6f + sin(animTime * 0.32f + idx * 1.9f) * 2.4f).coerceIn(-10.5f, 7.6f)
+                        val roamZ = (homeEnc.outZ + cos(animTime * 0.27f + idx * 1.5f) * 2.8f).coerceIn(1.5f, 10.6f)
+                        overrideTarget = QuadTarget(roamX, roamZ, 0.16f, null)
+                        if (esc.timerSec >= 6.5f && esc.eatenCooldownSec <= 0f) {
+                            val candidate = snap.plots
+                                .filter { p ->
+                                    p.species.isNotBlank() && !p.bitten &&
+                                        Farm3DWorld.isFarmableSlot(p.slotIndex.toInt()) &&
+                                        GardenClockEngine.evaluatePlotHealth(p, snap.nowMs).state != com.example.data.model.CropHealthState.WITHERED
+                                }
+                                .minByOrNull { p ->
+                                    val c = Farm3DWorld.plotWorldCenter(p.slotIndex.toInt())
+                                    hypot(c.x - cur.first, c.z - cur.second)
+                                }
+                            if (candidate != null) {
+                                esc.targetSlot = candidate.slotIndex.toInt()
+                                esc.mode = "TO_CROP"
+                                esc.timerSec = 0f
+                            }
+                        }
+                    } else if (esc.mode == "TO_CROP") {
+                        val slot = esc.targetSlot
+                        val plot = slot?.let { s -> snap.plots.firstOrNull { it.slotIndex.toInt() == s && it.species.isNotBlank() && !it.bitten } }
+                        if (plot == null) {
+                            esc.targetSlot = null
+                            esc.mode = "ROAMING"
+                            esc.timerSec = 2f
+                        } else {
+                            val pc = Farm3DWorld.plotWorldCenter(plot.slotIndex.toInt())
+                            if (hypot(pc.x - cur.first, pc.z - cur.second) <= 0.85f) {
+                                esc.mode = "EATING"
+                                esc.timerSec = 0f
+                            } else {
+                                overrideTarget = QuadTarget(pc.x, pc.z, 0.55f, null)
+                            }
+                        }
+                    } else if (esc.mode == "EATING") {
+                        val slot = esc.targetSlot
+                        val plot = slot?.let { s -> snap.plots.firstOrNull { it.slotIndex.toInt() == s && it.species.isNotBlank() && !it.bitten } }
+                        if (plot == null) {
+                            esc.targetSlot = null
+                            esc.mode = "ROAMING"
+                            esc.timerSec = 2f
+                        } else {
+                            val pc = Farm3DWorld.plotWorldCenter(plot.slotIndex.toInt())
+                            val faceYaw = (atan2((pc.x - cur.first).toDouble(), (pc.z - cur.second).toDouble()) * 180.0 / PI).toFloat()
+                            overrideTarget = QuadTarget(cur.first, cur.second, 0.05f, faceYaw)
+                            esc.timerSec += dt
+                            if (esc.timerSec >= 2.2f) {
+                                onPetAteCrop(pet.id, pet.name, plot.slotIndex.toInt())
+                                particles.emitBurst(pc.x, 0.35f, pc.z, "dig")
+                                esc.targetSlot = null
+                                esc.eatenCooldownSec = 18f
+                                esc.mode = "ROAMING"
+                                esc.timerSec = 0f
+                            }
+                        }
+                    }
+                }
+
+                val baseTarget = overrideTarget ?: when (pet.routineState) {
                     "sleep" -> {
                         val sx = 7.4f + (idx % 3 - 1) * 1.1f
                         val sz = -6.1f + (idx / 3) * 0.9f
@@ -2604,12 +2742,19 @@ class Farm3DRenderer(
                         )
                     }
                 }
+                val (tgtX, tgtZ, stopDist, fixedLookYaw) = if (homeEnc != null && !gateIsOpen && cur.first in homeEnc.minX..homeEnc.maxX && cur.second in homeEnc.minZ..homeEnc.maxZ) {
+                    baseTarget.copy(
+                        x = baseTarget.x.coerceIn(homeEnc.minX + 0.55f, homeEnc.maxX - 0.55f),
+                        z = baseTarget.z.coerceIn(homeEnc.minZ + 0.55f, homeEnc.maxZ - 0.55f)
+                    )
+                } else baseTarget
                 val pdx = tgtX - cur.first
                 val pdz = tgtZ - cur.second
                 val pd = hypot(pdx, pdz)
                 if (pd > stopDist) {
                     petAtTarget[pet.id] = false
-                    val pStep = (dt * 0.85f).coerceAtMost(pd)
+                    val pSpeed = if (esc != null && (esc.mode == "EXIT_GATE" || esc.mode == "TO_CROP")) 1.18f else 0.85f
+                    val pStep = (dt * pSpeed).coerceAtMost(pd)
                     val rawNx = cur.first + (pdx / pd) * pStep
                     val rawNz = cur.second + (pdz / pd) * pStep
                     val petPad = when (pet.species) {
@@ -2639,10 +2784,11 @@ class Farm3DRenderer(
                     }
                     petWalkStates[pet.id] = Triple(safePos.x, safePos.z, nextYaw)
                 } else {
-                    petAtTarget[pet.id] = when (pet.routineState) {
-                        "sleep", "potty" -> true
-                        "eat" -> feedBowl != null
-                        "drink" -> if (pet.species == "horse") troughDecor != null else troughDecor != null || waterBowl != null
+                    petAtTarget[pet.id] = when {
+                        esc != null && esc.mode == "EATING" -> true
+                        pet.routineState == "sleep" || pet.routineState == "potty" -> true
+                        pet.routineState == "eat" -> feedBowl != null
+                        pet.routineState == "drink" -> if (pet.species == "horse") troughDecor != null else troughDecor != null || waterBowl != null
                         else -> false
                     }
                     if (fixedLookYaw != null) {
@@ -2716,6 +2862,7 @@ class Farm3DRenderer(
             plotsDigest = 31 * plotsDigest + p.waterCount.toInt()
             plotsDigest = 31 * plotsDigest + (if (p.fertilizedAt != null) 1 else 0)
             plotsDigest = 31 * plotsDigest + (p.fertilizedAt?.seconds?.toInt() ?: 0)
+            plotsDigest = 31 * plotsDigest + (if (p.bitten) 1 else 0)
         }
         if (snap.forestCutData !== lastForestLogsInput && snap.forestCutData != lastForestLogsInput) {
             lastForestLogsInput = snap.forestCutData
@@ -2731,31 +2878,39 @@ class Farm3DRenderer(
         val qualityProfile = Farm3DQualityProfile.forQuality(snap.graphicsQuality, isSoftwareGl)
         val useFastShader = qualityProfile.useFastShader
         val lodReduced = useFastShader
-        val activeCutSet = activeCutIds.map { it.substringBefore(':') }.toSet()
+        val activeFallIds = activeCutIds.filter { it.endsWith(":F") }.map { it.substringBefore(':') }.toSet()
+        val activeStumpIds = activeCutIds.filter { it.endsWith(":S") }.map { it.substringBefore(':') }.toSet()
+        // Immediately cancel any active fall animation once a tree is chopped into stump + logs
+        for (stumpId in activeStumpIds) {
+            treeFallStartNs.remove(stumpId)
+        }
         for ((treeId, stampMs) in snap.localFallTriggers) {
             if (seenLocalFallTriggers[treeId] != stampMs) {
                 seenLocalFallTriggers[treeId] = stampMs
-                treeFallStartNs[treeId] = nowNs
+                if (treeId !in activeStumpIds) {
+                    treeFallStartNs[treeId] = nowNs
+                }
             }
         }
         if (!forestFirstSync) {
             forestFirstSync = true
-            prevCutIds = activeCutSet
+            prevCutIds = activeFallIds
         } else {
-            for (cutId in activeCutSet) {
-                if (cutId !in prevCutIds && cutId.startsWith("ft_")) {
-                    treeFallStartNs.putIfAbsent(cutId, nowNs)
+            for (fallId in activeFallIds) {
+                if (fallId !in prevCutIds && fallId.startsWith("ft_")) {
+                    treeFallStartNs.putIfAbsent(fallId, nowNs)
                 }
             }
-            prevCutIds = activeCutSet
+            prevCutIds = activeFallIds
         }
         val fallingTrees = HashMap<String, Float>()
         val fallIt = treeFallStartNs.iterator()
         while (fallIt.hasNext()) {
             val entry = fallIt.next()
             val frac = ((nowNs - entry.value) / 1_100_000_000f).coerceIn(0f, 1f)
+            val isStumpNow = entry.key in activeStumpIds
             val isLocallyTriggered = entry.key in snap.localFallTriggers
-            if (frac >= 1f || (!isLocallyTriggered && entry.key !in activeCutSet)) {
+            if (isStumpNow || frac >= 1f || (!isLocallyTriggered && entry.key !in activeFallIds)) {
                 fallIt.remove()
             } else {
                 fallingTrees[entry.key] = frac
@@ -2911,7 +3066,9 @@ class Farm3DRenderer(
                 selectedWallIds = snap.selectedWallIds, cameraYaw = yaw, wallColors = snap.wallColors,
                 focusWallId = if (snap.selectedFloor <= 1) effectiveFocusWallId else null, wallStyles = snap.wallStyles,
                 floorFilter = 1,
-                season = snap.season
+                season = snap.season,
+                openGateIds = snap.openGateIds,
+                renderDynamicGates = true
             )
             var nextFloor2SlabPickMesh: FarmPickMesh? = null
             if (showFloor2) {
@@ -2944,7 +3101,9 @@ class Farm3DRenderer(
                         stairCutoutCells = flStairCutouts,
                         ladderCutoutRects = flLadderCutouts,
                         onFloorSlabPickMesh = if (fl == 2) { m -> nextFloor2SlabPickMesh = m } else null,
-                        season = snap.season
+                        season = snap.season,
+                        openGateIds = snap.openGateIds,
+                        renderDynamicGates = true
                     )
                 }
             }
@@ -3194,12 +3353,14 @@ class Farm3DRenderer(
                     val center = Farm3DWorld.plotWorldCenter(slot)
                     val health = GardenClockEngine.evaluatePlotHealth(plot, snap.nowMs)
                     val sat = health.state.saturation.coerceIn(0.08f, 1f)
-                    val tint = if (sat >= 0.99f) {
+                    val effSat = if (plot.bitten) (sat * 0.58f).coerceIn(0.18f, 0.58f) else sat
+                    val tint = if (effSat >= 0.99f) {
                         Rgba(1f, 1f, 1f, 1f)
                     } else {
-                        Rgba.lerp(Rgba.fromHex(0x886F4B), Rgba(1f, 1f, 1f, 1f), sat)
+                        Rgba.lerp(Rgba.fromHex(0x886F4B), Rgba(1f, 1f, 1f, 1f), effSat)
                     }
-                    val scaleY = 1f - (1f - sat) * 0.14f
+                    val scaleY = (1f - (1f - sat) * 0.14f) * (if (plot.bitten) 0.58f else 1f)
+                    val scaleXZ = if (plot.bitten) 0.78f else 1f
                     val hMeters = (cropAsset.normalizedBounds.height * scaleY).coerceAtLeast(0.22f)
                     for ((dx, dz, yawDeg) in Farm3DModelCatalog.cropClusterOffsets(plot.species, slot)) {
                         nextCropGltfInstances.add(
@@ -3210,16 +3371,21 @@ class Farm3DRenderer(
                                 fy = 0.23f,
                                 wz = center.z + dz,
                                 rotationDeg = yawDeg,
-                                scaleX = 1f,
+                                scaleX = scaleXZ,
                                 scaleY = scaleY,
-                                scaleZ = 1f,
+                                scaleZ = scaleXZ,
                                 flipX = false,
                                 tint = tint,
                                 heightMeters = hMeters,
-                                windSwayStrength = cropSpec.windSwayStrength,
-                                cullDistanceMeters = cropSpec.cullDistanceMeters
+                                windSwayStrength = if (plot.bitten) 0f else cropSpec.windSwayStrength,
+                                cullDistanceMeters = cropSpec.cullDistanceMeters,
+                                leanXDeg = if (plot.bitten) 14f else 0f,
+                                leanZDeg = if (plot.bitten) -18f else 0f
                             )
                         )
+                    }
+                    if (plot.bitten) {
+                        Farm3DWorldModels.buildBittenCropOverlay(staticWorldBatch, center.x, 0.23f, center.z, plot.species)
                     }
                 }
             }
@@ -3802,6 +3968,31 @@ class Farm3DRenderer(
         audioDoorTargets.keys.retainAll(liveDoors)
         if (doorReachTimer > 0f) doorReachTimer = (doorReachTimer - dt).coerceAtLeast(0f)
 
+        // Smooth animated fence gates + raycast pick meshes
+        val liveGateIds = HashSet<String>()
+        val nextGatePicks = ArrayList<Pair<Farm3DHitResult.FenceGateHit, FarmPickMesh>>()
+        for (gw in snap.customWalls) {
+            if (!gw.isFenceGate) continue
+            if (snap.selectedFloor >= 2 && gw.floor < 2 && showingRoof.not()) continue
+            liveGateIds.add(gw.id)
+            val isOpen = gw.id in snap.openGateIds
+            val gPrev = gateOpenProgress[gw.id] ?: if (isOpen) 1f else 0f
+            val gNext = advanceDoorProgress(gPrev, isOpen, dt)
+            gateOpenProgress[gw.id] = gNext
+            if (kotlin.math.abs(gNext - (if (isOpen) 1f else 0f)) > 0.008f) boostFps(0.35f)
+            val baseY = if (gw.floor >= 2) {
+                val gcx = (gw.x0 + gw.x1) * 0.5f; val gcz = (gw.z0 + gw.z1) * 0.5f
+                Farm3DWorld.floorBaseY(gw.floor, Farm3DWorld.isPointOnHouseFloor2(gcx, gcz, snap.houseOffsetX, snap.houseOffsetZ), gcx, gcz)
+            } else 0f
+            val pickStart = dynamicActorsBatch.vertexCount
+            Farm3DWorldModels.buildFenceGateLeaf(dynamicActorsBatch, gw, gNext, gw.id in snap.selectedWallIds, baseY)
+            dynamicActorsBatch.pickMesh(pickStart)?.let { pm ->
+                nextGatePicks.add(Farm3DHitResult.FenceGateHit(gw) to pm)
+            }
+        }
+        gateOpenProgress.keys.retainAll(liveGateIds)
+        fenceGatePickMeshes = nextGatePicks
+
         // Smooth fridge door swing
         val fridgeTarget = if (snap.fridgeOpen) 1f else 0f
         if (kotlin.math.abs(fridgeOpenProgress - fridgeTarget) > 0.005f) {
@@ -4150,10 +4341,72 @@ class Farm3DRenderer(
                     isBaseHouse = isBase,
                     isFloor2 = isFloor2
                 ) + 0.08f
-                val contourEdges = FarmRoofPolygon.computeContourEdges(selRoof)
+                val baseContourEdges = FarmRoofPolygon.computeContourEdges(selRoof)
+                val dragIdx = activeRoofEdgeIndex
+                val rawDragDelta = activeRoofEdgePreviewDelta
+                val dragEdge = if (dragIdx != null) baseContourEdges.getOrNull(dragIdx) else null
+                val dragResult = if (dragEdge != null && kotlin.math.abs(rawDragDelta) >= 0.04f) {
+                    FarmRoofPolygon.computeAdjustedRoofEdge(selRoof, dragEdge, rawDragDelta)
+                } else null
+                val displayRoof = dragResult?.updatedRoof ?: selRoof
+                val contourEdges = if (dragResult != null) {
+                    FarmRoofPolygon.computeContourEdges(displayRoof)
+                } else {
+                    baseContourEdges
+                }
+
+                // Live translucent roof preview while dragging an arrow so the user sees the exact pulled size.
+                if (dragResult != null && displayRoof != selRoof) {
+                    val previewY = guideY - 0.06f
+                    val previewRects = FarmRoofPolygon.mergeAdjacentRects(displayRoof.effectiveRects)
+                    val previewCol = if (dragResult.snappedToCoord != null) {
+                        Rgba(0.22f, 0.90f, 0.62f, 0.52f)
+                    } else {
+                        Rgba(0.98f, 0.78f, 0.28f, 0.48f)
+                    }
+                    dynamicWaterBatch.setMaterial(Farm3DMaterial.PLAIN)
+                    for (pr in previewRects) {
+                        dynamicWaterBatch.addBoxFromBase(
+                            pr.centerX,
+                            previewY,
+                            pr.centerZ,
+                            pr.width.coerceAtLeast(0.3f),
+                            0.20f,
+                            pr.depth.coerceAtLeast(0.3f),
+                            previewCol,
+                            snowMask = 0f
+                        )
+                    }
+                    // Highlight magnetic alignment axis when snapped to merge with an adjacent edge.
+                    val snapCoord = dragResult.snappedToCoord
+                    if (snapCoord != null && dragEdge != null) {
+                        val b = FarmRoofPolygon.boundingRectOf(previewRects)
+                        if (b != null) {
+                            val snapCol = Rgba(0.16f, 0.98f, 0.68f, 0.95f)
+                            val isNS = dragEdge.side == FarmRoofPolygon.EdgeSide.NORTH || dragEdge.side == FarmRoofPolygon.EdgeSide.SOUTH
+                            if (isNS) {
+                                customizeGizmoBatch.addRoundedBoxFromBase(
+                                    b.centerX, guideY + 0.06f, snapCoord,
+                                    (b.width + 1.4f).coerceAtLeast(1.0f), 0.14f, 0.14f,
+                                    snapCol, bevel = 0.02f, snowMask = 0f
+                                )
+                            } else {
+                                customizeGizmoBatch.addRoundedBoxFromBase(
+                                    snapCoord, guideY + 0.06f, b.centerZ,
+                                    0.14f, 0.14f, (b.depth + 1.4f).coerceAtLeast(1.0f),
+                                    snapCol, bevel = 0.02f, snowMask = 0f
+                                )
+                            }
+                        }
+                    }
+                }
+
                 customizeGizmoBatch.setMaterial(Farm3DMaterial.PLAIN)
                 for (edge in contourEdges) {
                     val col = when {
+                        dragResult?.snappedToCoord != null && dragEdge != null &&
+                            edge.side == dragEdge.side &&
+                            kotlin.math.abs(edge.coord - dragResult.snappedToCoord) <= 0.08f -> Rgba(0.16f, 0.98f, 0.68f, 0.98f)
                         edge.isConcave -> Rgba(0.18f, 0.94f, 0.62f, 0.95f)
                         edge.isManualExtension -> Rgba(0.28f, 0.78f, 1.0f, 0.92f)
                         else -> Rgba(1.0f, 0.86f, 0.28f, 0.85f)
@@ -4175,10 +4428,25 @@ class Farm3DRenderer(
                 }
                 val arrowHandles = FarmRoofPolygon.buildRoofEdgeArrowHandles(selRoof, guideY)
                 activeRoofEdgeHandles = arrowHandles
-                FarmRoofPolygon.buildRoofEdgeArrowsMesh(customizeGizmoBatch, arrowHandles, activeRoofEdgeIndex)
+                // Shift the actively dragged arrow visually along the live drag delta.
+                val displayHandles = if (dragResult != null && dragIdx != null) {
+                    arrowHandles.map { h ->
+                        if (h.edgeIndex != dragIdx) h else {
+                            val shift = dragResult.appliedDeltaM
+                            h.copy(
+                                anchorWorld = h.anchorWorld + h.dirWorld * shift,
+                                tipWorld = h.tipWorld + h.dirWorld * shift
+                            )
+                        }
+                    }
+                } else {
+                    arrowHandles
+                }
+                FarmRoofPolygon.buildRoofEdgeArrowsMesh(customizeGizmoBatch, displayHandles, activeRoofEdgeIndex)
             } else {
                 activeRoofEdgeHandles = emptyList()
                 activeRoofEdgeIndex = null
+                activeRoofEdgePreviewDelta = 0f
             }
         }
 
@@ -5208,7 +5476,7 @@ internal fun resolveHeldPropName(
     hasRemote && (action == "watch_tv" || action == "sit_sofa" || action == "idle") -> "tv_remote"
     isMoving -> null
     action == "draw_water" -> "water_bucket"
-    action in setOf("chop_wood", "chop_tree", "axe") -> "axe"
+    action in setOf("chop_wood", "chop_tree", "chop_fallen_tree", "axe") -> "axe"
     action in setOf("pickaxe", "dig") -> "pickaxe"
     action == "prep_chop" -> "chef_knife"
     action in setOf("cook", "stir_pot", "prep_pot") -> "ladle"

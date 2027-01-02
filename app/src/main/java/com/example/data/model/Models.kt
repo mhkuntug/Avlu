@@ -105,6 +105,7 @@ data class ChatRoom(
     val openWindowKeys: List<String> = emptyList(),
     val openCurtainIds: List<String> = emptyList(),
     val openPropIds: List<String> = emptyList(),
+    val openGateIds: List<String> = emptyList(),
     val fridgeOpen: Boolean = false,
     val wallStylesData: Map<String, String> = emptyMap(),
     val readyMealsData: List<String> = emptyList(),
@@ -147,6 +148,8 @@ data class GardenPlot(
     val lastWateredBy: String = "",
     val lastWateredAt: Timestamp? = null,
     val fertilizedAt: Timestamp? = null,
+    val bitten: Boolean = false,
+    val bittenAt: Timestamp? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

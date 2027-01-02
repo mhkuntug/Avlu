@@ -87,6 +87,7 @@ fun Farm3DWorldView(
     onAudioFrame: (FarmAudioFrame) -> Unit = {},
     onAudioCue: (String, Float) -> Unit = { _, _ -> },
     onThunderStrike: (String) -> Unit = {},
+    onPetAteCrop: (petId: String, petName: String, slotIndex: Int) -> Unit = { _, _, _ -> },
     onCameraYawChanged: (Float) -> Unit = {},
     isCustomizeMode: Boolean = false,
     customizeFraming: CustomizeFraming? = null,
@@ -152,6 +153,7 @@ fun Farm3DWorldView(
     val currentOnAudioFrame by rememberUpdatedState(onAudioFrame)
     val currentOnAudioCue by rememberUpdatedState(onAudioCue)
     val currentOnThunderStrike by rememberUpdatedState(onThunderStrike)
+    val currentOnPetAteCrop by rememberUpdatedState(onPetAteCrop)
     val currentOnCameraYawChanged by rememberUpdatedState(onCameraYawChanged)
     val currentIsCustomizeMode by rememberUpdatedState(isCustomizeMode)
     val currentCustomizeDraftSpecRaw by rememberUpdatedState(customizeDraftSpecRaw)
@@ -182,6 +184,9 @@ fun Farm3DWorldView(
             onAudioFrame = { currentOnAudioFrame(it) },
             onAudioCue = { key, volume -> currentOnAudioCue(key,volume) },
             onThunderStrike = { weatherId -> currentOnThunderStrike(weatherId) },
+            onPetAteCrop = { petId, petName, slot ->
+                mainHandler.post { currentOnPetAteCrop(petId, petName, slot) }
+            },
             textureAssets = context.applicationContext.assets
         ).also { r ->
             r.onSelfFloorChanged = { fl -> mainHandler.post { currentOnSelfFloorChanged(fl) } }
@@ -324,6 +329,8 @@ fun Farm3DWorldView(
                 val ray = renderer.screenRay(x, y) ?: return
                 val tCur = FarmCustomizeHandles.closestAxisParam(ray, rh.anchorWorld, rh.dirWorld) ?: return
                 roofHandleLastParam = tCur
+                renderer.setActiveRoofEdgeHandle(rh.edgeIndex, tCur - roofHandleStartParam)
+                renderer.boostFps(1.4f)
             }
 
             private var downOnSelectedDecor = false
@@ -661,7 +668,7 @@ fun Farm3DWorldView(
                         distanceX: Float,
                         distanceY: Float
                     ): Boolean {
-                        if (currentIsCustomizeMode || activeWallHandle != null || openingDrag != null || isDraggingDecor || isScaling || isDraggingWall || isTwoFingerRotating || e2.pointerCount > 1) return true
+                        if (currentIsCustomizeMode || activeWallHandle != null || activeRoofHandle != null || openingDrag != null || isDraggingDecor || isScaling || isDraggingWall || isTwoFingerRotating || e2.pointerCount > 1) return true
                         renderer.panByScreenPixels(-distanceX, -distanceY)
                         renderer.boostFps(1.6f)
                         return true
@@ -676,6 +683,10 @@ fun Farm3DWorldView(
                         activeWallHandle = null
                         stopEdgeAutoPan()
                         renderer.setActiveWallEditHandle(null)
+                    }
+                    if (activeRoofHandle != null) {
+                        activeRoofHandle = null
+                        renderer.setActiveRoofEdgeHandle(null, 0f)
                     }
                     if (activeHandle != null) {
                         activeHandle = null
@@ -725,7 +736,7 @@ fun Farm3DWorldView(
                             activeRoofHandle = rh
                             roofHandleStartParam = t0
                             roofHandleLastParam = t0
-                            renderer.setActiveRoofEdgeHandle(rh.edgeIndex)
+                            renderer.setActiveRoofEdgeHandle(rh.edgeIndex, 0f)
                             performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                             return true
                         }
@@ -810,6 +821,15 @@ fun Farm3DWorldView(
                             gestureRotating.set(false)
                         }
                     }
+                }
+                if (event.actionMasked == MotionEvent.ACTION_MOVE &&
+                    activeRoofHandle != null &&
+                    event.pointerCount == 1 &&
+                    !isScaling &&
+                    !isTwoFingerRotating
+                ) {
+                    updateRoofHandleAt(event.x, event.y)
+                    return true
                 }
                 scaleDetector.onTouchEvent(event)
                 gestureDetector.onTouchEvent(event)
@@ -937,7 +957,7 @@ fun Farm3DWorldView(
                                 updateRoofHandleAt(event.x, event.y)
                             }
                             activeRoofHandle = null
-                            renderer.setActiveRoofEdgeHandle(null)
+                            renderer.setActiveRoofEdgeHandle(null, 0f)
                             if (event.actionMasked == MotionEvent.ACTION_UP) {
                                 val delta = roofHandleLastParam - roofHandleStartParam
                                 if (kotlin.math.abs(delta) >= 0.12f) {

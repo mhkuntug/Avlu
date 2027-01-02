@@ -902,6 +902,36 @@ fun GardenViewModel.togglePropOpen(
     return nowOpen
 }
 
+fun GardenViewModel.toggleFenceGate(
+    chat: ChatRoom,
+    gateId: String,
+    actorName: String
+): Boolean {
+    val current = chat.openGateIds.toSet()
+    val nowOpen = gateId !in current
+    val nextList = if (nowOpen) {
+        (chat.openGateIds + gateId).distinct().takeLast(64)
+    } else {
+        chat.openGateIds.filterNot { it == gateId }
+    }
+    val msg = if (nowOpen) "Çit kapısı açıldı." else "Çit kapısı kapatıldı."
+    if (isTesterMode) {
+        mutateLocalChat { it.copy(openGateIds = nextList) }
+        _gardenMessage.value = msg
+        return nowOpen
+    }
+    viewModelScope.launch {
+        repository?.updateRoomExpansionFields(
+            chat.id,
+            mapOf(
+                "openGateIds" to nextList,
+                "gardenLastAction" to "$actorName: $msg"
+            )
+        )?.onSuccess { _gardenMessage.value = msg }
+    }
+    return nowOpen
+}
+
 fun GardenViewModel.setFridgeOpen(chat: ChatRoom, nextOpen: Boolean, actorName: String) {
     val msg = if (nextOpen) "Buzdolabı açıldı." else "Buzdolabı kapatıldı."
     if (isTesterMode) {
@@ -1113,7 +1143,8 @@ fun GardenViewModel.commitCustomWall(
     Farm3DWorld.activeBarnOffsetX = box
     Farm3DWorld.activeBarnOffsetZ = boz
 
-    val existingDecoded = chat.houseWallsData
+    val baseList = editableWallList(chat)
+    val existingDecoded = baseList
         .filterNot { it == BASE_WALLS_INIT_MARKER }
         .mapNotNull { HouseWallSegment.decode(it) }
     val snapped = com.example.ui.farm3d.FarmWallGeometry.snapWallEndpoints(
@@ -1180,16 +1211,16 @@ fun GardenViewModel.commitCustomWall(
         height = inheritedHeight,
         style = barrierStyle
     )
-    val hasMarker = BASE_WALLS_INIT_MARKER in chat.houseWallsData
     val mergedDecoded = com.example.ui.farm3d.FarmWallGeometry.mergeCollinearWalls(
         walls = existingDecoded + seg,
-        targetWallId = seg.id
+        targetWallId = seg.id,
+        preferExistingId = true
     )
     val mergedOccurred = mergedDecoded.size < existingDecoded.size + 1
     val nextWalls = buildList {
-        if (hasMarker) add(BASE_WALLS_INIT_MARKER)
+        add(BASE_WALLS_INIT_MARKER)
         addAll(mergedDecoded.map { it.encode() })
-    }.take(180)
+    }.take(260)
     val nextFloors = chat.houseFloorsData.toMutableMap()
     var newConcreteCount = 0
     if (safeFloor == 1 && !isOutdoorBarrier) {
@@ -2196,8 +2227,10 @@ fun GardenViewModel.addCustomRoofAt(
     style: String = "gable_x",
     colorId: String = "brick",
     actorName: String,
-    floor: Int = 1
+    floor: Int = 1,
+    detailLevel: Int = 3
 ): CustomRoofSpec? {
+    val safeDetail = detailLevel.coerceIn(1, 3)
     val safeFloor = floor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS)
     val hox = chat.houseOffsetX.toFloat(); val hoz = chat.houseOffsetZ.toFloat()
     val box = chat.barnOffsetX.toFloat(); val boz = chat.barnOffsetZ.toFloat()
@@ -2214,12 +2247,39 @@ fun GardenViewModel.addCustomRoofAt(
     val roofFloor = if (hasF2Under) 2 else safeFloor
     val stored = chat.houseRoofsData.mapNotNull { CustomRoofSpec.decode(it) }
     val existing = Farm3DWorld.effectiveRoofs(chat.houseRoofsData, hox, hoz)
+    val autoRects = com.example.ui.farm3d.FarmRoofPolygon.computeAutoRoofRectsAt(
+        walls = decodedWalls,
+        floor = roofFloor,
+        seedX = worldX,
+        seedZ = worldZ,
+        includeBaseHouseSeed = roofFloor == 1 && decodedWalls.none { it.id.startsWith("hw_") },
+        hox = hox,
+        hoz = hoz,
+        detailLevel = safeDetail
+    )
+    val autoBounds = com.example.ui.farm3d.FarmRoofPolygon.boundingRectOf(autoRects)
     val existingRoof = (existing + stored.filter { it.style == "none" }).firstOrNull { r ->
-        kotlin.math.abs((r.minX + r.maxX) * 0.5f - (bounds.minX + bounds.maxX) * 0.5f) < 0.8f &&
-        kotlin.math.abs((r.minZ + r.maxZ) * 0.5f - (bounds.minZ + bounds.maxZ) * 0.5f) < 0.8f
+        if (r.floor != roofFloor) return@firstOrNull false
+        val sameBoundsCenter =
+            kotlin.math.abs((r.minX + r.maxX) * 0.5f - (bounds.minX + bounds.maxX) * 0.5f) < 0.8f &&
+            kotlin.math.abs((r.minZ + r.maxZ) * 0.5f - (bounds.minZ + bounds.maxZ) * 0.5f) < 0.8f
+        val sameAutoComponent = autoBounds != null &&
+            kotlin.math.abs((r.minX + r.maxX) * 0.5f - autoBounds.centerX) < 0.9f &&
+            kotlin.math.abs((r.minZ + r.maxZ) * 0.5f - autoBounds.centerZ) < 0.9f
+        val coversTap = com.example.ui.farm3d.FarmRoofPolygon.isPointCovered(worldX, worldZ, r.effectiveRects, eps = 0.05f)
+        sameBoundsCenter || sameAutoComponent || (r.isAutoContour && coversTap && autoRects.isNotEmpty())
     }
     if (existingRoof != null) {
-        val revised = existingRoof.copy(style = style, colorId = colorId, floor = roofFloor)
+        val updatedFootprint = if (existingRoof.isAutoContour && autoRects.isNotEmpty()) autoRects else existingRoof.footprintRects
+        val revised = com.example.ui.farm3d.FarmRoofPolygon.withSyncedBounds(
+            existingRoof.copy(
+                style = style,
+                colorId = colorId,
+                floor = roofFloor,
+                footprintRects = updatedFootprint,
+                detailLevel = safeDetail
+            )
+        )
         val next = stored.filterNot { it.id == revised.id }.map { it.encode() } + revised.encode()
         if (isTesterMode) mutateTrackedStructure { it.copy(houseRoofsData = next) }
         else viewModelScope.launch {
@@ -2234,16 +2294,6 @@ fun GardenViewModel.addCustomRoofAt(
         _gardenMessage.value = "Çatı için $cost Parıltı gerekli."
         return null
     }
-    val autoRects = com.example.ui.farm3d.FarmRoofPolygon.computeAutoRoofRectsAt(
-        walls = decodedWalls,
-        floor = roofFloor,
-        seedX = worldX,
-        seedZ = worldZ,
-        includeBaseHouseSeed = roofFloor == 1 && decodedWalls.none { it.id.startsWith("hw_") },
-        hox = hox,
-        hoz = hoz
-    )
-    val autoBounds = com.example.ui.farm3d.FarmRoofPolygon.boundingRectOf(autoRects)
     val spec = if (autoBounds != null && autoRects.isNotEmpty()) {
         CustomRoofSpec(
             id = "rf_${UUID.randomUUID().toString().take(8)}",
@@ -2255,7 +2305,8 @@ fun GardenViewModel.addCustomRoofAt(
             colorId = colorId,
             floor = roofFloor,
             isAutoContour = true,
-            footprintRects = autoRects
+            footprintRects = autoRects,
+            detailLevel = safeDetail
         )
     } else {
         CustomRoofSpec(
@@ -2266,7 +2317,8 @@ fun GardenViewModel.addCustomRoofAt(
             maxZ = bounds.maxZ,
             style = style,
             colorId = colorId,
-            floor = roofFloor
+            floor = roofFloor,
+            detailLevel = safeDetail
         )
     }
     val nextRoofs = (chat.houseRoofsData + spec.encode()).take(90)
@@ -2379,6 +2431,58 @@ fun GardenViewModel.extendCustomRoofEdge(
     decoded[idx] = updated
     val nextRaw = decoded.map { it.encode() }
     val msg = if (deltaM >= 0f) "Çatı veranda uzantısı genişletildi." else "Çatı kenarı daraltıldı."
+    if (isTesterMode) {
+        mutateTrackedStructure { it.copy(houseRoofsData = nextRaw) }
+        _gardenMessage.value = msg
+        return updated
+    }
+    viewModelScope.launch {
+        updateTrackedStructure(chat, mapOf("houseRoofsData" to nextRaw))
+            ?.onSuccess { _gardenMessage.value = msg }
+    }
+    return updated
+}
+
+/**
+ * Updates an existing roof's contour detail level (1 = coarse, 2 = balanced, 3 = detailed)
+ * and immediately recomputes auto-contour footprints while preserving manual extensions.
+ */
+fun GardenViewModel.updateCustomRoofDetailLevel(
+    chat: ChatRoom,
+    roofId: String,
+    detailLevel: Int
+): CustomRoofSpec? {
+    val safeDetail = detailLevel.coerceIn(1, 3)
+    val decoded = chat.houseRoofsData.mapNotNull { CustomRoofSpec.decode(it) }.toMutableList()
+    if (roofId == com.example.data.model.BASE_HOUSE_ROOF_ID && decoded.none { it.id == roofId }) {
+        decoded.add(Farm3DWorld.defaultHouseRoof(chat.houseOffsetX.toFloat(), chat.houseOffsetZ.toFloat()))
+    }
+    val idx = decoded.indexOfFirst { it.id == roofId }
+    if (idx < 0) return null
+    val current = decoded[idx].copy(detailLevel = safeDetail)
+    val decodedWalls = chat.houseWallsData
+        .filterNot { it == BASE_WALLS_INIT_MARKER }
+        .mapNotNull { HouseWallSegment.decode(it) }
+    val includeSeed = decodedWalls.none { it.id.startsWith("hw_") }
+    val updated = if (current.isAutoContour) {
+        com.example.ui.farm3d.FarmRoofPolygon.reconcileRoofWithWalls(
+            roof = current,
+            walls = decodedWalls,
+            includeBaseHouseSeed = includeSeed,
+            hox = chat.houseOffsetX.toFloat(),
+            hoz = chat.houseOffsetZ.toFloat()
+        )
+    } else {
+        current
+    }
+    decoded[idx] = updated
+    val nextRaw = decoded.map { it.encode() }
+    val label = when (safeDetail) {
+        1 -> "Kaba (1)"
+        2 -> "Dengeli (2)"
+        else -> "Detaylı (3)"
+    }
+    val msg = "Çatı detayı: $label"
     if (isTesterMode) {
         mutateTrackedStructure { it.copy(houseRoofsData = nextRaw) }
         _gardenMessage.value = msg

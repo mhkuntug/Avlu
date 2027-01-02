@@ -508,7 +508,11 @@ object Farm3DWorldModels {
                 ridgeH = 2.65f,
                 roofColor = ROOF_TERRA,
                 gableColor = EXTERIOR_PLASTER,
-                snowMask = 1.0f
+                snowMask = 1.0f,
+                gableMinX = minX,
+                gableMaxX = maxX,
+                gableMinZ = minZ,
+                gableMaxZ = maxZ
             )
         } else if (roofMode != "closed" && !useDynamicBaseWalls) {
             val capColor = if (isSelected) GOLD else WOOD_DARK
@@ -1140,11 +1144,56 @@ object Farm3DWorldModels {
                         stage = stage,
                         saturation = sat,
                         wiltDeg = wiltDeg,
-                        sway = 0f
+                        sway = 0f,
+                        bitten = plot.bitten
                     )
                 }
             }
         }
+    }
+
+    /**
+     * Renders bite-mark notches and chewed leaf/fruit crumbs on top of a bitten GLB crop bed
+     * so eaten crops are immediately recognizable even when using external GLB models.
+     */
+    fun buildBittenCropOverlay(
+        b: Farm3DMeshBuilder,
+        cx: Float,
+        baseY: Float,
+        cz: Float,
+        speciesId: String
+    ) {
+        val biteDark = Rgba.fromHex(0x3B2618)
+        val chewedLeaf = Rgba.fromHex(0x7A7342)
+        val crumbC = when (speciesId) {
+            "pumpkin" -> Rgba.fromHex(0xC96F28)
+            "tomato", "strawberry" -> Rgba.fromHex(0xA93E36)
+            "corn", "sunflower", "wheat" -> Rgba.fromHex(0xC8A543)
+            "watermelon" -> Rgba.fromHex(0x798D49)
+            "lavender" -> Rgba.fromHex(0x7A669C)
+            else -> Rgba.fromHex(0x9A8B56)
+        }
+        b.push()
+        b.translate(cx, baseY, cz)
+        b.setMaterial(Farm3DMaterial.FOLIAGE)
+        // Chew mark wedge on front-right edge
+        b.addBoxFromBase(0.18f, 0.04f, 0.22f, 0.19f, 0.13f, 0.14f, biteDark, snowMask = 0f)
+        b.addEllipsoid(0.20f, 0.14f, 0.24f, 0.08f, 0.06f, 0.07f, biteDark.shade(0.85f), 4, 6, snowMask = 0f)
+        // Scattered chewed crumbs and bent leaves around the bed
+        listOf(
+            Triple(0.32f, 0.03f, 0.34f),
+            Triple(-0.26f, 0.025f, 0.30f),
+            Triple(0.38f, 0.02f, -0.08f),
+            Triple(-0.18f, 0.025f, -0.32f)
+        ).forEachIndexed { idx, (ox, oy, oz) ->
+            b.addBoxFromBase(ox, oy, oz, 0.07f + (idx % 2) * 0.03f, 0.035f, 0.06f, if (idx % 2 == 0) crumbC else chewedLeaf, snowMask = 0f)
+        }
+        b.push()
+        b.translate(-0.24f, 0.03f, 0.22f)
+        b.rotateY(35f)
+        b.addLeafBlade(0.24f, 0.075f, 0.03f, chewedLeaf)
+        b.pop()
+        b.pop()
     }
 
     private fun addLeafRosette(b: Farm3DMeshBuilder, count: Int, len: Float, hw: Float, archY: Float, color: Rgba) {
@@ -1163,10 +1212,12 @@ object Farm3DWorldModels {
         stage: Int,
         saturation: Float,
         wiltDeg: Float,
-        sway: Float
+        sway: Float,
+        bitten: Boolean = false
     ) {
         val dry = Rgba.fromHex(0x7B6443)
-        fun tint(c: Rgba): Rgba = Rgba.lerp(dry, c, saturation)
+        val effSat = if (bitten) (saturation * 0.60f).coerceIn(0.25f, 0.65f) else saturation
+        fun tint(c: Rgba): Rgba = Rgba.lerp(dry, c, effSat)
 
         val leaf = tint(Rgba.fromHex(0x4F8D48))
         val growthScale = when (stage) {
@@ -1174,12 +1225,12 @@ object Farm3DWorldModels {
             1 -> 0.65f
             2 -> 0.88f
             else -> 1.12f
-        }
+        } * (if (bitten) 0.68f else 1f)
 
         b.push()
         b.setMaterial(Farm3DMaterial.FOLIAGE)
         b.translate(cx, baseY, cz)
-        b.rotateZ(wiltDeg * 0.6f + sway * 0.5f)
+        b.rotateZ(wiltDeg * 0.6f + sway * 0.5f + if (bitten) 16f else 0f)
         b.scale(growthScale)
 
         if (stage == 0) {
@@ -1302,6 +1353,9 @@ object Farm3DWorldModels {
             b.addEllipsoid(0f, 1.18f + pulse, 0f, 0.09f, 0.09f, 0.09f, Rgba.fromHex(0xFFE066), 3, 5)
         }
         b.pop()
+        if (bitten) {
+            buildBittenCropOverlay(b, cx, baseY, cz, speciesId)
+        }
     }
 
     /**
@@ -1377,15 +1431,21 @@ object Farm3DWorldModels {
             val stumpPos = Farm3DWorld.forestTreeStumpPos(tree, forestCutData)
             val hasStump = isFalling || isFallen || isRegrowing
             val useExternalGlb = hasExternalForestTree(tree.id)
+            val (barkColor, heartwoodColor, isBirchBark) = forestTreeBarkAndHeartwood(tree, season)
 
             fun drawStumpBase() {
                 b.setMaterial(Farm3DMaterial.WOOD)
                 for (r in 0 until 4) {
                     val a = r * (PI.toFloat() * 0.5f) + 0.3f
-                    b.addRoundedBoxFromBase(cos(a) * 0.14f, 0f, sin(a) * 0.14f, 0.10f, 0.09f, 0.10f, WOOD_DARK.shade(0.90f), bevel = 0.025f, snowMask = 0.35f)
+                    b.addRoundedBoxFromBase(cos(a) * 0.14f, 0f, sin(a) * 0.14f, 0.10f, 0.09f, 0.10f, barkColor.shade(0.90f), bevel = 0.025f, snowMask = 0.35f)
                 }
-                b.addCylinder(0f, 0f, 0f, 0.17f, 0.14f, 0.30f, WOOD_DARK.shade(1.06f), segments = 10, snowMask = 0.5f)
-                b.addCylinder(0f, 0.295f, 0f, 0.135f, 0.135f, 0.024f, Rgba.fromHex(0xC9A06B), segments = 10, snowMask = 0.7f)
+                b.addCylinder(0f, 0f, 0f, 0.17f, 0.14f, 0.30f, barkColor.shade(1.04f), segments = 10, snowMask = 0.5f)
+                if (isBirchBark) {
+                    val bandC = Rgba.fromHex(0x3D3A34)
+                    b.addBoxFromBase(0.11f, 0.11f, 0.05f, 0.09f, 0.028f, 0.06f, bandC, snowMask = 0f)
+                    b.addBoxFromBase(-0.10f, 0.20f, -0.04f, 0.10f, 0.025f, 0.06f, bandC, snowMask = 0f)
+                }
+                b.addCylinder(0f, 0.295f, 0f, 0.135f, 0.135f, 0.024f, heartwoodColor, segments = 10, snowMask = 0.7f)
             }
 
             if (hasStump) {
@@ -1433,12 +1493,33 @@ object Farm3DWorldModels {
                     b.push()
                     b.translate(ox, oy, -0.44f)
                     b.rotateX(90f)
-                    b.addCylinder(0f, 0f, 0f, 0.105f, 0.098f, 0.88f, WOOD_DARK.shade(0.94f + (i % 2) * 0.1f), 8, snowMask = 0.35f)
-                    b.addCylinder(0f, 0.865f, 0f, 0.088f, 0.088f, 0.024f, Rgba.fromHex(0xD5AE78), 8)
+                    b.addCylinder(0f, 0f, 0f, 0.105f, 0.098f, 0.88f, barkColor.shade(0.95f + (i % 2) * 0.08f), 8, snowMask = 0.35f)
+                    b.addCylinder(0f, 0.865f, 0f, 0.088f, 0.088f, 0.024f, heartwoodColor.shade(1.06f), 8)
                     b.pop()
                 }
                 b.pop()
                 if (onPickMesh != null) b.pickMesh(pilePickStart)?.let { onPickMesh(Farm3DHitResult.ForestLogPileHit(tree, pileCount), it) }
+            }
+        }
+    }
+
+    /** Returns `(barkColor, heartwoodColor, isBirch)` matching the cut forest tree's visual species. */
+    fun forestTreeBarkAndHeartwood(
+        tree: com.example.data.model.ForestTreeDef,
+        season: FarmSeason
+    ): Triple<Rgba, Rgba, Boolean> {
+        return if (tree.species == "pine") {
+            val pv = PineVarietyCatalog.forestPineVisual(tree, season)
+            val bark = Rgba.lerp(Rgba.fromHex(0x6D4830), pv.barkTint, 0.55f)
+            Triple(bark, Rgba.fromHex(0xD8B07B), false)
+        } else {
+            val ov = NatureVarietyCatalog.forestOakVisual(tree, season)
+            when (ov.modelId) {
+                "birch_tree" -> Triple(Rgba.fromHex(0xDEDAD0), Rgba.fromHex(0xDFC59A), true)
+                "maple_tree" -> Triple(Rgba.fromHex(0x6C5B4D), Rgba.fromHex(0xCCA473), false)
+                "twisted_tree_3" -> Triple(Rgba.fromHex(0x523E2E), Rgba.fromHex(0xB88E5F), false)
+                "common_tree_3" -> Triple(Rgba.fromHex(0x684E37), Rgba.fromHex(0xCDA36D), false)
+                else -> Triple(Rgba.lerp(Rgba.fromHex(0x5C432D), ov.barkTint, 0.45f), Rgba.fromHex(0xC9A06B), false)
             }
         }
     }
@@ -1467,7 +1548,9 @@ object Farm3DWorldModels {
         stairCutoutCells: Set<Pair<Int, Int>> = emptySet(),
         ladderCutoutRects: List<Farm3DWorld.StairOpeningRect> = emptyList(),
         onFloorSlabPickMesh: ((FarmPickMesh) -> Unit)? = null,
-        season: FarmSeason = FarmSeason.SPRING
+        season: FarmSeason = FarmSeason.SPRING,
+        openGateIds: Set<String> = emptySet(),
+        renderDynamicGates: Boolean = false
     ) {
         val fy = Farm3DWorld.HOUSE_FLOOR_Y
         val showDoors = isDoorVisibleInRoofMode(roofMode)
@@ -1723,7 +1806,20 @@ object Farm3DWorldModels {
             hox = hox,
             hoz = hoz
         ).classifications
-        for (w in activeWalls) {
+        val outdoorWalls = activeWalls.filter { it.isOutdoorBarrier }
+        if (outdoorWalls.isNotEmpty()) {
+            buildInterlockingOutdoorBarriers(
+                b = b,
+                outdoorWalls = outdoorWalls,
+                selectedWallIds = selectedWallIds,
+                hox = hox,
+                hoz = hoz,
+                season = season,
+                openGateIds = openGateIds,
+                renderDynamicGates = renderDynamicGates
+            )
+        }
+        for (w in structuralWalls) {
             val isHoriz = kotlin.math.abs(w.x1 - w.x0) >= kotlin.math.abs(w.z1 - w.z0)
             val len = kotlin.math.hypot(w.x1 - w.x0, w.z1 - w.z0)
             if (len < 0.35f) continue
@@ -1732,136 +1828,6 @@ object Farm3DWorldModels {
             val isSel = w.id in selectedWallIds
             val cx = (w.x0 + w.x1) * 0.5f
             val cz = (w.z0 + w.z1) * 0.5f
-            if (w.isOutdoorBarrier) {
-                val bY = if (w.floor >= 2) {
-                    Farm3DWorld.floorBaseY(w.floor, Farm3DWorld.isPointOnHouseFloor2(cx, cz, hox, hoz), cx, cz)
-                } else 0f
-                val bH = w.height.coerceIn(0.6f, 2.2f)
-                when (w.style) {
-                    "fence_wood" -> {
-                        val woodPost = if (isSel) GOLD else WOOD_DARK.shade(1.06f)
-                        val woodRail = if (isSel) GOLD else WOOD_WARM.shade(0.98f)
-                        b.setMaterial(Farm3DMaterial.WOOD)
-                        val postCount = kotlin.math.max(2, kotlin.math.round(len / 1.25f).toInt() + 1)
-                        for (i in 0 until postCount) {
-                            val t = if (postCount == 1) 0f else i.toFloat() / (postCount - 1).toFloat()
-                            val px = w.x0 + (w.x1 - w.x0) * t
-                            val pz = w.z0 + (w.z1 - w.z0) * t
-                            b.addRoundedBoxFromBase(px, bY, pz, 0.14f, bH, 0.14f, woodPost, bevel = 0.02f, snowMask = 0.4f)
-                            b.addBoxFromBase(px, bY + bH, pz, 0.17f, 0.04f, 0.17f, woodPost.shade(1.1f), snowMask = 0.7f)
-                        }
-                        val railW = if (isHoriz) len + 0.04f else 0.07f
-                        val railD = if (isHoriz) 0.07f else len + 0.04f
-                        b.addBoxFromBase(cx, bY + bH * 0.34f, cz, railW, 0.10f, railD, woodRail, snowMask = 0.3f)
-                        b.addBoxFromBase(cx, bY + bH * 0.72f, cz, railW, 0.10f, railD, woodRail, snowMask = 0.45f)
-                    }
-                    "fence_white" -> {
-                        val paintC = if (isSel) GOLD else CREAM.shade(1.01f)
-                        val railC = if (isSel) GOLD else CREAM.shade(0.94f)
-                        b.setMaterial(Farm3DMaterial.PAINTED_WOOD)
-                        val postCount = kotlin.math.max(2, kotlin.math.round(len / 1.25f).toInt() + 1)
-                        for (i in 0 until postCount) {
-                            val t = if (postCount == 1) 0f else i.toFloat() / (postCount - 1).toFloat()
-                            val px = w.x0 + (w.x1 - w.x0) * t
-                            val pz = w.z0 + (w.z1 - w.z0) * t
-                            b.addRoundedBoxFromBase(px, bY, pz, 0.14f, bH + 0.06f, 0.14f, paintC, bevel = 0.02f, snowMask = 0.45f)
-                            b.addCone(px, bY + bH + 0.06f, pz, 0.095f, 0.08f, paintC.shade(0.96f), 4, snowMask = 0.75f)
-                        }
-                        val railW = if (isHoriz) len + 0.04f else 0.06f
-                        val railD = if (isHoriz) 0.06f else len + 0.04f
-                        b.addBoxFromBase(cx, bY + bH * 0.28f, cz, railW, 0.08f, railD, railC, snowMask = 0.25f)
-                        b.addBoxFromBase(cx, bY + bH * 0.68f, cz, railW, 0.08f, railD, railC, snowMask = 0.35f)
-                        val picketCount = kotlin.math.max(3, kotlin.math.round(len / 0.28f).toInt() + 1)
-                        for (p in 0 until picketCount) {
-                            val t = p.toFloat() / (picketCount - 1).toFloat()
-                            val px = w.x0 + (w.x1 - w.x0) * t
-                            val pz = w.z0 + (w.z1 - w.z0) * t
-                            val pW = if (isHoriz) 0.09f else 0.045f
-                            val pD = if (isHoriz) 0.045f else 0.09f
-                            b.addBoxFromBase(px, bY + 0.06f, pz, pW, bH * 0.88f, pD, paintC, snowMask = 0.35f)
-                            b.addCone(px, bY + 0.06f + bH * 0.88f, pz, 0.055f, 0.09f, paintC, 4, snowMask = 0.65f)
-                        }
-                    }
-                    "fence_iron" -> {
-                        val stoneC = if (isSel) GOLD else STONE_BASE.shade(1.02f)
-                        val ironC = if (isSel) GOLD else Rgba.fromHex(0x2F363D)
-                        val spearC = if (isSel) GOLD else Rgba.fromHex(0x46505A)
-                        // Low stone curb + stone corner pillars
-                        b.setMaterial(Farm3DMaterial.STONE)
-                        val curbW = if (isHoriz) len + 0.20f else 0.22f
-                        val curbD = if (isHoriz) 0.22f else len + 0.20f
-                        b.addBoxFromBase(cx, bY, cz, curbW, 0.22f, curbD, stoneC, snowMask = 0.35f)
-                        val postCount = kotlin.math.max(2, kotlin.math.round(len / 1.45f).toInt() + 1)
-                        for (i in 0 until postCount) {
-                            val t = if (postCount == 1) 0f else i.toFloat() / (postCount - 1).toFloat()
-                            val px = w.x0 + (w.x1 - w.x0) * t
-                            val pz = w.z0 + (w.z1 - w.z0) * t
-                            b.addBoxFromBase(px, bY, pz, 0.24f, bH * 0.94f, 0.24f, stoneC, snowMask = 0.3f)
-                            b.addBoxFromBase(px, bY + bH * 0.94f, pz, 0.30f, 0.07f, 0.30f, stoneC.shade(1.16f), snowMask = 0.7f)
-                        }
-                        b.setMaterial(Farm3DMaterial.METAL)
-                        val railW = if (isHoriz) len + 0.04f else 0.06f
-                        val railD = if (isHoriz) 0.06f else len + 0.04f
-                        b.addBoxFromBase(cx, bY + 0.32f, cz, railW, 0.045f, railD, ironC, gloss = 0.48f, snowMask = 0.2f)
-                        b.addBoxFromBase(cx, bY + bH * 0.80f, cz, railW, 0.045f, railD, ironC, gloss = 0.48f, snowMask = 0.3f)
-                        val barCount = kotlin.math.max(4, kotlin.math.round(len / 0.22f).toInt() + 1)
-                        for (i in 0 until barCount) {
-                            val t = i.toFloat() / (barCount - 1).toFloat()
-                            val bx = w.x0 + (w.x1 - w.x0) * t
-                            val bz = w.z0 + (w.z1 - w.z0) * t
-                            b.addCylinder(bx, bY + 0.22f, bz, 0.018f, 0.018f, (bH - 0.22f).coerceAtLeast(0.32f), ironC, 6, gloss = 0.52f)
-                            b.addCone(bx, bY + bH, bz, 0.032f, 0.09f, spearC, 4, gloss = 0.65f)
-                        }
-                    }
-                    "garden_wall" -> {
-                        val stoneC = if (isSel) GOLD else STONE_BASE.shade(1.06f)
-                        val capC = if (isSel) GOLD else STONE_BASE.shade(1.22f)
-                        b.setMaterial(Farm3DMaterial.STONE)
-                        val wallW = if (isHoriz) len + 0.24f else 0.26f
-                        val wallD = if (isHoriz) 0.26f else len + 0.24f
-                        b.addBoxFromBase(cx, bY, cz, wallW, bH, wallD, stoneC, snowMask = 0.25f)
-                        val capW = if (isHoriz) len + 0.30f else 0.34f
-                        val capD = if (isHoriz) 0.34f else len + 0.30f
-                        b.addBoxFromBase(cx, bY + bH, cz, capW, 0.09f, capD, capC, snowMask = 0.75f)
-                    }
-                    "hedge_fence", "hedge_flower" -> {
-                        val hedgeC = when {
-                            isSel -> GOLD
-                            season == FarmSeason.AUTUMN -> Rgba.fromHex(0x6E6C36)
-                            season == FarmSeason.WINTER -> Rgba.fromHex(0x526B56)
-                            else -> Rgba.fromHex(0x3D6E39)
-                        }
-                        val hedgeTop = when {
-                            isSel -> GOLD
-                            season == FarmSeason.AUTUMN -> Rgba.fromHex(0x9A823C)
-                            season == FarmSeason.WINTER -> Rgba.fromHex(0x7D9782)
-                            else -> Rgba.fromHex(0x4E8547)
-                        }
-                        b.setMaterial(Farm3DMaterial.FOLIAGE)
-                        val hW = if (isHoriz) len + 0.34f else 0.48f
-                        val hD = if (isHoriz) 0.48f else len + 0.34f
-                        b.addRoundedBoxFromBase(cx, bY, cz, hW, bH, hD, hedgeC, bevel = 0.09f, snowMask = 0.65f)
-                        b.addRoundedBoxFromBase(cx, bY + bH * 0.55f, cz, hW * 0.96f, bH * 0.48f, hD * 0.96f, hedgeTop, bevel = 0.08f, snowMask = 0.75f)
-                        if (w.style == "hedge_flower" && season != FarmSeason.WINTER) {
-                            val blooms = when (season) {
-                                FarmSeason.AUTUMN -> listOf(Rgba.fromHex(0xE09242), Rgba.fromHex(0xD85E45), Rgba.fromHex(0xF0C45C))
-                                else -> listOf(Rgba.fromHex(0xF29DB0), Rgba.fromHex(0xFAF4E4), Rgba.fromHex(0xB89CE4), Rgba.fromHex(0xF6D356))
-                            }
-                            val bloomCount = kotlin.math.max(3, kotlin.math.round(len / 0.45f).toInt() + 1)
-                            for (i in 0 until bloomCount) {
-                                val t = i.toFloat() / (bloomCount - 1).toFloat()
-                                val sideSign = if (i % 2 == 0) 1f else -1f
-                                val bx = w.x0 + (w.x1 - w.x0) * t + if (isHoriz) 0f else sideSign * 0.16f
-                                val bz = w.z0 + (w.z1 - w.z0) * t + if (isHoriz) sideSign * 0.16f else 0f
-                                val by = bY + bH * (0.64f + (i % 3) * 0.12f)
-                                val col = if (isSel) GOLD else blooms[i % blooms.size]
-                                b.addEllipsoid(bx, by, bz, 0.075f, 0.065f, 0.075f, col, 4, 7, snowMask = 0.25f)
-                            }
-                        }
-                    }
-                }
-                continue
-            }
             val isHouseWingWall = w.floor <= 1 && w.id in houseConnectedF1Ids
             val baseY = if (w.floor >= 2) {
                 Farm3DWorld.floorBaseY(w.floor, isBaseHouse || Farm3DWorld.isPointOnHouseFloor2(cx, cz, hox, hoz), cx, cz)
@@ -2161,6 +2127,307 @@ object Farm3DWorldModels {
     }
 
     /**
+     * Renders outdoor fences, garden walls, hedges, and fence gates using shared [FarmWallGeometry.BarrierTopology]
+     * junction nodes so `L`/`T`/`+` intersections interlock cleanly with zero double-posting or broken patterns.
+     */
+    private fun buildInterlockingOutdoorBarriers(
+        b: Farm3DMeshBuilder,
+        outdoorWalls: List<com.example.data.model.HouseWallSegment>,
+        selectedWallIds: Set<String>,
+        hox: Float,
+        hoz: Float,
+        season: FarmSeason,
+        openGateIds: Set<String>,
+        renderDynamicGates: Boolean
+    ) {
+        val topo = FarmWallGeometry.computeBarrierTopology(outdoorWalls, selectedWallIds)
+        val floorY = { x: Float, z: Float, f: Int ->
+            if (f >= 2) Farm3DWorld.floorBaseY(f, Farm3DWorld.isPointOnHouseFloor2(x, z, hox, hoz), x, z) else 0f
+        }
+
+        // 1. Render every junction/end node post once using the dominant connected style
+        for (node in topo.nodes) {
+            val bY = 0f
+            val bH = node.height.coerceIn(0.6f, 2.2f)
+            val isSel = node.isSelected
+            when (node.style) {
+                "garden_wall" -> {
+                    val stoneC = if (isSel) GOLD else STONE_BASE.shade(1.06f)
+                    val capC = if (isSel) GOLD else STONE_BASE.shade(1.24f)
+                    b.setMaterial(Farm3DMaterial.STONE)
+                    b.addBoxFromBase(node.x, bY, node.z, 0.30f, bH + 0.02f, 0.30f, stoneC, snowMask = 0.28f)
+                    b.addBoxFromBase(node.x, bY + bH + 0.02f, node.z, 0.36f, 0.09f, 0.36f, capC, snowMask = 0.75f)
+                }
+                "fence_iron" -> {
+                    val stoneC = if (isSel) GOLD else STONE_BASE.shade(1.02f)
+                    b.setMaterial(Farm3DMaterial.STONE)
+                    b.addBoxFromBase(node.x, bY, node.z, 0.25f, bH * 0.96f, 0.25f, stoneC, snowMask = 0.30f)
+                    b.addBoxFromBase(node.x, bY + bH * 0.96f, node.z, 0.31f, 0.075f, 0.31f, stoneC.shade(1.16f), snowMask = 0.72f)
+                }
+                "fence_white" -> {
+                    val paintC = if (isSel) GOLD else CREAM.shade(1.01f)
+                    b.setMaterial(Farm3DMaterial.PAINTED_WOOD)
+                    b.addRoundedBoxFromBase(node.x, bY, node.z, 0.15f, bH + 0.07f, 0.15f, paintC, bevel = 0.02f, snowMask = 0.45f)
+                    b.addCone(node.x, bY + bH + 0.07f, node.z, 0.10f, 0.085f, paintC.shade(0.95f), 4, snowMask = 0.75f)
+                }
+                "hedge_fence", "hedge_flower" -> {
+                    val hedgeC = when {
+                        isSel -> GOLD
+                        season == FarmSeason.AUTUMN -> Rgba.fromHex(0x6E6C36)
+                        season == FarmSeason.WINTER -> Rgba.fromHex(0x526B56)
+                        else -> Rgba.fromHex(0x3D6E39)
+                    }
+                    b.setMaterial(Farm3DMaterial.FOLIAGE)
+                    b.addRoundedBoxFromBase(node.x, bY, node.z, 0.48f, bH, 0.48f, hedgeC, bevel = 0.10f, snowMask = 0.65f)
+                    val topC = when {
+                        isSel -> GOLD
+                        season == FarmSeason.AUTUMN -> Rgba.fromHex(0x9A823C)
+                        season == FarmSeason.WINTER -> Rgba.fromHex(0x7D9782)
+                        else -> Rgba.fromHex(0x4E8547)
+                    }
+                    b.addRoundedBoxFromBase(node.x, bY + bH * 0.54f, node.z, 0.46f, bH * 0.48f, 0.46f, topC, bevel = 0.09f, snowMask = 0.75f)
+                }
+                "fence_gate", "fence_wood" -> {
+                    val woodPost = if (isSel) GOLD else WOOD_DARK.shade(1.06f)
+                    b.setMaterial(Farm3DMaterial.WOOD)
+                    val pw = if (node.style == "fence_gate") 0.16f else 0.14f
+                    b.addRoundedBoxFromBase(node.x, bY, node.z, pw, bH + 0.06f, pw, woodPost, bevel = 0.02f, snowMask = 0.4f)
+                    b.addBoxFromBase(node.x, bY + bH + 0.06f, node.z, pw + 0.04f, 0.045f, pw + 0.04f, woodPost.shade(1.12f), snowMask = 0.7f)
+                }
+            }
+        }
+
+        // 2. Render clean interior spans between junction nodes with uniform symmetric spacing
+        for (w in outdoorWalls) {
+            val spans = topo.spansByWallId[w.id] ?: continue
+            val isSel = w.id in selectedWallIds
+            val bH = w.height.coerceIn(0.6f, 2.2f)
+            if (w.isFenceGate) {
+                val isHoriz = kotlin.math.abs(w.x1 - w.x0) >= kotlin.math.abs(w.z1 - w.z0)
+                val cx = (w.x0 + w.x1) * 0.5f
+                val cz = (w.z0 + w.z1) * 0.5f
+                val bY = floorY(cx, cz, w.floor)
+                val metalC = if (isSel) GOLD else Rgba.fromHex(0x2E343B)
+                // Hinge brackets on both gate posts
+                b.setMaterial(Farm3DMaterial.METAL)
+                for (p in listOf(w.x0 to w.z0, w.x1 to w.z1)) {
+                    b.addBoxFromBase(p.first, bY + bH * 0.28f, p.second, 0.19f, 0.055f, 0.19f, metalC, gloss = 0.45f)
+                    b.addBoxFromBase(p.first, bY + bH * 0.72f, p.second, 0.19f, 0.055f, 0.19f, metalC, gloss = 0.45f)
+                }
+                if (!renderDynamicGates) {
+                    val open01 = if (w.id in openGateIds) 1f else 0f
+                    buildFenceGateLeaf(b, w, open01, isSel, bY)
+                }
+                continue
+            }
+
+            for (sp in spans) {
+                val spanLen = sp.hi - sp.lo
+                if (spanLen < 0.08f) continue
+                val innerLo = sp.lo + sp.startPostHalf
+                val innerHi = sp.hi - sp.endPostHalf
+                val innerLen = (innerHi - innerLo).coerceAtLeast(0.02f)
+                val mid = (sp.lo + sp.hi) * 0.5f
+                val cx = if (sp.isHoriz) mid else sp.lineCoord
+                val cz = if (sp.isHoriz) sp.lineCoord else mid
+                val bY = floorY(cx, cz, w.floor)
+
+                when (w.style) {
+                    "fence_wood" -> {
+                        val woodPost = if (isSel) GOLD else WOOD_DARK.shade(1.06f)
+                        val woodRail = if (isSel) GOLD else WOOD_WARM.shade(0.98f)
+                        b.setMaterial(Farm3DMaterial.WOOD)
+                        val railLen = (innerLen + 0.06f).coerceAtLeast(0.08f)
+                        val railW = if (sp.isHoriz) railLen else 0.07f
+                        val railD = if (sp.isHoriz) 0.07f else railLen
+                        val rMid = (innerLo + innerHi) * 0.5f
+                        val rx = if (sp.isHoriz) rMid else sp.lineCoord
+                        val rz = if (sp.isHoriz) sp.lineCoord else rMid
+                        b.addBoxFromBase(rx, bY + bH * 0.34f, rz, railW, 0.10f, railD, woodRail, snowMask = 0.3f)
+                        b.addBoxFromBase(rx, bY + bH * 0.72f, rz, railW, 0.10f, railD, woodRail, snowMask = 0.45f)
+                        val subPosts = (spanLen / 1.35f).toInt()
+                        for (i in 1..subPosts) {
+                            val t = i.toFloat() / (subPosts + 1).toFloat()
+                            val pCoord = innerLo + innerLen * t
+                            val px = if (sp.isHoriz) pCoord else sp.lineCoord
+                            val pz = if (sp.isHoriz) sp.lineCoord else pCoord
+                            b.addRoundedBoxFromBase(px, bY, pz, 0.13f, bH, 0.13f, woodPost, bevel = 0.02f, snowMask = 0.4f)
+                            b.addBoxFromBase(px, bY + bH, pz, 0.16f, 0.04f, 0.16f, woodPost.shade(1.1f), snowMask = 0.7f)
+                        }
+                    }
+                    "fence_white" -> {
+                        val paintC = if (isSel) GOLD else CREAM.shade(1.01f)
+                        val railC = if (isSel) GOLD else CREAM.shade(0.94f)
+                        b.setMaterial(Farm3DMaterial.PAINTED_WOOD)
+                        val railLen = (innerLen + 0.06f).coerceAtLeast(0.08f)
+                        val railW = if (sp.isHoriz) railLen else 0.06f
+                        val railD = if (sp.isHoriz) 0.06f else railLen
+                        val rMid = (innerLo + innerHi) * 0.5f
+                        val rx = if (sp.isHoriz) rMid else sp.lineCoord
+                        val rz = if (sp.isHoriz) sp.lineCoord else rMid
+                        b.addBoxFromBase(rx, bY + bH * 0.28f, rz, railW, 0.08f, railD, railC, snowMask = 0.25f)
+                        b.addBoxFromBase(rx, bY + bH * 0.68f, rz, railW, 0.08f, railD, railC, snowMask = 0.35f)
+                        val picketCount = kotlin.math.max(1, kotlin.math.floor(innerLen / 0.28f).toInt())
+                        for (p in 1..picketCount) {
+                            val pCoord = innerLo + innerLen * (p.toFloat() / (picketCount + 1).toFloat())
+                            val px = if (sp.isHoriz) pCoord else sp.lineCoord
+                            val pz = if (sp.isHoriz) sp.lineCoord else pCoord
+                            val pW = if (sp.isHoriz) 0.09f else 0.045f
+                            val pD = if (sp.isHoriz) 0.045f else 0.09f
+                            b.addBoxFromBase(px, bY + 0.06f, pz, pW, bH * 0.88f, pD, paintC, snowMask = 0.35f)
+                            b.addCone(px, bY + 0.06f + bH * 0.88f, pz, 0.055f, 0.09f, paintC, 4, snowMask = 0.65f)
+                        }
+                    }
+                    "fence_iron" -> {
+                        val stoneC = if (isSel) GOLD else STONE_BASE.shade(1.02f)
+                        val ironC = if (isSel) GOLD else Rgba.fromHex(0x2F363D)
+                        val spearC = if (isSel) GOLD else Rgba.fromHex(0x46505A)
+                        b.setMaterial(Farm3DMaterial.STONE)
+                        val curbW = if (sp.isHoriz) spanLen + 0.08f else 0.22f
+                        val curbD = if (sp.isHoriz) 0.22f else spanLen + 0.08f
+                        b.addBoxFromBase(cx, bY, cz, curbW, 0.22f, curbD, stoneC, snowMask = 0.35f)
+                        val rMid = (innerLo + innerHi) * 0.5f
+                        val rx = if (sp.isHoriz) rMid else sp.lineCoord
+                        val rz = if (sp.isHoriz) sp.lineCoord else rMid
+                        b.setMaterial(Farm3DMaterial.METAL)
+                        val railLen = (innerLen + 0.06f).coerceAtLeast(0.08f)
+                        val railW = if (sp.isHoriz) railLen else 0.06f
+                        val railD = if (sp.isHoriz) 0.06f else railLen
+                        b.addBoxFromBase(rx, bY + 0.32f, rz, railW, 0.045f, railD, ironC, gloss = 0.48f, snowMask = 0.2f)
+                        b.addBoxFromBase(rx, bY + bH * 0.80f, rz, railW, 0.045f, railD, ironC, gloss = 0.48f, snowMask = 0.3f)
+                        val barCount = kotlin.math.max(1, kotlin.math.floor(innerLen / 0.22f).toInt())
+                        for (i in 1..barCount) {
+                            val bCoord = innerLo + innerLen * (i.toFloat() / (barCount + 1).toFloat())
+                            val bx = if (sp.isHoriz) bCoord else sp.lineCoord
+                            val bz = if (sp.isHoriz) sp.lineCoord else bCoord
+                            b.addCylinder(bx, bY + 0.22f, bz, 0.018f, 0.018f, (bH - 0.22f).coerceAtLeast(0.32f), ironC, 6, gloss = 0.52f)
+                            b.addCone(bx, bY + bH, bz, 0.032f, 0.09f, spearC, 4, gloss = 0.65f)
+                        }
+                    }
+                    "garden_wall" -> {
+                        val stoneC = if (isSel) GOLD else STONE_BASE.shade(1.06f)
+                        val capC = if (isSel) GOLD else STONE_BASE.shade(1.22f)
+                        b.setMaterial(Farm3DMaterial.STONE)
+                        val wallW = if (sp.isHoriz) spanLen + 0.04f else 0.26f
+                        val wallD = if (sp.isHoriz) 0.26f else spanLen + 0.04f
+                        b.addBoxFromBase(cx, bY, cz, wallW, bH, wallD, stoneC, snowMask = 0.25f)
+                        val capW = if (sp.isHoriz) spanLen + 0.06f else 0.34f
+                        val capD = if (sp.isHoriz) 0.34f else spanLen + 0.06f
+                        b.addBoxFromBase(cx, bY + bH, cz, capW, 0.09f, capD, capC, snowMask = 0.75f)
+                    }
+                    "hedge_fence", "hedge_flower" -> {
+                        val hedgeC = when {
+                            isSel -> GOLD
+                            season == FarmSeason.AUTUMN -> Rgba.fromHex(0x6E6C36)
+                            season == FarmSeason.WINTER -> Rgba.fromHex(0x526B56)
+                            else -> Rgba.fromHex(0x3D6E39)
+                        }
+                        val hedgeTop = when {
+                            isSel -> GOLD
+                            season == FarmSeason.AUTUMN -> Rgba.fromHex(0x9A823C)
+                            season == FarmSeason.WINTER -> Rgba.fromHex(0x7D9782)
+                            else -> Rgba.fromHex(0x4E8547)
+                        }
+                        b.setMaterial(Farm3DMaterial.FOLIAGE)
+                        val hW = if (sp.isHoriz) spanLen + 0.14f else 0.48f
+                        val hD = if (sp.isHoriz) 0.48f else spanLen + 0.14f
+                        b.addRoundedBoxFromBase(cx, bY, cz, hW, bH, hD, hedgeC, bevel = 0.08f, snowMask = 0.65f)
+                        b.addRoundedBoxFromBase(cx, bY + bH * 0.55f, cz, hW * 0.96f, bH * 0.48f, hD * 0.96f, hedgeTop, bevel = 0.07f, snowMask = 0.75f)
+                        if (w.style == "hedge_flower" && season != FarmSeason.WINTER) {
+                            val blooms = when (season) {
+                                FarmSeason.AUTUMN -> listOf(Rgba.fromHex(0xE09242), Rgba.fromHex(0xD85E45), Rgba.fromHex(0xF0C45C))
+                                else -> listOf(Rgba.fromHex(0xF29DB0), Rgba.fromHex(0xFAF4E4), Rgba.fromHex(0xB89CE4), Rgba.fromHex(0xF6D356))
+                            }
+                            val bloomCount = kotlin.math.max(2, kotlin.math.floor(innerLen / 0.44f).toInt())
+                            for (i in 1..bloomCount) {
+                                val pCoord = innerLo + innerLen * (i.toFloat() / (bloomCount + 1).toFloat())
+                                val sideSign = if (i % 2 == 0) 1f else -1f
+                                val bx = if (sp.isHoriz) pCoord else sp.lineCoord + sideSign * 0.16f
+                                val bz = if (sp.isHoriz) sp.lineCoord + sideSign * 0.16f else pCoord
+                                val by = bY + bH * (0.64f + (i % 3) * 0.12f)
+                                val col = if (isSel) GOLD else blooms[i % blooms.size]
+                                b.addEllipsoid(bx, by, bz, 0.075f, 0.065f, 0.075f, col, 4, 7, snowMask = 0.25f)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Builds the swinging leaf (or double leaves when `len >= 1.50f`) of a `fence_gate`.
+     * Shared by both static world rendering and per-frame animated gate pass in `Farm3DRenderer`.
+     */
+    fun buildFenceGateLeaf(
+        b: Farm3DMeshBuilder,
+        w: com.example.data.model.HouseWallSegment,
+        open01: Float,
+        isSel: Boolean,
+        baseY: Float = 0f
+    ) {
+        val isHoriz = kotlin.math.abs(w.x1 - w.x0) >= kotlin.math.abs(w.z1 - w.z0)
+        val len = kotlin.math.hypot(w.x1 - w.x0, w.z1 - w.z0).coerceAtLeast(0.55f)
+        val bH = w.height.coerceIn(0.75f, 1.8f)
+        val woodLeaf = if (isSel) GOLD else WOOD_WARM.shade(1.06f)
+        val woodBrace = if (isSel) GOLD else WOOD_DARK.shade(1.08f)
+        val latchC = if (isSel) GOLD else Rgba.fromHex(0x2F363D)
+        val swingDeg = (open01.coerceIn(0f, 1f)) * 92f
+        val innerLen = (len - 0.18f).coerceAtLeast(0.40f)
+        val isDouble = len >= 1.50f
+        val lo = if (isHoriz) minOf(w.x0, w.x1) else minOf(w.z0, w.z1)
+        val hi = if (isHoriz) maxOf(w.x0, w.x1) else maxOf(w.z0, w.z1)
+        val fixed = if (isHoriz) (w.z0 + w.z1) * 0.5f else (w.x0 + w.x1) * 0.5f
+
+        fun drawLeaf(hx: Float, hz: Float, baseYawDeg: Float, leafW: Float, swingAngle: Float) {
+            b.push()
+            b.translate(hx, baseY + 0.10f, hz)
+            b.rotateY(baseYawDeg + swingAngle)
+            b.setMaterial(Farm3DMaterial.WOOD)
+            val lH = bH * 0.78f
+            val midX = leafW * 0.5f
+            // Frame rails & stiles
+            b.addBoxFromBase(midX, 0.08f, 0f, leafW, 0.09f, 0.06f, woodLeaf, snowMask = 0.25f)
+            b.addBoxFromBase(midX, lH - 0.14f, 0f, leafW, 0.09f, 0.06f, woodLeaf, snowMask = 0.35f)
+            b.addBoxFromBase(0.05f, 0f, 0f, 0.08f, lH, 0.065f, woodBrace, snowMask = 0.25f)
+            b.addBoxFromBase(leafW - 0.05f, 0f, 0f, 0.08f, lH, 0.065f, woodBrace, snowMask = 0.25f)
+            // Vertical slats
+            val slatCount = kotlin.math.max(2, kotlin.math.round(leafW / 0.20f).toInt())
+            for (i in 1 until slatCount) {
+                val sx = leafW * (i.toFloat() / slatCount.toFloat())
+                b.addBoxFromBase(sx, 0.06f, 0f, 0.07f, lH * 0.90f, 0.042f, woodLeaf.shade(0.95f + (i % 2) * 0.06f), snowMask = 0.25f)
+            }
+            // Diagonal wooden brace
+            b.push()
+            b.translate(midX, lH * 0.46f, 0.025f)
+            b.rotateZ(kotlin.math.atan2(lH * 0.62f, leafW * 0.80f) * (180f / PI.toFloat()))
+            b.addBoxFromBase(0f, -0.035f, 0f, kotlin.math.hypot(leafW * 0.80f, lH * 0.62f), 0.07f, 0.04f, woodBrace, snowMask = 0.1f)
+            b.pop()
+            // Metal latch handle near free edge
+            b.setMaterial(Farm3DMaterial.METAL)
+            b.addBoxFromBase(leafW - 0.11f, lH * 0.64f, 0f, 0.11f, 0.045f, 0.095f, latchC, gloss = 0.55f)
+            b.pop()
+        }
+
+        if (isDouble) {
+            val leafW = innerLen * 0.5f - 0.015f
+            if (isHoriz) {
+                drawLeaf(lo + 0.09f, fixed, 0f, leafW, swingDeg)
+                drawLeaf(hi - 0.09f, fixed, 180f, leafW, -swingDeg)
+            } else {
+                drawLeaf(fixed, lo + 0.09f, -90f, leafW, -swingDeg)
+                drawLeaf(fixed, hi - 0.09f, 90f, leafW, swingDeg)
+            }
+        } else {
+            if (isHoriz) {
+                drawLeaf(lo + 0.09f, fixed, 0f, innerLen, swingDeg)
+            } else {
+                drawLeaf(fixed, lo + 0.09f, -90f, innerLen, -swingDeg)
+            }
+        }
+    }
+
+    /**
      * Renders user-built custom roofs snapped onto enclosed areas or walls!
      * Hidden in "open" top-down mode, semi-raised/trimmed or full in "closed"/"cutaway" depending on choice.
      */
@@ -2193,7 +2460,7 @@ object Farm3DWorldModels {
             val isSel = roof.id == selectedRoofId
             if (roofMode == "cutaway" && !isSel) continue
             val roofPickStart = b.vertexCount
-            val rects = roof.effectiveRects
+            val rects = FarmRoofPolygon.mergeAdjacentRects(roof.effectiveRects)
             val isMultiRect = rects.size > 1
             val roofColor = when (roof.colorId) {
                 "slate" -> Rgba.fromHex(0x4F5964)
@@ -2203,37 +2470,76 @@ object Farm3DWorldModels {
             }
             val finalColor = if (isSel) Rgba.lerp(roofColor, GOLD, 0.42f) else roofColor
             val halfOver = overhang * 0.5f
-            for (rect in rects) {
-                val eWest = if (!isMultiRect || FarmRoofPolygon.edgeIsExposed(rect, FarmRoofPolygon.EdgeSide.WEST, rects)) halfOver else 0.08f
-                val eEast = if (!isMultiRect || FarmRoofPolygon.edgeIsExposed(rect, FarmRoofPolygon.EdgeSide.EAST, rects)) halfOver else 0.08f
-                val eNorth = if (!isMultiRect || FarmRoofPolygon.edgeIsExposed(rect, FarmRoofPolygon.EdgeSide.NORTH, rects)) halfOver else 0.08f
-                val eSouth = if (!isMultiRect || FarmRoofPolygon.edgeIsExposed(rect, FarmRoofPolygon.EdgeSide.SOUTH, rects)) halfOver else 0.08f
-                val rMinX = rect.minX - eWest
-                val rMaxX = rect.maxX + eEast
-                val rMinZ = rect.minZ - eNorth
-                val rMaxZ = rect.maxZ + eSouth
-                val rCx = (rMinX + rMaxX) * 0.5f
-                val rCz = (rMinZ + rMaxZ) * 0.5f
-                val rW = (rMaxX - rMinX).coerceAtLeast(1.2f)
-                val rD = (rMaxZ - rMinZ).coerceAtLeast(1.2f)
-                val rRidge = if (isMultiRect) FarmRoofPolygon.adaptiveRidgeHeight(rect, isBase) else ridge
-                when (roof.style) {
-                    "flat" -> {
-                        b.setMaterial(Farm3DMaterial.STONE)
-                        b.addBoxFromBase(rCx, y, rCz, if (isMultiRect) rW else (rect.width.coerceAtLeast(1.2f) + 0.5f), 0.24f, if (isMultiRect) rD else (rect.depth.coerceAtLeast(1.2f) + 0.5f), finalColor, snowMask = 1.0f)
-                    }
-                    "hip" -> {
-                        b.addHipRoof(rCx, y, rCz, rW, rD, ridgeH = rRidge, roofColor = finalColor, snowMask = 1.0f)
-                    }
-                    "gable_z" -> {
-                        b.push()
-                        b.translate(rCx, y, rCz)
-                        b.rotateY(90f)
-                        b.addGabledRoof(0f, 0f, 0f, rD, rW, ridgeH = rRidge, roofColor = finalColor, gableColor = EXTERIOR_PLASTER, snowMask = 1.0f)
-                        b.pop()
-                    }
-                    else -> {
-                        b.addGabledRoof(rCx, y, rCz, rW, rD, ridgeH = rRidge, roofColor = finalColor, gableColor = EXTERIOR_PLASTER, snowMask = 1.0f)
+            if (roof.style == "hip" && isMultiRect) {
+                b.addCompoundHipRoof(
+                    rects = rects,
+                    baseY = y,
+                    halfOverhang = halfOver,
+                    maxRidgeCap = if (isBase) 2.85f else 2.25f,
+                    roofColor = finalColor,
+                    snowMask = 1.0f
+                )
+            } else {
+                for (rect in rects) {
+                    val westExposed = !isMultiRect || FarmRoofPolygon.edgeIsExposed(rect, FarmRoofPolygon.EdgeSide.WEST, rects)
+                    val eastExposed = !isMultiRect || FarmRoofPolygon.edgeIsExposed(rect, FarmRoofPolygon.EdgeSide.EAST, rects)
+                    val northExposed = !isMultiRect || FarmRoofPolygon.edgeIsExposed(rect, FarmRoofPolygon.EdgeSide.NORTH, rects)
+                    val southExposed = !isMultiRect || FarmRoofPolygon.edgeIsExposed(rect, FarmRoofPolygon.EdgeSide.SOUTH, rects)
+                    val eWest = if (westExposed) halfOver else 0.08f
+                    val eEast = if (eastExposed) halfOver else 0.08f
+                    val eNorth = if (northExposed) halfOver else 0.08f
+                    val eSouth = if (southExposed) halfOver else 0.08f
+                    val rMinX = rect.minX - eWest
+                    val rMaxX = rect.maxX + eEast
+                    val rMinZ = rect.minZ - eNorth
+                    val rMaxZ = rect.maxZ + eSouth
+                    val rCx = (rMinX + rMaxX) * 0.5f
+                    val rCz = (rMinZ + rMaxZ) * 0.5f
+                    val rW = (rMaxX - rMinX).coerceAtLeast(1.2f)
+                    val rD = (rMaxZ - rMinZ).coerceAtLeast(1.2f)
+                    val rRidge = if (isMultiRect) FarmRoofPolygon.adaptiveRidgeHeight(rect, isBase) else ridge
+                    when (roof.style) {
+                        "flat" -> {
+                            b.setMaterial(Farm3DMaterial.STONE)
+                            b.addBoxFromBase(rCx, y, rCz, if (isMultiRect) rW else (rect.width.coerceAtLeast(1.2f) + 0.5f), 0.24f, if (isMultiRect) rD else (rect.depth.coerceAtLeast(1.2f) + 0.5f), finalColor, snowMask = 1.0f)
+                        }
+                        "hip" -> {
+                            b.addHipRoof(rCx, y, rCz, rW, rD, ridgeH = rRidge, roofColor = finalColor, snowMask = 1.0f)
+                        }
+                        "gable_z" -> {
+                            b.push()
+                            b.translate(rCx, y, rCz)
+                            b.rotateY(90f)
+                            b.addGabledRoof(
+                                0f, 0f, 0f, rD, rW,
+                                ridgeH = rRidge,
+                                roofColor = finalColor,
+                                gableColor = EXTERIOR_PLASTER,
+                                snowMask = 1.0f,
+                                gableMinX = rCz - rect.maxZ,
+                                gableMaxX = rCz - rect.minZ,
+                                gableMinZ = rect.minX - rCx,
+                                gableMaxZ = rect.maxX - rCx,
+                                showWestGable = southExposed,
+                                showEastGable = northExposed
+                            )
+                            b.pop()
+                        }
+                        else -> {
+                            b.addGabledRoof(
+                                rCx, y, rCz, rW, rD,
+                                ridgeH = rRidge,
+                                roofColor = finalColor,
+                                gableColor = EXTERIOR_PLASTER,
+                                snowMask = 1.0f,
+                                gableMinX = rect.minX,
+                                gableMaxX = rect.maxX,
+                                gableMinZ = rect.minZ,
+                                gableMaxZ = rect.maxZ,
+                                showWestGable = westExposed,
+                                showEastGable = eastExposed
+                            )
+                        }
                     }
                 }
             }

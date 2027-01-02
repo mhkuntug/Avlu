@@ -54,6 +54,7 @@ import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.LocalCafe
 import androidx.compose.material.icons.rounded.LocalFlorist
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MeetingRoom
 import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.Park
 import androidx.compose.material.icons.rounded.Restaurant
@@ -903,7 +904,9 @@ fun BuildToolsOverlayBar(
     selectedStairPropId: String = "straight_stairs",
     onSelectStairProp: (String) -> Unit = {},
     selectedOpeningStyle: String = "",
-    onSelectOpeningStyle: (String) -> Unit = {}
+    onSelectOpeningStyle: (String) -> Unit = {},
+    selectedRoofDetailLevel: Int = 3,
+    onSelectRoofDetailLevel: (Int) -> Unit = {}
 ) {
     var activeCategory by remember {
         mutableStateOf(
@@ -987,7 +990,10 @@ fun BuildToolsOverlayBar(
             }
 
             // Tab-specific tools row
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.testTag("build_tools_row")
+            ) {
                 when (activeCategory) {
                     BuildCategory.STRUCTURE -> {
                         item {
@@ -1008,6 +1014,7 @@ fun BuildToolsOverlayBar(
                         item { BuildChip("Ahşap Çit", Icons.Rounded.Fence, activeMode == BuildToolMode.FENCE_WOOD, testTag = "build_fence_wood_chip") { onSelectMode(BuildToolMode.FENCE_WOOD) } }
                         item { BuildChip("Beyaz Çit", Icons.Rounded.Fence, activeMode == BuildToolMode.FENCE_WHITE, testTag = "build_fence_white_chip") { onSelectMode(BuildToolMode.FENCE_WHITE) } }
                         item { BuildChip("Ferforje Çit", Icons.Rounded.GridOn, activeMode == BuildToolMode.FENCE_IRON, testTag = "build_fence_iron_chip") { onSelectMode(BuildToolMode.FENCE_IRON) } }
+                        item { BuildChip("Çit Kapısı", Icons.Rounded.MeetingRoom, activeMode == BuildToolMode.FENCE_GATE, testTag = "build_fence_gate_chip") { onSelectMode(BuildToolMode.FENCE_GATE) } }
                         item { BuildChip("Bahçe Duvarı", Icons.Rounded.Layers, activeMode == BuildToolMode.GARDEN_WALL, testTag = "build_garden_wall_chip") { onSelectMode(BuildToolMode.GARDEN_WALL) } }
                         item { BuildChip("Çalı Çit", Icons.Rounded.Park, activeMode == BuildToolMode.HEDGE_FENCE, testTag = "build_hedge_fence_chip") { onSelectMode(BuildToolMode.HEDGE_FENCE) } }
                         item { BuildChip("Çiçekli Çit", Icons.Rounded.LocalFlorist, activeMode == BuildToolMode.HEDGE_FLOWER, testTag = "build_hedge_flower_chip") { onSelectMode(BuildToolMode.HEDGE_FLOWER) } }
@@ -1125,11 +1132,53 @@ fun BuildToolsOverlayBar(
                 }
             }
 
+            if (activeCategory == BuildCategory.ROOF &&
+                activeMode in listOf(BuildToolMode.ROOF, BuildToolMode.HIP_ROOF, BuildToolMode.FLAT_ROOF)
+            ) {
+                val detailLevels = listOf(
+                    1 to "1 · Kaba",
+                    2 to "2 · Dengeli",
+                    3 to "3 · Detaylı"
+                )
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    contentPadding = PaddingValues(bottom = 1.dp),
+                    modifier = Modifier.testTag("build_roof_detail_row")
+                ) {
+                    item {
+                        Text(
+                            text = "Detay:",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = 2.dp)
+                        )
+                    }
+                    items(detailLevels, key = { it.first }) { (level, label) ->
+                        CompactOptionPill(
+                            label = label,
+                            selected = selectedRoofDetailLevel == level,
+                            fontSize = 12.sp,
+                            testTag = "build_roof_detail_$level",
+                            onClick = { onSelectRoofDetailLevel(level) }
+                        )
+                    }
+                }
+            }
+
             val hintText = when (activeMode) {
                 BuildToolMode.FLOOR -> "Zemin desenini seçip döşemek istediğin hücreye dokun."
                 BuildToolMode.SECOND_FLOOR -> "Ana eve veya kapalı bir binaya dokunarak boş 2. kat zemini ekle (${com.example.data.model.SECOND_FLOOR_SLAB_COST} Parıltı)."
                 BuildToolMode.STAIRS -> "Merdiven türünü seçip yerleştirmek istediğin zemine dokun."
-                BuildToolMode.ROOF, BuildToolMode.HIP_ROOF, BuildToolMode.FLAT_ROOF -> "Çatıya dokunarak türünü değiştir, basılı tutup veranda uzat veya boş alana ekle."
+                BuildToolMode.ROOF, BuildToolMode.HIP_ROOF, BuildToolMode.FLAT_ROOF -> {
+                    val detailLabel = when (selectedRoofDetailLevel) {
+                        1 -> "1·Kaba (en uzak köşelerden genel şekil)"
+                        2 -> "2·Dengeli (ufak girintileri düzler)"
+                        else -> "3·Detaylı (tüm duvar konturu)"
+                    }
+                    "Detay: $detailLabel. Çatıya dokunarak tür/detay değiştir, basılı tutup veranda uzat veya boş alana ekle."
+                }
                 BuildToolMode.REMOVE_ROOF -> "Çatıyı seçmek için dokun, ardından üstteki çöp kutusuna bas."
                 BuildToolMode.REMOVE_FLOOR -> "Zemini seçmek için dokun, ardından üstteki çöp kutusuna bas."
                 BuildToolMode.ADD_DOOR -> {
@@ -1150,6 +1199,10 @@ fun BuildToolsOverlayBar(
                     "Kapı, pencere, duvar, zemin veya çatıyı seçmek için dokun; ardından çöp kutusuna bas."
                 }
                 else -> when {
+                    activeMode == BuildToolMode.FENCE_GATE && isWallAddEnabled ->
+                        "Ekle açık: Sürükleyerek Çit Kapısı yerleştir (3 Parıltı). Oynama modunda dokunarak açıp kapatabilirsin."
+                    activeMode == BuildToolMode.FENCE_GATE ->
+                        "Çit Kapısı seçili. Yerleştirmek için 'Ekle'yi aç veya mevcut kapıya basılı tut."
                     activeMode.isOutdoorBarrierTool && isWallAddEnabled ->
                         "Ekle açık: Sürükleyerek ${activeMode.label.lowercase()} çek (3 Parıltı). Köşeler otomatik kenetlenir."
                     activeMode.isOutdoorBarrierTool ->
@@ -1200,12 +1253,18 @@ fun StructureEditTransformBar(
     onPromoteWholeBuilding: () -> Unit = {},
     roofStyleId: String? = null,
     roofColorId: String? = null,
+    roofDetailLevel: Int = 3,
+    canAdjustRoofDetail: Boolean = false,
     roofContourEdges: List<FarmRoofPolygon.RoofContourEdge> = emptyList(),
     onSelectRoofStyle: (String) -> Unit = {},
     onSelectRoofColor: (String) -> Unit = {},
+    onSelectRoofDetailLevel: (Int) -> Unit = {},
     onExtendRoofEdge: (FarmRoofPolygon.RoofContourEdge) -> Unit = {},
     barrierStyleId: String? = null,
     onSelectBarrierStyle: (String) -> Unit = {},
+    isFenceGate: Boolean = false,
+    isFenceGateOpen: Boolean = false,
+    onToggleFenceGate: (() -> Unit)? = null,
     onDelete: () -> Unit = {},
     onDone: () -> Unit
 ) {
@@ -1295,6 +1354,17 @@ fun StructureEditTransformBar(
                         )
                     }
                 }
+                if (isFenceGate && onToggleFenceGate != null) {
+                    item {
+                        BuildChip(
+                            label = if (isFenceGateOpen) "Açık · Kapat" else "Kapalı · Aç",
+                            icon = if (isFenceGateOpen) Icons.Rounded.MeetingRoom else Icons.Rounded.Lock,
+                            selected = isFenceGateOpen,
+                            testTag = "fence_gate_toggle_btn",
+                            onClick = onToggleFenceGate
+                        )
+                    }
+                }
                 if (canExtendWall) {
                     item { BuildChip("◀ Baş Uzat", Icons.AutoMirrored.Rounded.ArrowBack, false, testTag = "wall_extend_start_btn") { onExtendWall("start", -0.5f) } }
                     item { BuildChip("Son Uzat ▶", Icons.AutoMirrored.Rounded.ArrowForward, false, testTag = "wall_extend_end_btn") { onExtendWall("end", 0.5f) } }
@@ -1329,6 +1399,7 @@ fun StructureEditTransformBar(
                     items(com.example.data.model.HouseWallSegment.OUTDOOR_BARRIER_PRESETS, key = { it.first }) { (styleId, label) ->
                         val styleIcon = when (styleId) {
                             "fence_iron" -> Icons.Rounded.GridOn
+                            "fence_gate" -> Icons.Rounded.MeetingRoom
                             "garden_wall" -> Icons.Rounded.Layers
                             "hedge_fence" -> Icons.Rounded.Park
                             "hedge_flower" -> Icons.Rounded.LocalFlorist
@@ -1375,6 +1446,37 @@ fun StructureEditTransformBar(
                             testTag = "roof_color_$colId",
                             onClick = { onSelectRoofColor(colId) }
                         )
+                    }
+                }
+                if (canAdjustRoofDetail) {
+                    val detailLevels = listOf(
+                        1 to "1 · Kaba",
+                        2 to "2 · Dengeli",
+                        3 to "3 · Detaylı"
+                    )
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.testTag("roof_detail_row")
+                    ) {
+                        item {
+                            Text(
+                                text = "Detay:",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(end = 2.dp)
+                            )
+                        }
+                        items(detailLevels, key = { it.first }) { (level, label) ->
+                            CompactOptionPill(
+                                label = label,
+                                selected = roofDetailLevel == level,
+                                fontSize = 12.sp,
+                                testTag = "roof_detail_$level",
+                                onClick = { onSelectRoofDetailLevel(level) }
+                            )
+                        }
                     }
                 }
                 if (roofContourEdges.isNotEmpty()) {

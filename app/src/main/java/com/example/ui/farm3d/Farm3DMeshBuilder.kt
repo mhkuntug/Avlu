@@ -112,6 +112,8 @@ class Farm3DMeshBuilder(initialCapacityVertices: Int = 8192) {
         return FarmPickMesh(positions)
     }
 
+    internal fun copyVertexData(): FloatArray = data.copyOf(vertexCount * FLOATS_PER_VERTEX)
+
     fun reset() {
         vertexCount = 0
         stackTop = 0
@@ -627,7 +629,13 @@ class Farm3DMeshBuilder(initialCapacityVertices: Int = 8192) {
         widthX: Float, depthZ: Float, ridgeH: Float,
         roofColor: Rgba,
         gableColor: Rgba,
-        snowMask: Float = 1.0f
+        snowMask: Float = 1.0f,
+        gableMinX: Float? = null,
+        gableMaxX: Float? = null,
+        gableMinZ: Float? = null,
+        gableMaxZ: Float? = null,
+        showWestGable: Boolean = true,
+        showEastGable: Boolean = true
     ) {
         val hx = widthX * 0.5f
         val hz = depthZ * 0.5f
@@ -635,10 +643,36 @@ class Farm3DMeshBuilder(initialCapacityVertices: Int = 8192) {
         val z0 = cz - hz; val z1 = cz + hz
         val yTop = baseY + ridgeH
 
+        // Roof slopes extend to the full overhang perimeter.
         addQuad(x0, baseY, z1, x1, baseY, z1, x1, yTop, cz, x0, yTop, cz, roofColor.shade(1.04f), snowMask, 0.06f, Farm3DMaterial.ROOF)
         addQuad(x1, baseY, z0, x0, baseY, z0, x0, yTop, cz, x1, yTop, cz, roofColor.shade(0.92f), snowMask, 0.06f, Farm3DMaterial.ROOF)
-        addTri(x0, baseY, z0, x0, baseY, z1, x0, yTop, cz, gableColor, 0f, 0f, Farm3DMaterial.PLASTER)
-        addTri(x1, baseY, z1, x1, baseY, z0, x1, yTop, cz, gableColor.shade(0.94f), 0f, 0f, Farm3DMaterial.PLASTER)
+
+        // Plaster gable walls stay strictly flush with the underlying house walls (never protruding onto eaves).
+        val gx0 = (gableMinX ?: x0).coerceIn(x0, cx - 0.05f)
+        val gx1 = (gableMaxX ?: x1).coerceIn(cx + 0.05f, x1)
+        val gz0 = (gableMinZ ?: z0).coerceIn(z0, cz - 0.05f)
+        val gz1 = (gableMaxZ ?: z1).coerceIn(cz + 0.05f, z1)
+        val yG0 = if (hz > 1e-4f) baseY + ridgeH * (1f - (kotlin.math.abs(gz0 - cz) / hz)).coerceIn(0f, 1f) else baseY
+        val yG1 = if (hz > 1e-4f) baseY + ridgeH * (1f - (kotlin.math.abs(gz1 - cz) / hz)).coerceIn(0f, 1f) else baseY
+        val trimmedZ = gz0 > z0 + 0.01f || gz1 < z1 - 0.01f
+
+        if (showWestGable) {
+            if (!trimmedZ) {
+                addTri(gx0, baseY, z0, gx0, baseY, z1, gx0, yTop, cz, gableColor, 0f, 0f, Farm3DMaterial.PLASTER)
+            } else {
+                addQuad(gx0, baseY, gz0, gx0, baseY, gz1, gx0, yG1, gz1, gx0, yG0, gz0, gableColor, 0f, 0f, Farm3DMaterial.PLASTER)
+                addTri(gx0, yG0, gz0, gx0, yG1, gz1, gx0, yTop, cz, gableColor, 0f, 0f, Farm3DMaterial.PLASTER)
+            }
+        }
+        if (showEastGable) {
+            val eastCol = gableColor.shade(0.94f)
+            if (!trimmedZ) {
+                addTri(gx1, baseY, z1, gx1, baseY, z0, gx1, yTop, cz, eastCol, 0f, 0f, Farm3DMaterial.PLASTER)
+            } else {
+                addQuad(gx1, baseY, gz1, gx1, baseY, gz0, gx1, yG0, gz0, gx1, yG1, gz1, eastCol, 0f, 0f, Farm3DMaterial.PLASTER)
+                addTri(gx1, yG1, gz1, gx1, yG0, gz0, gx1, yTop, cz, eastCol, 0f, 0f, Farm3DMaterial.PLASTER)
+            }
+        }
         addRoundedBoxFromBase(cx, yTop - 0.08f, cz, widthX + 0.14f, 0.18f, 0.24f, roofColor.shade(0.78f), bevel = 0.05f, snowMask = snowMask, matId = Farm3DMaterial.ROOF)
     }
 
@@ -684,6 +718,224 @@ class Farm3DMeshBuilder(initialCapacityVertices: Int = 8192) {
             addTri(x0, baseY, z1, x1, baseY, z1, cx, yTop, rz1, roofColor.shade(1.04f), snowMask, 0.06f, Farm3DMaterial.ROOF)
             addTri(x1, baseY, z0, x0, baseY, z0, cx, yTop, rz0, roofColor.shade(0.90f), snowMask, 0.06f, Farm3DMaterial.ROOF)
             addRoundedBoxFromBase(cx, yTop - 0.08f, cz, 0.22f, 0.17f, rHalf * 2f + 0.18f, roofColor.shade(0.76f), bevel = 0.05f, snowMask = snowMask, matId = Farm3DMaterial.ROOF)
+        }
+    }
+
+    /**
+     * Unified compound hip roof for multi-part orthogonal buildings (L, T, U, +, courtyards).
+     * Evaluates an exact L-infinity straight-skeleton surface so zero low eaves remain trapped
+     * between wings and ridges continuously follow the building geometry.
+     */
+    fun addCompoundHipRoof(
+        rects: List<com.example.data.model.RoofRect>,
+        baseY: Float,
+        halfOverhang: Float,
+        maxRidgeCap: Float,
+        roofColor: Rgba,
+        snowMask: Float = 1.0f
+    ) {
+        val surface = FarmRoofPolygon.buildCompoundHipSurface(
+            rects = rects,
+            halfOverhang = halfOverhang,
+            maxRidgeCap = maxRidgeCap
+        ) ?: return
+
+        val rawX = ArrayList<Float>()
+        val rawZ = ArrayList<Float>()
+        for (seg in surface.boundarySegments) {
+            if (seg.isHorizontal) {
+                rawZ.add(seg.coord); rawX.add(seg.span0); rawX.add(seg.span1)
+            } else {
+                rawX.add(seg.coord); rawZ.add(seg.span0); rawZ.add(seg.span1)
+            }
+        }
+        fun buildAxisCoords(base: List<Float>, maxStep: Float = 0.45f, maxCount: Int = 44): FloatArray {
+            val s = base.sorted()
+            val unique = ArrayList<Float>(s.size)
+            for (v in s) if (unique.isEmpty() || v - unique.last() > 1e-3f) unique.add(v)
+            if (unique.size < 2) return unique.toFloatArray()
+            val withMids = ArrayList<Float>(unique)
+            // Add exact ridge midlines between pairs of boundary coordinates (capped to avoid explosion).
+            if (unique.size <= 10) {
+                for (i in unique.indices) {
+                    for (j in i + 1 until unique.size) {
+                        withMids.add((unique[i] + unique[j]) * 0.5f)
+                    }
+                }
+            }
+            val sorted = withMids.sorted()
+            val dedup = ArrayList<Float>(sorted.size)
+            for (v in sorted) if (dedup.isEmpty() || v - dedup.last() > 0.02f) dedup.add(v)
+            val totalSpan = (dedup.last() - dedup.first()).coerceAtLeast(1e-3f)
+            val adaptiveStep = kotlin.math.max(maxStep, totalSpan / maxCount)
+            val out = ArrayList<Float>(dedup.size * 2)
+            out.add(dedup[0])
+            for (i in 0 until dedup.size - 1) {
+                val a = dedup[i]
+                val b = dedup[i + 1]
+                val d = b - a
+                if (d > adaptiveStep * 1.15f) {
+                    val segs = kotlin.math.ceil(d / adaptiveStep).toInt().coerceIn(2, 8)
+                    for (k in 1 until segs) out.add(a + d * (k.toFloat() / segs))
+                }
+                out.add(b)
+            }
+            return out.toFloatArray()
+        }
+
+        val gx = buildAxisCoords(rawX)
+        val gz = buildAxisCoords(rawZ)
+        if (gx.size < 2 || gz.size < 2) return
+
+        val hGrid = Array(gx.size) { ix ->
+            FloatArray(gz.size) { iz -> surface.heightAt(gx[ix], gz[iz]) }
+        }
+
+        fun emitUpTri(
+            ax: Float, ay: Float, az: Float,
+            bx: Float, by: Float, bz: Float,
+            cx: Float, cy: Float, cz: Float
+        ) {
+            var p1x = bx; var p1y = by; var p1z = bz
+            var p2x = cx; var p2y = cy; var p2z = cz
+            val ux = p1x - ax; val uy = p1y - ay; val uz = p1z - az
+            val vx = p2x - ax; val vy = p2y - ay; val vz = p2z - az
+            var nx = uy * vz - uz * vy
+            var ny = uz * vx - ux * vz
+            var nz = ux * vy - uy * vx
+            val len = sqrt(nx * nx + ny * ny + nz * nz)
+            if (len < 1e-6f) return
+            if (ny < 0f) {
+                p1x = cx; p1y = cy; p1z = cz
+                p2x = bx; p2y = by; p2z = bz
+                nx = -nx; ny = -ny; nz = -nz
+            }
+            nx /= len; ny /= len; nz /= len
+            val wx = nx * nx
+            val wz = nz * nz
+            val ws = (wx + wz).coerceAtLeast(1e-4f)
+            val sx = if (nx >= 0f) 0.94f else 0.97f
+            val sz = if (nz >= 0f) 1.04f else 0.90f
+            val shade = ((wx * sx + wz * sz) / ws).coerceIn(0.88f, 1.06f)
+            addTri(ax, ay, az, p1x, p1y, p1z, p2x, p2y, p2z, roofColor.shade(shade), snowMask, 0.06f, Farm3DMaterial.ROOF)
+        }
+
+        for (ix in 0 until gx.size - 1) {
+            val x0 = gx[ix]; val x1 = gx[ix + 1]; val xm = (x0 + x1) * 0.5f
+            for (iz in 0 until gz.size - 1) {
+                val z0 = gz[iz]; val z1 = gz[iz + 1]; val zm = (z0 + z1) * 0.5f
+                if (!surface.isInside(xm, zm, eps = -1e-4f)) continue
+                val h00 = hGrid[ix][iz]
+                val h10 = hGrid[ix + 1][iz]
+                val h01 = hGrid[ix][iz + 1]
+                val h11 = hGrid[ix + 1][iz + 1]
+                val hm = surface.heightAt(xm, zm)
+                val hN = surface.heightAt(xm, z0)
+                val hS = surface.heightAt(xm, z1)
+                val hW = surface.heightAt(x0, zm)
+                val hE = surface.heightAt(x1, zm)
+
+                val edgeCrease = kotlin.math.abs(hN - 0.5f * (h00 + h10)) > 0.006f ||
+                    kotlin.math.abs(hS - 0.5f * (h01 + h11)) > 0.006f ||
+                    kotlin.math.abs(hW - 0.5f * (h00 + h01)) > 0.006f ||
+                    kotlin.math.abs(hE - 0.5f * (h10 + h11)) > 0.006f
+                val centerCrease = kotlin.math.abs((h00 + h11) - (h10 + h01)) > 0.01f ||
+                    kotlin.math.abs(hm - 0.25f * (h00 + h10 + h01 + h11)) > 0.006f
+
+                val y00 = baseY + h00; val y10 = baseY + h10
+                val y01 = baseY + h01; val y11 = baseY + h11
+                val ym = baseY + hm
+                if (!edgeCrease && !centerCrease) {
+                    emitUpTri(x0, y00, z0, x0, y01, z1, x1, y11, z1)
+                    emitUpTri(x0, y00, z0, x1, y11, z1, x1, y10, z0)
+                } else {
+                    val yN = baseY + hN; val yS = baseY + hS
+                    val yW = baseY + hW; val yE = baseY + hE
+                    emitUpTri(xm, ym, zm, x0, y00, z0, xm, yN, z0)
+                    emitUpTri(xm, ym, zm, xm, yN, z0, x1, y10, z0)
+                    emitUpTri(xm, ym, zm, x1, y10, z0, x1, yE, zm)
+                    emitUpTri(xm, ym, zm, x1, yE, zm, x1, y11, z1)
+                    emitUpTri(xm, ym, zm, x1, y11, z1, xm, yS, z1)
+                    emitUpTri(xm, ym, zm, xm, yS, z1, x0, y01, z1)
+                    emitUpTri(xm, ym, zm, x0, y01, z1, x0, yW, zm)
+                    emitUpTri(xm, ym, zm, x0, yW, zm, x0, y00, z0)
+                }
+            }
+        }
+
+        // Ridge caps along continuous local apex lines following the exact geometry.
+        val ridgeCol = roofColor.shade(0.76f)
+        val probeD = 0.08f
+        for (iz in 1 until gz.size - 1) {
+            val z = gz[iz]
+            var runStart: Float? = null
+            var runY = 0f
+            for (ix in 0 until gx.size - 1) {
+                val mx = (gx[ix] + gx[ix + 1]) * 0.5f
+                val hm = surface.heightAt(mx, z)
+                val isRidge = surface.isInside(mx, z, eps = -0.02f) && hm >= 0.22f &&
+                    surface.heightAt(mx, z - probeD) < hm - 0.015f &&
+                    surface.heightAt(mx, z + probeD) < hm - 0.015f &&
+                    kotlin.math.abs(hGrid[ix][iz] - hGrid[ix + 1][iz]) < 0.02f
+                if (isRidge) {
+                    if (runStart == null) { runStart = gx[ix]; runY = baseY + hm }
+                } else if (runStart != null) {
+                    val sx = gx[ix] - runStart
+                    if (sx >= 0.16f) {
+                        addRoundedBoxFromBase((runStart + gx[ix]) * 0.5f, runY - 0.06f, z, sx + 0.12f, 0.14f, 0.20f, ridgeCol, bevel = 0.04f, snowMask = snowMask, matId = Farm3DMaterial.ROOF)
+                    }
+                    runStart = null
+                }
+            }
+            if (runStart != null) {
+                val endX = gx.last()
+                val sx = endX - runStart
+                if (sx >= 0.16f) {
+                    addRoundedBoxFromBase((runStart + endX) * 0.5f, runY - 0.06f, z, sx + 0.12f, 0.14f, 0.20f, ridgeCol, bevel = 0.04f, snowMask = snowMask, matId = Farm3DMaterial.ROOF)
+                }
+            }
+        }
+        for (ix in 1 until gx.size - 1) {
+            val x = gx[ix]
+            var runStart: Float? = null
+            var runY = 0f
+            for (iz in 0 until gz.size - 1) {
+                val mz = (gz[iz] + gz[iz + 1]) * 0.5f
+                val hm = surface.heightAt(x, mz)
+                val isRidge = surface.isInside(x, mz, eps = -0.02f) && hm >= 0.22f &&
+                    surface.heightAt(x - probeD, mz) < hm - 0.015f &&
+                    surface.heightAt(x + probeD, mz) < hm - 0.015f &&
+                    kotlin.math.abs(hGrid[ix][iz] - hGrid[ix][iz + 1]) < 0.02f
+                if (isRidge) {
+                    if (runStart == null) { runStart = gz[iz]; runY = baseY + hm }
+                } else if (runStart != null) {
+                    val sz = gz[iz] - runStart
+                    if (sz >= 0.16f) {
+                        addRoundedBoxFromBase(x, runY - 0.06f, (runStart + gz[iz]) * 0.5f, 0.20f, 0.14f, sz + 0.12f, ridgeCol, bevel = 0.04f, snowMask = snowMask, matId = Farm3DMaterial.ROOF)
+                    }
+                    runStart = null
+                }
+            }
+            if (runStart != null) {
+                val endZ = gz.last()
+                val sz = endZ - runStart
+                if (sz >= 0.16f) {
+                    addRoundedBoxFromBase(x, runY - 0.06f, (runStart + endZ) * 0.5f, 0.20f, 0.14f, sz + 0.12f, ridgeCol, bevel = 0.04f, snowMask = snowMask, matId = Farm3DMaterial.ROOF)
+                }
+            }
+        }
+
+        // Subtle fascia trim strictly along exposed outer eaves so edges look crisp and solid.
+        val eaveCol = roofColor.shade(0.72f)
+        for (seg in surface.boundarySegments) {
+            val len = seg.span1 - seg.span0
+            if (len < 0.1f) continue
+            val mid = (seg.span0 + seg.span1) * 0.5f
+            if (seg.isHorizontal) {
+                addBoxFromBase(mid, baseY - 0.07f, seg.coord, len + 0.06f, 0.09f, 0.07f, eaveCol, snowMask = 0f, matId = Farm3DMaterial.ROOF)
+            } else {
+                addBoxFromBase(seg.coord, baseY - 0.07f, mid, 0.07f, 0.09f, len + 0.06f, eaveCol, snowMask = 0f, matId = Farm3DMaterial.ROOF)
+            }
         }
     }
 

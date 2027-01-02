@@ -289,9 +289,10 @@ class MultiFloorTest {
         val decodedWalls = TesterGardenSeed.createChat().houseWallsData
             .filter { it != BASE_WALLS_INIT_MARKER }
             .mapNotNull { HouseWallSegment.decode(it) }
+        val structuralWalls = decodedWalls.filterNot { it.isOutdoorBarrier }
         for (yaw in floatArrayOf(0f, 45f, 135f, 225f, 315f)) {
-            val closedHeights = Farm3DWorld.customCutawayHeights(decodedWalls, "closed", yaw)
-            for (wall in decodedWalls) {
+            val closedHeights = Farm3DWorld.customCutawayHeights(structuralWalls, "closed", yaw)
+            for (wall in structuralWalls) {
                 assertEquals(
                     "Closed roof mode must keep full height for wall ${wall.id} at yaw $yaw",
                     Farm3DWorld.WALL_HEIGHT,

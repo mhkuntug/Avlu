@@ -38,6 +38,7 @@ enum class BuildToolMode(val id: String, val label: String) {
     FENCE_WOOD("fence_wood", "Ahşap Çit"),
     FENCE_WHITE("fence_white", "Beyaz Çit"),
     FENCE_IRON("fence_iron", "Ferforje Çit"),
+    FENCE_GATE("fence_gate", "Çit Kapısı"),
     GARDEN_WALL("garden_wall", "Bahçe Duvarı"),
     HEDGE_FENCE("hedge_fence", "Çalı Çit"),
     HEDGE_FLOWER("hedge_flower", "Çiçekli Çit"),
@@ -63,6 +64,7 @@ enum class BuildToolMode(val id: String, val label: String) {
             FENCE_WOOD -> "fence_wood"
             FENCE_WHITE -> "fence_white"
             FENCE_IRON -> "fence_iron"
+            FENCE_GATE -> "fence_gate"
             GARDEN_WALL -> "garden_wall"
             HEDGE_FENCE -> "hedge_fence"
             HEDGE_FLOWER -> "hedge_flower"
@@ -74,7 +76,7 @@ enum class BuildToolMode(val id: String, val label: String) {
 
     val isOutdoorBarrierTool: Boolean
         get() = this == FENCE_WOOD || this == FENCE_WHITE || this == FENCE_IRON ||
-            this == GARDEN_WALL || this == HEDGE_FENCE || this == HEDGE_FLOWER
+            this == FENCE_GATE || this == GARDEN_WALL || this == HEDGE_FENCE || this == HEDGE_FLOWER
 
     val isOpeningTool: Boolean
         get() = this == ADD_DOOR || this == ADD_WINDOW || this == EDIT_OPENING
@@ -511,6 +513,7 @@ data class HouseWallSegment(
 ) {
     val wallLength: Float get() = kotlin.math.hypot(x1 - x0, z1 - z0)
     val isOutdoorBarrier: Boolean get() = style != "wall"
+    val isFenceGate: Boolean get() = style == "fence_gate"
     val barrierLabel: String get() = barrierStyleLabel(style)
 
     val effectiveOpenings: List<WallOpening>
@@ -574,6 +577,7 @@ data class HouseWallSegment(
             "fence_wood",
             "fence_white",
             "fence_iron",
+            "fence_gate",
             "garden_wall",
             "hedge_fence",
             "hedge_flower"
@@ -583,6 +587,7 @@ data class HouseWallSegment(
             "fence_wood" to "Ahşap Çit",
             "fence_white" to "Beyaz Çit",
             "fence_iron" to "Ferforje Çit",
+            "fence_gate" to "Çit Kapısı",
             "garden_wall" to "Bahçe Duvarı",
             "hedge_fence" to "Çalı Çit",
             "hedge_flower" to "Çiçekli Çit"
@@ -592,6 +597,7 @@ data class HouseWallSegment(
             "fence_wood" -> "Ahşap Çit"
             "fence_white" -> "Beyaz Çit"
             "fence_iron" -> "Ferforje Çit"
+            "fence_gate" -> "Çit Kapısı"
             "garden_wall" -> "Bahçe Duvarı"
             "hedge_fence" -> "Çalı Çit"
             "hedge_flower" -> "Çiçekli Çit"
@@ -602,6 +608,7 @@ data class HouseWallSegment(
             "fence_wood" -> 1.05f
             "fence_white" -> 0.98f
             "fence_iron" -> 1.18f
+            "fence_gate" -> 1.05f
             "garden_wall" -> 1.15f
             "hedge_fence" -> 1.25f
             "hedge_flower" -> 1.25f
@@ -708,7 +715,9 @@ data class CustomRoofSpec(
     val floor: Int = 1,
     val isAutoContour: Boolean = false,
     val footprintRects: List<RoofRect> = emptyList(),
-    val manualExtensionRects: List<RoofRect> = emptyList()
+    val manualExtensionRects: List<RoofRect> = emptyList(),
+    /** 1 = coarse bounding rectangle, 2 = balanced (small recesses smoothed), 3 = detailed wall contour. */
+    val detailLevel: Int = 3
 ) {
     /** Returns all active rectangles covering this roof (auto contour + manual veranda extensions, or base rect). */
     val effectiveRects: List<RoofRect>
@@ -729,7 +738,8 @@ data class CustomRoofSpec(
 
     fun encode(): String {
         val safeFloor = floor.coerceIn(1, MAX_HOUSE_FLOORS)
-        val hasExtended = isAutoContour || footprintRects.isNotEmpty() || manualExtensionRects.isNotEmpty()
+        val safeDetail = detailLevel.coerceIn(1, 3)
+        val hasExtended = isAutoContour || footprintRects.isNotEmpty() || manualExtensionRects.isNotEmpty() || safeDetail != 3
         val base = "$id|$minX|$maxX|$minZ|$maxZ|$style|$colorId"
         if (!hasExtended) {
             return if (safeFloor > 1) "$base|$safeFloor" else base
@@ -737,7 +747,7 @@ data class CustomRoofSpec(
         val fp = footprintRects.joinToString(";") { it.encode() }
         val ext = manualExtensionRects.joinToString(";") { it.encode() }
         val autoFlag = if (isAutoContour) "1" else "0"
-        return "$base|$safeFloor|$autoFlag|$fp|$ext"
+        return "$base|$safeFloor|$autoFlag|$fp|$ext|$safeDetail"
     }
 
     companion object {
@@ -754,6 +764,7 @@ data class CustomRoofSpec(
                 ?.split(";")?.mapNotNull { RoofRect.decode(it) } ?: emptyList()
             val ext = p.getOrNull(10)?.takeIf { it.isNotBlank() }
                 ?.split(";")?.mapNotNull { RoofRect.decode(it) } ?: emptyList()
+            val detail = p.getOrNull(11)?.toIntOrNull()?.coerceIn(1, 3) ?: 3
             return CustomRoofSpec(
                 id = p[0],
                 minX = minOf(x0, x1),
@@ -765,7 +776,8 @@ data class CustomRoofSpec(
                 floor = p.getOrNull(7)?.toIntOrNull()?.coerceIn(1, MAX_HOUSE_FLOORS) ?: 1,
                 isAutoContour = p.getOrNull(8) == "1",
                 footprintRects = fp,
-                manualExtensionRects = ext
+                manualExtensionRects = ext,
+                detailLevel = detail
             )
         }
     }

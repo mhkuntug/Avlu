@@ -131,6 +131,7 @@ class HydrogenCatalogAndFencesTest {
             BuildToolMode.FENCE_WOOD to "fence_wood",
             BuildToolMode.FENCE_WHITE to "fence_white",
             BuildToolMode.FENCE_IRON to "fence_iron",
+            BuildToolMode.FENCE_GATE to "fence_gate",
             BuildToolMode.GARDEN_WALL to "garden_wall",
             BuildToolMode.HEDGE_FENCE to "hedge_fence",
             BuildToolMode.HEDGE_FLOWER to "hedge_flower"

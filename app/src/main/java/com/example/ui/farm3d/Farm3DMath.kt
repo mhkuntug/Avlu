@@ -1169,6 +1169,10 @@ object Farm3DWorld {
         tree: com.example.data.model.ForestTreeDef,
         forestCutData: Map<String, Long>
     ): Point2D {
+        val raw = forestCutData[tree.id] ?: 0L
+        if (isForestTreeFallen(raw)) {
+            return forestTreeLivePos(tree, forestCutData)
+        }
         val gen = com.example.data.model.forestTreeGeneration(forestCutData, tree.id)
         return forestTreeSpotPos(tree, (gen + 3) and 3)
     }
@@ -1238,13 +1242,15 @@ object Farm3DWorld {
 
     fun customWallsToBoxes(
         customWalls: List<com.example.data.model.HouseWallSegment>,
-        openWindowKeys: Set<String> = emptySet()
+        openWindowKeys: Set<String> = emptySet(),
+        openGateIds: Set<String> = emptySet()
     ): List<WallBox> {
         val out = ArrayList<WallBox>(customWalls.size * 2)
         val halfT = WALL_THICKNESS * 0.5f
         val topoByFloor = HashMap<Int, FarmWallTopology.FloorTopologyResult>(2)
         val includeSeedF1 = customWalls.none { it.id.startsWith("hw_") }
         for (w in customWalls) {
+            if (w.isFenceGate && w.id in openGateIds) continue
             val isHoriz = kotlin.math.abs(w.x1 - w.x0) >= kotlin.math.abs(w.z1 - w.z0)
             val reversed = if (isHoriz) w.x0 > w.x1 else w.z0 > w.z1
             val doors = w.effectiveOpenings.filter { it.kind == "door" }
@@ -1351,6 +1357,136 @@ object Farm3DWorld {
             }
         }
         return out
+    }
+
+    data class PenEnclosure(
+        val minX: Float,
+        val maxX: Float,
+        val minZ: Float,
+        val maxZ: Float,
+        val gate: com.example.data.model.HouseWallSegment,
+        val gateMidX: Float,
+        val gateMidZ: Float,
+        val outX: Float,
+        val outZ: Float
+    )
+
+    /**
+     * Detects closed rectangular outdoor-barrier enclosures that include at least one `fence_gate`
+     * (works for both the seeded bottom-right sheep pasture and player-built pens).
+     */
+    fun findGatedEnclosures(
+        customWalls: List<com.example.data.model.HouseWallSegment>
+    ): List<PenEnclosure> {
+        val barriers = customWalls.filter { it.isOutdoorBarrier && it.floor <= 1 }
+        val gates = barriers.filter { it.isFenceGate }
+        if (gates.isEmpty() || barriers.size < 4) return emptyList()
+        val results = ArrayList<PenEnclosure>(gates.size)
+        val cellSize = 0.5f
+        val gridMinX = -14.0f
+        val gridMaxX = 14.0f
+        val gridMinZ = -13.0f
+        val gridMaxZ = 13.0f
+        val cols = kotlin.math.ceil((gridMaxX - gridMinX) / cellSize).toInt()
+        val rows = kotlin.math.ceil((gridMaxZ - gridMinZ) / cellSize).toInt()
+
+        fun segHitsCell(w: com.example.data.model.HouseWallSegment, cx: Float, cz: Float, pad: Float): Boolean {
+            val x0 = min(w.x0, w.x1) - pad
+            val x1 = max(w.x0, w.x1) + pad
+            val z0 = min(w.z0, w.z1) - pad
+            val z1 = max(w.z0, w.z1) + pad
+            return cx in x0..x1 && cz in z0..z1
+        }
+
+        // Rasterize closed barrier outline (including gates as closed walls for enclosure detection)
+        val blocked = BooleanArray(cols * rows)
+        for (r in 0 until rows) {
+            val cz = gridMinZ + (r + 0.5f) * cellSize
+            for (c in 0 until cols) {
+                val cx = gridMinX + (c + 0.5f) * cellSize
+                for (w in barriers) {
+                    if (segHitsCell(w, cx, cz, 0.28f)) {
+                        blocked[r * cols + c] = true
+                        break
+                    }
+                }
+            }
+        }
+
+        val visited = BooleanArray(cols * rows)
+        val seenKeys = HashSet<String>()
+        val dirs = arrayOf(intArrayOf(1, 0), intArrayOf(-1, 0), intArrayOf(0, 1), intArrayOf(0, -1))
+        for (gate in gates) {
+            val isHoriz = kotlin.math.abs(gate.x1 - gate.x0) >= kotlin.math.abs(gate.z1 - gate.z0)
+            val gx = (gate.x0 + gate.x1) * 0.5f
+            val gz = (gate.z0 + gate.z1) * 0.5f
+            val nx = if (isHoriz) 0f else 1f
+            val nz = if (isHoriz) 1f else 0f
+            // Try both sides of the gate; the enclosed finite region (doesn't touch outer map border) is the pen!
+            for (sign in listOf(-1f, 1f)) {
+                val sx = gx + nx * sign * 0.72f
+                val sz = gz + nz * sign * 0.72f
+                val sc = ((sx - gridMinX) / cellSize).toInt()
+                val sr = ((sz - gridMinZ) / cellSize).toInt()
+                if (sc !in 0 until cols || sr !in 0 until rows) continue
+                val startIdx = sr * cols + sc
+                if (blocked[startIdx]) continue
+                java.util.Arrays.fill(visited, false)
+                val queue = ArrayDeque<Int>()
+                visited[startIdx] = true
+                queue.add(startIdx)
+                var escaped = false
+                var minC = sc; var maxC = sc; var minR = sr; var maxR = sr
+                var cellCount = 0
+                while (queue.isNotEmpty() && cellCount < 1400) {
+                    val cur = queue.removeFirst()
+                    val cr = cur / cols
+                    val cc = cur % cols
+                    cellCount++
+                    if (cr == 0 || cr == rows - 1 || cc == 0 || cc == cols - 1) {
+                        escaped = true
+                        break
+                    }
+                    if (cc < minC) minC = cc; if (cc > maxC) maxC = cc
+                    if (cr < minR) minR = cr; if (cr > maxR) maxR = cr
+                    for (d in dirs) {
+                        val nc = cc + d[0]; val nr = cr + d[1]
+                        if (nc !in 0 until cols || nr !in 0 until rows) { escaped = true; break }
+                        val nIdx = nr * cols + nc
+                        if (!blocked[nIdx] && !visited[nIdx]) {
+                            visited[nIdx] = true
+                            queue.add(nIdx)
+                        }
+                    }
+                    if (escaped) break
+                }
+                if (!escaped && cellCount in 6..1200) {
+                    val eMinX = gridMinX + minC * cellSize - 0.15f
+                    val eMaxX = gridMinX + (maxC + 1) * cellSize + 0.15f
+                    val eMinZ = gridMinZ + minR * cellSize - 0.15f
+                    val eMaxZ = gridMinZ + (maxR + 1) * cellSize + 0.15f
+                    val key = "${gate.id}_${minC}_${minR}_${maxC}_${maxR}"
+                    if (seenKeys.add(key)) {
+                        val outSign = -sign
+                        results.add(
+                            PenEnclosure(
+                                minX = eMinX,
+                                maxX = eMaxX,
+                                minZ = eMinZ,
+                                maxZ = eMaxZ,
+                                gate = gate,
+                                gateMidX = gx,
+                                gateMidZ = gz,
+                                outX = gx + nx * outSign * 1.15f,
+                                outZ = gz + nz * outSign * 1.15f
+                            )
+                        )
+                    }
+                    break
+                }
+            }
+        }
+        return results
     }
 
     /**

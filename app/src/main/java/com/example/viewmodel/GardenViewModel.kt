@@ -665,20 +665,22 @@ class GardenViewModel(
             )
             localPlots.value = localPlots.value.filterNot { it.slotIndex == slotIndex.toLong() } + updated
             bumpLocalReward(2L, 6L, "$actorName toprağı kazdı")
-            _gardenMessage.value = if (clearedWithered) {
-                "Kurumuş ekin kazmayla temizlendi."
-            } else {
-                "Toprak kazıldı! Tırmıkla verimli yap veya tohum ek."
+            val wasBitten = existingPlot?.bitten == true
+            _gardenMessage.value = when {
+                wasBitten -> "Yenmiş ekin kazmayla temizlendi."
+                clearedWithered -> "Kurumuş ekin kazmayla temizlendi."
+                else -> "Toprak kazıldı! Tırmıkla verimli yap veya tohum ek."
             }
             return
         }
+        val wasBitten = existingPlot?.bitten == true
         viewModelScope.launch {
             repository?.tillPlot(chat, slotIndex, existingPlot, actorName, clearedWithered)
                 ?.onSuccess {
-                    _gardenMessage.value = if (clearedWithered) {
-                        "Kurumuş ekin kazmayla temizlendi."
-                    } else {
-                        "Toprak kazıldı! Tırmıkla verimli yap veya tohum ek."
+                    _gardenMessage.value = when {
+                        wasBitten -> "Yenmiş ekin kazmayla temizlendi."
+                        clearedWithered -> "Kurumuş ekin kazmayla temizlendi."
+                        else -> "Toprak kazıldı! Tırmıkla verimli yap veya tohum ek."
                     }
                 }
                 ?.onFailure { err ->
@@ -827,6 +829,28 @@ class GardenViewModel(
                     _gardenMessage.value = err.localizedMessage ?: "Sulama başarısız oldu"
                 }
         }
+    }
+
+    fun markCropBitten(chat: ChatRoom, plot: GardenPlot, petName: String): Boolean {
+        if (plot.species.isBlank() || plot.bitten) return false
+        val eatenName = GardenCatalog.plotDisplayName(plot.species, bitten = true)
+        val msg = "$petName bahçeye girip yedi: $eatenName!"
+        if (isTesterMode && localPlots != null) {
+            val now = nowTs()
+            localPlots.value = localPlots.value.map {
+                if (it.slotIndex == plot.slotIndex && !it.bitten && it.species.isNotBlank()) {
+                    it.copy(bitten = true, bittenAt = now, updatedAt = now)
+                } else it
+            }
+            mutateLocalChat { it.copy(gardenLastAction = "$petName: $eatenName") }
+            _gardenMessage.value = msg
+            return true
+        }
+        viewModelScope.launch {
+            repository?.markPlotBitten(chat, plot, petName)
+                ?.onSuccess { _gardenMessage.value = msg }
+        }
+        return true
     }
 
     fun harvest(chat: ChatRoom, plot: GardenPlot, actorName: String) {

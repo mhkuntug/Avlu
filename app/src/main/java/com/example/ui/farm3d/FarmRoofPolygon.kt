@@ -33,27 +33,96 @@ object FarmRoofPolygon {
     }
 
     /**
-     * Deterministically merges contiguous 1m x 1m grid cells into clean, non-overlapping
-     * orthogonal `RoofRect` blocks so L, U, T, and courtyard plans never cover open recesses.
+     * Merges touching/overlapping collinear rectangles and removes completely subsumed rectangles
+     * until a fixed point is reached, preventing fragmented multi-piece roofs.
      */
-    fun decomposeCellsToRects(cells: Set<Pair<Int, Int>>): List<RoofRect> {
-        if (cells.isEmpty()) return emptyList()
+    fun mergeAdjacentRects(rects: List<RoofRect>, eps: Float = 0.03f): List<RoofRect> {
+        if (rects.size <= 1) return rects.map { it.normalized() }.filter { it.width >= eps && it.depth >= eps }
+        val list = rects.map { it.normalized() }.filter { it.width >= eps && it.depth >= eps }.toMutableList()
+        var changed = true
+        while (changed && list.size > 1) {
+            changed = false
+            // Pass 1: drop rectangles completely subsumed by another rectangle.
+            var i = 0
+            while (i < list.size) {
+                val a = list[i]
+                var subsumed = false
+                for (j in list.indices) {
+                    if (i == j) continue
+                    val b = list[j]
+                    if (b.minX <= a.minX + eps && b.maxX >= a.maxX - eps &&
+                        b.minZ <= a.minZ + eps && b.maxZ >= a.maxZ - eps
+                    ) {
+                        subsumed = true
+                        break
+                    }
+                }
+                if (subsumed) {
+                    list.removeAt(i)
+                    changed = true
+                } else {
+                    i++
+                }
+            }
+            if (changed) continue
+            // Pass 2: merge collinear rectangles sharing an exact opposing span and touching/overlapping.
+            outer@ for (p in 0 until list.size) {
+                val a = list[p]
+                for (q in p + 1 until list.size) {
+                    val b = list[q]
+                    val sameX = abs(a.minX - b.minX) <= eps && abs(a.maxX - b.maxX) <= eps
+                    val touchZ = a.maxZ >= b.minZ - eps && b.maxZ >= a.minZ - eps
+                    val sameZ = abs(a.minZ - b.minZ) <= eps && abs(a.maxZ - b.maxZ) <= eps
+                    val touchX = a.maxX >= b.minX - eps && b.maxX >= a.minX - eps
+                    if ((sameX && touchZ) || (sameZ && touchX)) {
+                        list[p] = RoofRect(
+                            minX = min(a.minX, b.minX),
+                            maxX = max(a.maxX, b.maxX),
+                            minZ = min(a.minZ, b.minZ),
+                            maxZ = max(a.maxZ, b.maxZ)
+                        )
+                        list.removeAt(q)
+                        changed = true
+                        break@outer
+                    }
+                }
+            }
+        }
+        return list
+    }
+
+    private fun decomposeGreedy(cells: Set<Pair<Int, Int>>, xFirst: Boolean): List<RoofRect> {
         val remaining = HashSet(cells)
-        val sorted = cells.sortedWith(compareBy({ it.second }, { it.first }))
+        val sorted = if (xFirst) {
+            cells.sortedWith(compareBy({ it.second }, { it.first }))
+        } else {
+            cells.sortedWith(compareBy({ it.first }, { it.second }))
+        }
         val out = ArrayList<RoofRect>()
         for (start in sorted) {
             if (start !in remaining) continue
             val x0 = start.first
             val z0 = start.second
             var maxX = x0
-            while (((maxX + 1) to z0) in remaining) maxX++
             var maxZ = z0
-            expandZ@ while (true) {
-                val nextZ = maxZ + 1
-                for (x in x0..maxX) {
-                    if ((x to nextZ) !in remaining) break@expandZ
+            if (xFirst) {
+                while (((maxX + 1) to z0) in remaining) maxX++
+                expandZ@ while (true) {
+                    val nextZ = maxZ + 1
+                    for (x in x0..maxX) {
+                        if ((x to nextZ) !in remaining) break@expandZ
+                    }
+                    maxZ = nextZ
                 }
-                maxZ = nextZ
+            } else {
+                while ((x0 to (maxZ + 1)) in remaining) maxZ++
+                expandX@ while (true) {
+                    val nextX = maxX + 1
+                    for (z in z0..maxZ) {
+                        if ((nextX to z) !in remaining) break@expandX
+                    }
+                    maxX = nextX
+                }
             }
             for (z in z0..maxZ) {
                 for (x in x0..maxX) {
@@ -62,7 +131,27 @@ object FarmRoofPolygon {
             }
             out.add(RoofRect(x0.toFloat(), (maxX + 1).toFloat(), z0.toFloat(), (maxZ + 1).toFloat()))
         }
-        return out
+        return mergeAdjacentRects(out)
+    }
+
+    /**
+     * Deterministically merges contiguous 1m x 1m grid cells into clean, non-overlapping
+     * orthogonal `RoofRect` blocks so L, U, T, and courtyard plans never cover open recesses.
+     * Runs both X-first and Z-first greedy decompositions and returns the minimal set.
+     */
+    fun decomposeCellsToRects(cells: Set<Pair<Int, Int>>): List<RoofRect> {
+        if (cells.isEmpty()) return emptyList()
+        val a = decomposeGreedy(cells, xFirst = true)
+        val b = decomposeGreedy(cells, xFirst = false)
+        return when {
+            a.size < b.size -> a
+            b.size < a.size -> b
+            else -> {
+                val maxAreaA = a.maxOfOrNull { it.width * it.depth } ?: 0f
+                val maxAreaB = b.maxOfOrNull { it.width * it.depth } ?: 0f
+                if (maxAreaA >= maxAreaB) a else b
+            }
+        }
     }
 
     /**
@@ -122,6 +211,83 @@ object FarmRoofPolygon {
     }
 
     /**
+     * Simplifies an enclosed cell set according to the user's roof detail level:
+     * - Level 1 (Coarse): single outer bounding rectangle across the furthest corners.
+     * - Level 2 (Balanced): smooths narrow 1–2m recesses/notches while preserving major L/U wings.
+     * - Level 3 (Detailed): exact wall-following contour.
+     */
+    fun simplifyCellsForDetailLevel(cells: Set<Pair<Int, Int>>, detailLevel: Int): List<RoofRect> {
+        if (cells.isEmpty()) return emptyList()
+        val level = detailLevel.coerceIn(1, 3)
+        if (level == 1) {
+            val minX = cells.minOf { it.first }
+            val maxX = cells.maxOf { it.first }
+            val minZ = cells.minOf { it.second }
+            val maxZ = cells.maxOf { it.second }
+            return listOf(RoofRect(minX.toFloat(), (maxX + 1).toFloat(), minZ.toFloat(), (maxZ + 1).toFloat()))
+        }
+        if (level == 2) {
+            val smoothed = HashSet(cells)
+            val minX = cells.minOf { it.first }
+            val maxX = cells.maxOf { it.first }
+            val minZ = cells.minOf { it.second }
+            val maxZ = cells.maxOf { it.second }
+            repeat(2) {
+                val toAdd = ArrayList<Pair<Int, Int>>()
+                for (z in minZ..maxZ) {
+                    for (x in minX..maxX) {
+                        val p = x to z
+                        if (p in smoothed) continue
+                        val n = (x to (z - 1)) in smoothed
+                        val s = (x to (z + 1)) in smoothed
+                        val w = ((x - 1) to z) in smoothed
+                        val e = ((x + 1) to z) in smoothed
+                        val count = (if (n) 1 else 0) + (if (s) 1 else 0) + (if (w) 1 else 0) + (if (e) 1 else 0)
+                        if (count >= 3 || (n && s) || (w && e)) {
+                            toAdd.add(p)
+                        }
+                    }
+                }
+                if (toAdd.isEmpty()) return@repeat
+                smoothed.addAll(toAdd)
+            }
+            // Also close shallow 2x1 and 1x2 recesses enclosed on all three remaining sides.
+            val shallowAdd = ArrayList<Pair<Int, Int>>()
+            for (z in minZ..maxZ) {
+                for (x in minX until maxX) {
+                    val p0 = x to z
+                    val p1 = (x + 1) to z
+                    if (p0 in smoothed || p1 in smoothed) continue
+                    val wClosed = ((x - 1) to z) in smoothed
+                    val eClosed = ((x + 2) to z) in smoothed
+                    val nClosed = (x to (z - 1)) in smoothed && ((x + 1) to (z - 1)) in smoothed
+                    val sClosed = (x to (z + 1)) in smoothed && ((x + 1) to (z + 1)) in smoothed
+                    if (wClosed && eClosed && (nClosed || sClosed)) {
+                        shallowAdd.add(p0); shallowAdd.add(p1)
+                    }
+                }
+            }
+            for (z in minZ until maxZ) {
+                for (x in minX..maxX) {
+                    val p0 = x to z
+                    val p1 = x to (z + 1)
+                    if (p0 in smoothed || p1 in smoothed) continue
+                    val nClosed = (x to (z - 1)) in smoothed
+                    val sClosed = (x to (z + 2)) in smoothed
+                    val wClosed = ((x - 1) to z) in smoothed && ((x - 1) to (z + 1)) in smoothed
+                    val eClosed = ((x + 1) to z) in smoothed && ((x + 1) to (z + 1)) in smoothed
+                    if (nClosed && sClosed && (wClosed || eClosed)) {
+                        shallowAdd.add(p0); shallowAdd.add(p1)
+                    }
+                }
+            }
+            smoothed.addAll(shallowAdd)
+            return decomposeCellsToRects(smoothed)
+        }
+        return decomposeCellsToRects(cells)
+    }
+
+    /**
      * Computes exact non-overlapping orthogonal `RoofRect` blocks matching the closed building
      * contour at `(seedX, seedZ)` on `floor` without filling concave L/U courtyards.
      */
@@ -132,10 +298,11 @@ object FarmRoofPolygon {
         seedZ: Float,
         includeBaseHouseSeed: Boolean = false,
         hox: Float = Farm3DWorld.activeHouseOffsetX,
-        hoz: Float = Farm3DWorld.activeHouseOffsetZ
+        hoz: Float = Farm3DWorld.activeHouseOffsetZ,
+        detailLevel: Int = 3
     ): List<RoofRect> {
         val cells = enclosedComponentCellsAt(walls, floor, seedX, seedZ, includeBaseHouseSeed, hox, hoz)
-        return decomposeCellsToRects(cells)
+        return simplifyCellsForDetailLevel(cells, detailLevel)
     }
 
     /** Computes the tight outer bounding box across a non-empty list of rectangles. */
@@ -177,7 +344,8 @@ object FarmRoofPolygon {
             seedZ = seedRect.centerZ,
             includeBaseHouseSeed = includeBaseHouseSeed,
             hox = hox,
-            hoz = hoz
+            hoz = hoz,
+            detailLevel = roof.detailLevel
         )
         if (newFootprint.isEmpty()) return roof
         return withSyncedBounds(roof.copy(footprintRects = newFootprint))
@@ -192,7 +360,7 @@ object FarmRoofPolygon {
      * concave recesses (veranda/courtyard candidates) vs outer perimeter edges.
      */
     fun computeContourEdges(roof: CustomRoofSpec): List<RoofContourEdge> {
-        val rects = roof.effectiveRects
+        val rects = mergeAdjacentRects(roof.effectiveRects)
         if (rects.isEmpty()) return emptyList()
         val outer = boundingRectOf(rects) ?: return emptyList()
         val extRects = roof.manualExtensionRects
@@ -248,7 +416,27 @@ object FarmRoofPolygon {
             addSplitEdge(EdgeSide.WEST, r.minX, r.minZ, r.maxZ, isManual)
             addSplitEdge(EdgeSide.EAST, r.maxX, r.minZ, r.maxZ, isManual)
         }
-        return edges
+        // Coalesce collinear adjacent exposed edges so each continuous wall face gets a single arrow.
+        val grouped = edges.groupBy { Triple(it.side, (it.coord * 20f).toInt(), it.isConcave) }
+        val merged = ArrayList<RoofContourEdge>(edges.size)
+        for ((_, group) in grouped) {
+            val sorted = group.sortedBy { it.span0 }
+            var cur = sorted.first()
+            for (i in 1 until sorted.size) {
+                val nxt = sorted[i]
+                if (nxt.span0 <= cur.span1 + 0.06f) {
+                    cur = cur.copy(
+                        span1 = max(cur.span1, nxt.span1),
+                        isManualExtension = cur.isManualExtension || nxt.isManualExtension
+                    )
+                } else {
+                    merged.add(cur)
+                    cur = nxt
+                }
+            }
+            merged.add(cur)
+        }
+        return merged
     }
 
     /**
@@ -275,7 +463,8 @@ object FarmRoofPolygon {
 
         val baseFootprint = if (roof.footprintRects.isNotEmpty()) roof.footprintRects
         else listOf(RoofRect(roof.minX, roof.maxX, roof.minZ, roof.maxZ))
-        val updatedExtensions = (roof.manualExtensionRects + clamped).take(16)
+        // Coalesce touching collinear strips so repeated extends grow one rect instead of stacking pieces.
+        val updatedExtensions = mergeAdjacentRects(roof.manualExtensionRects + clamped).take(16)
         return withSyncedBounds(
             roof.copy(
                 footprintRects = baseFootprint,
@@ -284,18 +473,75 @@ object FarmRoofPolygon {
         )
     }
 
+    data class RoofEdgeDragResult(
+        val updatedRoof: CustomRoofSpec,
+        val appliedDeltaM: Float,
+        val snappedToCoord: Float? = null
+    )
+
     /**
-     * Adjusts a single roof contour edge outward (`deltaM > 0`) or inward (`deltaM < 0`).
-     * Inward drag trims manual extension overhang first (or pulls back the edge cleanly down
-     * to a minimum 0.6m footprint span).
+     * Evaluates a roof edge drag with optional magnetic snapping to collinear edges on the same
+     * roof (plus optional [externalSnapCoords]) so aligned pieces merge cleanly into one block.
      */
-    fun adjustRoofEdge(roof: CustomRoofSpec, edge: RoofContourEdge, deltaM: Float): CustomRoofSpec {
+    fun computeAdjustedRoofEdge(
+        roof: CustomRoofSpec,
+        edge: RoofContourEdge,
+        rawDeltaM: Float,
+        snapToleranceM: Float = 0.45f,
+        externalSnapCoords: List<Float> = emptyList()
+    ): RoofEdgeDragResult {
+        if (abs(rawDeltaM) <= 0.04f) return RoofEdgeDragResult(roof, 0f, null)
+        val isNS = edge.side == EdgeSide.NORTH || edge.side == EdgeSide.SOUTH
+        val moveSign = when (edge.side) {
+            EdgeSide.NORTH, EdgeSide.WEST -> -1f
+            EdgeSide.SOUTH, EdgeSide.EAST -> 1f
+        }
+        val rawCoord = edge.coord + rawDeltaM * moveSign
+        var snappedCoord: Float? = null
+        var bestDist = snapToleranceM
+        if (snapToleranceM > 0f) {
+            val rects = mergeAdjacentRects(roof.effectiveRects)
+            val candidates = ArrayList<Float>(rects.size * 2 + externalSnapCoords.size)
+            for (r in rects) {
+                if (isNS) {
+                    candidates.add(r.minZ); candidates.add(r.maxZ)
+                } else {
+                    candidates.add(r.minX); candidates.add(r.maxX)
+                }
+            }
+            candidates.addAll(externalSnapCoords)
+            for (c in candidates) {
+                if (abs(c - edge.coord) <= 0.04f) continue
+                val d = abs(rawCoord - c)
+                if (d <= bestDist) {
+                    bestDist = d
+                    snappedCoord = c
+                }
+            }
+        }
+        val appliedDeltaM = if (snappedCoord != null) {
+            (snappedCoord - edge.coord) * moveSign
+        } else {
+            rawDeltaM
+        }
+        val updated = adjustRoofEdgeRaw(roof, edge, appliedDeltaM)
+        return RoofEdgeDragResult(updated, appliedDeltaM, snappedCoord)
+    }
+
+    /**
+     * Adjusts a single roof contour edge outward (`deltaM > 0`) or inward (`deltaM < 0`) with
+     * automatic magnetic edge snapping to matching edges on the same roof.
+     */
+    fun adjustRoofEdge(roof: CustomRoofSpec, edge: RoofContourEdge, deltaM: Float): CustomRoofSpec =
+        computeAdjustedRoofEdge(roof, edge, deltaM).updatedRoof
+
+    private fun adjustRoofEdgeRaw(roof: CustomRoofSpec, edge: RoofContourEdge, deltaM: Float): CustomRoofSpec {
         if (abs(deltaM) <= 0.04f) return roof
         if (deltaM > 0f) return extendRoofEdge(roof, edge, deltaM)
         val shrink = -deltaM
         val eps = 0.08f
         val newExtensions = ArrayList<RoofRect>()
-        var modified = false
+        var extModified = false
         for (r in roof.manualExtensionRects) {
             val matches = when (edge.side) {
                 EdgeSide.NORTH -> abs(r.minZ - edge.coord) <= eps && r.maxX > edge.span0 + eps && r.minX < edge.span1 - eps
@@ -307,7 +553,7 @@ object FarmRoofPolygon {
                 newExtensions.add(r)
                 continue
             }
-            modified = true
+            extModified = true
             val trimmed = when (edge.side) {
                 EdgeSide.NORTH -> r.copy(minZ = r.minZ + shrink)
                 EdgeSide.SOUTH -> r.copy(maxZ = r.maxZ - shrink)
@@ -318,12 +564,9 @@ object FarmRoofPolygon {
                 newExtensions.add(trimmed)
             }
         }
-        if (modified) {
-            return withSyncedBounds(roof.copy(manualExtensionRects = newExtensions))
-        }
-        // Fallback: shrink matching outer footprint rect if user drags past manual extension
         val base = if (roof.footprintRects.isNotEmpty()) roof.footprintRects
         else listOf(RoofRect(roof.minX, roof.maxX, roof.minZ, roof.maxZ))
+        var footModified = false
         val newFootprint = base.map { r ->
             val matches = when (edge.side) {
                 EdgeSide.NORTH -> abs(r.minZ - edge.coord) <= eps && r.maxX > edge.span0 + eps && r.minX < edge.span1 - eps
@@ -338,11 +581,16 @@ object FarmRoofPolygon {
                     EdgeSide.SOUTH -> r.copy(maxZ = (r.maxZ - shrink).coerceAtLeast(r.minZ + minSpan))
                     EdgeSide.WEST -> r.copy(minX = (r.minX + shrink).coerceAtMost(r.maxX - minSpan))
                     EdgeSide.EAST -> r.copy(maxX = (r.maxX - shrink).coerceAtLeast(r.minX + minSpan))
-                }.also { modified = true }
+                }.also { footModified = true }
             }
         }
-        if (!modified) return roof
-        return withSyncedBounds(roof.copy(footprintRects = newFootprint))
+        if (!extModified && !footModified) return roof
+        return withSyncedBounds(
+            roof.copy(
+                footprintRects = if (footModified) newFootprint else base,
+                manualExtensionRects = if (extModified) mergeAdjacentRects(newExtensions) else roof.manualExtensionRects
+            )
+        )
     }
 
     data class RoofEdgeArrowHandle(
@@ -446,5 +694,162 @@ object FarmRoofPolygon {
         val minSpan = min(rect.width, rect.depth).coerceAtLeast(1.2f)
         val computed = (minSpan * 0.28f).coerceIn(1.05f, if (isBaseHouse) 2.85f else 2.25f)
         return if (isBaseHouse) max(computed, 2.15f) else computed
+    }
+
+    /** Exact axis-aligned outer boundary segment of a unified orthogonal roof polygon. */
+    data class BoundarySegment(
+        val isHorizontal: Boolean,
+        /** Fixed coordinate: Z for horizontal segments, X for vertical segments. */
+        val coord: Float,
+        val span0: Float,
+        val span1: Float
+    )
+
+    /**
+     * Exact L-infinity straight-skeleton surface for any union of orthogonal rectangles (L, T, U, +,
+     * staggered wings, or courtyards with holes).
+     *
+     * Because interior seams between joined rectangles are stripped from [boundarySegments], low eave
+     * slopes can never remain trapped between two wings and ridges naturally follow the full footprint.
+     */
+    class CompoundHipSurface(
+        val expandedRects: List<RoofRect>,
+        val boundarySegments: List<BoundarySegment>,
+        val maxDistance: Float,
+        val slope: Float
+    ) {
+        fun isInside(x: Float, z: Float, eps: Float = 1e-4f): Boolean =
+            expandedRects.any { r ->
+                x >= r.minX - eps && x <= r.maxX + eps && z >= r.minZ - eps && z <= r.maxZ + eps
+            }
+
+        fun distanceToBoundary(x: Float, z: Float): Float {
+            var best = Float.POSITIVE_INFINITY
+            for (seg in boundarySegments) {
+                val d = if (seg.isHorizontal) {
+                    val dx = max(0f, max(seg.span0 - x, x - seg.span1))
+                    max(dx, abs(z - seg.coord))
+                } else {
+                    val dz = max(0f, max(seg.span0 - z, z - seg.span1))
+                    max(abs(x - seg.coord), dz)
+                }
+                if (d < best) best = d
+            }
+            return if (best.isFinite()) best else 0f
+        }
+
+        fun heightAt(x: Float, z: Float): Float = distanceToBoundary(x, z) * slope
+
+        val maxHeight: Float get() = maxDistance * slope
+    }
+
+    private fun dedupeSortedCoords(raw: List<Float>, eps: Float = 1e-3f): FloatArray {
+        if (raw.isEmpty()) return FloatArray(0)
+        val sorted = raw.sorted()
+        val out = ArrayList<Float>(sorted.size)
+        out.add(sorted[0])
+        for (i in 1 until sorted.size) {
+            if (sorted[i] - out.last() > eps) out.add(sorted[i])
+        }
+        return out.toFloatArray()
+    }
+
+    /**
+     * Builds the exact Minkowski-expanded union boundary and L-infinity straight-skeleton heightfield
+     * for a compound hip roof over `rects`.
+     */
+    fun buildCompoundHipSurface(
+        rects: List<RoofRect>,
+        halfOverhang: Float,
+        maxRidgeCap: Float = 2.85f
+    ): CompoundHipSurface? {
+        val merged = mergeAdjacentRects(rects)
+        if (merged.isEmpty()) return null
+        val h = halfOverhang.coerceAtLeast(0f)
+        // Minkowski sum of union(R_i) with [-h, h]^2 equals union(expand(R_i, h)), exact for L/T/U/courtyards!
+        val expanded = merged.map { r ->
+            RoofRect(r.minX - h, r.maxX + h, r.minZ - h, r.maxZ + h)
+        }
+        val xs = dedupeSortedCoords(expanded.flatMap { listOf(it.minX, it.maxX) })
+        val zs = dedupeSortedCoords(expanded.flatMap { listOf(it.minZ, it.maxZ) })
+        if (xs.size < 2 || zs.size < 2) return null
+
+        val nx = xs.size - 1
+        val nz = zs.size - 1
+        val inside = Array(nx) { ix ->
+            val mx = (xs[ix] + xs[ix + 1]) * 0.5f
+            BooleanArray(nz) { iz ->
+                val mz = (zs[iz] + zs[iz + 1]) * 0.5f
+                expanded.any { r -> mx >= r.minX && mx <= r.maxX && mz >= r.minZ && mz <= r.maxZ }
+            }
+        }
+
+        val rawHoriz = ArrayList<BoundarySegment>()
+        val rawVert = ArrayList<BoundarySegment>()
+        for (iz in 0..nz) {
+            val zCoord = zs[iz]
+            for (ix in 0 until nx) {
+                val above = iz > 0 && inside[ix][iz - 1]
+                val below = iz < nz && inside[ix][iz]
+                if (above != below) {
+                    rawHoriz.add(BoundarySegment(true, zCoord, xs[ix], xs[ix + 1]))
+                }
+            }
+        }
+        for (ix in 0..nx) {
+            val xCoord = xs[ix]
+            for (iz in 0 until nz) {
+                val left = ix > 0 && inside[ix - 1][iz]
+                val right = ix < nx && inside[ix][iz]
+                if (left != right) {
+                    rawVert.add(BoundarySegment(false, xCoord, zs[iz], zs[iz + 1]))
+                }
+            }
+        }
+
+        fun coalesce(segs: List<BoundarySegment>, isHoriz: Boolean): List<BoundarySegment> {
+            val groups = segs.groupBy { kotlin.math.round(it.coord * 500f).toInt() }
+            val result = ArrayList<BoundarySegment>(segs.size)
+            for ((_, g) in groups) {
+                val sorted = g.sortedBy { it.span0 }
+                var cur = sorted[0]
+                for (i in 1 until sorted.size) {
+                    val s = sorted[i]
+                    if (s.span0 <= cur.span1 + 1e-3f) {
+                        cur = BoundarySegment(isHoriz, cur.coord, cur.span0, max(cur.span1, s.span1))
+                    } else {
+                        result.add(cur)
+                        cur = s
+                    }
+                }
+                result.add(cur)
+            }
+            return result
+        }
+
+        val boundary = coalesce(rawHoriz, true) + coalesce(rawVert, false)
+        if (boundary.isEmpty()) return null
+
+        // Estimate exact max distance across boundary midlines and cell centers.
+        val probeXs = ArrayList<Float>(xs.size * 2)
+        val probeZs = ArrayList<Float>(zs.size * 2)
+        for (i in 0 until nx) probeXs.add((xs[i] + xs[i + 1]) * 0.5f)
+        for (i in xs.indices) for (j in i + 1 until xs.size) probeXs.add((xs[i] + xs[j]) * 0.5f)
+        for (i in 0 until nz) probeZs.add((zs[i] + zs[i + 1]) * 0.5f)
+        for (i in zs.indices) for (j in i + 1 until zs.size) probeZs.add((zs[i] + zs[j]) * 0.5f)
+
+        val tempSurface = CompoundHipSurface(expanded, boundary, 1f, 1f)
+        var maxDist = 0f
+        for (px in probeXs) {
+            for (pz in probeZs) {
+                if (!tempSurface.isInside(px, pz, eps = -1e-4f)) continue
+                val d = tempSurface.distanceToBoundary(px, pz)
+                if (d > maxDist) maxDist = d
+            }
+        }
+        val safeMaxDist = maxDist.coerceAtLeast(0.6f)
+        // Natural crisp hip slope capped cleanly so tall wings stay proportional.
+        val slope = min(0.56f, maxRidgeCap / safeMaxDist).coerceIn(0.36f, 0.62f)
+        return CompoundHipSurface(expanded, boundary, safeMaxDist, slope)
     }
 }

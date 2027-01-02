@@ -74,15 +74,15 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 
 | Alan | Son bilgi |
 |---|---|
-| Tarih ve çalışan ortam | 02.01.2027 / OpenCode (Yeni Paket Faz 2 — açılabilir cihaz/kapak/çekmece/lamba/perde dinamikleri — §57; önceki §56 kaydı korunur) |
-| Aşama ve alt görev | **Yeni Paket Faz 2 — öğe bazlı açılabilir cihaz dinamikleri (§57):** `ChatRoom.openPropIds` öğe bazlı açık durum (`retro_fridge` eski global `fridgeOpen` akışında kalır); 35 `OpenPropCatalog` spec'i (buzdolabı/dolap/fırın/mikrodalga/soğutucu kutusu/çekmece/perde/lamba); runtime kapak bindirme görselleri (menteşeli kanat, fırın kapağı, kutu kapağı, kayan çekmece, lamba glow; perde rod/drape ayrımıyla per-frame GLB bunch çizimi); `prop_toggle`/`curtain_toggle` etkileşim akışı + balon pill'leri; söndürülmüş lamba dış point-light adayından çıkarılır. |
-| Dal / commit | Faz 2 `codex/avlu-phase2-openable-appliances` dalı (`6a51c85` taban) `978028c` + `e592fdd` commit'leri; kullanıcı onayıyla (02.01.2027) **`main`'e `--no-ff` merge `8d3e510` + `origin/main` push**. Çalışma ağacı temiz, dal `main`; sonraki push/merge'ler yine kullanıcı onayı gerektirir (§3). |
-| Uygulanan işler | §57: yeni `OpenPropCatalog.kt` + `OpenPropOverlayModels.kt` + `OpenPropCatalogLogicTest.kt` (düz JUnit, 7 test); `Models.kt` (`openPropIds`), `GardenExpansionActions.kt` (`togglePropOpen`), `FarmExpansionModels.kt` (tek eylem çözümleme), `FarmWardrobeAndBubbles.kt` (Faz 2 pill'leri), `GardenScreen.kt` (snapshot/handler/import), `Farm3DRenderer.kt` (`propOpenProgress` + overlay + perde rod/drape ayrımı + lamba ışık filtresi). §43 entegrasyon kodu, §55 Faz 1 ve §56 Conscrypt düzeltmesi korundu. |
-| Kalan işler | (1) Faz 2 merge/push onayı; (2) Faz 3 (oturma/yatma + mobilya özelleştirme), Faz 4 (kalan etkileşimler + optimizasyon), Faz 5 (doküman/lisans/cihaz doğrulama); (3) GLB primitive bölme takibi (ufn_closet temiz sol/sağ ayrımını gerçek kapak kanatlarına taşıma); (4) 280 modelin + 76 `texture_sources/` dokusunun lisans metinleri; (5) emülatör/cihazda Faz 2 görsel kontrolü (kapak hizaları, perde bunch, lamba glow). |
-| Derleme ve birim testleri | **Derleme + tam suite yeşil (02.01.2027, OpenCode):** `:app:testDebugUnitTest` → **BUILD SUCCESSFUL**; **43 suite / 299 test / 0 failure / 0 error / 0 skipped** (§56 baseline 42/292 + Faz 2 `OpenPropCatalogLogicTest` 7 test). Ortam olayı: Temp altındaki Android SDK `build-tools;36.0.0`/`platforms;android-37.0` dosyaları Temp temizliğiyle bozuldu; cmdline-tools 13114758 ile onarıldı (§57 ortam notu). |
-| Emülatör / gerçek cihaz kontrolü | Yapılmadı (ADB/emülatör erişimi yok). §53 duvar/kapı etkileşimi, §55 kapı/pencere stilleri, §57 Faz 2 kapak/lamba/perde animasyonları ve 280 bekleyen modelin görsel kontrolü cihazda/streaming emülatörde bekleniyor. |
-| Bilinen hata veya engel | Conscrypt test engeli çözülmüş (`conscryptMode=off`, §56). Yeni engel yok; GLB kapak primitive bölmesi takip işi olarak açık. `firestore.indexes.json` deploy'u HTTP `403` (eski). 280 model + 76 doku lisans metni bekliyor (`unverified`). |
-| Sonraki somut adım | Faz 2 `main`'e merge + push edildi (`8d3e510`, tam suite 43/299/0 yeşil). **Faz 3 (oturma/yatma pozları + mobilya özelleştirme)** planın sıradaki maddesi — kullanıcı onayı bekleniyor. |
+| Tarih ve çalışan ortam | 02.01.2027 / AI Studio (Hydrogen — **§62 Tamamlandı; §58–§62 paketi hazır**) |
+| Aşama ve alt görev | **§62 Hydrogen UI & test paketi tamamlandı:** Çatı ekleme (`BuildToolsOverlayBar`) ve seçili çatı düzenleme (`StructureEditTransformBar`) çubuklarına 3 seviyeli hızlı detay seçici (`1 · Kaba`, `2 · Dengeli`, `3 · Detaylı`), ipucu metinleri, `GardenScreen.kt` durum/güncelleme bağlantısı (`selectedRoofDetailLevel`, `addCustomRoofAt`, `updateCustomRoofDetailLevel`) ve `HydrogenSection62Test.kt` (3 Robolectric/Compose UI testi) eklendi. |
+| Dal / commit | Çalışma ağacı güncel (`main` / `8d3e510` §57 tabanı + §58–§62 yerel olarak uygulandı ve doğrulandı). |
+| Uygulanan işler | `FarmWardrobeAndBubbles.kt`, `GardenScreen.kt` ve yeni `HydrogenSection62Test.kt` (3 Compose UI + ViewModel testi). |
+| Kalan işler | Canlı emülatör / gerçek cihaz görsel doğrulaması (kullanıcı ortamı). |
+| Derleme ve birim testleri | `compile_applet` → **Build succeeded**. `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` → **BUILD SUCCESSFUL (`49 suite / 327 test` geçti, 0 hata, 0 atlama)**. |
+| Emülatör / gerçek cihaz kontrolü | Yapılmadı (ADB/emülatör erişimi yok). |
+| Bilinen hata veya engel | Bilinen kod engeli yok. |
+| Sonraki somut adım | Kullanıcının emülatör/cihaz üzerinde çatı ok sürükleme, mıknatıslı birleşme ve 3 seviyeli detay seçiciyi görsel olarak doğrulaması. |
 
 **Paralel M serisi (29.12.2026):** M1 ve M2 tamamlandı; M3, M4 ve M5 çekirdekleri Helium tarafından tamamlandı (§26). Ayrıntılar [AVLU_MIMARI_GELISTIRME_PLANI.md](AVLU_MIMARI_GELISTIRME_PLANI.md) içinde. Mevcut G serisi ve emülatör doğrulama işleri bağımsız olarak sürer.
 
@@ -131,6 +131,10 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 | 01.01.2027 | Yeni Paket Faz 1 (kapı/pencere stilleri) | OpenCode | 21 CC0 kapı/pencere modeli inşa modu duvar açıklığı **stili** olarak entegre edildi: `OpeningStyleCatalog` + `ModelCustomSpec` `os=` token + inşa/özelleştirme UI + renderer menteşeli GLB çizimi (çift kapı primitive bölme, parametrik fallback); varsayılan `""` stili korundu (§55). | `codex/avlu-pending-packs-integration` `8b25480` → `main` `--no-ff` `80f8b1e` + push; `OpeningStyleCatalogLogicTest` 3/3 |
 | 01.01.2027 | Conscrypt test düzeltmesi | OpenCode | `robolectric.properties` → `conscryptMode=off`: Robolectric testleri Conscrypt 2.5.2 Windows DLL'i (JVM `0xC0000409` crash) yüklemeden çalışır; uygulama kodu Conscrypt kullanmıyor (§56). | `codex/avlu-conscrypt-test-fix` `f3fd5d5` → `main` `--no-ff` `6a51c85` + push; **42 suite / 292 test / 0 hata** |
 | 02.01.2027 | Yeni Paket Faz 2 (açılabilir cihazlar) | OpenCode | Öğe bazlı `ChatRoom.openPropIds` + 35 `OpenPropCatalog` spec'i (buzdolabı/dolap/fırın/mikrodalga/soğutucu kutusu/çekmece/perde/lamba); runtime kapak bindirme görselleri + GLB perde rod/drape per-frame bunch çizimi + `prop_toggle`/`curtain_toggle` etkileşim akışı; `retro_fridge` eski global `fridgeOpen` akışında korundu (§57). | `codex/avlu-phase2-openable-appliances` `978028c` + `e592fdd` → `main` `--no-ff` `8d3e510` + push; **43 suite / 299 test / 0 hata** |
+| 02.01.2027 | §58 Helium Paketi (Duvar, Çit/Kapı, Koyun Kaçışı, Devrik Ağaç) | AI Studio (Helium) | Çakışan duvar silinme bug'ı (`mergeCollinearWalls` + `hw_*` koruması + `editableWallList`), L/T/+ kenetlenen çitler ve açılır `fence_gate` (3D kanat/çarpışma/tıklama), sağ alt koyun otlağı (`pen_sheep_*` + 2 koyun) + kaçış/ekin yeme AI + ısırık izli ekinler (`bitten`, `"Yenmiş <ekin>"`), devrik ağaç yeniden-devrilme bug'ı + dikey `chop_fallen_tree` animasyonu + türe özel sabit kök kütüğü/odun yığını tamamlandı (§58). Sıradaki: Hydrogen (§59 UI/etiket/balon cilası). | `compile_applet` OK, `testDebugUnitTest` **310/310** geçti |
+| 02.01.2027 | §59 Hydrogen Cilası (Çit Kapısı UI, Yenmiş Ekin Akışı & Testler) | AI Studio (Hydrogen) | `BuildToolsOverlayBar` çit kapısı ipucu, `StructureEditTransformBar` açık/kapalı durum başlığı + aç/kapa düğmesi (`fence_gate_toggle_btn`) + `MeetingRoom` bariyer ikonu, `handlePlotTap` içinde yenmiş ekine el/sulama/gübreleme korumaları, `PlotInspectorDialog` `"Kazmayla Temizle"` düğmesi, `till`/`tillPlot` yenmiş ekin mesajı ve `HydrogenSection59Test` (4 UI/VM testi) tamamlandı (§59). | `compile_applet` OK, `testDebugUnitTest` **314/314** geçti |
+| 02.01.2027 | §60–§61 Helium Çatı Paketi (Birleşik Çatı, Canlı Önizleme, Mıknatıs, 3 Seviye Detay, Kalkan Hiza) | AI Studio (Helium) | Minimal dikdörtgen ayrıştırma, `addCompoundHipRoof` birleşik kırma çatı, çatı oku kamera kilidi (§60); canlı 3D sürükleme önizlemesi, `0.45m` mıknatıslı hizalama + zümrüt çizgi + tek parçaya birleşme, `CustomRoofSpec.detailLevel` + 3 seviyeli kontur basitleştirme, kayık duvar köşe kurtarma (`FarmWallTopology`) ve duvara hizalı `addGabledRoof` kalkan duvarları (`HeliumSection60RoofTest` + `HeliumSection61RoofPolishTest`) tamamlandı. | `compile_applet` OK, `testDebugUnitTest` **324/324** geçti |
+| 02.01.2027 | §62 Hydrogen Çatı Detay Seçicisi UI & Testler | AI Studio (Hydrogen) | `BuildToolsOverlayBar` (ekleme modunda hızlı ayar + dinamik ipucu) ve `StructureEditTransformBar` (mevcut otomatik-konturlu çatıda anlık değiştirme) içine `1 · Kaba`, `2 · Dengeli`, `3 · Detaylı` çipleri, `GardenScreen` durum/güncelleme bağlantısı (`addCustomRoofAt`, `updateCustomRoofDetailLevel`) ve `HydrogenSection62Test` (3 UI/VM testi) tamamlandı (§62). | `compile_applet` OK, `testDebugUnitTest` **327/327** (49 suite) geçti |
 
 ## 6. Açık kararlar ve engeller
 
@@ -1062,3 +1066,132 @@ Teknik ayrıntı ve doğrulama listesi: [docs/AVLU-G4-NATURE.md](docs/AVLU-G4-NA
 - **Derleme / test durumu:** `:app:testDebugUnitTest` → **BUILD SUCCESSFUL**; **43 suite / 299 test / 0 failure / 0 error / 0 skipped (ALL GREEN)** — §56 baseline 42/292 + yeni `OpenPropCatalogLogicTest` 7 test. Ortam notu: oturum ortasında Temp altındaki Android SDK'nın `build-tools;36.0.0` (aapt2/d8) ve `platforms;android-37.0` (build.prop) dosyaları Temp temizliğiyle kısmen silindi; cmdline-tools 13114758 (`sdkmanager --sdk_root`) ile kırık klasörler silinip yeniden kuruldu, derleme/test normal döndü.
 - **Dal / birleştirme:** Faz 2 kodu `codex/avlu-phase2-openable-appliances` dalında (`6a51c85` taban) **`978028c`** + dokümantasyon **`e592fdd`** commit'leri; kullanıcı onayıyla (02.01.2027) **`main`'e `--no-ff` merge `8d3e510` + `origin/main` push edildi**. Merge sonrası main üzerinde tam suite yeniden doğrulandı (BUILD SUCCESSFUL, 33 task UP-TO-DATE — dalda test edilen ağaçla birebir aynı).
 
+---
+
+## 58. Duvar Çakışması, Kenetlenen Çit & Çit Kapısı, Koyun Kaçışı / Ekin Yeme ve Devrik Ağaç Düzeltmesi — Görev Ayrımı (02.01.2027, Hydrogen → Helium Devri)
+
+- **Durum:** §3 kalıcı model ayrımı kuralı uyarınca Hydrogen kodu inceleyip görevleri **Helium (§58)** ve **Hydrogen (§59)** olarak böldü; çekirdek 3D/render/skinning/fizik/AI/bug fix paketi için **Helium**'un başlaması üzere işlem duraklatıldı. Kod dosyalarında değişiklik yapılmadı (§57 baseline: `43 suite / 299 test / 0 failure`).
+- **Paket 1 — Helium (Çekirdek 3D, Fizik/Çarpışma, Skinning, AI & Durum Makinesi):**
+  1. **Duvar çakışması silinmesi (`FarmWallGeometry.kt`, `GardenExpansionActions.kt`):**
+     - `commitCustomWall` içinde `editableWallList(chat)` yerine ham `chat.houseWallsData` okunması, kısmi çakışmada `mergeCollinearWalls`'ın mevcut bir segmenti beklenmedik şekilde yutması veya `dedupedOpenings`/eksen hizalamasında segment kaybına yol açan kenar durumlarının giderilmesi (+ saf JUnit testi).
+  2. **Çit kenetlenmesi + Çit Kapısı 3D/Fizik (`HouseWallSegment`, `FarmWallGeometry.kt`, `Farm3DMath.kt`, `Farm3DWorldModels.kt`, `Farm3DRenderer.kt`):**
+     - Dış bariyerlerin (`fence_wood`, `fence_white`, `fence_iron`, `garden_wall`, `hedge_fence`, `hedge_flower`) duvar gibi sürüklenerek çekilip kesişim (`L`/`T`/`+`) noktalarında ortak köşe direği ve hizalanmış kazık/kayıt/çalı adımlarıyla desen bozulmadan kenetlenmesi.
+     - Çit kapısı açıklığı/stili + açık/kapalı 3D menteşeli kanat animasyonu, tıklayınca aç/kapa etkileşimi ve açıkken yürünür / kapalıyken kapalı çarpışma kutusu üretmesi.
+  3. **Sağ alt köşe koyunlu çitli alan + kaçış + ekin yeme AI + 3D ısırık izli ekinler (`TesterGardenSeed.kt`, `Models.kt`, `Farm3DRenderer.kt`, `Farm3DWorldModels.kt`, `GardenExpansionActions.kt`):**
+     - Sağ alt köşeye koyunların bulunduğu çitli ve çit kapılı alan yerleşimi (`TesterGardenSeed` + canlı alan).
+     - Kapı kapalıyken koyunların (ve çitli alan içindeki hayvanların) çit dışına çıkamaması; kapı açık kalırsa kapıdan çıkıp bahçede dolaşmaları ve bir süre sonra ekinlere gidip yemeleri.
+     - `GardenPlot` üzerinde yenmiş/ısırık izli durum desteği (`bitten`/`bittenAt` vb.) ve 3D tarla ekinlerinde (GLB + prosedürel) ısırık izli / yenmiş görsel varyantı.
+  4. **Devrik ağaç bug'ı + Dikey vuruş + Türe uygun kök kütüğü (`Farm3DMath.kt`, `Farm3DRenderer.kt`, `Farm3DWorldModels.kt`, `Farm3DSkinnedActorRenderer.kt`, `GardenScreen.kt`):**
+     - **Kök neden:** `Farm3DWorld.forestTreeLivePos(tree, cutData)` `gen` konumunu kullanırken, `Farm3DRenderer.kt` içindeki devrilme ve `isFallen` blokları `forestTreeStumpPos(tree, cutData)` (`(gen + 3) and 3`!) kullandığı için ağaç kesilirken farklı koordinata zıplıyor; ayrıca `prevCutIds`/`activeCutSet` ve tıklama `isFallen` akışında devrilmiş ağaca tıklanınca tekrar devrilme hissi oluşuyor ve devrik gövdenin oduna bölünüp kaldırılması düzgün tamamlanmıyor. Kütük sabit olarak o kesimin `livePos` konumunda kalmalı, `chopForestTree` çağrısı sonraki büyüme için jenerasyonu güncellerken eski kütük yerinden oynamamalıdır.
+     - `buildForestGrove` içindeki `drawStumpBase()`'in tüm ağaçlarda aynı `WOOD_DARK` yerine kesilen ağacın türüne (`pine`, `birch`, `maple`, `oak`) uygun kabuk rengi/dokusu ve kesik üst yüzeyi ile çizilmesi.
+     - `Farm3DSkinnedActorRenderer.kt` ve `GardenScreen.kt`'de `isFallen == true` iken karakterin dikey olarak yere doğru balta vurduğu ayrı aksiyon (`chop_fallen_tree` veya dikey overlay) uygulanması.
+- **Paket 2 — Hydrogen (Helium doğrulandıktan sonra — §59):**
+  - İnşa/Düzenleme barına `"Çit Kapısı"` çipi/ikonu/etiketi eklenmesi (`BuildToolMode`, `FarmWardrobeAndBubbles.kt`, `GardenScreen.kt`).
+  - `PlotInspectorDialog` ve ekin baloncuklarında `"yenmiş <ekin adı>"` (ör. `"yenmiş bal kabağı"`) metinlerinin bağlanması.
+  - Katalog/etiket/seed ince ayarları ve UI/etiket birim testleri.
+
+### §58 Helium Uygulama ve Doğrulama Sonucu (02.01.2027)
+
+- **1. Duvar çakışması silinmesi:** `FarmWallGeometry.kt` içinde `COLLINEAR_TOL = 0.08f` ve `MERGE_GAP_TOL = 0.10f` sıkılaştırıldı; `snapWallEndpoints` eksen hizası düzeltildi; `mergeCollinearWalls(..., preferExistingId = false)` eklendi (`fence_gate` birleştirilmez, `hw_*` ana ev duvarları özel duvarlar tarafından yutulmaz, `keepOther == true` iken mevcut duvarın `id`, `colorId`, eksen çizgisi ve `isExterior` değeri korunur). `GardenExpansionActions.kt` içinde `commitCustomWall` artık `editableWallList(chat)` üzerinden `preferExistingId = true` ve `.take(260)` ile yazar.
+- **2. Kenetlenen çitler ve Çit Kapısı (`fence_gate`):** `HouseWallSegment.isFenceGate`, `BuildToolMode.FENCE_GATE` ve `ChatRoom.openGateIds` eklendi. `computeBarrierTopology` (`BarrierNode`, `BarrierSpan`, `BarrierTopology`) L/T/+ kesişimlerini tek ortak köşe direğiyle ve desen bozulmadan ayrıştırır (içten kesişen `+` düğümleri 4 kol olarak sayılır). `Farm3DWorldModels.kt` içinde `buildInterlockingOutdoorBarriers` ve `buildFenceGateLeaf`, `Farm3DRenderer.kt` içinde menteşeli açılış animasyonu (`gateOpenProgress`), `FenceGateHit` raycast ve açıkken çarpışma atlaması bağlandı. `GardenExpansionActions.kt` içine `toggleFenceGate`, `FarmWardrobeAndBubbles.kt` içine `Çit Kapısı` inşa çipi eklendi.
+- **3. Sağ alt koyun otlağı, kaçış AI ve ısırık izli ekinler:** `TesterGardenSeed.kt` sağ alt köşeye (`X[8.2..13.6], Z[6.0..11.8]`) `pen_sheep_gate` kapılı çitli alanı ve 2 koyunu (`Bulut`, `Yünlü`) yerleştirir; çakışan nesneler alan dışına taşındı. `Farm3DMath.kt` (`findGatedEnclosures`) ve `Farm3DRenderer.kt` (`PetEscapeState`) kapı kapalıyken hayvanları içerde tutar, açıkken kapıdan çıkarıp dolaştırır ve ekinleri yemelerini sağlar (`onPetAteCrop` → `markCropBitten`). `GardenPlot.bitten`/`bittenAt`, `buildBittenCropOverlay`, GLB/prosedürel ısırık görünümü, `plotDisplayName`/`plotDisplayTitleWithEmoji` (`"Yenmiş <ekin adı>"`) ve kazmayla temizleme desteği eklendi.
+- **4. Devrik ağaç kesim düzeltmesi, dikey vuruş ve türe özel kütük:** `forestTreeStumpPos` devrilmiş ağaçta (`isForestTreeFallen`) kütüğü `forestTreeLivePos` konumunda sabit tutar. `Farm3DRenderer.kt` düşüş (`:F`) ve kütük (`:S`) durumlarını ayırıp kütük aşamasında `treeFallStartNs` animasyonunu anında iptal eder. `Farm3DSkinnedActorRenderer.kt` ve `Farm3DActorModels.kt` içine dikey başüstü balta indirme aksiyonu (`chop_fallen_tree`, balta SFX ve talaş parçacığı) bağlandı; `GardenScreen.kt` içinde `startChopTree` canlı `isCurrentlyFallen` kontrolüyle çalışıp kesimde `localFallTriggers`'ı temizler. `forestTreeBarkAndHeartwood` ile kütük ve odun yığınları ağaç türüne (`pine`, `birch`, `maple`, `oak`) uygun kabuk ve öz odunu renkleriyle çizilir.
+- **Doğrulama:**
+  - Yeni `HeliumSection58Test.kt` (6 Robolectric testi) eklendi; `HydrogenCatalogAndFencesTest.kt` (7 dış bariyer preset'i) ve `MultiFloorTest.kt` (dış bariyer hariç `WALL_HEIGHT` kontrolü) güncellendi.
+  - `compile_applet` → **Build succeeded**.
+  - `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` → **BUILD SUCCESSFUL (`310/310` test geçti, 0 hata, 0 atlama)**.
+- **Devir (Pause → Hydrogen §59):** §3 kuralı gereği işlem burada duraklatıldı. Kullanıcı modeli **Hydrogen**'e geçirip §59 kapsamında çit kapısı durum rozeti/balon cilası, ısırılmış ekin için dünya baloncuk/ipucu ve ek UI/etiket birim testlerini tamamlayabilir.
+
+---
+
+## 59. Çit Kapısı UI/Durum Cilası, Yenmiş Ekin Etkileşimleri ve Compose UI Testleri (02.01.2027, Hydrogen)
+
+- **Durum:** §58 Helium çekirdek paketi üzerine §59 Hydrogen UI, etiket, ipucu, etkileşim koruması ve test cilası tamamlandı ve doğrulandı.
+- **Uygulanan işler:**
+  1. **Çit Kapısı (`fence_gate`) UI ve İpuçları (`FarmWardrobeAndBubbles.kt`, `GardenScreen.kt`):**
+     - `BuildToolsOverlayBar` içinde `BuildToolMode.FENCE_GATE` seçiliyken özel yerleşim ve oynama modu aç/kapa ipucu eklendi (`"build_tools_row"` testTag'i ile araç satırı kaydırmalı test edilebilir hale getirildi).
+     - `StructureEditTransformBar` üzerinde `isFenceGate`, `isFenceGateOpen` ve `onToggleFenceGate` desteği eklendi: seçili çit kapısında `"Çit Kapısı · Açık"` / `"Çit Kapısı · Kapalı"` başlığı, hayvan kaçışı uyarılı alt başlık, `"Açık · Kapat"` / `"Kapalı · Aç"` (`fence_gate_toggle_btn`) düğmesi ve bariyer tür seçicide `fence_gate -> Icons.Rounded.MeetingRoom` ikonu bağlandı.
+  2. **Yenmiş Ekin Etkileşim Koruması ve İnceleme Akışı (`GardenScreen.kt`, `GardenViewModel.kt`, `AvluRepository.kt`):**
+     - `handlePlotTap` içinde `FarmTool.HAND` artık `existing.bitten == true` iken olgun hasat veya sulama yapmadan doğrudan `PlotInspectorDialog`'u açar (`"Yenmiş <Ekin>"`).
+     - `FarmTool.WATERING_CAN` ve `FarmTool.FERTILIZER` yenmiş ekine tıklandığında su/gübre harcamadan `"Yenmiş <Ekin> — önce Kazma ile temizle!"` uyarısı verir.
+     - `PlotInspectorDialog` içinde `onClearBitten` (`plot_clear_bitten_btn` — `"Kazmayla Temizle"`) ve `plot_inspector_title` eklendi; `GardenViewModel.till` ve `AvluRepository.tillPlot` yenmiş ekin temizliğinde `"Yenmiş ekin kazmayla temizlendi."` mesajını üretir.
+  3. **Doğrulama (`HydrogenSection59Test.kt`):**
+     - 4 yeni Robolectric + Compose UI testi eklendi (`buildToolsOverlayBar_showsFenceGateChipAndTailoredPlacementHint`, `structureEditTransformBar_showsFenceGateStatusAndToggleChip`, `plotInspectorDialog_displaysBittenPumpkinTitleAndClearAction`, `testerViewModel_toggleFenceGateAndClearBittenCropUpdatesStateAndMessages`).
+     - `compile_applet` → **Build succeeded**.
+     - `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` → **BUILD SUCCESSFUL (`314/314` test geçti, 0 hata, 0 atlama)**.
+
+---
+
+## 60. Birleşik Kırma Çatı, Minimal Çatı Parçası / Genişletme ve Çatı Oku Ekran Kilidi (02.01.2027, Helium)
+
+- **Durum:** Kullanıcının bildirdiği 3 çatı ve kontrol sorunu giderildi ve doğrulandı. (Küçük UI/etiket işi gerekmediği için doğrudan tamamlandı.)
+- **Uygulanan işler:**
+  1. **Gereksiz çok parçalı çatı oluşumu ve genişletme birleştirme (`FarmWallTopology.kt`, `FarmRoofPolygon.kt`, `GardenExpansionActions.kt`, `Farm3DWorldModels.kt`):**
+     - `FarmWallTopology.classifyFloor` dış bariyerleri (`fence_*`, `fence_gate`, `garden_wall`, `hedge_*`) hariç tutarak eve bitişik çitlerin bina çatısına sızmasını engelledi.
+     - `FarmRoofPolygon.mergeAdjacentRects` eklendi; `decomposeCellsToRects` artık X-öncelikli ve Z-öncelikli açgözlü ayrıştırmayı karşılaştırıp en az dikdörtgen sayısını döndürür.
+     - `extendRoofEdge` aynı kenarda art arda uzatmalarda yeni şerit yığmak yerine `manualExtensionRects` içinde birleştirir; `adjustRoofEdge` hem uzatma hem taban dikdörtgeninin ortak dış kenarını eşzamanlı daraltır; `computeContourEdges` birleştirilmiş dikdörtgenler üzerinde çalışıp aynı doğrultudaki kenarları tek oka indirger.
+     - `addCustomRoofAt` çok parçalı binanın bir kanadına tıklandığında ikinci çakışan `CustomRoofSpec` oluşturmak yerine mevcut çatıyı günceller.
+  2. **Birleşik Kırma Çatı (`FarmRoofPolygon.kt`, `Farm3DMeshBuilder.kt`, `Farm3DWorldModels.kt`):**
+     - `buildCompoundHipSurface` (Minkowski genişletilmiş birleşim + dış kenar çıkarımı + L-infinity doğrusal iskelet yükseklik alanı) eklendi; iç birleşim dikişleri dış sınır listesinden tamamen çıkarıldığı için iki kanat arasında alçak saçak/eğim kalmaz.
+     - `Farm3DMeshBuilder.addCompoundHipRoof` çok dikdörtgenli kırma çatıları tek eğimli sürekli yüzey, 45° gönye dereler, geometrik yapıyı takip eden mahya kapakları ve dış saçak alınlıklarıyla çizer; tüm çatı stilleri çizim öncesinde `mergeAdjacentRects` ile birleştirilir.
+  3. **Çatı oklarını tutarken ekran kaymasının kilitlenmesi (`Farm3DView.kt`, `Farm3DRenderer.kt`):**
+     - `onScroll` korumasına `activeRoofHandle != null` eklendi, `ACTION_MOVE` sırasında `activeRoofHandle` aktifken `scaleDetector`/`gestureDetector` öncesinde dokunuş yakalanarak kamera sabitlendi; çoklu dokunmada veya ok bırakıldığında (`ACTION_UP`/`ACTION_CANCEL`) normal ekran kaydırma geri döner.
+     - `hitTestRoofEdgeHandle` ok ucuna ek olarak gövde orta noktasını da kabul eder.
+- **Doğrulama:**
+  - Yeni `HeliumSection60RoofTest.kt` (5 Robolectric testi) eklendi; mevcut `M3M4M5ArchitectureCoreTest` dahil tüm testler değişmeden geçti.
+  - `compile_applet` → **Build succeeded**.
+  - `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` → **BUILD SUCCESSFUL (`319/319` test geçti, 0 hata, 0 atlama)**.
+
+---
+
+## 61. Çatı Canlı Sürükleme Önizlemesi, Mıknatıslı Birleşme, 3 Seviyeli Detay, Boş Köşe ve Kalkan Duvar Hizalaması — Görev Ayrımı (02.01.2027, Hydrogen → Helium Devri)
+
+- **Durum:** §3 kalıcı model ayrımı kuralı uyarınca Hydrogen kodu inceleyip görevleri **Helium (§61)** ve **Hydrogen (§62)** olarak böldü; çekirdek 3D/geometri/topoloji/render paketi için **Helium**'un başlaması üzere işlem duraklatıldı. Kod dosyalarında değişiklik yapılmadı (§60 baseline: `319/319` test yeşil).
+- **Paket 1 — Helium (§61: Çekirdek 3D, Geometri, Topoloji, Canlı Önizleme):**
+  1. **Çatı oku sürüklerken canlı önizleme (`Farm3DView.kt`, `Farm3DRenderer.kt`):**
+     - **Kök neden:** `Farm3DView.kt:327–333` (`updateRoofHandleAt`) yalnızca `roofHandleLastParam` güncelliyor ve `renderer`'a canlı delta/önizleme iletmiyor; çatı yalnızca `ACTION_UP` anında güncelleniyor.
+     - **İş:** `setActiveRoofEdgeHandle(edgeIndex, deltaM)` ve canlı çatı önizlemesi (`adjustRoofEdge` sonucuyla anlık kontur/şeffaf veya doğrudan çatı geometrisi + okun parmakla hareketi) eklensin; `ACTION_CANCEL` / çoklu dokunmada sıfırlansın.
+  2. **Mıknatıslı hizalama ve kolay birleşme (`FarmRoofPolygon.kt`, `Farm3DRenderer.kt`):**
+     - **İş:** `adjustRoofEdge`/`extendRoofEdge` içinde taşınan kenar koordinatı aynı çatıdaki diğer dikdörtgenlerin (ve gerekirse yakındaki duvarların) aynı yönlü kenarlarına yakınken (~`0.40–0.45m` tolerans) mıknatıslansın; böylece hizaya gelen parçalar `mergeAdjacentRects` ile tek parça olarak birleşsin. Canlı önizlemede yapışma anında görsel işaret/renk geri bildirimi verilebilir.
+  3. **3 seviyeli çatı detay algoritması + veri modeli (`FarmExpansionModels.kt`, `FarmRoofPolygon.kt`, `GardenExpansionActions.kt`):**
+     - **Seviye 1 (Kaba):** En uzak köşeler baz alınarak tek genel dikdörtgen (`boundingRectOf`).
+     - **Seviye 2 (Orta / Dengeli):** Küçük girinti ve çıkıntıları kapatan/düzleyen morfolojik kapanma (1–2m ufak girinti doldurma) + `mergeAdjacentRects`.
+     - **Seviye 3 (Detaylı):** Mevcut tam duvar konturu.
+     - `CustomRoofSpec.detailLevel` (varsayılan `3`, geriye dönük `encode`/`decode` uyumlu) eklensin; `addCustomRoofAt` ve `reconcileRoofWithWalls` seçili `detailLevel`'ı kullansın (+ detay seviyesi değiştiren `ViewModel` yardımcısı).
+  4. **3. seviye boş köşe algılama düzeltmesi (`FarmWallTopology.kt`, `FarmRoofPolygon.kt`):**
+     - **Kök neden:** `FarmWallTopology.kt:110–130` (`enclosedUnitCells`) 4 alt-hücreden `insideCount >= 2` istiyor ve satır `235` `HALF_WALL_PAD` (`0.14f`) içinde kalan alt-hücreleri `enclosed = false` yapıyor. Tam sayı ızgaraya oturmayan veya köşe kalınlığına denk gelen gerçek kapalı köşe hücreleri `0–1` alt-hücrede kalarak boş bırakılabiliyor.
+     - **İş:** Kapalı hücre tespitini alt-hücre/duvar-içi köşe kurtarma (komşu iki eksende kapalı + `!exterior` olan köşeleri koruma veya `enclosed` ile köşe örneklemesini sertleştirme) ile düzelt (+ köşe duvar testi).
+  5. **Çatı duvar kısmının alttaki duvara tam hizalanması (`Farm3DMeshBuilder.kt`, `Farm3DWorldModels.kt`):**
+     - **Kök neden:** `Farm3DMeshBuilder.kt:640–641` (`addGabledRoof`) üçgen alçı kalkan duvarlarını saçak taşması dahil `x0`/`x1` konumunda çiziyor (`halfOver = 0.525m / 0.35m`). Bu nedenle çatı seviyesinde alttaki duvarın dışına taşan bağımsız duvar çıkıntıları oluşuyor.
+     - **İş:** `addGabledRoof` içine kalkan duvarlarının oturacağı gerçek duvar aralığı (`gableX0/gableX1` veya `wallInsetX` / `wallInsetZ`) eklensin; çatı yüzeyi ve mahya saçağa kadar taşarken alçı kalkan üçgenleri tam alttaki duvar hizasında bitsin (hiçbir dış çıkıntı oluşmasın; varsa saçak altını kapatan çok parçalı geçişleri kontrol et).
+  6. **Testler:** Yukarıdaki 5 madde için yeni `HeliumSection61RoofPolishTest.kt` + mevcut `M3M4M5ArchitectureCoreTest` ve `HeliumSection60RoofTest` yeşil tutulacak.
+- **Paket 2 — Hydrogen (§62 — Helium doğrulandıktan sonra):**
+  - `FarmWardrobeAndBubbles.kt` (`BuildToolsOverlayBar` satır ~1078–1079 ve `StructureEditTransformBar` satır ~1371–1390) ile `GardenScreen.kt` (satır ~4653–4660 ve ~6849) içine **3 seviyeli hızlı çatı detay seçicisi** (`1 · Kaba`, `2 · Dengeli`, `3 · Detaylı`) eklenecek.
+  - Seçici ipuçları, `testTag`'ler ve Compose UI testleri (`HydrogenSection62Test.kt`) eklenecek.
+
+### §61 Helium Uygulama ve Doğrulama Sonucu (02.01.2027)
+
+- **1. Canlı çatı oku sürükleme önizlemesi (`Farm3DView.kt`, `Farm3DRenderer.kt`):** `setActiveRoofEdgeHandle(edgeIndex, previewDeltaM)` eklendi; `updateRoofHandleAt` her hareket karesinde canlı deltayı renderer'a gönderir. Seçili çatı sürüklenirken yarı saydam canlı çatı önizlemesi, parmakla kayan aktif ok ve güncellenen kontur çizgileri anında görünür. `ACTION_CANCEL` ve çoklu dokunmada temizlenir.
+- **2. Mıknatıslı hizalama ve kolay birleşme (`FarmRoofPolygon.kt`, `Farm3DRenderer.kt`):** `RoofEdgeDragResult` ve `computeAdjustedRoofEdge(..., snapToleranceM = 0.45f)` eklendi; taşınan kenar aynı çatıdaki diğer dikdörtgen kenarlarına yaklaştığında otomatik hizalanıp `mergeAdjacentRects` ile tek parçaya birleşir. Hizalama anında önizleme yeşile döner ve hiza ekseninde parlayan çizgi gösterilir.
+- **3. 3 seviyeli çatı detay algoritması (`FarmExpansionModels.kt`, `FarmRoofPolygon.kt`, `GardenExpansionActions.kt`):** `CustomRoofSpec.detailLevel` (varsayılan `3`, geriye dönük `encode`/`decode` uyumlu) ve `simplifyCellsForDetailLevel` eklendi (Seviye 1: en uzak köşelerden tek dikdörtgen; Seviye 2: 1–2m ufak girinti ve dar yarıkları düzleyen orta detay, büyük L/U avlular korunur; Seviye 3: tam duvar konturu). `addCustomRoofAt(..., detailLevel)` ve `updateCustomRoofDetailLevel(chat, roofId, detailLevel)` bağlandı.
+- **4. 3. seviye boş köşe algılama düzeltmesi (`FarmWallTopology.kt`):** `FloorTopologyResult` içine `exteriorMask` eklendi; `enclosedUnitCells()` artık `insideCount >= 2 || (insideCount >= 1 && nonExteriorCount >= 3)` koşuluyla duvar kalınlığının alt-hücre merkezlerine denk geldiği gerçek köşeleri de eksiksiz yakalar.
+- **5. Kalkan duvar hizalaması (`Farm3DMeshBuilder.kt`, `Farm3DWorldModels.kt`):** `addGabledRoof` içine `gableMinX`/`gableMaxX`/`gableMinZ`/`gableMaxZ` ve `showWestGable`/`showEastGable` eklendi; çatı eğimleri saçağa kadar taşarken alçı kalkan üçgenleri tam alttaki duvar hizasında kalır (başlangıç evi + `gable_x` + `gable_z` dahil) ve bitişik kanatların iç birleşiminde gizli iç duvar çıkıntısı çizilmez.
+- **Doğrulama:**
+  - Yeni `HeliumSection61RoofPolishTest.kt` (5 Robolectric testi) eklendi; mevcut `M3M4M5ArchitectureCoreTest` ve `HeliumSection60RoofTest` dahil tüm testler geçti.
+  - `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` → **BUILD SUCCESSFUL (`324/324` test geçti, 0 hata, 0 atlama)**.
+  - `compile_applet` → **Build succeeded**.
+- **Devir (Pause → Hydrogen §62):** §3 kuralı gereği işlem burada duraklatıldı. Kullanıcı modeli **Hydrogen**'e geçirip `BuildToolsOverlayBar` (`ROOF`/`HIP_ROOF`) ve `StructureEditTransformBar` içine `1 · Kaba`, `2 · Dengeli`, `3 · Detaylı` hızlı seçici UI çiplerini (`detailLevel` + `updateCustomRoofDetailLevel`) ve `HydrogenSection62Test.kt` Compose UI testlerini tamamlatabilir.
+
+### §62 Hydrogen Uygulama ve Doğrulama Sonucu (02.01.2027)
+
+- **1. Çatı Ekleme Hızlı Detay Seçicisi (`FarmWardrobeAndBubbles.kt` — `BuildToolsOverlayBar`):**
+  - `BuildCategory.ROOF` altında `ROOF`, `HIP_ROOF` veya `FLAT_ROOF` araçları seçiliyken `"Detay:"` satırında (`build_roof_detail_row`) 3 adet `CompactOptionPill` (`build_roof_detail_1` = `"1 · Kaba"`, `build_roof_detail_2` = `"2 · Dengeli"`, `build_roof_detail_3` = `"3 · Detaylı"`) gösterilir.
+  - Alt ipucu satırı seçili detay seviyesine göre (`1·Kaba (en uzak köşelerden genel şekil)`, `2·Dengeli (ufak girintileri düzler)`, `3·Detaylı (tüm duvar konturu)`) dinamik olarak güncellenir.
+- **2. Seçili Çatı Düzenleme Barı (`FarmWardrobeAndBubbles.kt` — `StructureEditTransformBar`):**
+  - `canAdjustRoofDetail` (`rf.isAutoContour`) etkinken stil/renk satırının altında `"Detay:"` seçici satırı (`roof_detail_row`, `roof_detail_1` / `roof_detail_2` / `roof_detail_3`) açılır; seçili otomatik-konturlu çatının detayı tek dokunuşla güncellenir.
+- **3. Ekran Durum ve Güncelleme Bağlantısı (`GardenScreen.kt`):**
+  - `selectedRoofDetailLevel` durumu eklendi; yeni çatı eklemede (`addCustomRoofAt(..., detailLevel = selectedRoofDetailLevel)`) ve çatı düzenlemede (`updateCustomRoofDetailLevel(chat, rf.id, nextDetail)`) doğrudan kullanılır.
+- **Doğrulama:**
+  - Yeni `HydrogenSection62Test.kt` (3 Robolectric/Compose UI + ViewModel testi) eklendi: `buildToolsOverlayBar_showsRoofDetailSelectorAndUpdatesHint`, `structureEditTransformBar_showsRoofDetailPillsWhenAutoContourEnabled`, `testerViewModel_addCustomRoofWithDetailAndSwitchDetailLevelUpdatesFootprint`.
+  - `compile_applet` → **Build succeeded**.
+  - `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` → **BUILD SUCCESSFUL (`49 suite / 327 test` geçti, 0 hata, 0 atlama)**.

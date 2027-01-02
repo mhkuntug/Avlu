@@ -97,7 +97,9 @@ object FarmWallTopology {
         val rows: Int,
         /** True for every sub-cell enclosed by walls on this floor. */
         val enclosedMask: BooleanArray,
-        val classifications: Map<String, WallClassification>
+        val classifications: Map<String, WallClassification>,
+        /** True for sub-cells reachable from outside air via flood-fill. */
+        val exteriorMask: BooleanArray = BooleanArray(0)
     ) {
         fun isPointEnclosed(wx: Float, wz: Float): Boolean {
             val c = floor((wx - minX) / cellSize).toInt()
@@ -106,7 +108,15 @@ object FarmWallTopology {
             return enclosedMask[r * cols + c]
         }
 
-        /** Returns integer 1m x 1m world grid cells that are enclosed (at least half covered). */
+        private fun isPointNonExterior(wx: Float, wz: Float): Boolean {
+            val c = floor((wx - minX) / cellSize).toInt()
+            val r = floor((wz - minZ) / cellSize).toInt()
+            if (c !in 0 until cols || r !in 0 until rows) return false
+            val idx = r * cols + c
+            return if (exteriorMask.size == enclosedMask.size) !exteriorMask[idx] else enclosedMask[idx]
+        }
+
+        /** Returns integer 1m x 1m world grid cells that are enclosed, recovering offset wall corners. */
         fun enclosedUnitCells(): Set<Pair<Int, Int>> {
             val out = LinkedHashSet<Pair<Int, Int>>()
             val xStart = floor(minX).toInt()
@@ -116,14 +126,19 @@ object FarmWallTopology {
             for (gz in zStart..zEnd) {
                 for (gx in xStart..xEnd) {
                     var insideCount = 0
+                    var nonExteriorCount = 0
                     for (sz in 0..1) {
                         for (sx in 0..1) {
-                            if (isPointEnclosed(gx + 0.25f + sx * 0.5f, gz + 0.25f + sz * 0.5f)) {
-                                insideCount++
-                            }
+                            val px = gx + 0.25f + sx * 0.5f
+                            val pz = gz + 0.25f + sz * 0.5f
+                            if (isPointEnclosed(px, pz)) insideCount++
+                            if (isPointNonExterior(px, pz)) nonExteriorCount++
                         }
                     }
-                    if (insideCount >= 2) out.add(gx to gz)
+                    // Recover real corners where slightly offset walls swallow 2-3 of the 4 sub-cells.
+                    if (insideCount >= 2 || (insideCount >= 1 && nonExteriorCount >= 3)) {
+                        out.add(gx to gz)
+                    }
                 }
             }
             return out
@@ -146,7 +161,7 @@ object FarmWallTopology {
         hoz: Float = Farm3DWorld.activeHouseOffsetZ
     ): FloorTopologyResult {
         val safeFloor = floor.coerceIn(1, 2)
-        val floorWalls = walls.filter { it.floor.coerceIn(1, 2) == safeFloor }
+        val floorWalls = walls.filter { !it.isOutdoorBarrier && it.floor.coerceIn(1, 2) == safeFloor }
         val barriers = ArrayList<Farm3DWorld.WallBox>(floorWalls.size + 12)
         if (safeFloor == 1 && includeBaseHouseSeed && floorWalls.none { it.id.startsWith("hw_") }) {
             barriers.addAll(Farm3DWorld.houseWallsWithOffset(hox, hoz))
@@ -319,7 +334,8 @@ object FarmWallTopology {
             cols = cols,
             rows = rows,
             enclosedMask = enclosed,
-            classifications = classifications
+            classifications = classifications,
+            exteriorMask = exterior
         )
     }
 

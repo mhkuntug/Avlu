@@ -389,6 +389,34 @@ object Farm3DActorModels {
                 headPitch = 4f + strike * 8f
                 heldProp = "axe"
             }
+            "chop_fallen_tree" -> {
+                val cyc = (animTime * 1.15f) % 1.0f
+                val (lift, strike) = when {
+                    cyc < 0.42f -> (cyc / 0.42f) to 0f
+                    cyc < 0.60f -> {
+                        val u = ((cyc - 0.42f) / 0.18f).coerceIn(0f, 1f)
+                        (1f - u) to (u * u)
+                    }
+                    else -> {
+                        val u = ((cyc - 0.60f) / 0.40f).coerceIn(0f, 1f)
+                        0f to (1f - u)
+                    }
+                }
+                bodyPitch = 14f - lift * 12f + strike * 26f
+                bodyTwist = 0f
+                rArmYaw = 0f
+                lArmYaw = 0f
+                rArmPitch = -92f - lift * 76f + strike * 98f
+                rElbowBend = -22f - lift * 18f + strike * 18f
+                lArmPitch = -88f - lift * 72f + strike * 94f
+                lElbowBend = -20f - lift * 16f + strike * 16f
+                rArmRoll = -4f; lArmRoll = 4f
+                hipOffsetY = -strike * 0.08f
+                lThighPitch = -18f; lKneeBend = 24f; rThighPitch = 8f; rKneeBend = 18f
+                headYaw = 0f
+                headPitch = 16f + strike * 14f
+                heldProp = "axe"
+            }
             "chop" -> {
                 // 3-phase weighted axe chop (wind-up -> explosive strike -> recoil)
                 val cyc = (animTime * 1.12f) % 1.0f

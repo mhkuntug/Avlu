@@ -2073,6 +2073,8 @@ class AvluRepository(private val db: FirebaseFirestore) {
                             "stage" to 0L,
                             "hydration" to 0L,
                             "waterCount" to 0L,
+                            "bitten" to false,
+                            "bittenAt" to null,
                             "plantedBy" to actorName.take(80),
                             "lastWateredBy" to "",
                             "updatedAt" to FieldValue.serverTimestamp()
@@ -2099,10 +2101,10 @@ class AvluRepository(private val db: FirebaseFirestore) {
                 tx.update(
                     roomRef,
                     mapOf(
-                        "gardenLastAction" to if (clearedWithered) {
-                            "$actorName kurumuş ekini kazmayla temizledi".take(160)
-                        } else {
-                            "$actorName yeni bir toprak karesi kazdı".take(160)
+                        "gardenLastAction" to when {
+                            existingPlot?.bitten == true -> "$actorName yenmiş ekini kazmayla temizledi".take(160)
+                            clearedWithered -> "$actorName kurumuş ekini kazmayla temizledi".take(160)
+                            else -> "$actorName yeni bir toprak karesi kazdı".take(160)
                         },
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
@@ -2274,6 +2276,8 @@ class AvluRepository(private val db: FirebaseFirestore) {
                             "stage" to 0L,
                             "hydration" to 78L,
                             "waterCount" to 1L,
+                            "bitten" to false,
+                            "bittenAt" to null,
                             "plantedBy" to actorName.take(80),
                             "lastWateredBy" to actorName.take(80),
                             "lastWateredAt" to FieldValue.serverTimestamp(),
@@ -2373,6 +2377,49 @@ class AvluRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, "chats/${chat.id}/gardenPlots/${plot.id}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markPlotBitten(
+        chat: ChatRoom,
+        plot: GardenPlot,
+        petName: String
+    ): Result<Unit> {
+        val plotId = plot.id.ifBlank { "plot_${plot.slotIndex}" }
+        val species = GardenCatalog.plantById(plot.species)
+        val eatenName = GardenCatalog.plotDisplayName(species.id, bitten = true)
+        return try {
+            requireUserId()
+            val roomRef = db.collection("chats").document(chat.id)
+            val plotRef = roomRef.collection("gardenPlots").document(plotId)
+            db.runTransaction { tx ->
+                val snap = tx.get(plotRef)
+                if (!snap.exists()) return@runTransaction
+                val currentSpecies = snap.getString("species").orEmpty()
+                val alreadyBitten = snap.getBoolean("bitten") == true
+                if (currentSpecies.isBlank() || alreadyBitten) return@runTransaction
+                tx.update(
+                    plotRef,
+                    mapOf(
+                        "bitten" to true,
+                        "bittenAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                tx.update(
+                    roomRef,
+                    mapOf(
+                        "gardenLastAction" to "$petName bahçeden yedi: $eatenName".take(160),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }.await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "chats/${chat.id}/gardenPlots/$plotId")
             Result.failure(e)
         }
     }

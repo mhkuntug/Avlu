@@ -199,6 +199,7 @@ class Farm3DSkinnedActorRenderer(
             "harvest", "gather" -> ual2("Farm_Harvest", loop = true) ?: ual1("PickUp_Table")
             "harvest_tree" -> ual2("Farm_Watering", loop = true) ?: ual1("PickUp_Table")
             "chop_wood", "chop_tree", "axe", "pickaxe" -> ual2("TreeChopping_Loop", loop = true) ?: ual1("Push_Loop")
+            "chop_fallen_tree" -> ual2("TreeChopping_Loop", loop = true) ?: ual1("PickUp_Table", loop = true)
             "dig" -> ual2("TreeChopping_Loop", loop = true) ?: ual2("Farm_Harvest", loop = true)
             "shovel", "clear_snow", "snow_shovel" -> ual1("Idle_Loop") ?: ual2("Farm_Harvest", loop = true)
             "rake", "sweep", "clean_mess" -> ual1("PickUp_Table", loop = true) ?: ual1("Interact", loop = true)
@@ -331,7 +332,7 @@ class Farm3DSkinnedActorRenderer(
             "walk_carry_bucket", "idle_carry_bucket", "carry_water",
             "well_crank", "well_pickup",
             "stair_climb_up", "stair_climb_down", "climb_stair",
-            "harvest_tree", "chop_wood", "chop_tree", "axe", "dig",
+            "harvest_tree", "chop_wood", "chop_tree", "chop_fallen_tree", "axe", "dig",
             "shovel", "clear_snow", "snow_shovel",
             "prep_chop", "stir_pot", "stir_pan", "cook", "prep_pot",
             "pet_horse", "ride_horse", "pour_water",
@@ -487,6 +488,26 @@ class Farm3DSkinnedActorRenderer(
                 rotBone("upperarm_r", 1f, 0f, 0f, 0.54f)
                 rotBone("upperarm_r", 0f, 0f, 1f, 0.34f)
                 rotBone("lowerarm_r", 1f, 0f, 0f, 0.28f)
+            }
+            "chop_fallen_tree" -> {
+                // Vertical overhead downward chop onto a fallen tree trunk resting on the ground
+                val cyc = (phaseSec * 1.15f) % 1.0f
+                val down = when {
+                    cyc < 0.42f -> -(cyc / 0.42f) // wind-up high overhead
+                    cyc < 0.60f -> -1f + ((cyc - 0.42f) / 0.18f) * 2.15f // crisp vertical slam down
+                    else -> 1.15f * (1f - (cyc - 0.60f) / 0.40f) // brief recoil back to stance
+                }
+                val strike01 = down.coerceIn(0f, 1f)
+                val lift01 = (-down).coerceIn(0f, 1f)
+                rotBone("spine_01", 1f, 0f, 0f, 0.22f + strike01 * 0.22f - lift01 * 0.10f)
+                rotBone("spine_02", 1f, 0f, 0f, 0.20f + strike01 * 0.18f - lift01 * 0.08f)
+                rotBone("Head", 1f, 0f, 0f, 0.26f + strike01 * 0.14f)
+                val armY = (0.94f * lift01 - 0.72f * strike01).coerceIn(-0.88f, 0.96f)
+                val armZ = (0.34f + (1f - kotlin.math.abs(armY)) * 0.56f).coerceIn(0.28f, 0.94f)
+                aimRight("upperarm_r", -0.06f, armY, armZ)
+                aimRight("lowerarm_r", 0.04f, (armY - 0.16f).coerceIn(-0.92f, 0.95f), armZ)
+                aimLeft("upperarm_l", 0.08f, armY * 0.92f, armZ)
+                aimLeft("lowerarm_l", -0.05f, (armY - 0.14f).coerceIn(-0.90f, 0.94f), armZ)
             }
             "dig" -> {
                 rotBone("spine_01", 1f, 0f, 0f, 0.16f)

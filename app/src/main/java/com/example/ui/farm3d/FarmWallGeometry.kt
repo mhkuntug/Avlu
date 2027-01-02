@@ -15,8 +15,8 @@ import kotlin.math.min
 object FarmWallGeometry {
 
     const val DEFAULT_SNAP_RADIUS = 0.45f
-    const val COLLINEAR_TOL = 0.16f
-    const val MERGE_GAP_TOL = 0.18f
+    const val COLLINEAR_TOL = 0.08f
+    const val MERGE_GAP_TOL = 0.10f
     const val MIN_WALL_LENGTH = 0.50f
     const val MIN_WALL_HEIGHT = 1.20f
     const val MAX_WALL_HEIGHT = 4.60f
@@ -189,7 +189,7 @@ object FarmWallGeometry {
             val zAligned = when {
                 sHit && !eHit -> sz0
                 eHit && !sHit -> sz1
-                sHit && eHit && abs(sz0 - sz1) <= snapRadius -> sz0
+                sHit && eHit -> sz0
                 else -> (sz0 + sz1) * 0.5f
             }
             finalX0 = sx0; finalZ0 = zAligned; finalX1 = sx1; finalZ1 = zAligned
@@ -197,7 +197,7 @@ object FarmWallGeometry {
             val xAligned = when {
                 sHit && !eHit -> sx0
                 eHit && !sHit -> sx1
-                sHit && eHit && abs(sx0 - sx1) <= snapRadius -> sx0
+                sHit && eHit -> sx0
                 else -> (sx0 + sx1) * 0.5f
             }
             finalX0 = xAligned; finalZ0 = sz0; finalX1 = xAligned; finalZ1 = sz1
@@ -268,9 +268,11 @@ object FarmWallGeometry {
      */
     fun mergeCollinearWalls(
         walls: List<HouseWallSegment>,
-        targetWallId: String
+        targetWallId: String,
+        preferExistingId: Boolean = false
     ): List<HouseWallSegment> {
         val target = walls.firstOrNull { it.id == targetWallId } ?: return walls
+        if (target.isFenceGate) return walls
         val targetFloor = target.floor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS)
         val horiz = isHorizontal(target)
 
@@ -281,6 +283,7 @@ object FarmWallGeometry {
             if (horiz) min(w.x0, w.x1) to max(w.x0, w.x1) else min(w.z0, w.z1) to max(w.z0, w.z1)
 
         var merged = target
+        var mergedIsFresh = preferExistingId
         val consumedIds = mutableSetOf(target.id)
         var changed = true
 
@@ -292,6 +295,7 @@ object FarmWallGeometry {
                 if (other.id in consumedIds) continue
                 if (other.floor.coerceIn(1, com.example.data.model.MAX_HOUSE_FLOORS) != targetFloor) continue
                 if (other.style != merged.style) continue
+                if (other.isFenceGate || merged.isFenceGate) continue
                 if (isHorizontal(other) != horiz) continue
                 // Never swallow main-house perimeter/door walls into a separate custom wall silently
                 if (other.id.startsWith("hw_") != merged.id.startsWith("hw_") && other.id.startsWith("hw_")) continue
@@ -326,30 +330,39 @@ object FarmWallGeometry {
                     if (!tooClose) dedupedOpenings.add(op)
                 }
 
-                // Prefer the existing/base wall's height if one is custom
+                // Prefer the existing/base wall's ID, axis line, color, and custom height so drawing over a partial wall never deletes it
+                val keepOther = (other.id.startsWith("hw_") && !merged.id.startsWith("hw_")) ||
+                    (mergedIsFresh && !other.id.startsWith("hw_"))
                 val keptHeight = when {
+                    merged.isOutdoorBarrier -> max(merged.height, other.height)
                     abs(other.height - WallOpeningGeometry.WALL_HEIGHT) > 0.02f &&
                         abs(merged.height - WallOpeningGeometry.WALL_HEIGHT) <= 0.02f -> other.height
+                    keepOther -> other.height
                     else -> merged.height
                 }
-                val keptId = if (other.id.startsWith("hw_") && !merged.id.startsWith("hw_")) other.id else merged.id
-                val keptLine = if (other.id.startsWith("hw_") && !merged.id.startsWith("hw_")) oLine else mLine
+                val keptId = if (keepOther) other.id else merged.id
+                val keptLine = if (keepOther) oLine else mLine
+                val keptColor = if (keepOther) other.colorId else merged.colorId
+                val keptExterior = if (keepOther) other.isExterior else (merged.isExterior || other.isExterior)
 
                 merged = if (horiz) {
                     merged.copy(
                         id = keptId,
                         x0 = newLo, z0 = keptLine, x1 = newHi, z1 = keptLine,
-                        height = clampWallHeight(keptHeight),
-                        isExterior = merged.isExterior || other.isExterior
+                        colorId = keptColor,
+                        height = if (merged.isOutdoorBarrier) keptHeight.coerceIn(0.6f, 2.2f) else clampWallHeight(keptHeight),
+                        isExterior = keptExterior
                     ).withOpenings(dedupedOpenings)
                 } else {
                     merged.copy(
                         id = keptId,
                         x0 = keptLine, z0 = newLo, x1 = keptLine, z1 = newHi,
-                        height = clampWallHeight(keptHeight),
-                        isExterior = merged.isExterior || other.isExterior
+                        colorId = keptColor,
+                        height = if (merged.isOutdoorBarrier) keptHeight.coerceIn(0.6f, 2.2f) else clampWallHeight(keptHeight),
+                        isExterior = keptExterior
                     ).withOpenings(dedupedOpenings)
                 }
+                if (keepOther) mergedIsFresh = false
                 consumedIds.add(other.id)
                 changed = true
             }
@@ -363,6 +376,185 @@ object FarmWallGeometry {
             }
             add(merged)
         }
+    }
+
+    data class BarrierNode(
+        val x: Float,
+        val z: Float,
+        val style: String,
+        val height: Float,
+        val isSelected: Boolean,
+        val degree: Int
+    )
+
+    data class BarrierSpan(
+        val wall: HouseWallSegment,
+        val isHoriz: Boolean,
+        val lineCoord: Float,
+        val lo: Float,
+        val hi: Float,
+        val hasStartNode: Boolean,
+        val hasEndNode: Boolean,
+        val startPostHalf: Float,
+        val endPostHalf: Float
+    )
+
+    data class BarrierTopology(
+        val nodes: List<BarrierNode>,
+        val spansByWallId: Map<String, List<BarrierSpan>>
+    )
+
+    private fun barrierStylePriority(style: String): Int = when (style) {
+        "garden_wall" -> 6
+        "fence_iron" -> 5
+        "fence_gate" -> 4
+        "fence_wood" -> 3
+        "fence_white" -> 2
+        "hedge_flower" -> 1
+        "hedge_fence" -> 1
+        else -> 0
+    }
+
+    fun barrierPostHalfWidth(style: String): Float = when (style) {
+        "garden_wall" -> 0.14f
+        "fence_iron" -> 0.12f
+        "fence_gate" -> 0.085f
+        "fence_wood" -> 0.075f
+        "fence_white" -> 0.075f
+        "hedge_fence", "hedge_flower" -> 0.24f
+        else -> 0.08f
+    }
+
+    /**
+     * Computes unified corner/T/+ junction nodes and split interior spans for outdoor barriers
+     * so intersecting fences share exactly one corner post and never break picket/rail spacing.
+     */
+    fun computeBarrierTopology(
+        barriers: List<HouseWallSegment>,
+        selectedWallIds: Set<String> = emptySet(),
+        junctionTol: Float = 0.20f
+    ): BarrierTopology {
+        if (barriers.isEmpty()) return BarrierTopology(emptyList(), emptyMap())
+
+        data class RawNode(var x: Float, var z: Float, var style: String, var height: Float, var selected: Boolean, var count: Int, var hits: Int)
+
+        val rawNodes = ArrayList<RawNode>(barriers.size * 2)
+        fun addOrMergeNode(px: Float, pz: Float, style: String, h: Float, sel: Boolean, addDegree: Int) {
+            val found = rawNodes.firstOrNull { hypot(it.x - px, it.z - pz) <= junctionTol }
+            if (found != null) {
+                val n = found.count + 1
+                found.x = (found.x * found.count + px) / n
+                found.z = (found.z * found.count + pz) / n
+                found.count = n
+                found.hits += addDegree
+                found.selected = found.selected || sel
+                if (barrierStylePriority(style) > barrierStylePriority(found.style)) {
+                    found.style = style
+                    found.height = max(found.height, h)
+                } else if (style == found.style) {
+                    found.height = max(found.height, h)
+                }
+            } else {
+                rawNodes.add(RawNode(px, pz, style, h, sel, 1, addDegree))
+            }
+        }
+
+        for (w in barriers) {
+            val h = w.height.coerceIn(0.6f, 2.2f)
+            val sel = w.id in selectedWallIds
+            addOrMergeNode(w.x0, w.z0, w.style, h, sel, 1)
+            addOrMergeNode(w.x1, w.z1, w.style, h, sel, 1)
+        }
+
+        // Add T / + intersection nodes between perpendicular barriers
+        for (i in barriers.indices) {
+            val a = barriers[i]
+            val aHoriz = isHorizontal(a)
+            for (j in i + 1 until barriers.size) {
+                val b = barriers[j]
+                if (isHorizontal(b) == aHoriz) continue
+                val h = if (aHoriz) a else b
+                val v = if (aHoriz) b else a
+                val hz = (h.z0 + h.z1) * 0.5f
+                val vx = (v.x0 + v.x1) * 0.5f
+                val hLo = min(h.x0, h.x1) - junctionTol
+                val hHi = max(h.x0, h.x1) + junctionTol
+                val vLo = min(v.z0, v.z1) - junctionTol
+                val vHi = max(v.z0, v.z1) + junctionTol
+                if (vx in hLo..hHi && hz in vLo..vHi) {
+                    val hInterior = vx > min(h.x0, h.x1) + junctionTol && vx < max(h.x0, h.x1) - junctionTol
+                    val vInterior = hz > min(v.z0, v.z1) + junctionTol && hz < max(v.z0, v.z1) - junctionTol
+                    val interiorDeg = (if (hInterior) 2 else 0) + (if (vInterior) 2 else 0)
+                    val dominantStyle = if (barrierStylePriority(h.style) >= barrierStylePriority(v.style)) h.style else v.style
+                    addOrMergeNode(
+                        vx, hz, dominantStyle,
+                        max(h.height.coerceIn(0.6f, 2.2f), v.height.coerceIn(0.6f, 2.2f)),
+                        h.id in selectedWallIds || v.id in selectedWallIds,
+                        interiorDeg.coerceAtLeast(1)
+                    )
+                }
+            }
+        }
+
+        val finalNodes = rawNodes.map { BarrierNode(it.x, it.z, it.style, it.height, it.selected, it.hits) }
+        val spansById = HashMap<String, List<BarrierSpan>>(barriers.size)
+
+        for (w in barriers) {
+            val horiz = isHorizontal(w)
+            val lineCoord = if (horiz) (w.z0 + w.z1) * 0.5f else (w.x0 + w.x1) * 0.5f
+            val lo = if (horiz) min(w.x0, w.x1) else min(w.z0, w.z1)
+            val hi = if (horiz) max(w.x0, w.x1) else max(w.z0, w.z1)
+
+            if (w.isFenceGate) {
+                val postHalf = barrierPostHalfWidth("fence_gate")
+                spansById[w.id] = listOf(BarrierSpan(w, horiz, lineCoord, lo, hi, true, true, postHalf, postHalf))
+                continue
+            }
+
+            // Collect all junction nodes sitting along this barrier's axis
+            val cuts = ArrayList<Pair<Float, BarrierNode>>()
+            for (node in finalNodes) {
+                val perp = if (horiz) abs(node.z - lineCoord) else abs(node.x - lineCoord)
+                val along = if (horiz) node.x else node.z
+                if (perp <= junctionTol && along >= lo - junctionTol && along <= hi + junctionTol) {
+                    cuts.add(along.coerceIn(lo, hi) to node)
+                }
+            }
+            cuts.sortBy { it.first }
+            // Deduplicate cuts closer than 0.25m
+            val uniqueCuts = ArrayList<Pair<Float, BarrierNode>>()
+            for (c in cuts) {
+                if (uniqueCuts.isEmpty() || abs(c.first - uniqueCuts.last().first) > 0.25f) {
+                    uniqueCuts.add(c)
+                }
+            }
+            if (uniqueCuts.size < 2) {
+                val ph = barrierPostHalfWidth(w.style)
+                spansById[w.id] = listOf(BarrierSpan(w, horiz, lineCoord, lo, hi, true, true, ph, ph))
+            } else {
+                val subSpans = ArrayList<BarrierSpan>(uniqueCuts.size - 1)
+                for (k in 0 until uniqueCuts.size - 1) {
+                    val (aAlong, aNode) = uniqueCuts[k]
+                    val (bAlong, bNode) = uniqueCuts[k + 1]
+                    if (bAlong - aAlong < 0.08f) continue
+                    subSpans.add(
+                        BarrierSpan(
+                            wall = w,
+                            isHoriz = horiz,
+                            lineCoord = lineCoord,
+                            lo = aAlong,
+                            hi = bAlong,
+                            hasStartNode = true,
+                            hasEndNode = true,
+                            startPostHalf = barrierPostHalfWidth(aNode.style),
+                            endPostHalf = barrierPostHalfWidth(bNode.style)
+                        )
+                    )
+                }
+                spansById[w.id] = subSpans
+            }
+        }
+        return BarrierTopology(finalNodes, spansById)
     }
 
     /**

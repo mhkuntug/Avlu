@@ -210,6 +210,7 @@ import com.example.ui.farm3d.AnchorWorldTarget
 import com.example.ui.farm3d.WallDragPreview
 import com.example.ui.farm3d.isParkedWheelbarrowNearLogPile
 import com.example.viewmodel.addCustomRoofAt
+import com.example.viewmodel.updateCustomRoofDetailLevel
 import com.example.viewmodel.addOpeningToWall
 import com.example.viewmodel.chopForestTree
 import com.example.viewmodel.fellForestTree
@@ -271,6 +272,7 @@ import com.example.viewmodel.startCookingJob
 import com.example.viewmodel.takeWaterBucketFromWell
 import com.example.viewmodel.tickCookingJobs
 import com.example.viewmodel.toggleCurtainOpen
+import com.example.viewmodel.toggleFenceGate
 import com.example.viewmodel.togglePropOpen
 import com.example.viewmodel.toggleSprinkler
 import com.example.viewmodel.toggleModularWindowGroup
@@ -701,6 +703,7 @@ fun GardenScreen(
     var pendingArrivalAction by remember { mutableStateOf<PendingArrivalAction?>(null) }
     var selectedStairPropId by remember { mutableStateOf("straight_stairs") }
     var selectedOpeningStyle by remember { mutableStateOf("") }
+    var selectedRoofDetailLevel by remember { mutableIntStateOf(3) }
     var activeFurnitureDecor by remember { mutableStateOf<GardenDecor?>(null) }
     var activeBarSeatPair by remember { mutableStateOf<Pair<String, String>?>(null) }
     var activeFurnitureEntryPt by remember { mutableStateOf<Farm3DWorld.Point2D?>(null) }
@@ -2198,26 +2201,33 @@ fun GardenScreen(
     }
 
     fun startChopTree(target: AnchoredBubbleTarget.ForestTree, activeChat: ChatRoom) {
+        val liveCutAt = activeChat.forestCutData[target.tree.id] ?: 0L
+        val isCurrentlyFallen = target.isFallen || Farm3DWorld.isForestTreeFallen(liveCutAt)
+        val chopAction = if (isCurrentlyFallen) "chop_fallen_tree" else "chop_tree"
         val stand = Farm3DWorld.toolActionStandAnchor(target.worldX, target.worldZ, "chop", selfTargetX, selfTargetZ)
-        walkAndRunAtArrival(stand.wx, stand.wz, "chop_tree", true, "garden", stand.yawDeg) {
+        walkAndRunAtArrival(stand.wx, stand.wz, chopAction, true, "garden", stand.yawDeg) {
             choppingJob?.cancel()
             choppingJob = scope.launch {
                 val totalMs = Farm3DWorld.forestChopDurationMs(target.tree.scale)
                 val stepMs = 750L
                 val swings = (totalMs / stepMs).toInt().coerceAtLeast(3)
-                viewModel.showHint(if (target.isFallen) "Devrilen ağaç oduna kesiliyor..." else "Ağaç kesiliyor...")
+                val liveNowChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
+                val liveNowFallen = isCurrentlyFallen || Farm3DWorld.isForestTreeFallen(liveNowChat.forestCutData[target.tree.id] ?: 0L)
+                viewModel.showHint(if (liveNowFallen) "Devrilen ağaç oduna kesiliyor..." else "Ağaç kesiliyor...")
                 repeat(swings) {
                     audioManager.performHaptic(view, FarmHaptic.TICK)
                     delay(stepMs)
                 }
                 val liveChat = (viewModel.chatState.value as? UiState.Success)?.data ?: activeChat
-                if (!target.isFallen) {
+                if (!liveNowFallen) {
                     localFallTriggers[target.tree.id] = System.currentTimeMillis()
                     viewModel.fellForestTree(liveChat, target.tree.id, currentUserName) { ok ->
                         if (!ok) localFallTriggers.remove(target.tree.id)
                         else audioManager.playRecorded("tree_fall", 0.7f)
                     }
                 } else {
+                    // Clear any leftover fall trigger so the fallen trunk disappears cleanly into stump + log pile!
+                    localFallTriggers.remove(target.tree.id)
                     viewModel.chopForestTree(liveChat, target.tree.id, currentUserName) { ok ->
                         if (ok) audioManager.playRecorded("wood_pick", 0.6f)
                     }
@@ -3493,7 +3503,7 @@ fun GardenScreen(
                 val stand = Farm3DWorld.toolActionStandAnchor(center.x, center.z, "dig", selfTargetX, selfTargetZ)
                 walkAndRunAtArrival(stand.wx, stand.wz, "dig", false, "garden", stand.yawDeg) {
                     audioManager.performHaptic(view, FarmHaptic.CONFIRM)
-                    viewModel.till(activeChat, slotIndex, existing, currentUserName, clearedWithered = health?.state == CropHealthState.WITHERED)
+                    viewModel.till(activeChat, slotIndex, existing, currentUserName, clearedWithered = health?.state == CropHealthState.WITHERED || existing?.bitten == true)
                 }
             }
             FarmTool.RAKE -> {
@@ -3514,6 +3524,10 @@ fun GardenScreen(
                         audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
                         viewModel.showHint("Önce Kazma ile toprağı aç!")
                     }
+                    existing.bitten -> {
+                        audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                        viewModel.showHint("${GardenCatalog.plotDisplayName(existing.species, bitten = true)} — önce Kazma ile temizle!")
+                    }
                     health?.state == CropHealthState.WITHERED -> {
                         audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
                         viewModel.showHint("Kurumuş ekini önce Kazma ile temizle!")
@@ -3532,7 +3546,10 @@ fun GardenScreen(
                 }
             }
             FarmTool.WATERING_CAN -> {
-                if (existing != null && existing.species.isNotBlank()) {
+                if (existing != null && existing.bitten) {
+                    audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
+                    viewModel.showHint("${GardenCatalog.plotDisplayName(existing.species, bitten = true)} — yenmiş ekini Kazma ile temizle!")
+                } else if (existing != null && existing.species.isNotBlank()) {
                     if (effectiveWateringCanCharges <= 0L) {
                         audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
                         viewModel.showHint(
@@ -3590,16 +3607,16 @@ fun GardenScreen(
             }
             FarmTool.HAND -> {
                 when {
-                    // 1) Mature crop → auto harvest on tap
-                    existing != null && existing.species.isNotBlank() && existing.stage >= 3L && health?.state != CropHealthState.WITHERED -> {
+                    // 1) Mature crop → auto harvest on tap (unless bitten)
+                    existing != null && existing.species.isNotBlank() && !existing.bitten && existing.stage >= 3L && health?.state != CropHealthState.WITHERED -> {
                         val stand = Farm3DWorld.toolActionStandAnchor(center.x, center.z, "harvest", selfTargetX, selfTargetZ)
                         walkAndRunAtArrival(stand.wx, stand.wz, "harvest", false, "garden", stand.yawDeg) {
                             audioManager.performHaptic(view, FarmHaptic.CONFIRM)
                             viewModel.harvest(activeChat, existing, currentUserName)
                         }
                     }
-                    // 2) Growing crop → auto water on tap (strictly using watering can charges up to 10!)
-                    existing != null && existing.species.isNotBlank() && health?.state != CropHealthState.WITHERED -> {
+                    // 2) Growing crop → auto water on tap (unless bitten; strictly using watering can charges up to 10!)
+                    existing != null && existing.species.isNotBlank() && !existing.bitten && health?.state != CropHealthState.WITHERED -> {
                         if (effectiveWateringCanCharges <= 0L) {
                             audioManager.play(FarmSfx.REJECT, view, FarmHaptic.REJECT)
                             viewModel.showHint(
@@ -3972,6 +3989,20 @@ fun GardenScreen(
                 activeBubble = null
                 handleBubbleAction("logs_load", explicitTarget = AnchoredBubbleTarget.ForestLogPile(hit.tree, hit.logCount, pPos.x, 0.72f, pPos.z))
             }
+            is Farm3DHitResult.FenceGateHit -> {
+                if (isBuildMode) {
+                    selectedWallId = hit.wall.id
+                    selectedRoofSpec = null
+                    selectedBuildingKind = null
+                    activeBubble = null
+                    audioManager.performHaptic(view, FarmHaptic.TICK)
+                } else {
+                    activeBubble = null
+                    viewModel.toggleFenceGate(activeChat, hit.wall.id, currentUserName)
+                    audioManager.performHaptic(view, FarmHaptic.CONFIRM)
+                    audioManager.playRecorded("cabinet", 0.52f)
+                }
+            }
             is Farm3DHitResult.YardPileHit -> {
                 val isWinter = season == FarmSeason.WINTER || weather == FarmWeather.SNOW
                 val kind = if (isWinter) "snow" else "leaf"
@@ -4144,7 +4175,7 @@ fun GardenScreen(
         activeBubble, season, weather.id, windSpeedKmh,
         atmosphere, selectedDecorId, targetDecorId, draggingDecorId, nowMs, chat?.activeCookingData,
         customizeSession, chat?.tvOn, chat?.sprinklerOffIds, chat?.openWindowKeys, chat?.openCurtainIds,
-        chat?.openPropIds,
+        chat?.openPropIds, chat?.openGateIds,
         effectiveFridgeOpen, chat?.readyMealsData, chat?.servedMealsData,
         paintSweepWallId, paintSweepColorId, paintSweepIsWood, paintSweepProgress01,
         selectedFloor, showRoofPreview, selfFloor, selfTargetFloor,
@@ -4279,6 +4310,7 @@ fun GardenScreen(
             openWindowKeys = chat?.openWindowKeys.orEmpty().toSet(),
             openCurtainIds = chat?.openCurtainIds.orEmpty().toSet(),
             openPropIds = chat?.openPropIds.orEmpty().toSet(),
+            openGateIds = chat?.openGateIds.orEmpty().toSet(),
             fridgeOpen = effectiveFridgeOpen,
             readyMealsCount = chat?.readyMealsData.orEmpty().size,
             servedMeals = chat?.servedMealsData.orEmpty().mapNotNull { ServedMeal.decode(it) },
@@ -4482,6 +4514,13 @@ fun GardenScreen(
                     onAudioFrame = { audioManager.updateWorldAudio(it) },
                     onAudioCue = { key, volume -> audioManager.playRecorded(key,volume) },
                     onThunderStrike = { weatherId -> audioManager.onThunderStrike(weatherId) },
+                    onPetAteCrop = { _, petName, slotIndex ->
+                        val activeChat = (viewModel.chatState.value as? UiState.Success)?.data
+                        val targetPlot = plots.firstOrNull { it.slotIndex.toInt() == slotIndex }
+                        if (activeChat != null && targetPlot != null) {
+                            viewModel.markCropBitten(activeChat, targetPlot, petName)
+                        }
+                    },
                     onAvatarWalked = { wx, wz, _ ->
                         lastStepPos[0] = wx; lastStepPos[1] = wz
                         // Actual renderer position, not the destination selected by tapping.
@@ -4622,7 +4661,8 @@ fun GardenScreen(
                             activeChat, wx, wz,
                             style = roofStyle,
                             actorName = currentUserName,
-                            floor = selectedFloor
+                            floor = selectedFloor,
+                            detailLevel = selectedRoofDetailLevel
                         )
                         if (created != null && created.id !in existingActiveRoofIds) {
                             audioManager.playRecorded("hammer", 0.62f)
@@ -5346,6 +5386,7 @@ fun GardenScreen(
                         chat = chat,
                         viewModel = viewModel,
                         audioManager = audioManager,
+                        currentUserName = currentUserName,
                         allEditableWalls = allEditableWalls,
                         mergedDecorItems = mergedDecorItems,
                         plots = plots,
@@ -5553,6 +5594,11 @@ fun GardenScreen(
                                 if (buildToolMode == BuildToolMode.ADD_WINDOW) "window" else "door",
                                 styleId
                             )
+                            audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
+                        },
+                        selectedRoofDetailLevel = selectedRoofDetailLevel,
+                        onSelectRoofDetailLevel = { level ->
+                            selectedRoofDetailLevel = level.coerceIn(1, 3)
                             audioManager.play(FarmSfx.UI_TICK, view, FarmHaptic.TICK)
                         }
                     )
@@ -6695,6 +6741,7 @@ private fun GardenStructureTransformHost(
     chat: ChatRoom,
     viewModel: GardenViewModel,
     audioManager: FarmAudioManager,
+    currentUserName: String,
     allEditableWalls: List<com.example.data.model.HouseWallSegment>,
     mergedDecorItems: List<GardenDecor>,
     plots: List<GardenPlot>,
@@ -6804,17 +6851,23 @@ private fun GardenStructureTransformHost(
             }
             StructureEditTransformBar(
                 title = "Çatı Seçili",
-                subtitle = "Tür/renk seç, yeşil veranda kenarını uzat veya yön oklarıyla taşı.",
+                subtitle = "Tür/renk/detay seç, yeşil veranda kenarını uzat veya yön oklarıyla taşı.",
                 canNudge = true,
                 canDelete = true,
                 roofStyleId = rf.style,
                 roofColorId = rf.colorId,
+                roofDetailLevel = rf.detailLevel,
+                canAdjustRoofDetail = rf.isAutoContour,
                 roofContourEdges = roofEdges,
                 onSelectRoofStyle = { nextStyle ->
                     viewModel.setCustomRoofStyleAndColor(chat, rf.id, nextStyle, rf.colorId)?.let { onSetRoofSpec(it) }
                 },
                 onSelectRoofColor = { nextColor ->
                     viewModel.setCustomRoofStyleAndColor(chat, rf.id, rf.style, nextColor)?.let { onSetRoofSpec(it) }
+                },
+                onSelectRoofDetailLevel = { nextDetail ->
+                    audioManager.playRecorded("hammer", 0.48f)
+                    viewModel.updateCustomRoofDetailLevel(chat, rf.id, nextDetail)?.let { onSetRoofSpec(it) }
                 },
                 onExtendRoofEdge = { edge ->
                     audioManager.playRecorded("hammer", 0.56f)
@@ -6835,14 +6888,19 @@ private fun GardenStructureTransformHost(
             val wid = selectedWallId
             val seg = allEditableWalls.firstOrNull { it.id == wid }
             val isBarrier = seg?.isOutdoorBarrier == true
+            val isGate = seg?.isFenceGate == true
+            val isGateOpen = isGate && wid in chat.openGateIds
             val canStretchUp = seg != null && (isBarrier || !com.example.ui.farm3d.FarmWallGeometry.hasUpperFloorAbove(seg, chat.houseFloorsData, allEditableWalls))
             StructureEditTransformBar(
                 title = when {
+                    isGate -> "Çit Kapısı · ${if (isGateOpen) "Açık" else "Kapalı"}"
                     isBarrier && seg != null -> seg.barrierLabel
                     wid.startsWith("hw_") -> "Ev Duvarı"
                     else -> "Özel Duvar"
                 },
                 subtitle = when {
+                    isGate && isGateOpen -> "Kapı açık: Hayvanlar dışarı çıkıp ekinlere ulaşabilir. Oklarla ayarla veya kapat."
+                    isGate -> "Kapı kapalı: Hayvanlar çit içinde kalır. Oklarla uzat, taşı veya aç."
                     isBarrier -> "Tür seç, oklarla uzat/boyunu ayarla, taşı veya kaldır."
                     canStretchUp -> "Oklarla yatay/dikey uzat, taşı, sil veya 'Tüm Bina' seç."
                     else -> "Oklarla yatay uzat, taşı, sil veya 'Tüm Bina' seç."
@@ -6865,6 +6923,14 @@ private fun GardenStructureTransformHost(
                 onSelectBarrierStyle = { nextStyle ->
                     viewModel.setOutdoorBarrierStyle(chat, wid, nextStyle)
                 },
+                isFenceGate = isGate,
+                isFenceGateOpen = isGateOpen,
+                onToggleFenceGate = if (isGate) {
+                    {
+                        viewModel.toggleFenceGate(chat, wid, currentUserName)
+                        audioManager.playRecorded("cabinet", 0.52f)
+                    }
+                } else null,
                 onSlideDelta = { d -> viewModel.slideWallOpening(chat, wid, d) },
                 onCycleOpening = {
                     viewModel.cycleWallOpeningById(chat, wid) { label ->
@@ -7142,6 +7208,14 @@ private fun GardenDialogsHost(
                     val c = Farm3DWorld.plotWorldCenter(plot.slotIndex.toInt())
                     onSendAvatarAction(c.x, c.z + 0.65f, "harvest", false, "garden", null, null, null)
                     viewModel.harvest(chat, plot, currentUserName)
+                },
+                onClearBitten = {
+                    if (!handsFree()) return@PlotInspectorDialog
+                    onDismissInspector()
+                    val c = Farm3DWorld.plotWorldCenter(plot.slotIndex.toInt())
+                    audioManager.performHaptic(view, FarmHaptic.CONFIRM)
+                    onSendAvatarAction(c.x, c.z + 0.65f, "dig", false, "garden", null, null, null)
+                    viewModel.till(chat, plot.slotIndex.toInt(), plot, currentUserName, clearedWithered = true)
                 },
                 onDismiss = onDismissInspector
             )
@@ -7435,37 +7509,60 @@ private fun SeedPickerDialog(
 }
 
 @Composable
-private fun PlotInspectorDialog(
+internal fun PlotInspectorDialog(
     plot: GardenPlot,
     nowMs: Long,
     onWater: () -> Unit,
     onHarvest: () -> Unit,
+    onClearBitten: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
-    val sp = GardenCatalog.plantById(plot.species)
     val report = GardenClockEngine.evaluatePlotHealth(plot, nowMs)
     val stageName = GardenCatalog.stageNames.getOrElse(plot.stage.toInt()) { "Filiz" }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("${sp.emoji} ${sp.name}") },
+        title = {
+            Text(
+                GardenCatalog.plotDisplayTitleWithEmoji(plot.species, plot.bitten),
+                modifier = Modifier.testTag("plot_inspector_title")
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Aşama: $stageName (${plot.stage}/3)")
-                Text("Durum: ${report.state.label} · Nem: %${plot.hydration}")
+                Text("Durum: ${if (plot.bitten) "Hayvan tarafından ısırıldı" else report.state.label} · Nem: %${plot.hydration}")
                 Text("Sulama sayısı: ${plot.waterCount} kez")
-                if (report.state != CropHealthState.WITHERED) {
+                if (plot.bitten) {
+                    Text(
+                        "Çit kapısı açık kalınca hayvanlar bu ekini yedi. Kazmayla temizleyip yeniden ekebilirsin.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                } else if (report.state != CropHealthState.WITHERED) {
                     Text("Kurumaya kalan: ${report.hoursUntilNextStage.toInt()} sa", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },
         confirmButton = {
-            if (plot.stage >= 3L && report.state != CropHealthState.WITHERED) {
+            if (plot.bitten) {
+                if (onClearBitten != null) {
+                    TextButton(onClick = onClearBitten, modifier = Modifier.testTag("plot_clear_bitten_btn")) {
+                        Text("Kazmayla Temizle", color = MaterialTheme.colorScheme.error)
+                    }
+                } else {
+                    TextButton(onClick = onDismiss) { Text("Tamam") }
+                }
+            } else if (plot.stage >= 3L && report.state != CropHealthState.WITHERED) {
                 TextButton(onClick = onHarvest) { Text("Hasat Et") }
             } else if (report.state.canWater) {
                 TextButton(onClick = onWater) { Text("Sula") }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Kapat") } }
+        dismissButton = {
+            if (!plot.bitten || onClearBitten != null) {
+                TextButton(onClick = onDismiss) { Text("Kapat") }
+            }
+        }
     )
 }
 

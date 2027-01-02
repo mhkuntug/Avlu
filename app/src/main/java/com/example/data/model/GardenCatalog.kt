@@ -246,6 +246,16 @@ object GardenClockEngine {
 object GardenCatalog {
     val stageNames = listOf("Tohum", "Filiz", "Tomurcuk", "Olgun")
 
+    fun plotDisplayName(speciesId: String, bitten: Boolean = false): String {
+        val sp = plantById(speciesId)
+        return if (bitten) "Yenmiş ${sp.name}" else sp.name
+    }
+
+    fun plotDisplayTitleWithEmoji(speciesId: String, bitten: Boolean = false): String {
+        val sp = plantById(speciesId)
+        return if (bitten) "Yenmiş ${sp.emoji} ${sp.name}" else "${sp.emoji} ${sp.name}"
+    }
+
     val plants: List<PlantSpecies> = listOf(
         PlantSpecies("lavender", "Lavanta", "🪻", Color(0xFF9A7EC2), Color(0xFF6B8A6E), 0, 25, 0, 0, "Sakinleştirici mor kokulu avlu bitkisi"),
         PlantSpecies("daisy", "Papatya", "🌼", Color(0xFFF3D56E), Color(0xFF5D8A5E), 0, 20, 1, 0, "Güneşi seven neşeli beyaz çiçekler"),
