@@ -9,6 +9,7 @@ import com.example.data.model.GardenCatalog
 import com.example.data.model.GardenDecor
 import com.example.data.model.ModelCustomizationCatalog
 import com.example.data.model.PendingPackCatalog
+import com.example.data.model.SeatingFurnitureCatalog
 import com.example.ui.farm3d.Farm3DGltfManifest
 import com.example.ui.farm3d.Farm3DGltfParser
 import com.example.ui.farm3d.Farm3DMeshBuilder
@@ -169,7 +170,10 @@ class Farm3DNewPacksTest {
             assertTrue("${rec.id} refDepth must be > 0", cap.refDepth > 0f)
             assertTrue("${rec.id} centerYOffset must be > 0", cap.centerYOffset > 0f)
             assertTrue("${rec.id} must expose material regions", cap.materialRegions.isNotEmpty())
-            assertEquals("${rec.id} axes", setOf(CustomizeAxis.UNIFORM_ONLY), cap.allowedAxes)
+            // Yeni Paket Faz 3 — oturma/yatma/masa aileleri gerçek eksenlere açıldı;
+            // aile dışı kayıtlar UNIFORM_ONLY'yi korur.
+            val expectedAxes = SeatingFurnitureCatalog.axesFor(rec.id) ?: setOf(CustomizeAxis.UNIFORM_ONLY)
+            assertEquals("${rec.id} axes", expectedAxes, cap.allowedAxes)
         }
     }
 

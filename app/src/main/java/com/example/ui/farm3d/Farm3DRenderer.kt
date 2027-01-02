@@ -2078,7 +2078,9 @@ class Farm3DRenderer(
     ): Float {
         val targetTypes = when (action) {
             "cozy_tv", "sit_sofa" -> listOf("cozy_sofa", "bench", "lounge_set", "patio_sofa_set")
-            "sit_bench" -> listOf("bench", "lounge_set", "kitchen_chair", "kitchen_bar")
+            // Yeni Paket Faz 3 — GLB-native oturma ailesi yaw çıkarımına dahil.
+            "sit_bench" -> listOf("bench", "lounge_set", "kitchen_chair", "kitchen_bar") +
+                com.example.data.model.SeatingFurnitureCatalog.idsIn(com.example.data.model.SeatingFurnitureFamily.CHAIR)
             "sit_gazebo" -> listOf("gazebo")
             "sit_patio" -> listOf("patio_sofa_set")
             "watch_tv" -> listOf("tv_stand")
@@ -2087,7 +2089,9 @@ class Farm3DRenderer(
             "restock_hay" -> listOf("hay_bale")
             "watch_birds" -> listOf("birdbath")
             "tend_prop" -> listOf("wheelbarrow", "ceramic_pot", "blossom_bush", "sprinkler", "garden_planter")
-            "sleep" -> listOf("double_bed")
+            // Yeni Paket Faz 3 — GLB-native yataklar + eksik sleep_mat parametrik dahil.
+            "sleep" -> listOf("double_bed", "sleep_mat") +
+                com.example.data.model.SeatingFurnitureCatalog.idsIn(com.example.data.model.SeatingFurnitureFamily.BED)
             "sit_toilet" -> listOf("toilet")
             "bath" -> listOf("bathtub")
             "warm_fire" -> listOf("fireplace")
@@ -2284,11 +2288,14 @@ class Farm3DRenderer(
                 "get_up_bed", "step_out_tub", "stand_up_seat", "pull_quilt", "pull_blanket"
             ) -> {
                 val matchTypes = when (snap.selfAction) {
-                    "sleep", "get_up_bed", "pull_quilt" -> listOf("double_bed", "sleep_mat")
+                    // Yeni Paket Faz 3 — GLB-native yatak/oturma aileleri muafiyette.
+                    "sleep", "get_up_bed", "pull_quilt" -> listOf("double_bed", "sleep_mat") +
+                        com.example.data.model.SeatingFurnitureCatalog.idsIn(com.example.data.model.SeatingFurnitureFamily.BED)
                     "bath", "step_out_tub" -> listOf("bathtub")
                     "sit_toilet", "flush_toilet" -> listOf("toilet")
                     "cozy_tv", "sit_sofa", "sip_tea", "eat_popcorn", "sip_eat_combo", "stand_up_seat", "pull_blanket" -> listOf("cozy_sofa", "bench", "kitchen_chair", "kitchen_bar", "lounge_set", "patio_sofa_set", "toilet", "gazebo")
-                    "sit_bench" -> listOf("bench", "lounge_set", "kitchen_chair", "kitchen_bar")
+                    "sit_bench" -> listOf("bench", "lounge_set", "kitchen_chair", "kitchen_bar") +
+                        com.example.data.model.SeatingFurnitureCatalog.idsIn(com.example.data.model.SeatingFurnitureFamily.CHAIR)
                     "sit_gazebo" -> listOf("gazebo")
                     "sit_patio" -> listOf("patio_sofa_set")
                     else -> emptyList()
@@ -4146,6 +4153,53 @@ class Farm3DRenderer(
                             isNight = isNight
                         )
                         dynamicActorsBatch.pop()
+                        }
+                    }
+                }
+            }
+            // Yeni Paket Faz 3 — GLB yataklara yorgan örtü bindirmesi: double_bed/sleep_mat
+            // GLB ile değişince (bed_double/bedroll) parametric buildDecorProp yorganı GLB
+            // dalındaki `continue` ile atlandığı için burada bedQuiltProgress'e bağlı
+            // runtime drape kumaş çizilir. Yalnız GLB asset'i çözülmüş yataklarda çizilir
+            // (parametric yolun kendi yorganı ile çift çizim olmaz).
+            if (modelLitProgram != 0 && bedQuiltProgress > 0.004f) {
+                val quiltVisualId = InteriorCc0ModelSpecs.resolveVisualModelId(decor.accessoryId)
+                if (com.example.data.model.SeatingFurnitureCatalog.familyFor(quiltVisualId) ==
+                    com.example.data.model.SeatingFurnitureFamily.BED
+                ) {
+                    val qAsset = lastDecorGltfById[decor.id]
+                    if (qAsset != null) {
+                        val qResolved = resolveWallDecor(decor, decorAnchorWalls)
+                        if (qResolved != null) {
+                            val (qW, qH, qD) = Triple(
+                                qAsset.normalizedBounds.width,
+                                qAsset.normalizedBounds.height,
+                                qAsset.normalizedBounds.depth
+                            )
+                            val qCap = com.example.data.model.ModelCustomizationCatalog.capabilityForDecor(decor.accessoryId)
+                            val qCSpec = com.example.data.model.ModelCustomSpec.decode(decor.customSpec).clampedTo(qCap)
+                            val qXf = InteriorCc0ModelSpecs.visualTransformFor(decor.accessoryId, 0, 1f)
+                            val qS = qResolved.scale.toFloat().coerceIn(0.45f, 2.0f)
+                            val qSx = qS * qCSpec.widthScale * (qXf?.scaleX ?: 1f)
+                            val qSy = qS * qCSpec.heightScale * (qXf?.scaleY ?: 1f)
+                            val qSym = Farm3DModelCatalog.isSymmetric(decor.accessoryId)
+                            val qSz = qS * (if (qSym) qCSpec.widthScale else qCSpec.depthScale) * (qXf?.scaleZ ?: 1f)
+                            dynamicActorsBatch.push()
+                            dynamicActorsBatch.translate(
+                                Farm3DWorld.normToWorldX(qResolved.posX),
+                                Farm3DWorld.decorFloorY(qResolved, snap.houseOffsetX, snap.houseOffsetZ),
+                                Farm3DWorld.normToWorldZ(qResolved.posY)
+                            )
+                            dynamicActorsBatch.rotateY(qResolved.rotationDeg.toFloat() + (qXf?.yawOffsetDeg ?: 0f))
+                            dynamicActorsBatch.scale(if (qResolved.flipX) -qSx else qSx, qSy, qSz)
+                            SeatingFurnitureOverlayModels.buildQuilt(
+                                b = dynamicActorsBatch,
+                                widthM = qW,
+                                heightM = qH,
+                                depthM = qD,
+                                quiltProgress = bedQuiltProgress
+                            )
+                            dynamicActorsBatch.pop()
                         }
                     }
                 }

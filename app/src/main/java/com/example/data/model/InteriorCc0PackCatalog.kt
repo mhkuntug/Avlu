@@ -207,7 +207,9 @@ object InteriorCc0PackCatalog {
             refHeight = rec.heightMeters,
             refDepth = rec.depthMeters,
             centerYOffset = rec.heightMeters * 0.5f,
-            allowedAxes = setOf(CustomizeAxis.UNIFORM_ONLY),
+            // Yeni Paket Faz 3 — oturma/yatma/masa aileleri gerçek eksenlere açılır;
+            // diğer kayıtlar UNIFORM_ONLY'yi korur.
+            allowedAxes = SeatingFurnitureCatalog.axesFor(rec.id) ?: setOf(CustomizeAxis.UNIFORM_ONLY),
             materialRegions = when (rec.modelCategory) {
                 "FOLIAGE" -> listOf(MaterialRegion.SURFACE)
                 "FURNITURE" -> listOf(MaterialRegion.WOOD, MaterialRegion.FABRIC, MaterialRegion.METAL)
