@@ -217,3 +217,51 @@ Kalan 9 paket tek fazda (`run_packs.ps1 -Phase faz2`) hazırlandı; faz1'in 433 
 - `AVLU_PROGRESS.md`, `AVLU_ASSETS.md`, `docs/AVLU-YENI-PAKETLER-PLANI.md` güncellemeleri; 280 modelin `unverified` durumunun korunduğunun doğrulanması.
 - Emülatör/cihaz görsel kabul listesi: kapı/pencere ekleme-açma-kapama-özelleştirme, buzdolabı/dolap kapakları, mobilya oturma/yatma/özelleştirme, performans (FPS/bellek).
 - Yalnızca kullanıcı onayıyla dal merge/push (§3 protokolü).
+
+#### §9 durum özeti (02.01.2027 — OpenCode)
+
+| Faz | Durum | Kanıt / kapsam |
+|---|---|---|
+| Entegrasyon Faz 1 | ✅ TAMAM | 21 CC0 kapı/pencere açılış stili (`OpeningStyleCatalog`, `os=` token, menteşeli GLB); `main` `80f8b1e` |
+| Entegrasyon Faz 2 | ✅ TAMAM | `OpenPropCatalog` (Faz 2: 31 spec) + `openPropIds` + runtime kapak bindirmesi + perdeler/lambalar; `main` `8d3e510` |
+| Entegrasyon Faz 3 | ✅ TAMAM | `SeatingFurnitureCatalog` (50 GLB kimlik, 4 aile) + gerçek eksenler + `sit_bench`/`sleep` + GLB yorgan bindirmesi; `main` `a8f9a3c` |
+| Entegrasyon Faz 4 | ✅ TAMAM | `chest`/`box`/`sk_barrel` LID (toplam 34 spec) + kapsam envanteri kilidi (139+279 kayıt) + bütçe/culling testleri; `main` `a572c8f` |
+| Entegrasyon Faz 5 | ✅ KOD TAMAM (merge onayı bekliyor) | Bu bölüm + §10 cihaz kabul listesi + `AVLU_ASSETS.md` §16 + `Phase5LicenseStatusTest`; `main` sayıları: 52 suite → Faz 5 ile **53 suite / 345 test** |
+
+**Korunan kısıtlar (Faz 5 doğrulaması, 02.01.2027):** 280 bekleyen lisans modeli `unverified` kalmaya devam ediyor — `model_sources/prepared_packs_2026_12/manifest.json` → `pendingLicenses` 5 paket (`cooking_assets` 130, `furniture` 23, `outdoor_decorations` 52, `survival_kit` 43, `survival_pack` 32), `license = "unverified"`; README "Lisans metni bekleyen paketler" tablosu aynı sayıları verir; kodda `PendingPackCatalog.kt` başlığı `unverified` semantiğini belgeler ve `PendingPackModelSpecs` tüm 280 spec'te `allowMaterialTint = false` tutar (Faz 5'te `Phase5LicenseStatusTest` ile kilitlendi). APK envanteri: **498 kök statik GLB + 70 aktör GLB = 568 GLB** (142 CC0 iç mekân + 280 bekleyen + 76 önceki + 70 aktör). Bütçeler: ≤12.000 üçgen, ≤512 px doku, 48 MiB CPU glTF LRU (HIGH).
+
+---
+
+## 10. Emülatör / cihaz görsel kabul listesi (Faz 5 — 02.01.2027)
+
+> Otomatik testler mantık/katalog/bütçe tarafını kilitler; aşağıdaki **görsel/etkileşim kabul** maddeleri emülatör veya gerçek cihazda (streaming emülatör) elle doğrulanır. Referans commit'ler: Faz 1 `80f8b1e`, Faz 2 `8d3e510`, Faz 3 `a8f9a3c`, Faz 4 `a572c8f`.
+
+### 10.1 Kapı ve pencereler (Faz 1)
+- [ ] İnşa modu → Kapı Ekle / Pencere Ekle: `Klasik` + GLB stil pill'leri görünür; stil seçilince ölçüler modelin doğal boyutuna çekilir.
+- [ ] Duvar açıklığına GLB kapı/pencere ekleme, seçme, taşıma, silme; eski parametrik stiller bozulmamış.
+- [ ] Kapı açma/kapama animasyonu menteşe yönleri (sol/sağ, çift kapıda iki kanat ayrı menteşe) ve pencere kanat döndürme; hız/bitiş çizgisi parametrik ile aynı.
+- [ ] Özelleştirme çubuğu: stil değiştirme (Klasik ↔ GLB), `Reset` ilk `wid`'yi korur, GLB stili bilgi notu görünür.
+- [ ] GLB yüklenene kadar parametrik fallback çizilir (yavaş yükleme/eksik asset senaryosu).
+
+### 10.2 Buzdolabı / dolap / cihaz kapakları (Faz 2 + Faz 4)
+- [ ] `kitchen_fridge`, `refrigerator` çift kanat aç/kapat; `microwave` (sağ menteşe), fırınlar (`electric_oven`, `kitchen_oven`, `kitchen_oven_large`, `stove_oven`, `toaster_oven` — alt menteşe) kapak bindirmesi hizalı.
+- [ ] `ufn_closet`, `short_closet`, `closet2`, `fur_closet`, `upper_cabinet`, `kitchen_cabinet1/2/small` kapakları; çekmeceler (`drawer_1/2/3/5`, `kitchen_*_drawers`) öne kayma.
+- [ ] `cooler_box`, `chest`, `box`, `sk_barrel` üst kapak (arka menteşe): "…Aç/Kapat" balonu, koyu iç panel + kalkan kapak; kapanınca GLB'nin kendi kapağı görünür.
+- [ ] `retro_fridge` eski global akışını (`fridgeOpen`) koruyor; `openPropIds` yeniden bağlanma sonrası kalıcı.
+- [ ] Lambalar (`light_stand1/2`, `lamp2`, `floor_lamp`, `lamp_post`): "Yak/Söndür", gece ışık küresi + point-light; varsayılan kapalı.
+- [ ] Perdeler (`curtains_single/double`): aç/kapat taşma (bunch) animasyonu, rod sabit.
+
+### 10.3 Mobilya oturma / yatma / özelleştirme (Faz 3)
+- [ ] Kanepeler (`ufn_sofa`, `sofa_long/double`, `couch_*`, `fur_sofa`) ve sandalye/tabure/banklar (`ufn_chair`, `uhi_chair_1`, `od_bench`, `fur_stool`…): "Otur" pill'i → `sit_bench` pozu; karakter oturma yüzeyine hizalı (ayaklar zeminde, kalça yüzeyde).
+- [ ] Yataklar (`bed_double`, `uhi_bed_king`, `fur_bed_king`, `bed`, `bedroll*`): "Uyu" → `sleep` pozu, yastık yönü (−Z başlık) doğru; "Yorganı Ört/Aç" → runtime yorgan bindirmesi ayak→yastık yönünde kayıyor.
+- [ ] Parametrik `double_bed`/`cozy_sofa`/`kitchen_chair` eski oturma/yorgan akışları bozulmamış (GLB'li görünümle uyumlu).
+- [ ] Özelleştirme: oturma/yatak W+D eksenleri, masa W+H+D eksenleri (HEIGHT tüm gövdeyi ölçekler — beklenen trade-off); `Reset`; eksen dışı değerler clamp.
+- [ ] `sleepbed` (dış mekân PROP) yatak ailesinde değil — oturma/yatma sunmuyor.
+
+### 10.4 Genel / performans (Faz 2–4)
+- [ ] Camp/meşale (`campfire`, `sp_bonfire`, `torch`, `wooden_torch`) gece ışığı.
+- [ ] Aynı GLB'den çok örnek (ör. 20 sandalye + 20 saksı) → kare düşüşü yok; uzak öğeler mesafeye göre culling; bellek (Faz 2/3/4 `cachedModelCount`, `gpuBytes`) 48 MiB CPU / profil GPU bütçesi içinde.
+- [ ] FPS: HIGH 60/60, BALANCED 60/30, LOW 30/20 hedefleri; FPS tavanı (30/60) ayarı çalışır.
+- [ ] Prosedürel fallback: GLB'siz eski kayıtlar (`retro_fridge`, `bathroom_sink`, `bathtub` gövdeleri) aynen çalışıyor.
+
+**Kabul kuralı:** 10.1–10.4 maddeleri cihazda tiklenmeden lisans/cihaz doğrulaması kapanmış sayılmaz; bulunan görsel sapmalar §9 faz commit'lerine atıfla yeni bir `AVLU_PROGRESS.md` kaydı açar.

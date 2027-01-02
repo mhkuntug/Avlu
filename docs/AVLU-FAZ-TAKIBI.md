@@ -7,7 +7,7 @@
 - **Protokol (§3):** Her dal yalnızca **kullanıcı onayıyla** `main`'e merge edilir ve `origin/main`'e push edilir. Her faz kendi birim testleriyle yeşile alınmadan kapatılmaz.
 - **Korunan kısıtlar:** 280 lisans metni bekleyen model `unverified`/`pendingLicenses` bayrağını korur; prosedürel fallback'ler ve mevcut etkileşimler bozulmaz; bütçe ≤12k üçgen / ≤512 px doku / 48 MiB CPU glTF LRU.
 
-**Son güncelleme:** 02.01.2027 (OpenCode) — Entegrasyon Faz 4 merge + push edildi (`main` = `a572c8f`).
+**Son güncelleme:** 02.01.2027 (OpenCode) — Entegrasyon Faz 5 kod + doküman tamamlandı (`codex/avlu-phase5-docs-checklist`, taban `daa3661`; merge/push onayı bekliyor). Faz 4 `main`'de (`a572c8f`).
 
 ---
 
@@ -25,7 +25,7 @@
 | E2 | Entegrasyon Faz 2 — Açılabilir cihaz/kapak/çekmece/lamba/perde | Entegrasyon | ✅ TAMAM | `978028c`+`e592fdd` → `main` `--no-ff` `8d3e510` + push; doc-sync `c439f82` → `4852709` |
 | E3 | Entegrasyon Faz 3 — Oturma/yatma + tam mobilya özelleştirme | Entegrasyon | ✅ TAMAM (merge + push edildi) | `main` = `a8f9a3c` (merge; kod `7a410b7`, doküman `46ff174`; taban `ab51673`) |
 | E4 | Entegrasyon Faz 4 — Kalan etkileşimler + optimizasyon/performans | Entegrasyon | ✅ TAMAM (merge + push edildi) | `main` = `a572c8f` (merge; kod `3b1ab74`, doküman `65dfd77`; taban `7673fd3`) |
-| E5 | Entegrasyon Faz 5 — Dokümantasyon + lisans + cihaz doğrulama | Entegrasyon | ⏳ Planlandı | — |
+| E5 | Entegrasyon Faz 5 — Dokümantasyon + lisans + cihaz doğrulama | Entegrasyon | ✅ KOD TAMAM (merge/push onayı bekliyor) | `codex/avlu-phase5-docs-checklist` (taban `daa3661`; `AVLU_PROGRESS.md` §65, plan §9 durum + §10 kabul listesi) |
 
 ---
 
@@ -88,9 +88,10 @@
 - **Optimizasyon:** Görünürlük/mesafe far culling, GLB örnekleme paylaşımı, cache pin/trim dengesi, gerekirse decimation; APK boyutu + 48 MiB CPU LRU bütçe ölçümü.
 - **Testler:** Kapsam envanteri (142+280 modelin her biri en az bir dinamiğe veya bilinçli "dekor" sınıfına bağlı), bütçe/pivot denetimi, regresyon paketi.
 
-### E5 — Dokümantasyon + Lisans + Cihaz Doğrulama
+### E5 — Dokümantasyon + Lisans + Cihaz Doğrulama ✅ (kod + doküman tamam; merge/push onayı bekliyor)
 - `AVLU_PROGRESS.md`, `AVLU_ASSETS.md`, plan dokümanı güncellemeleri; 280 modelin `unverified` korunduğunun doğrulanması.
 - Emülatör/cihaz görsel kabul listesi: kapı/pencere ekleme-açma-özelleştirme, cihaz kapakları, mobilya oturma/yatma, FPS/bellek.
+- **Tamamlanan (02.01.2027):** 280 bekleyen lisans modeli doğrulandı (`manifest.json` `pendingLicenses`: cooking_assets 130 + furniture 23 + outdoor_decorations 52 + survival_kit 43 + survival_pack 32; `license="unverified"`), `Phase5LicenseStatusTest` (2 düz JUnit) paket dağılımı + 279 oyun kaydı + `coffee_table` alias + `allowMaterialTint=false`/fallback açık kilidi; plan dokümanı §9 durum özeti + **§10 cihaz görsel kabul listesi** (10.1–10.4); `AVLU_ASSETS.md` §16; `AVLU_PROGRESS.md` §65. Test: **53 suite / 345 test / 0 hata**. Dal: `codex/avlu-phase5-docs-checklist` (taban `daa3661`).
 
 ---
 
@@ -104,6 +105,7 @@
 | 280 model + 76 `texture_sources/` dokusunun lisans metinleri | Kullanıcı | Gelene kadar `unverified` |
 | Mutfak/banyo aksesuarları + cooking takımları bilinçli statik dekor sınıfında (kitchen_sink, bathroom_shower1, washing_machine, kettle/teacup vb.) | E4 | Etkileşim isterse `Phase4CoverageInventoryTest` envanteri üzerinden bilinçli genişletilir |
 | Emülatör/cihazda E4 görsel kontrolü (sandık/kutu/fıçı kapak bindirmesi hizaları) | E4 | ADB/emülatör erişimi yoktu |
+| Emülatör/cihaz görsel kabul listesi (plan §10: 10.1 kapı/pencere, 10.2 cihaz kapakları/perde/lamba, 10.3 mobilya oturma-yatma-özelleştirme, 10.4 performans/fallback) | E5 | Cihazda/streaming emülatörde tiklenmeden lisans/cihaz doğrulaması kapanmış sayılmaz |
 | `firestore.indexes.json` deploy HTTP 403 | Eski | Altyapı takip işi |
 
 ---
