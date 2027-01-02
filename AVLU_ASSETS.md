@@ -390,3 +390,23 @@ Mevcut `.zip` bankasında adım, su, ağaç kesme, ateş, uyku, kapı, UI ve **i
 - **Çam çeşitlendirmesi (`PineVarietyCatalog`):** `pine_tree_1.glb` ve `pine_tree_5.glb` ek dosya kopyalamadan boyut/orantı/iğne-kabuk tonu varyasyonlarıyla Batı Ormanı'ndaki 13 çamı değiştirir (eski konili prosedürel çam kaldırıldı) ve *Doğa → Ağaçlar* altına 4 yeni çam çeşidi (`pine_tree_silver`, `pine_tree_emerald`, `pine_tree_alpine`, `pine_tree_dwarf`) ekler.
 - **Tüm yapraklı ağaç ve çalı çeşitlendirmesi (`NatureVarietyCatalog`):** Batı Ormanı'ndaki 11 yapraklı ağaç (`common_tree_3/5`, `maple_tree`, `birch_tree`, `twisted_tree_3`), 9 orman altı çalı/eğrelti (`bush_common`, `bush_common_flowers`, `flowering_bush`, `leafy_bush`, `fern_1`) ve avludaki eski prosedürel ağaç/çalılar (`oak_tree`, `cypress_tree`, `tree_cherry`, `tree_lemon`, `tree_peach`, `blossom_bush`) çift GLB kopyalamadan boyut, oran, mevsimsel yaprak/çiçek/meyve tonlarıyla hazır modellere taşındı; eski prosedürel küre-küme ağaç ve çalı kurucuları kaldırıldı ve kataloğa 6 yeni çeşit (`oak_tree_ancient`, `maple_tree_golden`, `birch_tree_silver`, `bush_rose`, `bush_lavender`, `bush_boxwood`) eklendi.
 
+---
+
+## 16. Yeni Paketler — Lisans Durumu ve Entegrasyon Faz 5 Doğrulaması (02.01.2027, OpenCode)
+
+- **Bekleyen lisans (280 model, `unverified` — korundu):** `model_sources/prepared_packs_2026_12/manifest.json` → `pendingLicenses` 5 paket ve `README.md` "Lisans metni bekleyen paketler" tablosu birebir aynı:**
+
+  | Paket | Model | Lisans durumu |
+  |---|---|---|
+  | `cooking_assets` | 130 | `unverified` |
+  | `furniture` | 23 | `unverified` |
+  | `outdoor_decorations` | 52 | `unverified` |
+  | `survival_kit` | 43 | `unverified` |
+  | `survival_pack` | 32 | `unverified` |
+  | **Toplam** | **280** | **`pendingLicenses`** |
+
+  - Kod tarafı tek doğruluk kaynağı `PendingPackCatalog.kt` (280 kayıt; oyunda 279 — `coffee_table` → `fur_coffee_table` spec-only alias, `inGameCatalog=false`) + `PendingPackModelSpecs.kt` (280 spec; **tümünde `allowMaterialTint = false`**, `allowProceduralFallback = true`). Faz 5'te `Phase5LicenseStatusTest` ile kilitlendi; lisans metni sağlandığında bilinçli güncellenir.
+- **APK envanteri (02.01.2027 doğrulaması):** **498 kök statik GLB + 70 aktör GLB = 568 GLB**, `app/src/main/assets/avlu_models/` toplam **43,86 MiB** (142 CC0 iç mekân + 280 bekleyen + 76 önceki + 70 aktör). Kalan **454 CC0 model** (`food/` 236, `kitchen/` 67, `buildings/` 23, `props/` 128) sonraki katalog entegrasyonunu bekliyor.
+- **Dokümanlar:** Entegrasyon faz durumu ve emülatör/cihaz görsel kabul listesi → `docs/AVLU-YENI-PAKETLER-PLANI.md` §9 durum özeti + §10; ortak takip → `docs/AVLU-FAZ-TAKIBI.md` (E5); ayrıntılı ilerleme → `AVLU_PROGRESS.md` §65.
+- **Korunan kısıtlar:** 280 model `unverified`/`pendingLicenses`; prosedürel fallback'ler ve mevcut etkileşimler bozulmadı; bütçeler ≤12.000 üçgen / ≤512 px doku / 48 MiB CPU glTF LRU (HIGH).
+
