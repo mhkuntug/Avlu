@@ -70,6 +70,8 @@ Tercih edilen ortamlar esnektir; kota, erişim, mevcut iş ve uzmanlığa göre 
 
 ## 4. Aktif devir notu
 
+> **Ortak faz takip dosyası:** Faz planı + aşama raporları tek yerde — `docs/AVLU-FAZ-TAKIBI.md` (OpenCode/AI Studio/GPT ortak referansı; detay bu dosyada kalır).
+
 | Alan | Son bilgi |
 |---|---|
 | Tarih ve çalışan ortam | 02.01.2027 / OpenCode (Yeni Paket Faz 2 — açılabilir cihaz/kapak/çekmece/lamba/perde dinamikleri — §57; önceki §56 kaydı korunur) |
