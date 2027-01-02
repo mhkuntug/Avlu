@@ -165,6 +165,14 @@ class Farm3DMeshBuilder(initialCapacityVertices: Int = 8192) {
         Matrix.scaleM(matrixStack[stackTop], 0, sx, sy, sz)
     }
 
+    /** Transform a local socket into the current world-space mesh coordinates. */
+    fun worldPoint(x: Float, y: Float, z: Float): Vec3 {
+        val m = matrixStack[stackTop]
+        return Vec3(m[0] * x + m[4] * y + m[8] * z + m[12],
+            m[1] * x + m[5] * y + m[9] * z + m[13],
+            m[2] * x + m[6] * y + m[10] * z + m[14])
+    }
+
     fun multiplyMatrix(mat4: FloatArray) {
         if (mat4.size < 16) return
         val cur = matrixStack[stackTop].copyOf()

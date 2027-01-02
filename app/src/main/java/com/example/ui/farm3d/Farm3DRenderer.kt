@@ -84,7 +84,7 @@ data class Farm3DSceneState(
     val coffeeTableItems: List<String> = emptyList(),
     val tvRemoteHolderUid: String = "",
     val wardrobeOpen: Boolean = false,
-    val wellAnimActive: Boolean = false,
+    val wellDrawRun: WellDrawRun? = null,
     val isShivering: Boolean = false,
     val customWalls: List<com.example.data.model.HouseWallSegment> = emptyList(),
     val useDynamicBaseWalls: Boolean = false,
@@ -135,7 +135,7 @@ data class Farm3DSceneState(
     val allowFloor1GroundPick: Boolean = false,
     val selectedWallForEdit: com.example.data.model.HouseWallSegment? = null,
     val selectedWallCanExtendUp: Boolean = false,
-    val hideWellBucket: Boolean = false,
+    val hiddenWellBucketIds: Set<String> = emptySet(),
     val activeCookingIsPan: Boolean = false,
     val activePetSpecies: String = "",
     val potLidOpenProgress: Float = 0f,
@@ -569,7 +569,7 @@ class Farm3DRenderer(
             isCameraGliding ||
             selfPath.isNotEmpty() ||
             state.wallDragPreview != null ||
-            state.wellAnimActive ||
+            state.wellDrawRun != null ||
             treeFallStartNs.isNotEmpty() ||
             state.selfAction in listOf("get_up_bed", "step_out_tub", "stand_up_seat", "pull_quilt", "pull_blanket") ||
             kotlin.math.abs(sofaBlanketProgress - (if (state.sofaBlanketCovered) 1f else 0f)) > 0.01f ||
@@ -2048,7 +2048,7 @@ class Farm3DRenderer(
             "sit_gazebo" -> listOf("gazebo")
             "sit_patio" -> listOf("patio_sofa_set")
             "watch_tv" -> listOf("tv_stand")
-            "draw_water" -> listOf("wishing_well")
+            "draw_water", "well_crank", "well_pickup" -> listOf("wishing_well")
             "fill_trough" -> listOf("water_trough")
             "restock_hay" -> listOf("hay_bale")
             "watch_birds" -> listOf("birdbath")
@@ -2086,6 +2086,9 @@ class Farm3DRenderer(
             }
         }
         val snap = state
+        val wellRun = snap.wellDrawRun
+        val wellFrame = wellRun?.frameAt(android.os.SystemClock.elapsedRealtime())
+        val handoffWell = if (wellFrame?.isHandoff == true) snap.decorItems.firstOrNull { it.id == wellRun?.wellId } else null
         Farm3DWorld.activeHouseHasHall = snap.houseHasHall
         Farm3DWorld.activeHouseOffsetX = snap.houseOffsetX
         Farm3DWorld.removedFloorCells = snap.floorOverrides.filter { it.styleId == com.example.data.model.REMOVED_FLOOR_STYLE }.map { it.key() }.toSet()
@@ -3876,13 +3879,13 @@ class Farm3DRenderer(
                     decor,
                     animTime,
                     fireplaceWoodLevel = snap.fireplaceWoodLevel,
-                    wellAnimActive = snap.wellAnimActive,
+                    wellFrame = if (decor.id == wellRun?.wellId) wellFrame ?: WellDrawFrame() else WellDrawFrame(),
                     tvOn = snap.tvOn,
                     sprinklerOn = decor.id !in snap.sprinklerOffIds,
                     fridgeOpenProgress = fridgeOpenProgress,
                     curtainOpenProgress = cOpen,
                     readyMealsCount = snap.readyMealsCount,
-                    hideWellBucket = snap.hideWellBucket,
+                    hideWellBucket = decor.id in snap.hiddenWellBucketIds,
                     potLidOpenProgress = maxOf(potLidProgress, snap.potLidOpenProgress),
                     showerActive = decor.accessoryId == "shower_head" && isBathFixtureActive
                 )
@@ -4204,9 +4207,10 @@ class Farm3DRenderer(
         val effectiveSelfAction = when {
             selfActiveStairAction != null -> selfActiveStairAction!!
             showStandaloneDoorReach -> "open_door"
+            wellFrame?.isReaching == true -> "well_pickup"
             else -> snap.selfAction
         }
-        val effectiveSelfPhase = if (doorReachActive) doorReachProgress01 else snap.selfActionPhase01
+        val effectiveSelfPhase = if (wellFrame?.isReaching == true) wellFrame.reach01 else if (doorReachActive) doorReachProgress01 else snap.selfActionPhase01
         val selfPoseOffset = if (!isRiding && !selfMoving) {
             computeFurniturePoseOffset(snap.decorItems, selfCurX, selfCurZ, effectiveSelfAction, forSkinnedAvatar = true)
         } else Vec3(0f, 0f, 0f)
@@ -4237,6 +4241,7 @@ class Farm3DRenderer(
             effectiveSelfAction == "pet_animal" && activePetIsHorse -> "pet_horse"
             effectiveSelfAction in setOf("cook", "stir_pot", "prep_pot") -> if (snap.activeCookingIsPan) "stir_pan" else "stir_pot"
             effectiveSelfAction == "pour_water" -> "pour_water"
+            effectiveSelfAction in setOf("well_crank", "well_pickup") -> effectiveSelfAction
             snap.carriedLogsCount > 0 -> "idle_carry"
             snap.hasWaterBucket -> "idle_carry_bucket"
             snap.isShivering -> "shiver"
@@ -4287,6 +4292,25 @@ class Farm3DRenderer(
                 Vec3(px, Farm3DWorld.floorYAt(px, pz) + petYOff, pz)
             }
         } else null
+        // During handoff the well no longer renders the bucket; the very same model moves
+        // from the raised handle position to the real retargeted right-hand socket.
+        var handoffDrawn = false
+        fun drawWellHandoff(hand: Vec3) {
+            val well = handoffWell ?: return
+            val frame = wellFrame ?: return
+            val t = frame.handoff01
+            val scale = well.scale.toFloat().coerceIn(0.45f, 2.0f)
+            val x = Farm3DWorld.normToWorldX(well.posX)
+            val z = Farm3DWorld.normToWorldZ(well.posY)
+            val y = Farm3DWorld.decorFloorY(well) + frame.handleY * scale
+            dynamicActorsBatch.push()
+            dynamicActorsBatch.translate(x + (hand.x - x) * t, y + (hand.y - y) * t, z + (hand.z - z) * t)
+            dynamicActorsBatch.rotateY(well.rotationDeg.toFloat() + shortestAngleDeltaDeg(well.rotationDeg.toFloat(), selfYawDeg) * t)
+            dynamicActorsBatch.scale(scale + (1f - scale) * t)
+            Farm3DActorModels.buildHeldProp(dynamicActorsBatch, "water_bucket", 0f, animTime, "carry_water")
+            dynamicActorsBatch.pop()
+            handoffDrawn = true
+        }
         val selfSkinnedRendered = skinnedActorRenderer.buildTexturedAvatarDraws(
             actorId = snap.selfUid.ifBlank { "self" },
             wx = selfWx,
@@ -4298,9 +4322,10 @@ class Farm3DRenderer(
             dtSec = dt,
             playbackRate = selfAnimRate,
             overlayDoorReach01 = if (doorReachActive && selfMoving) doorReachProgress01 else 0f,
+            wellReach01 = wellFrame?.takeIf { it.isReaching }?.reach01,
             assets = textureAssets,
             onAssetLoaded = { boostFps(0.8f) },
-            onSocketsResolved = if (selfHeldProp != null || activePetReachTarget != null || selfIsBathing) { sockets ->
+            onSocketsResolved = if (selfHeldProp != null || activePetReachTarget != null || selfIsBathing || handoffWell != null) { sockets ->
                 if (selfIsBathing) {
                     Farm3DActorModels.buildSkinnedBathTowelAndSuds(
                         b = dynamicActorsBatch,
@@ -4314,6 +4339,7 @@ class Farm3DRenderer(
                 }
                 val handPos = sockets.rightHand
                 val handMat = sockets.rightHandMatrix
+                if (handoffWell != null && handPos != null) drawWellHandoff(handPos)
                 if (selfHeldProp != null && handPos != null) {
                     val isGrippedTool = selfHeldProp in setOf("axe", "pickaxe", "chef_knife", "ladle", "hammer")
                     val isSweepingTool = selfHeldProp in setOf("broom", "rake", "shovel")
@@ -4365,6 +4391,7 @@ class Farm3DRenderer(
             dynamicActorsBatch.pop()
         }
         if (!selfSkinnedRendered) {
+            var proceduralHand: Vec3? = null
             val procWy = fySelf + when {
                 isRiding -> 0.56f
                 !selfMoving -> furniturePoseLift(snap.decorItems, selfCurX, selfCurZ, effectiveSelfAction)
@@ -4384,14 +4411,20 @@ class Farm3DRenderer(
                 outfitBottom = snap.selfOutfitBottom,
                 outfitHat = snap.selfOutfitHat,
                 outfitShoes = snap.selfOutfitShoes,
-                isShivering = snap.isShivering,
+                isShivering = snap.isShivering && wellRun == null,
                 isRidingHorse = isRiding,
                 hasTvRemote = snap.tvRemoteHolderUid == snap.selfUid && snap.selfUid.isNotBlank(),
                 isPushingWheelbarrow = snap.isPushingWheelbarrow && !isRiding,
                 carriedLogsCount = snap.carriedLogsCount,
                 hasWaterBucket = snap.hasWaterBucket,
-                actionPhase01 = effectiveSelfPhase
+                actionPhase01 = effectiveSelfPhase,
+                onRightHandResolved = if (handoffWell != null) { hand -> proceduralHand = hand } else null
             )
+            if (!handoffDrawn) proceduralHand?.let(::drawWellHandoff)
+        }
+        if (handoffWell != null && !handoffDrawn) {
+            val yaw = selfYawDeg * PI.toFloat() / 180f
+            drawWellHandoff(Vec3(selfWx + sin(yaw) * 0.35f, selfWy + 1.02f, selfWz + cos(yaw) * 0.35f))
         }
         if (!isRiding) {
             val selfIndoor = fySelf >= 1.8f ||

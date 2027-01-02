@@ -113,7 +113,8 @@ object Farm3DActorModels {
         isPushingWheelbarrow: Boolean = false,
         carriedLogsCount: Int = 0,
         hasWaterBucket: Boolean = false,
-        actionPhase01: Float = 0.5f
+        actionPhase01: Float = 0.5f,
+        onRightHandResolved: ((Vec3) -> Unit)? = null
     ) {
         val base = paletteFor(avatarId)
         val topItem = if (outfitTop.isNotBlank()) com.example.data.model.WardrobeCatalog.byId(outfitTop) else null
@@ -511,11 +512,19 @@ object Farm3DActorModels {
                 lArmRoll = 12f; rArmRoll = -12f
                 lArmPitch = -40f; lElbowBend = -28f; rArmPitch = -40f; rElbowBend = -28f
             }
-            "draw_water", "fill_trough", "fill_corner_bowl" -> {
+            "well_crank", "draw_water", "fill_trough", "fill_corner_bowl" -> {
                 val crank = sin(animTime * 5.8f)
                 bodyPitch = 14f + crank * 3f
                 rArmPitch = -68f + crank * 18f; rElbowBend = -32f
                 lArmPitch = -54f - crank * 12f; lElbowBend = -26f; headPitch = 10f
+            }
+            "well_pickup" -> {
+                // Reach forward across the rim, then settle the arm into the carrying pose.
+                val reach = actionPhase01.coerceIn(0f, 1f)
+                bodyPitch = 16f * reach
+                rArmPitch = -22f - 68f * reach
+                rElbowBend = -18f - 12f * reach
+                lArmPitch = -14f; lElbowBend = -18f; headPitch = 12f * reach
             }
             "carry_water" -> {
                 bodyBob = 0.010f * breath
@@ -963,6 +972,7 @@ object Farm3DActorModels {
             b.addCapsuleLimb(0.044f, 0.035f, 0.250f, p.skin.shade(0.98f), 12, gloss = 0.12f, matId = Farm3DMaterial.SKIN)
             b.addEllipsoid(0f, -0.278f, 0f, 0.042f, 0.058f, 0.032f, p.skin, 6, 10, gloss = 0.12f, matId = Farm3DMaterial.SKIN)
             b.addEllipsoid(-0.032f, -0.262f, 0.020f, 0.016f, 0.028f, 0.014f, p.skin.shade(0.96f), 4, 8, gloss = 0.12f, matId = Farm3DMaterial.SKIN)
+            onRightHandResolved?.invoke(b.worldPoint(0f, -0.275f, 0.012f))
             if (heldProp != "none") {
                 b.push()
                 b.translate(0f, -0.275f, 0.012f)
@@ -1128,7 +1138,8 @@ object Farm3DActorModels {
         totalArmPitchDeg: Float,
         animTime: Float,
         action: String = "",
-        isSkinnedSocket: Boolean = false
+        isSkinnedSocket: Boolean = false,
+        waterBucketFilled: Boolean = true
     ) {
         val hickory = Rgba.fromHex(0x8C5E39)
         val darkSteel = Rgba.fromHex(0x4E5760)
@@ -1215,7 +1226,7 @@ object Farm3DActorModels {
                 b.setMaterial(Farm3DMaterial.METAL)
                 b.addCylinder(0f, -0.29f, 0f, 0.130f, 0.130f, 0.022f, darkSteel, 12, gloss = 0.65f)
                 b.addCylinder(0f, -0.16f, 0f, 0.146f, 0.146f, 0.024f, darkSteel, 12, gloss = 0.65f)
-                b.addInnerDisk(0f, -0.145f, 0f, 0.115f, Rgba(0.24f, 0.65f, 0.84f), 10, gloss = 0.80f, matId = Farm3DMaterial.PLAIN)
+                if (waterBucketFilled) b.addInnerDisk(0f, -0.145f, 0f, 0.115f, Rgba(0.24f, 0.65f, 0.84f), 10, gloss = 0.80f, matId = Farm3DMaterial.PLAIN)
                 if (action == "pour_water") {
                     // Visible water arc pouring directly from the bucket rim into the target barrel/bowl
                     b.setMaterial(Farm3DMaterial.PLAIN)
