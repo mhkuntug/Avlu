@@ -1224,9 +1224,10 @@ object Farm3DActorModels {
                 b.addHollowCylinder(0f, -0.34f, 0f, outerRBot = 0.120f, outerRTop = 0.148f, innerR = 0.112f, height = 0.24f, color = Rgba.fromHex(0x9E6D46), segments = 12, innerColor = Rgba.fromHex(0x523622))
                 b.addInnerDisk(0f, -0.31f, 0f, 0.110f, Rgba.fromHex(0x523622), 10)
                 b.setMaterial(Farm3DMaterial.METAL)
-                b.addCylinder(0f, -0.29f, 0f, 0.130f, 0.130f, 0.022f, darkSteel, 12, gloss = 0.65f)
-                b.addCylinder(0f, -0.16f, 0f, 0.146f, 0.146f, 0.024f, darkSteel, 12, gloss = 0.65f)
-                if (waterBucketFilled) b.addInnerDisk(0f, -0.145f, 0f, 0.115f, Rgba(0.24f, 0.65f, 0.84f), 10, gloss = 0.80f, matId = Farm3DMaterial.PLAIN)
+                // Hollow bands, not capped cylinders: keep the empty interior and water surface visible.
+                b.addHollowCylinder(0f, -0.29f, 0f, 0.133f, 0.135f, 0.116f, 0.022f, darkSteel, 12, gloss = 0.65f)
+                b.addHollowCylinder(0f, -0.16f, 0f, 0.147f, 0.150f, 0.116f, 0.024f, darkSteel, 12, gloss = 0.65f)
+                if (waterBucketFilled) b.addInnerDisk(0f, -0.145f, 0f, 0.115f, Rgba(0.24f, 0.65f, 0.84f), 12, gloss = 0.80f, matId = Farm3DMaterial.PLAIN)
                 if (action == "pour_water") {
                     // Visible water arc pouring directly from the bucket rim into the target barrel/bowl
                     b.setMaterial(Farm3DMaterial.PLAIN)
