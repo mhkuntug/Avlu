@@ -324,13 +324,28 @@ fun resolveSingleBubbleActionKey(
             "kitchen_chair" -> listOf("chair_sit")
             "light_switch" -> listOf("light_toggle")
             else -> {
-                // Yeni Paket Faz 2 — açılabilir cihaz/kapak/çekmece/lamba (prop_toggle) ve
-                // GLB perdeler (curtain_toggle) tek aksiyonlu hedef olarak çözümlenir.
-                val phase2Spec = OpenPropCatalog.specFor(target.decor.accessoryId)
-                when (phase2Spec?.kind) {
-                    OpenPropKind.CURTAIN -> listOf("curtain_toggle")
-                    null -> listOf("decor_default")
-                    else -> listOf("prop_toggle")
+                // Yeni Paket Faz 3 — GLB-native oturma/yatma mobilyaları: kanepe/sandalye
+                // "Otur" (chair_sit), yatak "Uyu"/yorgan pill'leri (double_bed parametrik
+                // dalı kendi ayarlanmış akışını korur).
+                when (SeatingFurnitureCatalog.familyFor(target.decor.accessoryId)) {
+                    SeatingFurnitureFamily.SEAT, SeatingFurnitureFamily.CHAIR -> listOf("chair_sit")
+                    SeatingFurnitureFamily.BED -> listOf(
+                        when {
+                            selfAction != "sleep" -> "bed_sleep"
+                            bedQuiltCovered -> "bed_quilt_uncover"
+                            else -> "bed_quilt_cover"
+                        }
+                    )
+                    // Yeni Paket Faz 2 — açılabilir cihaz/kapak/çekmece/lamba (prop_toggle)
+                    // ve GLB perdeler (curtain_toggle) tek aksiyonlu hedef olarak çözümlenir.
+                    else -> {
+                        val phase2Spec = OpenPropCatalog.specFor(target.decor.accessoryId)
+                        when (phase2Spec?.kind) {
+                            OpenPropKind.CURTAIN -> listOf("curtain_toggle")
+                            null -> listOf("decor_default")
+                            else -> listOf("prop_toggle")
+                        }
+                    }
                 }
             }
         }

@@ -2803,7 +2803,18 @@ fun GardenScreen(
                         }
                     }
                     "chair_sit" -> {
-                        val a = resolveDecorAnchor(d, listOf(Farm3DWorld.interactionAnchor(d, 0f, 0.08f, yawOffsetDeg = 0f))) ?: return
+                        // Yeni Paket Faz 3 — GLB-native kanepe/sandalye/tabure: oturma
+                        // anchor'ı katalog derinliğiyle orantılı (parametric sabit 0.08 m
+                        // yalnız parametric/bilinmeyen kimliklerde kalır).
+                        val glbSeat = com.example.data.model.SeatingFurnitureCatalog.isSeatOrChair(d.accessoryId)
+                        val seatZ = if (glbSeat) {
+                            val refD = com.example.data.model.ModelCustomizationCatalog
+                                .capabilityForDecor(d.accessoryId)?.refDepth ?: 0.45f
+                            (refD * 0.18f).coerceIn(0.05f, 0.30f)
+                        } else {
+                            0.08f
+                        }
+                        val a = resolveDecorAnchor(d, listOf(Farm3DWorld.interactionAnchor(d, 0f, seatZ, yawOffsetDeg = 0f))) ?: return
                         walkAndRunAtArrival(a.wx, a.wz, "idle", true, "house", a.yawDeg, targetDecorIdOverride = d.id, targetWorldX = dWx, targetWorldZ = dWz) {
                             audioManager.playRecorded("idle_chair_pull", 0.52f)
                             sendAvatarAction(a.wx, a.wz, "sit_bench", continuous = true, zone = "house", facingYawDeg = a.yawDeg, pendingDecorId = d.id)

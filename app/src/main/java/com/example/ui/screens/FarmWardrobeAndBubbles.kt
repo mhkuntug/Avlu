@@ -497,30 +497,53 @@ fun FloatingAnchoredBubbleOverlay(
                                 ) { onAction("light_toggle") }
                             }
                             else -> {
-                                // Yeni Paket Faz 2 — açılabilir cihaz/kapak/çekmece/lamba/perde GLB pill'leri.
-                                val phase2Spec = com.example.data.model.OpenPropCatalog.specFor(target.decor.accessoryId)
-                                if (phase2Spec != null) {
-                                    val isOpen = if (phase2Spec.kind == com.example.data.model.OpenPropKind.CURTAIN) {
-                                        target.decor.id in openCurtainIds
-                                    } else {
-                                        target.decor.id in openPropIds
+                                // Yeni Paket Faz 3 — GLB-native oturma/yatma mobilyası pill'leri.
+                                val seatFam = com.example.data.model.SeatingFurnitureCatalog.familyFor(target.decor.accessoryId)
+                                when (seatFam) {
+                                    com.example.data.model.SeatingFurnitureFamily.SEAT,
+                                    com.example.data.model.SeatingFurnitureFamily.CHAIR -> {
+                                        BubbleActionPill("Otur", Icons.Rounded.Check, Modifier.fillMaxWidth()) { onAction("chair_sit") }
                                     }
-                                    BubbleActionPill(
-                                        label = com.example.data.model.OpenPropCatalog.bubbleLabelFor(phase2Spec, isOpen),
-                                        icon = if (phase2Spec.kind == com.example.data.model.OpenPropKind.LAMP) {
-                                            Icons.Rounded.Lightbulb
+                                    com.example.data.model.SeatingFurnitureFamily.BED -> {
+                                        if (selfAction == "sleep") {
+                                            BubbleActionPill(
+                                                label = if (bedQuiltCovered) "Yorganı Aç" else "Yorganı Ört",
+                                                icon = if (bedQuiltCovered) Icons.Rounded.Close else Icons.Rounded.Favorite,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                onAction(if (bedQuiltCovered) "bed_quilt_uncover" else "bed_quilt_cover")
+                                            }
                                         } else {
-                                            Icons.Rounded.DoorFront
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        onAction(
-                                            if (phase2Spec.kind == com.example.data.model.OpenPropKind.CURTAIN) "curtain_toggle"
-                                            else "prop_toggle"
-                                        )
+                                            BubbleActionPill("Uyu", Icons.Rounded.Favorite, Modifier.fillMaxWidth()) { onAction("bed_sleep") }
+                                        }
                                     }
-                                } else {
-                                    BubbleActionPill("Kullan", Icons.Rounded.Check, Modifier.fillMaxWidth()) { onAction("decor_default") }
+                                    // Yeni Paket Faz 2 — açılabilir cihaz/kapak/çekmece/lamba/perde GLB pill'leri.
+                                    else -> {
+                                        val phase2Spec = com.example.data.model.OpenPropCatalog.specFor(target.decor.accessoryId)
+                                        if (phase2Spec != null) {
+                                            val isOpen = if (phase2Spec.kind == com.example.data.model.OpenPropKind.CURTAIN) {
+                                                target.decor.id in openCurtainIds
+                                            } else {
+                                                target.decor.id in openPropIds
+                                            }
+                                            BubbleActionPill(
+                                                label = com.example.data.model.OpenPropCatalog.bubbleLabelFor(phase2Spec, isOpen),
+                                                icon = if (phase2Spec.kind == com.example.data.model.OpenPropKind.LAMP) {
+                                                    Icons.Rounded.Lightbulb
+                                                } else {
+                                                    Icons.Rounded.DoorFront
+                                                },
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                onAction(
+                                                    if (phase2Spec.kind == com.example.data.model.OpenPropKind.CURTAIN) "curtain_toggle"
+                                                    else "prop_toggle"
+                                                )
+                                            }
+                                        } else {
+                                            BubbleActionPill("Kullan", Icons.Rounded.Check, Modifier.fillMaxWidth()) { onAction("decor_default") }
+                                        }
+                                    }
                                 }
                             }
                         }

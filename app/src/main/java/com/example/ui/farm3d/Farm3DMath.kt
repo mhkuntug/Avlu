@@ -739,11 +739,15 @@ object Farm3DWorld {
     ): Vec3 {
         val types = when (action) {
             "sit_sofa", "cozy_tv", "pull_blanket" -> setOf("cozy_sofa")
-            "sit_bench" -> setOf("bench", "kitchen_chair", "kitchen_bar")
+            // Yeni Paket Faz 3 — GLB-native sandalye/tabure/bank ailesi sit_bench akışına bağlanır.
+            "sit_bench" -> setOf("bench", "kitchen_chair", "kitchen_bar") +
+                com.example.data.model.SeatingFurnitureCatalog.idsIn(com.example.data.model.SeatingFurnitureFamily.CHAIR)
             "sit_patio" -> setOf("patio_sofa_set", "lounge_set")
             "sit_gazebo" -> setOf("gazebo")
             "sit_toilet" -> setOf("toilet")
-            "sleep", "bed_sleep", "pull_quilt" -> setOf("double_bed", "sleep_mat")
+            // Yeni Paket Faz 3 — GLB-native yatak ailesi sleep/bed_sleep/pull_quilt akışına bağlanır.
+            "sleep", "bed_sleep", "pull_quilt" -> setOf("double_bed", "sleep_mat") +
+                com.example.data.model.SeatingFurnitureCatalog.idsIn(com.example.data.model.SeatingFurnitureFamily.BED)
             "bath" -> setOf("bathtub")
             else -> return Vec3(0f, 0f, 0f)
         }
@@ -767,10 +771,30 @@ object Farm3DWorld {
         if (distance > maxReach) return Vec3(0f, 0f, 0f)
 
         if (forSkinnedAvatar && action in setOf("sleep", "bed_sleep", "pull_quilt")) {
-            val (mattressSurface, localShiftZ) = when (item.accessoryId) {
-                "double_bed" -> ((0.62f + 0.28f * (ls - 1f)) * scale + 0.045f) to (0.20f * ds * scale)
-                "sleep_mat" -> (0.113f * scale + 0.09f) to (0.22f * ds * scale)
-                else -> return Vec3(0f, 0f, 0f)
+            val mattressSurface: Float
+            val localShiftZ: Float
+            when (item.accessoryId) {
+                "double_bed" -> {
+                    mattressSurface = (0.62f + 0.28f * (ls - 1f)) * scale + 0.045f
+                    localShiftZ = 0.20f * ds * scale
+                }
+                "sleep_mat" -> {
+                    mattressSurface = 0.113f * scale + 0.09f
+                    localShiftZ = 0.22f * ds * scale
+                }
+                else -> {
+                    // Yeni Paket Faz 3 — GLB-native yataklar (bed_double, uhi_bed_king,
+                    // bed, bedroll...): mattress üstü = katalog yüksekliği × 0.82
+                    // (clamp'li); yastığa kayma parametrik double_bed'ininkinden hafif.
+                    if (com.example.data.model.SeatingFurnitureCatalog.familyFor(item.accessoryId) !=
+                        com.example.data.model.SeatingFurnitureFamily.BED
+                    ) {
+                        return Vec3(0f, 0f, 0f)
+                    }
+                    mattressSurface = com.example.data.model.SeatingFurnitureCatalog
+                        .bedSurfaceMeters(item.accessoryId, cap.refHeight) * scale + 0.045f
+                    localShiftZ = 0.15f * ds * scale
+                }
             }
             val rad = Math.toRadians(item.rotationDeg)
             val sn = kotlin.math.sin(rad).toFloat()
@@ -793,7 +817,23 @@ object Farm3DWorld {
             "toilet" -> Triple(0.46f + 0.06f * (ls - 1f) + 0.085f, 0.54f, 0.12f * ds)
             "double_bed" -> Triple(0.62f + 0.28f * (ls - 1f), 0.62f, 0f)
             "bathtub" -> Triple(0.28f + 0.12f * (ls - 1f), if (forSkinnedAvatar) 0.56f else 0.28f, 0f)
-            else -> return Vec3(0f, 0f, 0f)
+            else -> {
+                // Yeni Paket Faz 3 — GLB-native kanepe/sandalye/tabure: oturma yüzeyi
+                // aile sabiti (SEAT 0.42 / CHAIR 0.45 m) + parametric konvansiyon ofseti;
+                // net kalça yükseltmesi parametric bench/kitchen_chair ile aynı bantta.
+                val fam = com.example.data.model.SeatingFurnitureCatalog.familyFor(item.accessoryId)
+                if (fam == com.example.data.model.SeatingFurnitureFamily.SEAT ||
+                    fam == com.example.data.model.SeatingFurnitureFamily.CHAIR
+                ) {
+                    Triple(
+                        com.example.data.model.SeatingFurnitureCatalog.seatSurfaceMeters(fam) + 0.20f,
+                        0.54f,
+                        0.10f * ds
+                    )
+                } else {
+                    return Vec3(0f, 0f, 0f)
+                }
+            }
         }
         val forward = if (forSkinnedAvatar && fwdOffset != 0f) {
             val rad = Math.toRadians(item.rotationDeg)

@@ -375,7 +375,9 @@ object PendingPackCatalog {
             refHeight = rec.heightMeters,
             refDepth = rec.depthMeters,
             centerYOffset = rec.heightMeters * 0.5f,
-            allowedAxes = setOf(CustomizeAxis.UNIFORM_ONLY),
+            // Yeni Paket Faz 3 — oturma/yatma/masa aileleri gerçek eksenlere açılır;
+            // diğer kayıtlar UNIFORM_ONLY'yi korur.
+            allowedAxes = SeatingFurnitureCatalog.axesFor(rec.id) ?: setOf(CustomizeAxis.UNIFORM_ONLY),
             materialRegions = regionsFor(rec),
             minScale = 0.65f,
             maxScale = 1.65f
